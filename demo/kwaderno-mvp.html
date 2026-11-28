@@ -555,7 +555,8 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
 <script>
 /* KELSON customer chat engine — runs fully offline, no AI, nothing is sent anywhere.
  * Three engines answer a customer's question:
- *   1. Topic engine: finds what the question is about (hours, place, delivery, payment, price…) in English, Tagalog and Urdu.
+ *   1. Meaning engine: the KELSON meaning model (a small neural network, meaning.js) when it has loaded; until then
+ *      topic rules that find what the question is about (hours, place, delivery, payment, price…) in English, Tagalog and Urdu.
  *   2. Word engine: compares the words with each saved question, forgiving spelling mistakes (letter-group matching).
  *   3. Product engine: finds products from the store's list and answers with the price.
  * When none is sure, the question goes to the owner (a person answers last).
@@ -623,27 +624,43 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     const N = items.length || 1, idf = (w) => Math.log(1 + N / (df.get(w) || 0.5));
     return { items, idf };
   }
-  /** Answer one question. Returns {kind:"faq"|"product"|"none", faq, products, score, engines}. */
+  // the meaning model's names for what a customer wants, matched to the topics the auto answers carry
+  const AI_TOPIC = { hours: "hours", location: "where", delivery: "deliver", payment: "pay", contact: "contact", menu: "menu", order: "order", returns: "returns" };
+  const TOPIC_AI = Object.fromEntries(Object.entries(AI_TOPIC).map(([a, t]) => [t, a]));
+  /** Answer one question. Returns {kind:"faq"|"product"|"human"|"smalltalk"|"none", faq, products, score, engines}.
+   *  With opts.ai (the KELSON meaning model) engine 1 is the AI; without it, engine 1 is the topic rules. */
   function answer(q, faqs, products, opts) {
-    const o = opts || {}, idx = build(faqs), qt = toks(q), qtp = topics(q);
+    const o = opts || {}, ai = o.ai || null, idx = build(faqs), qt = toks(q), qtp = topics(q);
+    const r = ai ? ai.run(q) : null;
+    if (r && r.label === "human" && r.p >= 0.5) return { kind: "human", score: r.p, intent: r.label, engines: { meaning: +r.p.toFixed(2), word: 0, product: 0 } };
+    if (r && (r.label === "greeting" || r.label === "thanks") && r.p >= 0.6 && qt.length <= 4) return { kind: "smalltalk", intent: r.label, score: r.p, engines: { meaning: +r.p.toFixed(2), word: 0, product: 0 } };
     let best = null;
     for (const it of idx.items) {
-      // "have", "price" and "order" say what the customer wants to do, not what about: only subject topics are compared
-      const qs = [...qtp].filter((x) => !INTENT.has(x)), fs = [...it.tp].filter((x) => !INTENT.has(x));
-      let inter = 0; for (const x of qs) if (fs.includes(x)) inter++;
-      const uni = new Set([...qs, ...fs]).size;
-      const topic = uni ? inter / uni : 0, word = wordScore(qt, it.t, idx.idf);
-      const score = Math.max(topic * 0.6 + word * 0.4, word * 0.85, inter ? 0.42 + 0.2 * word : 0);
-      if (!best || score > best.score) best = { it, score, topic, word };
+      const word = wordScore(qt, it.t, idx.idf); let first, score;
+      if (r) {
+        const ff = it.f, intent = ff.intent || TOPIC_AI[ff.topic] || ai.run(ff.q).label;
+        let sim = 0; for (const x of [ff.q, ...(ff.alt || [])]) sim = Math.max(sim, ai.cos(r.vec, ai.run(x).vec));
+        const match = intent === r.label ? r.p : 0;
+        first = Math.max(sim, match);
+        score = Math.max(0.55 * first + 0.45 * word, word * 0.85, match >= (o.match || 0.4) ? 0.45 + 0.25 * sim + 0.2 * word : 0);
+      } else {
+        // "have", "price" and "order" say what the customer wants to do, not what about: only subject topics are compared
+        const qs = [...qtp].filter((x) => !INTENT.has(x)), fs = [...it.tp].filter((x) => !INTENT.has(x));
+        let inter = 0; for (const x of qs) if (fs.includes(x)) inter++;
+        const uni = new Set([...qs, ...fs]).size;
+        first = uni ? inter / uni : 0;
+        score = Math.max(first * 0.6 + word * 0.4, word * 0.85, inter ? 0.42 + 0.2 * word : 0);
+      }
+      if (!best || score > best.score) best = { it, score, first, word };
     }
     const prods = findProducts(q, products);
-    const wantsProduct = qtp.has("price") || qtp.has("have") || qtp.has("order") || !qtp.size;
-    const engines = { topic: best ? +best.topic.toFixed(2) : 0, word: best ? +best.word.toFixed(2) : 0, product: prods[0] ? +prods[0].score.toFixed(2) : 0 };
-    const sure = o.sure || 0.4;
-    if (prods.length && (wantsProduct || !best || best.score < sure + 0.15)) return { kind: "product", products: prods.map((x) => x.p), score: prods[0].score, engines };
-    if (best && best.score >= sure) return { kind: "faq", faq: best.it.f, score: best.score, engines };
-    if ((qtp.has("price") || qtp.has("have")) && qt.length) return { kind: "none", reason: "product", score: 0, engines };
-    return { kind: "none", score: best ? best.score : 0, engines };
+    const wantsProduct = r ? ["price", "availability", "order", "other"].includes(r.label) || r.p < 0.5 : qtp.has("price") || qtp.has("have") || qtp.has("order") || !qtp.size;
+    const engines = { [r ? "meaning" : "topic"]: best ? +best.first.toFixed(2) : 0, word: best ? +best.word.toFixed(2) : 0, product: prods[0] ? +prods[0].score.toFixed(2) : 0 };
+    const sure = o.sure || (r ? 0.45 : 0.4), extra = r ? { intent: r.label, intentP: +r.p.toFixed(2) } : {};
+    if (prods.length && (wantsProduct || !best || best.score < sure + 0.15)) return { kind: "product", products: prods.map((x) => x.p), score: prods[0].score, engines, ...extra };
+    if (best && best.score >= sure && !(r && r.label === "other" && r.p >= 0.6 && best.word < 0.5)) return { kind: "faq", faq: best.it.f, score: best.score, engines, ...extra };
+    if ((r ? r.label === "price" || r.label === "availability" : qtp.has("price") || qtp.has("have")) && qt.length) return { kind: "none", reason: "product", score: 0, engines, ...extra };
+    return { kind: "none", score: best ? best.score : 0, engines, ...extra };
   }
   /** How alike two questions are (0..1): used to group questions customers keep asking. */
   function similar(a, b) {
@@ -654,6 +671,56 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     return Math.max(w, 0.5 * w + 0.5 * t);
   }
   root.KelsonFAQ = { answer, topics, similar, findProducts, norm, TOPICS };
+})(typeof window !== "undefined" ? window : globalThis);
+/* KELSON meaning model — a small neural network trained by KELSON on store questions (English, Tagalog, Taglish, Urdu, Roman Urdu).
+ * It turns a question into 64 numbers ("meaning") and names what the customer wants (hours, delivery, price…).
+ * Runs on the phone in plain JavaScript (about 1 MB, downloaded once); nothing is sent anywhere. */
+(function (root) {
+  "use strict";
+  const isMn = /\p{Mn}/u, isLN = /[\p{L}\p{N}]/u;
+  function norm(s) {
+    let out = "";
+    for (const ch of String(s || "").normalize("NFKD")) { if (isMn.test(ch)) continue; out += isLN.test(ch) ? ch.toLowerCase() : " "; }
+    return out.split(/\s+/).filter(Boolean);
+  }
+  const enc = new TextEncoder();
+  function fnv(str) { let h = 0x811c9dc5; for (const b of enc.encode(str)) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; }
+  function feats(text, B) {
+    const ws = norm(text), out = [];
+    ws.forEach((w, i) => {
+      out.push("w:" + w); if (i) out.push("b:" + ws[i - 1] + "_" + w);
+      const p = [..."<" + w + ">"];
+      for (const n of [3, 4]) for (let j = 0; j < Math.max(1, p.length - n + 1); j++) out.push("c:" + p.slice(j, j + n).join(""));
+    });
+    return out.map((f) => fnv(f) % B);
+  }
+  const b64 = (s) => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+  function load(m) {
+    if (!m || !m.B || !m.D || !Array.isArray(m.labels)) throw new Error("bad model");
+    const B = m.B, D = m.D, C = m.labels.length, E = new Int8Array(b64(m.E).buffer), sE = new Float32Array(b64(m.sE).buffer), W = new Int8Array(b64(m.W).buffer), sW = m.sW, bias = m.b;
+    if (E.length !== B * D || W.length !== D * C) throw new Error("bad size");
+    const cache = new Map();
+    function run(text) {
+      const key = String(text); if (cache.has(key)) return cache.get(key);
+      const f = feats(text, B), x = new Float32Array(D);
+      for (const r of f) { const s = sE[r], o = r * D; for (let d = 0; d < D; d++) x[d] += E[o + d] * s; }
+      const n = f.length || 1, z = new Float32Array(D); let len = 0;
+      for (let d = 0; d < D; d++) { z[d] = Math.tanh(x[d] / n); len += z[d] * z[d]; }
+      const logit = new Float32Array(C); let mx = -1e9;
+      for (let c = 0; c < C; c++) { let s = bias[c]; for (let d = 0; d < D; d++) s += z[d] * W[d * C + c] * sW; logit[c] = s; if (s > mx) mx = s; }
+      let sum = 0; for (let c = 0; c < C; c++) { logit[c] = Math.exp(logit[c] - mx); sum += logit[c]; }
+      let best = 0; for (let c = 0; c < C; c++) { logit[c] /= sum; if (logit[c] > logit[best]) best = c; }
+      len = Math.sqrt(len) || 1; for (let d = 0; d < D; d++) z[d] /= len;
+      const out = { label: m.labels[best], p: logit[best], probs: logit, vec: f.length ? z : null };
+      if (cache.size > 500) cache.clear(); cache.set(key, out); return out;
+    }
+    const cos = (a, b) => { if (!a || !b) return 0; let s = 0; for (let d = 0; d < a.length; d++) s += a[d] * b[d]; return s; };
+    return { name: m.name, version: m.version, labels: m.labels, accuracy: m.test?.accuracy, run, cos };
+  }
+  let pending = null;
+  /** Fetch and load the model once (url relative to the page). Resolves null if it cannot load: the other engines still answer. */
+  function get(url) { return (pending ??= fetch(url).then((r) => (r.ok ? r.json() : null)).then((m) => (m ? load(m) : null)).catch(() => null)); }
+  root.KelsonMeaning = { load, get, feats, norm };
 })(typeof window !== "undefined" ? window : globalThis);
 </script>
 <script>
@@ -2932,6 +2999,10 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   // ---------- ONLINE SHOP LINK + CUSTOMER CHAT (3 offline engines, owner answers last) ----------
   // The shop link carries the store's own list and answers inside the link (after the #), so the page needs no server
   // and KELSON never sees the customers. Orders and unanswered questions go to the owner by chat or SMS.
+  // KELSON AI: the meaning model is published with this app (ai/kelson-meaning.json) and runs on this phone only
+  let shopAi = null, shopAiState = "off";
+  function loadShopAi() { if (shopAiState !== "off") return; shopAiState = "loading";
+    KelsonMeaning.get(new URL("ai/kelson-meaning.json", location.href).href).then((m) => { shopAi = m; shopAiState = m ? "ready" : "failed"; if (sub === "shop") { lastRoute = ""; render(); } }); }
   const SHOP_KEEP = 200; let lastShopLink = null; // the last link made, shown again after the page redraws
   const shopOf = () => ({ wa: "", sms: "", ms: "", hours: "", addr: "", delivery: "", pay: "", note: "", inStock: true, offCats: [], faqs: [], autoOff: [], asked: {}, inbox: [], ...(S.store?.shop || {}) });
   async function saveShop(sh, quiet) {
@@ -2953,7 +3024,8 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       ["What do you sell?", "Menu?", "Ano meron kayo?"], cats.length ? L(`Meron kami: ${cats.join(", ")}. Makikita ang lahat at presyo sa page na ito.`, `We have ${cats.join(", ")}. See everything with prices on this page.`) : "");
     return out.filter((f) => !(sh.autoOff || []).includes(f.id));
   }
-  const allFaqs = (sh) => [...autoFaqs(sh), ...(sh.faqs || []).filter((f) => f.q && f.a)].map((f) => ({ ...f, asked: (sh.asked || {})[f.id] || 0 }));
+  // customers' own wording, learned when the owner confirms an answer, is added to that answer's questions
+  const allFaqs = (sh) => [...autoFaqs(sh).map((f) => ({ ...f, alt: [...(f.alt || []), ...((sh.autoAlt || {})[f.id] || [])] })), ...(sh.faqs || []).filter((f) => f.q && f.a)].map((f) => ({ ...f, asked: (sh.asked || {})[f.id] || 0 }));
   function shopProducts(sh) {
     const C = storeCfg(), off = new Set(sh.offCats || []), stockless = C.biz === "service" || C.biz === "coffee" || C.food;
     return activeProducts().filter((p) => p.price > 0 && !off.has(p.category || "Other") && (!sh.inStock || stockless || stockOf(p.id) > 0)).slice(0, 400);
@@ -2981,7 +3053,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     return out.length ? out : null;
   }
   function viewShop() {
-    const sh = shopOf(), C = storeCfg();
+    loadShopAi(); const sh = shopOf(), C = storeCfg();
     const field = (k, label, ph, type) => h("label", { class: "f" }, label, h(type === "area" ? "textarea" : "input", { id: "shop-" + k, value: sh[k] || "", placeholder: ph || "", rows: type === "area" ? 2 : null, maxlength: 300, oninput: (e) => { sh[k] = e.target.value.trim(); } }));
     const cats = [...new Set(activeProducts().map((p) => p.category || "Other"))].sort(), off = new Set(sh.offCats || []);
     const linkOut = h("div", { class: "grid", id: "shopLinkOut", style: "gap:8px" });
@@ -3000,18 +3072,24 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       btn.disabled = false; toast(L("Handa na ang link ng shop", "Shop link ready")); };
     // ----- try the chat as a customer would
     const tryOut = h("div", { class: "grid", style: "gap:6px" }), tryIn = h("input", { id: "shopTry", placeholder: L("hal. magkano ang kape? / bukas ba kayo bukas?", "e.g. how much is coffee? / are you open tomorrow?") });
-    const answerNode = (r) => r.kind === "faq" ? h("div", {}, h("div", { class: "small muted", text: L("Sagot:", "Answer:") }), h("div", { text: r.faq.a }))
+    const answerNode = (r) => r.kind === "smalltalk" ? h("div", { class: "small", text: r.intent === "thanks" ? L("Sagot: “Walang anuman!”", "Answer: “You're welcome!”") : L("Sagot: bati pabalik", "Answer: a greeting back") })
+      : r.kind === "human" ? h("div", { class: "note small", style: "margin:0", text: L("Gusto ng customer ng tao → ipapasa agad sa iyo.", "The customer wants a person → passed to you right away.") })
+      : r.kind === "faq" ? h("div", {}, h("div", { class: "small muted", text: L("Sagot:", "Answer:") }), h("div", { text: r.faq.a }))
       : r.kind === "product" ? h("div", {}, h("div", { class: "small muted", text: L("Presyo:", "Price:") }), r.products.map((p) => h("div", { text: `${p.n} — ${peso(p.p)}` })))
         : h("div", { class: "note small", style: "margin:0", text: L("Hindi sigurado ang 3 engine → ipapasa sa iyo ang tanong (tao ang huling sasagot).", "The 3 engines are not sure → the question is passed to you (a person answers last).") });
-    const engLine = (r) => h("div", { class: "muted small", text: `Topic ${Math.round(r.engines.topic * 100)}% · Words ${Math.round(r.engines.word * 100)}% · Product ${Math.round(r.engines.product * 100)}%` });
-    const runTry = () => { const q = tryIn.value.trim(); if (!q) return; const r = KelsonFAQ.answer(q, allFaqs(sh), engineProducts(sh)); tryOut.replaceChildren(answerNode(r), engLine(r)); };
+    const INTENT_NAME = { hours: "hours", location: "location", delivery: "delivery", payment: "payment", credit: "credit", price: "price", availability: "in stock?", order: "order", booking: "booking", contact: "contact", menu: "menu", returns: "return / damaged", discount: "discount", wholesale: "wholesale", wifi: "wifi", parking: "parking", dine_in: "seating", greeting: "greeting", thanks: "thanks", human: "wants a person", other: "not about the store" };
+    const engLine = (r) => h("div", { class: "muted small", text: (r.intent ? `AI: “${INTENT_NAME[r.intent] || r.intent}” ${Math.round(r.intentP * 100)}% · ` : "") + (r.engines.meaning != null ? `Meaning ${Math.round(r.engines.meaning * 100)}%` : `Topic ${Math.round((r.engines.topic || 0) * 100)}%`) + ` · Words ${Math.round(r.engines.word * 100)}% · Product ${Math.round(r.engines.product * 100)}%` });
+    const runTry = () => { const q = tryIn.value.trim(); if (!q) return; const r = KelsonFAQ.answer(q, allFaqs(sh), engineProducts(sh), { ai: shopAi }); tryOut.replaceChildren(answerNode(r), engLine(r)); };
     tryIn.addEventListener("keydown", (e) => { if (e.key === "Enter") runTry(); });
     // ----- customer messages the chat passed on: paste, get a reply, teach it
     const inbox = sh.inbox || [], open = inbox.filter((x) => x.status === "open");
     const pasteIn = h("textarea", { id: "shopPaste", rows: 3, placeholder: L("I-paste dito ang mensahe ng customer (tanong o order)", "Paste a customer's message here (a question or an order)") });
     const pasteOut = h("div", { class: "grid", style: "gap:8px" });
     const teach = async (q, a, faqId, done) => {
-      if (faqId) { sh.asked = { ...(sh.asked || {}), [faqId]: ((sh.asked || {})[faqId] || 0) + 1 }; }
+      if (faqId) { sh.asked = { ...(sh.asked || {}), [faqId]: ((sh.asked || {})[faqId] || 0) + 1 };
+        const own = (sh.faqs || []).find((f) => f.id === faqId), learnQ = q.slice(0, 200);
+        if (own) { if (!(own.alt || []).includes(learnQ) && KelsonFAQ.norm(learnQ) !== KelsonFAQ.norm(own.q)) own.alt = [...(own.alt || []), learnQ].slice(-12); }
+        else { const prev = (sh.autoAlt || {})[faqId] || []; if (!prev.includes(learnQ)) sh.autoAlt = { ...(sh.autoAlt || {}), [faqId]: [...prev, learnQ].slice(-12) }; } }
       else if (a) { sh.faqs = [...(sh.faqs || []), { id: uid(), q, a, at: new Date().toISOString() }]; faqId = sh.faqs[sh.faqs.length - 1].id; sh.asked = { ...(sh.asked || {}), [faqId]: 1 }; }
       const solved = !!(faqId || done); // an answer also closes the same question asked before
       sh.inbox = [...(sh.inbox || []).map((x) => (solved && x.status === "open" && KelsonFAQ.similar(x.q, q) >= 0.55 ? { ...x, status: "done", faqId: faqId || null } : x)), { id: uid(), q, at: new Date().toISOString(), status: solved ? "done" : "open", faqId: faqId || null }];
@@ -3027,9 +3105,9 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
           h("button", { class: "btn primary", id: "orderToSell", disabled: !found.length || null, onclick: () => { cart.lines = []; for (const o of found) cart.lines.push({ productId: o.p.id, qty: String(o.qty) }); go("sell"); } }, L("Ilagay sa Benta", "Put it in Sell"))));
         return;
       }
-      const q = stripMsg(raw), r = KelsonFAQ.answer(q, allFaqs(sh), engineProducts(sh));
+      const q = stripMsg(raw), r = KelsonFAQ.answer(q, allFaqs(sh), engineProducts(sh), { ai: shopAi });
       const reply = r.kind === "faq" ? r.faq.a : r.kind === "product" ? r.products.map((p) => `${p.n} — ${peso(p.p)}`).join("\n") : "";
-      const ans = h("textarea", { id: "shopAnswer", rows: 3, value: reply, placeholder: L("Isulat ang sagot mo", "Write your answer") });
+      const ans = h("textarea", { id: "shopAnswer", rows: 3, placeholder: L("Isulat ang sagot mo", "Write your answer") }); ans.value = reply; // a textarea shows .value, not the attribute
       pasteOut.replaceChildren(h("div", { class: "card grid", style: "gap:8px" },
         h("div", { class: "small" }, h("b", { text: L("Tanong: ", "Question: ") }), q), engLine(r),
         reply ? h("div", { class: "small muted", text: L("Mungkahing sagot (puwedeng baguhin):", "Suggested answer (you can change it):") }) : h("div", { class: "note small", style: "margin:0", text: L("Bagong tanong — ikaw ang sasagot. Matututo ang chat sa sagot mo.", "A new question — you answer it. The chat learns from your answer.") }),
@@ -3073,7 +3151,8 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
         groups.length ? h("div", { class: "grid", style: "gap:6px" }, h("b", { text: L(`Problemang sasagutin (${open.length})`, `Questions to answer (${open.length})`) }),
           h("ul", { class: "list" }, groups.slice(0, 12).map((g) => h("li", { style: "cursor:pointer", onclick: () => { pasteIn.value = g[0].q; runPaste(); pasteIn.scrollIntoView({ block: "center" }); } },
             h("span", { class: "grow", text: g[0].q }), g.length > 1 ? h("span", { class: "chip credit", text: L(`${g.length}× tinanong`, `asked ${g.length}×`) }) : null)))) : null),
-      h("div", { class: "card grid", id: "tryCard" }, h("h2", { text: L("4 · Subukan ang chat", "4 · Try the chat") }), h("div", { class: "toolbar" }, tryIn, h("button", { class: "btn", id: "shopTryGo", onclick: runTry }, L("Itanong", "Ask"))), tryOut),
+      h("div", { class: "card grid", id: "tryCard" }, h("h2", { text: L("4 · Subukan ang chat", "4 · Try the chat") }),
+        h("div", { class: "small", id: "aiState", text: shopAiState === "ready" ? `🧠 KELSON AI: ${L("handa", "ready")} · ${L("tama sa", "right on")} ${shopAi.accuracy}% ${L("ng mga tanong sa test", "of test questions")} · ${L("sa phone lang tumatakbo", "runs on this phone only")}` : shopAiState === "failed" ? L("🧠 KELSON AI: hindi na-load — gumagana pa rin ang ibang engine", "🧠 KELSON AI: could not load — the other engines still answer") : L("🧠 KELSON AI: nilo-load (mga 1 MB, isang beses lang)…", "🧠 KELSON AI: loading (about 1 MB, once)…") }), h("div", { class: "toolbar" }, tryIn, h("button", { class: "btn", id: "shopTryGo", onclick: runTry }, L("Itanong", "Ask"))), tryOut),
       C.lvm ? null : h("div", { class: "muted small", text: L("Para sa uring ito ng negosyo, nakatago ang shelf photo at shelf check (hindi kailangan ang LVM).", "For this business type, shelf photos and the shelf check are hidden (no LVM needed).") }));
   }
 

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Online shop</title>
+<meta name="description" content="Order from this store and ask questions. Made with KELSON.">
+<meta property="og:title" content="Online shop">
+<meta property="og:description" content="See the products and prices, order by chat, and ask questions any time.">
+<meta name="theme-color" content="#0f766e">
+<meta name="referrer" content="no-referrer">
+<style>
+  :root { --bg:#f6f7f5; --card:#fff; --ink:#18201d; --muted:#5d6b66; --line:#dde3e0; --accent:#0f766e; --accent-ink:#fff; --soft:#e6f3f1; --bad:#b42318; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f1513; --card:#18201d; --ink:#e8eeeb; --muted:#9aa9a3; --line:#2a3531; --accent:#2dd4bf; --accent-ink:#06201c; --soft:#123330; --bad:#f97066; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Nastaliq Urdu",sans-serif; padding-bottom:90px; }
+  [dir=rtl] body { text-align:right; }
+  header { background:var(--accent); color:var(--accent-ink); padding:18px 16px 14px; }
+  header h1 { margin:0; font-size:1.35rem; }
+  header .sub { opacity:.9; font-size:.9rem; margin-top:4px; }
+  .wrap { max-width:900px; margin:0 auto; padding:0 16px; }
+  .bar { display:flex; gap:8px; align-items:center; margin:12px 0; flex-wrap:wrap; }
+  input, textarea, select { font:inherit; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; width:100%; }
+  button { font:inherit; cursor:pointer; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--ink); padding:9px 14px; }
+  button.primary { background:var(--accent); color:var(--accent-ink); border-color:transparent; font-weight:600; }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  .chips { display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; }
+  .chip { white-space:nowrap; padding:6px 12px; border-radius:999px; font-size:.9rem; }
+  .chip[aria-pressed=true] { background:var(--accent); color:var(--accent-ink); border-color:transparent; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+  .p { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:10px; display:grid; gap:6px; align-content:start; }
+  .p .img { aspect-ratio:1; border-radius:10px; background:var(--soft); display:grid; place-items:center; font-weight:700; font-size:1.6rem; color:var(--accent); overflow:hidden; }
+  .p .img img { width:100%; height:100%; object-fit:contain; background:#fff; }
+  .p .n { font-size:.92rem; line-height:1.25; }
+  .p .pr { font-weight:700; }
+  .qty { display:flex; align-items:center; gap:6px; }
+  .qty button { padding:4px 12px; }
+  .muted { color:var(--muted); }
+  .small { font-size:.85rem; }
+  .empty { text-align:center; color:var(--muted); padding:30px 0; }
+  .cartbar { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-top:1px solid var(--line); padding:10px 16px calc(10px + env(safe-area-inset-bottom)); display:flex; gap:8px; align-items:center; }
+  .cartbar .t { margin-inline-end:auto; }
+  .fab { position:fixed; inset-inline-end:16px; bottom:84px; border-radius:999px; padding:12px 18px; box-shadow:0 4px 14px rgba(0,0,0,.18); }
+  dialog { border:0; border-radius:16px; padding:0; width:min(560px,calc(100% - 24px)); max-height:calc(100% - 40px); background:var(--card); color:var(--ink); }
+  dialog::backdrop { background:rgba(0,0,0,.45); }
+  .dh { display:flex; align-items:center; gap:8px; padding:14px 16px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--card); }
+  .dh h2 { margin:0; font-size:1.1rem; margin-inline-end:auto; }
+  .db { padding:14px 16px; display:grid; gap:10px; }
+  .msgs { display:grid; gap:8px; max-height:50vh; overflow-y:auto; padding:2px; }
+  .m { padding:9px 12px; border-radius:14px; max-width:85%; white-space:pre-wrap; }
+  .m.me { background:var(--accent); color:var(--accent-ink); justify-self:end; }
+  .m.bot { background:var(--soft); justify-self:start; }
+  .row { display:flex; gap:8px; }
+  .contact { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; }
+  .contact a { display:block; text-align:center; text-decoration:none; padding:10px; border-radius:10px; background:var(--accent); color:var(--accent-ink); font-weight:600; }
+  .line { display:flex; justify-content:space-between; gap:8px; }
+  .err { color:var(--bad); }
+  footer { text-align:center; padding:24px 16px; }
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1 id="sname">…</h1><div class="sub" id="ssub"></div></div></header>
+<main class="wrap" id="main"><p class="empty">Loading…</p></main>
+<footer class="muted small" id="foot"></footer>
+<button class="fab primary" id="askBtn" hidden></button>
+<div class="cartbar" id="cartbar" hidden><span class="t"><b id="ctotal"></b> <span class="muted small" id="ccount"></span></span><button class="primary" id="orderBtn"></button></div>
+<dialog id="dlg"><div class="dh"><h2 id="dt"></h2><button id="dclose" aria-label="Close">✕</button></div><div class="db" id="dbody"></div></dialog>
+<script src="faq.js"></script>
+<script src="shop.js"></script>
+</body>
+</html>

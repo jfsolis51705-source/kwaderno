@@ -115,5 +115,5 @@
     const w = hit / Math.max(ta.length, tb.length), t = pa.size || pb.size ? tp / new Set([...pa, ...pb]).size : 0;
     return Math.max(w, 0.5 * w + 0.5 * t);
   }
-  root.KelsonFAQ = { answer, topics, similar, findProducts, norm, TOPICS };
+  root.KelsonFAQ = { answer, topics, similar, findProducts, norm, TOPICS, AI_TOPIC, TOPIC_AI };
 })(typeof window !== "undefined" ? window : globalThis);

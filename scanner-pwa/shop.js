@@ -89,7 +89,7 @@
     body.insertBefore(addr, body.children[3]);
     redraw(); openDlg(t.yourOrder, body);
   }
-  function faqs() { return (Array.isArray(D.f) ? D.f : []).map((f) => ({ q: str(f.q, 200), a: str(f.a, 800), alt: Array.isArray(f.alt) ? f.alt.map((x) => str(x, 200)) : [], topic: str(f.topic, 20) })).filter((f) => f.q && f.a); }
+  function faqs() { return (Array.isArray(D.f) ? D.f : []).map((f) => ({ q: str(f.q, 200), a: str(f.a, 800), alt: Array.isArray(f.alt) ? f.alt.map((x) => str(x, 200)) : [], topic: str(f.topic, 20), intent: str(f.intent, 20) || undefined })).filter((f) => f.q && f.a); }
   // KELSON meaning model: a small neural network that runs on this phone (about 1 MB, loaded once when the chat opens)
   let ai = null; const loadAi = () => (window.KelsonMeaning ? KelsonMeaning.get("kelson-meaning.json").then((m) => { ai = m; }) : Promise.resolve());
   function openChat() { loadAi();

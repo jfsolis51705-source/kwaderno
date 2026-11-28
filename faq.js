@@ -51,7 +51,7 @@
     return 0.6 * (hit / (tot || 1)) + 0.4 * (back / qt.length);
   }
   /** Engine 3: products named in the question. */
-  function findProducts(q, products) {
+  function findProducts(q, products, max) {
     const qt = toks(q).flatMap((w) => (ALIAS[w] ? [w, ...ALIAS[w].split(" ")] : [w])); if (!qt.length) return [];
     const out = [];
     for (const p of products || []) {
@@ -61,7 +61,7 @@
       const score = hit / Math.min(pt.length, 3);
       if (strong && score >= 0.5) out.push({ p, score: Math.min(1, score) });
     }
-    return out.sort((a, b) => b.score - a.score).slice(0, 4);
+    return out.sort((a, b) => b.score - a.score).slice(0, max || 4);
   }
   function build(faqs) {
     const items = (faqs || []).filter((f) => f && f.q && f.a).map((f) => { const all = [f.q, ...(f.alt || [])].join(" "); return { f, t: toks(all), tp: new Set([...topics(all), ...(f.topic ? [f.topic] : [])]) }; });
@@ -115,5 +115,5 @@
     const w = hit / Math.max(ta.length, tb.length), t = pa.size || pb.size ? tp / new Set([...pa, ...pb]).size : 0;
     return Math.max(w, 0.5 * w + 0.5 * t);
   }
-  root.KelsonFAQ = { answer, topics, similar, findProducts, norm, TOPICS, AI_TOPIC, TOPIC_AI };
+  root.KelsonFAQ = { answer, topics, similar, findProducts, norm, toks, ALIAS, TOPICS, AI_TOPIC, TOPIC_AI };
 })(typeof window !== "undefined" ? window : globalThis);

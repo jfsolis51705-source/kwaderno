@@ -553,6 +553,110 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
 <button class="btn layout-toggle" id="layoutToggle" type="button" hidden></button>
 
 <script>
+/* KELSON customer chat engine — runs fully offline, no AI, nothing is sent anywhere.
+ * Three engines answer a customer's question:
+ *   1. Topic engine: finds what the question is about (hours, place, delivery, payment, price…) in English, Tagalog and Urdu.
+ *   2. Word engine: compares the words with each saved question, forgiving spelling mistakes (letter-group matching).
+ *   3. Product engine: finds products from the store's list and answers with the price.
+ * When none is sure, the question goes to the owner (a person answers last).
+ * The same file is used by the shop page and copied into the KELSON app. */
+(function (root) {
+  "use strict";
+  const norm = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
+  const TOPICS = {
+    hours: ["open", "opens", "opening", "close", "closes", "closing", "closed", "hours", "what time", "oras", "anong oras", "bukas", "sarado", "sara", "kailan", "schedule", "today", "sunday", "linggo", "holiday", "khula", "khuli", "band", "waqt", "timing", "کھلا", "کھلی", "بند", "وقت", "ٹائم"],
+    where: ["where", "address", "location", "located", "place", "direction", "directions", "map", "landmark", "saan", "nasaan", "lugar", "kahan", "pata", "jagah", "کہاں", "پتہ", "جگہ"],
+    deliver: ["deliver", "delivery", "deliveries", "ship", "shipping", "courier", "rider", "fee", "hatid", "ihatid", "padala", "pahatid", "dala", "pickup", "pick up", "pohncha", "پہنچا", "ڈیلیوری", "ڈلیوری"],
+    pay: ["pay", "payment", "payments", "paying", "cash", "ewallet", "e wallet", "wallet", "bank", "transfer", "card", "cod", "bayad", "magbayad", "pambayad", "adayegi", "ادائیگی", "نقد", "ادھار", "credit", "utang", "installment", "hulugan"],
+    price: ["price", "prices", "how much", "cost", "costs", "magkano", "presyo", "halaga", "kitna", "kitne", "kitni", "qeemat", "rate", "قیمت", "کتنا", "کتنے", "کتنی"],
+    have: ["have", "available", "availability", "stock", "in stock", "sold out", "meron", "mayroon", "may", "wala", "ubos", "hai", "milta", "milega", "ہے", "ملتا", "ملے", "دستیاب"],
+    order: ["order", "buy", "purchase", "reserve", "book", "booking", "appointment", "bili", "bumili", "bibili", "pabili", "magpa", "kharid", "mangwana", "آرڈر", "خرید", "بکنگ"],
+    contact: ["contact", "call", "phone", "number", "text", "message", "chat", "tawag", "tumawag", "numero", "raabta", "رابطہ", "فون", "نمبر"],
+    menu: ["menu", "sell", "selling", "products", "items", "catalog", "list", "offer", "services", "service", "benta", "tinda", "paninda", "ano meron", "مینو", "سروس", "چیزیں"],
+    returns: ["return", "refund", "exchange", "warranty", "damaged", "broken", "palit", "papalitan", "sira", "wapas", "badal", "واپس", "بدل", "خراب"],
+  };
+  const INTENT = new Set(["have", "price", "order"]);
+  const STOP = new Set("a an the is are am do does did you your we our i me my to of in on at for and or it this that can could would will please po ba ang ng sa na mga ko mo ka ako ikaw kayo ninyo nyo din rin lang naman yung yun ay kay hello hi good morning hey sir maam ma am kya hai ka ki ke se ko main aap ap".split(" "));
+  const toks = (s) => norm(s).split(" ").filter((w) => w && !STOP.has(w));
+  const grams = (w) => { const s = ` ${w} `, g = new Set(); for (let i = 0; i < s.length - 2; i++) g.add(s.slice(i, i + 3)); return g; };
+  const gsim = (a, b) => { if (a === b) return 1; const A = grams(a), B = grams(b); let n = 0; for (const x of A) if (B.has(x)) n++; return n / (A.size + B.size - n || 1); };
+  const lev = (a, b, max) => { if (Math.abs(a.length - b.length) > max) return max + 1; let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) { const cur = [i]; let low = i; for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (cur[j] < low) low = cur[j]; } if (low > max) return max + 1; prev = cur; } return prev[b.length]; };
+  // one word against another: exact 1; one typo in a short word or two in a long word ≈ 0.7; else letter-group likeness
+  const wsim = (x, w) => { if (x === w) return 1; const m = Math.min(x.length, w.length); if (m < 3) return 0;
+    const d = lev(x, w, m >= 6 ? 2 : 1); if (d <= (m >= 6 ? 2 : 1) && x[0] === w[0]) return 0.75; if (x.length > 3 && w.length > 3 && (x.startsWith(w) || w.startsWith(x))) return 0.7; return m >= 4 ? gsim(x, w) : 0; };
+  const fuzzyHas = (list, w) => { let best = 0; for (const x of list) { const s = wsim(x, w); if (s > best) best = s; if (best === 1) break; } return best; };
+  const ALIAS = { coke: "coca cola", softdrink: "soft drink", sopdrinks: "soft drink", ciggy: "cigarette", yosi: "cigarette", load: "prepaid load", kape: "coffee", chai: "tea", pandesal: "pan de sal" };
+  /** Engine 1: which topics a text is about. */
+  function topics(text) {
+    const t = ` ${norm(text)} `, words = t.trim().split(" "), out = new Set();
+    for (const [k, list] of Object.entries(TOPICS)) for (const p of list) {
+      const n = norm(p); if (!n) continue;
+      if (t.includes(` ${n} `) || (!n.includes(" ") && n.length >= 4 && fuzzyHas(words, n) >= 0.7)) { out.add(k); break; }
+    }
+    return out;
+  }
+  /** Engine 2: word likeness, forgiving typos; rare words count more. */
+  function wordScore(qt, ft, idf) {
+    if (!qt.length || !ft.length) return 0; let hit = 0, tot = 0;
+    for (const w of ft) { const wt = idf(w); tot += wt; const s = fuzzyHas(qt, w); if (s >= 0.5) hit += wt * s; }
+    let back = 0; for (const w of qt) if (fuzzyHas(ft, w) >= 0.5) back++;
+    return 0.6 * (hit / (tot || 1)) + 0.4 * (back / qt.length);
+  }
+  /** Engine 3: products named in the question. */
+  function findProducts(q, products) {
+    const qt = toks(q).flatMap((w) => (ALIAS[w] ? [w, ...ALIAS[w].split(" ")] : [w])); if (!qt.length) return [];
+    const out = [];
+    for (const p of products || []) {
+      const pt = toks(p.n).filter((w) => w.length >= 3 && !/^\d/.test(w)); if (!pt.length) continue;
+      let hit = 0, strong = false;
+      for (const w of pt) { const s = fuzzyHas(qt, w); if (s >= 0.55) { hit += s; if (w.length >= 4) strong = true; } }
+      const score = hit / Math.min(pt.length, 3);
+      if (strong && score >= 0.5) out.push({ p, score: Math.min(1, score) });
+    }
+    return out.sort((a, b) => b.score - a.score).slice(0, 4);
+  }
+  function build(faqs) {
+    const items = (faqs || []).filter((f) => f && f.q && f.a).map((f) => { const all = [f.q, ...(f.alt || [])].join(" "); return { f, t: toks(all), tp: new Set([...topics(all), ...(f.topic ? [f.topic] : [])]) }; });
+    const df = new Map(); for (const it of items) for (const w of new Set(it.t)) df.set(w, (df.get(w) || 0) + 1);
+    const N = items.length || 1, idf = (w) => Math.log(1 + N / (df.get(w) || 0.5));
+    return { items, idf };
+  }
+  /** Answer one question. Returns {kind:"faq"|"product"|"none", faq, products, score, engines}. */
+  function answer(q, faqs, products, opts) {
+    const o = opts || {}, idx = build(faqs), qt = toks(q), qtp = topics(q);
+    let best = null;
+    for (const it of idx.items) {
+      // "have", "price" and "order" say what the customer wants to do, not what about: only subject topics are compared
+      const qs = [...qtp].filter((x) => !INTENT.has(x)), fs = [...it.tp].filter((x) => !INTENT.has(x));
+      let inter = 0; for (const x of qs) if (fs.includes(x)) inter++;
+      const uni = new Set([...qs, ...fs]).size;
+      const topic = uni ? inter / uni : 0, word = wordScore(qt, it.t, idx.idf);
+      const score = Math.max(topic * 0.6 + word * 0.4, word * 0.85, inter ? 0.42 + 0.2 * word : 0);
+      if (!best || score > best.score) best = { it, score, topic, word };
+    }
+    const prods = findProducts(q, products);
+    const wantsProduct = qtp.has("price") || qtp.has("have") || qtp.has("order") || !qtp.size;
+    const engines = { topic: best ? +best.topic.toFixed(2) : 0, word: best ? +best.word.toFixed(2) : 0, product: prods[0] ? +prods[0].score.toFixed(2) : 0 };
+    const sure = o.sure || 0.4;
+    if (prods.length && (wantsProduct || !best || best.score < sure + 0.15)) return { kind: "product", products: prods.map((x) => x.p), score: prods[0].score, engines };
+    if (best && best.score >= sure) return { kind: "faq", faq: best.it.f, score: best.score, engines };
+    if ((qtp.has("price") || qtp.has("have")) && qt.length) return { kind: "none", reason: "product", score: 0, engines };
+    return { kind: "none", score: best ? best.score : 0, engines };
+  }
+  /** How alike two questions are (0..1): used to group questions customers keep asking. */
+  function similar(a, b) {
+    const ta = toks(a), tb = toks(b), pa = topics(a), pb = topics(b); if (!ta.length || !tb.length) return 0;
+    let hit = 0; for (const w of ta) if (fuzzyHas(tb, w) >= 0.55) hit++;
+    let tp = 0; for (const x of pa) if (pb.has(x)) tp++;
+    const w = hit / Math.max(ta.length, tb.length), t = pa.size || pb.size ? tp / new Set([...pa, ...pb]).size : 0;
+    return Math.max(w, 0.5 * w + 0.5 * t);
+  }
+  root.KelsonFAQ = { answer, topics, similar, findProducts, norm, TOPICS };
+})(typeof window !== "undefined" ? window : globalThis);
+</script>
+<script>
 (() => {
   "use strict";
   // ---------- tiny helpers ----------
@@ -2459,6 +2563,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     if (sub === "attendance") return viewAttendance();
     if (sub === "branches") return viewBranches();
     if (sub === "bills") return viewBills();
+    if (sub === "shop") return viewShop();
     const t = todayKey();
     const today = S.sales.filter((s) => !s.voided && dayKey(s.at) === t);
     const sum = (arr, f) => arr.reduce((a, x) => a + f(x), 0);
@@ -2507,10 +2612,11 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
         appTile("Reports", IC.reports, "var(--good)", () => go("reports")),
         appTile("Expiry", IC.expiry, "var(--warn)", () => go("products", "expiry"), expired + soon),
         appTile("Smart tips", IC.tips, "var(--accent)", () => go("home", "tips"), T?.count || 0),
-        !S.owner ? appTile("Shelf photo", IC.photo, "var(--s2)", () => go("home", "shelf")) : null,
+        !S.owner && storeCfg().lvm ? appTile("Shelf photo", IC.photo, "var(--s2)", () => go("home", "shelf")) : null,
+        appTile(L("Online shop at chat", "Online shop & chat"), "M4 7h16l-1.5 11a2 2 0 0 1-2 1.7H7.5a2 2 0 0 1-2-1.7L4 7zM9 7V5a3 3 0 0 1 6 0v2M8 12h8", "var(--accent)", () => go("home", "shop"), (S.store?.shop?.inbox || []).filter((x) => x.status === "open").length),
         appTile("Add product", IC.add, "var(--s3)", () => go("products", "new")),
         appTile(L("Setting ng tindahan", "Store settings"), "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z", "var(--muted)", () => go("home", "settings")))),
-      aiCard(), tipsCard(), shelfCard(),
+      aiCard(), tipsCard(), storeCfg().lvm ? shelfCard() : null,
       h("div", { class: "grid two" },
         h("div", { class: "card" }, h("div", { style: "display:flex;justify-content:space-between;align-items:baseline;gap:8px" }, h("h2", { text: "Recent sales" }), h("button", { class: "btn sm", onclick: () => go("home", "history") }, "All ›")),
           recent.length ? h("ul", { class: "list" }, recent.map((s) => h("li", { style: "cursor:pointer", onclick: () => showReceipt(s) },
@@ -2823,6 +2929,154 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   }
 
 
+  // ---------- ONLINE SHOP LINK + CUSTOMER CHAT (3 offline engines, owner answers last) ----------
+  // The shop link carries the store's own list and answers inside the link (after the #), so the page needs no server
+  // and KELSON never sees the customers. Orders and unanswered questions go to the owner by chat or SMS.
+  const SHOP_KEEP = 200; let lastShopLink = null; // the last link made, shown again after the page redraws
+  const shopOf = () => ({ wa: "", sms: "", ms: "", hours: "", addr: "", delivery: "", pay: "", note: "", inStock: true, offCats: [], faqs: [], autoOff: [], asked: {}, inbox: [], ...(S.store?.shop || {}) });
+  async function saveShop(sh, quiet) {
+    try { await write("store/profile", { ...S.store, shop: { ...sh, inbox: (sh.inbox || []).slice(-SHOP_KEEP) }, updatedAt: new Date().toISOString() }); if (!quiet) toast(L("Na-save", "Saved")); return true; }
+    catch (e) { toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || "")); return false; }
+  }
+  function autoFaqs(sh) {
+    const out = [], C = storeCfg(), add = (id, topic, q, alt, a) => { if (a) out.push({ id: "auto-" + id, auto: true, topic, q, alt, a }); };
+    const cats = [...new Set(shopProducts(sh).map((p) => p.category || "Other"))].slice(0, 8);
+    add("hours", "hours", L("Anong oras kayo bukas?", "What time are you open?"), ["What time are you open?", "Anong oras kayo bukas?", "Aap kab khulte hain?"], sh.hours && L(`Bukas kami ${sh.hours}.`, `We are open ${sh.hours}.`));
+    add("where", "where", L("Saan kayo matatagpuan?", "Where are you located?"), ["Where are you located?", "Saan kayo?", "Aap kahan hain?"], sh.addr && L(`Nandito kami: ${sh.addr}.`, `You can find us at ${sh.addr}.`));
+    add("deliver", "deliver", L("Nagdedeliver ba kayo?", "Do you deliver?"), ["Do you deliver?", "May delivery ba?", "Delivery hai?"], sh.delivery);
+    add("pay", "pay", L("Paano magbayad?", "How can I pay?"), ["How can I pay?", "Paano magbayad?", "Adayegi kaise karein?"], sh.pay);
+    add("order", "order", L("Paano umorder?", "How do I order?"), ["How do I order?", "Paano umorder?", "Order kaise karein?"],
+      L("Idagdag ang gusto mo sa page na ito at i-tap ang “Ipadala ang order”. Kukumpirmahin namin sa chat.", "Add what you want on this page and tap “Send order”. We confirm by chat."));
+    add("contact", "contact", L("Paano kayo makokontak?", "How can I contact you?"), ["How can I contact you?", "Ano number niyo?", "Number kya hai?"],
+      [sh.wa && "WhatsApp " + sh.wa, sh.sms && "SMS " + sh.sms, sh.ms && "Messenger " + sh.ms].filter(Boolean).join(" · "));
+    add("menu", "menu", C.biz === "coffee" ? L("Ano ang menu?", "What is on the menu?") : C.biz === "service" ? L("Anong serbisyo ang meron kayo?", "What services do you offer?") : L("Ano ang tinda ninyo?", "What do you sell?"),
+      ["What do you sell?", "Menu?", "Ano meron kayo?"], cats.length ? L(`Meron kami: ${cats.join(", ")}. Makikita ang lahat at presyo sa page na ito.`, `We have ${cats.join(", ")}. See everything with prices on this page.`) : "");
+    return out.filter((f) => !(sh.autoOff || []).includes(f.id));
+  }
+  const allFaqs = (sh) => [...autoFaqs(sh), ...(sh.faqs || []).filter((f) => f.q && f.a)].map((f) => ({ ...f, asked: (sh.asked || {})[f.id] || 0 }));
+  function shopProducts(sh) {
+    const C = storeCfg(), off = new Set(sh.offCats || []), stockless = C.biz === "service" || C.biz === "coffee" || C.food;
+    return activeProducts().filter((p) => p.price > 0 && !off.has(p.category || "Other") && (!sh.inStock || stockless || stockOf(p.id) > 0)).slice(0, 400);
+  }
+  const b64uOf = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+  async function shopLink(sh) {
+    const prods = shopProducts(sh), cats = [...new Set(prods.map((p) => p.category || "Other"))].sort();
+    const photo = (p) => { const u = p.photo?.url; return typeof u === "string" && /^https:\/\//.test(u) ? u : 0; };
+    const c = COUNTRIES[storeCountry()];
+    const body = { v: 1, n: S.store.name || "Store", b: brand, c: storeCountry(), lg: lang, k: storeCfg().biz, cur: c.cur, loc: c.loc,
+      ct: { wa: sh.wa || "", sms: sh.sms || "", ms: sh.ms || "" }, h: sh.hours || "", ad: sh.addr || "", dl: sh.delivery || "", py: sh.pay || "", nt: sh.note || "",
+      cats, p: prods.map((p) => [p.name, p.price, cats.indexOf(p.category || "Other"), photo(p), p.unit || "pc"]),
+      f: allFaqs(sh).sort((a, b) => b.asked - a.asked).map((f) => ({ q: f.q, a: f.a, alt: f.alt || undefined, topic: f.topic || undefined })) };
+    const json = JSON.stringify(body); let packed;
+    try { const buf = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer(); packed = "z" + b64uOf(new Uint8Array(buf)); }
+    catch { packed = "j" + b64uOf(new TextEncoder().encode(json)); }
+    return { url: SCANNER_URL() + "shop.html#" + packed, products: prods.length, faqs: body.f.length };
+  }
+  const engineProducts = (sh) => shopProducts(sh).map((p) => ({ n: p.name, p: p.price, id: p.id }));
+  const stripMsg = (t) => String(t || "").replace(/^\s*❓[^\n]*:\s*\n?/u, "").trim();
+  function parseOrder(text) {
+    if (!/🛒|online shop/i.test(text)) return null;
+    const out = []; for (const line of String(text).split(/\n/)) { const m = line.match(/^\s*•\s*(\d+(?:\.\d+)?)\s*×\s*(.+?)\s+—/); if (!m) continue;
+      const p = activeProducts().find((x) => x.name === m[2].trim()) || activeProducts().find((x) => x.name.toLowerCase() === m[2].trim().toLowerCase()); out.push({ qty: Number(m[1]), name: m[2].trim(), p }); }
+    return out.length ? out : null;
+  }
+  function viewShop() {
+    const sh = shopOf(), C = storeCfg();
+    const field = (k, label, ph, type) => h("label", { class: "f" }, label, h(type === "area" ? "textarea" : "input", { id: "shop-" + k, value: sh[k] || "", placeholder: ph || "", rows: type === "area" ? 2 : null, maxlength: 300, oninput: (e) => { sh[k] = e.target.value.trim(); } }));
+    const cats = [...new Set(activeProducts().map((p) => p.category || "Other"))].sort(), off = new Set(sh.offCats || []);
+    const linkOut = h("div", { class: "grid", id: "shopLinkOut", style: "gap:8px" });
+    const drawLink = (r) => linkOut.replaceChildren(
+        h("div", { class: "small", text: L(`Handa na: ${r.products} produkto, ${r.faqs} sagot. Gawin ulit ang link kapag nagbago ang presyo o sagot.`, `Ready: ${r.products} products, ${r.faqs} answers. Make the link again when prices or answers change.`) }),
+        h("input", { id: "shopLink", readonly: true, value: r.url, onfocus: (e) => e.target.select() }),
+        h("div", { class: "toolbar", style: "flex-wrap:wrap;gap:8px" },
+          h("button", { class: "btn primary", onclick: async () => { try { await navigator.clipboard.writeText(r.url); toast(L("Nakopya ang link", "Link copied")); } catch { toast(L("Hindi nakopya", "Couldn't copy")); } } }, L("📋 Kopyahin ang link", "📋 Copy link")),
+          typeof navigator.share === "function" ? h("button", { class: "btn", onclick: async () => { try { await navigator.share({ title: S.store.name, text: L("Umorder at magtanong dito:", "Order and ask us here:"), url: r.url }); } catch { /* closed */ } } }, L("📣 I-post sa social media", "📣 Post to social media")) : null,
+          h("a", { class: "btn", href: r.url, target: "_blank", rel: "noopener" }, L("Buksan ang shop", "Open the shop"))),
+        r.url.length > 7000 ? h("div", { class: "note small", text: L("Mahaba ang link. Itago ang ilang kategorya para umikli.", "The link is long. Hide some categories to make it shorter.") }) : null);
+    if (lastShopLink) drawLink(lastShopLink);
+    const makeLink = async (btn) => { btn.disabled = true;
+      const r = await shopLink(sh); lastShopLink = r; drawLink(r);
+      if (!(await saveShop(sh, true))) { btn.disabled = false; return; }
+      btn.disabled = false; toast(L("Handa na ang link ng shop", "Shop link ready")); };
+    // ----- try the chat as a customer would
+    const tryOut = h("div", { class: "grid", style: "gap:6px" }), tryIn = h("input", { id: "shopTry", placeholder: L("hal. magkano ang kape? / bukas ba kayo bukas?", "e.g. how much is coffee? / are you open tomorrow?") });
+    const answerNode = (r) => r.kind === "faq" ? h("div", {}, h("div", { class: "small muted", text: L("Sagot:", "Answer:") }), h("div", { text: r.faq.a }))
+      : r.kind === "product" ? h("div", {}, h("div", { class: "small muted", text: L("Presyo:", "Price:") }), r.products.map((p) => h("div", { text: `${p.n} — ${peso(p.p)}` })))
+        : h("div", { class: "note small", style: "margin:0", text: L("Hindi sigurado ang 3 engine → ipapasa sa iyo ang tanong (tao ang huling sasagot).", "The 3 engines are not sure → the question is passed to you (a person answers last).") });
+    const engLine = (r) => h("div", { class: "muted small", text: `Topic ${Math.round(r.engines.topic * 100)}% · Words ${Math.round(r.engines.word * 100)}% · Product ${Math.round(r.engines.product * 100)}%` });
+    const runTry = () => { const q = tryIn.value.trim(); if (!q) return; const r = KelsonFAQ.answer(q, allFaqs(sh), engineProducts(sh)); tryOut.replaceChildren(answerNode(r), engLine(r)); };
+    tryIn.addEventListener("keydown", (e) => { if (e.key === "Enter") runTry(); });
+    // ----- customer messages the chat passed on: paste, get a reply, teach it
+    const inbox = sh.inbox || [], open = inbox.filter((x) => x.status === "open");
+    const pasteIn = h("textarea", { id: "shopPaste", rows: 3, placeholder: L("I-paste dito ang mensahe ng customer (tanong o order)", "Paste a customer's message here (a question or an order)") });
+    const pasteOut = h("div", { class: "grid", style: "gap:8px" });
+    const teach = async (q, a, faqId, done) => {
+      if (faqId) { sh.asked = { ...(sh.asked || {}), [faqId]: ((sh.asked || {})[faqId] || 0) + 1 }; }
+      else if (a) { sh.faqs = [...(sh.faqs || []), { id: uid(), q, a, at: new Date().toISOString() }]; faqId = sh.faqs[sh.faqs.length - 1].id; sh.asked = { ...(sh.asked || {}), [faqId]: 1 }; }
+      const solved = !!(faqId || done); // an answer also closes the same question asked before
+      sh.inbox = [...(sh.inbox || []).map((x) => (solved && x.status === "open" && KelsonFAQ.similar(x.q, q) >= 0.55 ? { ...x, status: "done", faqId: faqId || null } : x)), { id: uid(), q, at: new Date().toISOString(), status: solved ? "done" : "open", faqId: faqId || null }];
+      if (await saveShop(sh, true)) { toast(faqId || done ? L("Natuto ang chat ✓", "The chat learned this ✓") : L("Na-save — sagutin mamaya", "Saved — answer it later")); lastRoute = ""; render(); }
+    };
+    const runPaste = () => {
+      const raw = pasteIn.value.trim(); if (!raw) return;
+      const ord = parseOrder(raw);
+      if (ord) {
+        const found = ord.filter((o) => o.p);
+        pasteOut.replaceChildren(h("div", { class: "card grid", style: "gap:6px" }, h("b", { text: L("Order ito", "This is an order") }),
+          ord.map((o) => h("div", { class: "small", text: `${o.qty} × ${o.name}${o.p ? "" : L(" — wala sa listahan", " — not in your list")}` })),
+          h("button", { class: "btn primary", id: "orderToSell", disabled: !found.length || null, onclick: () => { cart.lines = []; for (const o of found) cart.lines.push({ productId: o.p.id, qty: String(o.qty) }); go("sell"); } }, L("Ilagay sa Benta", "Put it in Sell"))));
+        return;
+      }
+      const q = stripMsg(raw), r = KelsonFAQ.answer(q, allFaqs(sh), engineProducts(sh));
+      const reply = r.kind === "faq" ? r.faq.a : r.kind === "product" ? r.products.map((p) => `${p.n} — ${peso(p.p)}`).join("\n") : "";
+      const ans = h("textarea", { id: "shopAnswer", rows: 3, value: reply, placeholder: L("Isulat ang sagot mo", "Write your answer") });
+      pasteOut.replaceChildren(h("div", { class: "card grid", style: "gap:8px" },
+        h("div", { class: "small" }, h("b", { text: L("Tanong: ", "Question: ") }), q), engLine(r),
+        reply ? h("div", { class: "small muted", text: L("Mungkahing sagot (puwedeng baguhin):", "Suggested answer (you can change it):") }) : h("div", { class: "note small", style: "margin:0", text: L("Bagong tanong — ikaw ang sasagot. Matututo ang chat sa sagot mo.", "A new question — you answer it. The chat learns from your answer.") }),
+        ans,
+        h("div", { class: "toolbar", style: "flex-wrap:wrap;gap:8px" },
+          h("button", { class: "btn", onclick: async () => { try { await navigator.clipboard.writeText(ans.value); toast(L("Nakopya — i-paste sa chat", "Copied — paste it in the chat")); } catch { /* ignore */ } } }, L("📋 Kopyahin ang sagot", "📋 Copy answer")),
+          h("button", { class: "btn primary", id: "shopTeach", onclick: () => { const a = ans.value.trim(); if (r.kind === "faq" && a === r.faq.a) return teach(q, "", r.faq.id); if (r.kind === "product" && a === reply) return teach(q, "", "", true); if (!a) return toast(L("Isulat muna ang sagot", "Write the answer first")); teach(q, a, ""); } }, L("✓ Turuan ang chat", "✓ Teach the chat")),
+          h("button", { class: "btn", onclick: () => teach(q, "", "") }, L("Sagutin mamaya", "Answer later")))));
+    };
+    // questions customers keep asking that still have no answer, grouped
+    const groups = []; for (const x of open) { const g = groups.find((g) => KelsonFAQ.similar(g[0].q, x.q) >= 0.55); g ? g.push(x) : groups.push([x]); }
+    groups.sort((a, b) => b.length - a.length);
+    const faqList = allFaqs(sh).sort((a, b) => b.asked - a.asked);
+    const newQ = h("input", { id: "faqQ", placeholder: L("Tanong", "Question"), maxlength: 200 }), newA = h("textarea", { id: "faqA", rows: 2, placeholder: L("Sagot", "Answer"), maxlength: 800 });
+    return h("div", { class: "view" },
+      h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: L("Online shop at chat ng customer", "Online shop & customer chat"), style: "margin-top:8px" }))),
+      h("div", { class: "banner small" }, L("Gumawa ng link ng shop na puwedeng i-post sa social media. Makikita ng customer ang produkto at presyo, makaka-order sa chat, at masasagot ang tanong nila agad ng 3 engine sa phone nila. Kapag hindi sigurado, ipapasa sa iyo. Walang AI sa cloud; walang listahan ng customer na itinatago ang KELSON.",
+        "Make a shop link you can post on social media. Customers see your products and prices, order by chat, and get their questions answered right away by 3 engines on their own phone. When the engines are not sure, the question comes to you. No cloud AI; KELSON keeps no list of your customers.")),
+      h("div", { class: "card grid", id: "shopCard" }, h("h2", { text: L("1 · Detalye ng shop", "1 · Shop details") }),
+        h("div", { class: "grid two" }, field("wa", L("WhatsApp number (may country code)", "WhatsApp number (with country code)"), storeCountry() === "PK" ? "923001234567" : "639171234567"), field("sms", "SMS", storeCountry() === "PK" ? "03001234567" : "09171234567")),
+        field("ms", L("Messenger username (opsyonal)", "Messenger username (optional)"), "mystore"),
+        h("div", { class: "grid two" }, field("hours", L("Oras ng bukas", "Opening hours"), L("7am–9pm, araw-araw", "7am–9pm, every day")), field("addr", "Address", L("hal. Purok 3, Brgy. San Isidro", "e.g. Street 5, Gulberg III"))),
+        field("delivery", L("Delivery", "Delivery"), L("hal. Libre sa loob ng 1 km; ₱30 lampas", "e.g. Free within 1 km; fee beyond"), "area"),
+        field("pay", L("Paraan ng bayad", "How customers pay"), L("hal. Cash, e-wallet o bank transfer", "e.g. Cash, e-wallet or bank transfer"), "area"),
+        field("note", L("Maikling mensahe sa itaas ng shop (opsyonal)", "Short message at the top of the shop (optional)"), "", "area"),
+        h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", checked: sh.inStock, onchange: (e) => { sh.inStock = e.target.checked; } }), L("Ipakita lang ang may stock", "Show only items in stock")),
+        cats.length ? h("div", { class: "small muted", text: L("Mga kategoryang ipapakita:", "Categories to show:") }) : null,
+        cats.length ? h("div", { style: "display:flex;flex-wrap:wrap;gap:6px 14px" }, cats.map((c) => h("label", { class: "small", style: "display:flex;gap:6px;align-items:center" }, h("input", { type: "checkbox", checked: !off.has(c), onchange: (e) => { e.target.checked ? off.delete(c) : off.add(c); sh.offCats = [...off]; } }), c))) : null,
+        h("div", { class: "muted small", text: L("Makikita ng publiko ang number, address at presyo na ilalagay mo rito.", "The number, address and prices you enter here are public on your shop page.") }),
+        h("button", { class: "btn primary big", id: "shopMake", onclick: (e) => makeLink(e.currentTarget) }, L("🔗 Gawin ang link ng shop", "🔗 Make the shop link")), linkOut),
+      h("div", { class: "card grid", id: "faqCard" }, h("h2", { text: L(`2 · Mga sagot ng chat (${faqList.length})`, `2 · Chat answers (${faqList.length})`) }),
+        h("div", { class: "muted small", text: L("Ginawa ang ilan mula sa detalye ng shop mo. Nauuna ang madalas itanong.", "Some are made from your shop details. The most-asked come first.") }),
+        faqList.length ? h("ul", { class: "list" }, faqList.map((f) => h("li", {}, h("div", { class: "grow" }, h("div", { style: "font-weight:600", text: f.q }), h("div", { class: "small muted", text: f.a })),
+          h("span", { class: "chip", text: (f.auto ? L("auto", "auto") : L("sarili", "yours")) + (f.asked ? ` · ${f.asked}×` : "") }),
+          h("button", { class: "btn sm", "aria-label": L("Alisin", "Remove"), onclick: async () => { if (f.auto) sh.autoOff = [...(sh.autoOff || []), f.id]; else sh.faqs = (sh.faqs || []).filter((x) => x.id !== f.id); if (await saveShop(sh, true)) { lastRoute = ""; render(); } } }, "✕")))) : h("div", { class: "empty", text: L("Punan ang detalye ng shop para magkaroon ng sagot.", "Fill in the shop details to get answers.") }),
+        (sh.autoOff || []).length ? h("button", { class: "btn sm", onclick: async () => { sh.autoOff = []; if (await saveShop(sh, true)) { lastRoute = ""; render(); } } }, L("Ibalik ang mga auto na sagot", "Bring back the auto answers")) : null,
+        h("div", { class: "grid", style: "gap:6px" }, newQ, newA, h("button", { class: "btn", id: "faqAdd", onclick: async () => { const q = newQ.value.trim(), a = newA.value.trim(); if (!q || !a) return toast(L("Punan ang tanong at sagot", "Fill in the question and answer")); sh.faqs = [...(sh.faqs || []), { id: uid(), q, a, at: new Date().toISOString() }]; if (await saveShop(sh)) { lastRoute = ""; render(); } } }, L("+ Magdagdag ng sagot", "+ Add an answer")))),
+      h("div", { class: "card grid", id: "inboxCard" }, h("h2", { text: L("3 · Mensahe ng customer", "3 · Customer messages") }),
+        h("div", { class: "muted small", text: L("Kapag pinasa sa iyo ng chat ang tanong o order, i-paste dito: may mungkahing sagot, at matututo ang chat sa sagot mo.", "When the chat passes you a question or an order, paste it here: you get a suggested reply, and the chat learns from your answer.") }),
+        pasteIn, h("button", { class: "btn primary", id: "shopPasteGo", onclick: runPaste }, L("Hanapin ang sagot", "Find the answer")), pasteOut,
+        groups.length ? h("div", { class: "grid", style: "gap:6px" }, h("b", { text: L(`Problemang sasagutin (${open.length})`, `Questions to answer (${open.length})`) }),
+          h("ul", { class: "list" }, groups.slice(0, 12).map((g) => h("li", { style: "cursor:pointer", onclick: () => { pasteIn.value = g[0].q; runPaste(); pasteIn.scrollIntoView({ block: "center" }); } },
+            h("span", { class: "grow", text: g[0].q }), g.length > 1 ? h("span", { class: "chip credit", text: L(`${g.length}× tinanong`, `asked ${g.length}×`) }) : null)))) : null),
+      h("div", { class: "card grid", id: "tryCard" }, h("h2", { text: L("4 · Subukan ang chat", "4 · Try the chat") }), h("div", { class: "toolbar" }, tryIn, h("button", { class: "btn", id: "shopTryGo", onclick: runTry }, L("Itanong", "Ask"))), tryOut),
+      C.lvm ? null : h("div", { class: "muted small", text: L("Para sa uring ito ng negosyo, nakatago ang shelf photo at shelf check (hindi kailangan ang LVM).", "For this business type, shelf photos and the shelf check are hidden (no LVM needed).") }));
+  }
+
   // ---------- STORE SETTINGS: business type, VAT registration, which categories get Senior/PWD discounts ----------
   async function setCountry(c) {
     deviceCountry = c; try { localStorage.setItem("kw-country", c); } catch { /* ignore */ }
@@ -2850,7 +3104,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     const checks = (set, list) => h("div", { style: "display:flex;flex-wrap:wrap;gap:6px 14px" }, list.map((c) => h("label", { class: "small", style: "display:flex;gap:6px;align-items:center" },
       h("input", { type: "checkbox", checked: set.has(c), onchange: (e) => { e.target.checked ? set.add(c) : set.delete(c); } }), c)));
     const bizBox = h("div", { class: "methods", style: "grid-template-columns:repeat(auto-fit,minmax(150px,1fr))", role: "radiogroup" });
-    const drawBiz = () => bizBox.replaceChildren(...[["retail", L("Tingi / sari-sari", "Retail / sari-sari")], ["grocery", L("Grocery / mini-mart", "Grocery / mini-mart")], ["food-pay", L("Kainan: bayad agad", "Food: pay as you order")], ["food-tab", L("Kainan: open bill", "Food: open billing")]].map(([k, l]) =>
+    const drawBiz = () => bizBox.replaceChildren(...[["retail", L("Tingi / sari-sari", "Retail / sari-sari")], ["grocery", L("Grocery / mini-mart", "Grocery / mini-mart")], ["food-pay", L("Kainan: bayad agad", "Food: pay as you order")], ["food-tab", L("Kainan: open bill", "Food: open billing")], ["coffee", L("☕ Coffee shop", "☕ Coffee shop")], ["online", L("🛍️ Online na tindahan", "🛍️ Online selling shop")], ["service", L("🧰 Ibang serbisyo (salon, laundry, repair…)", "🧰 Other service (salon, laundry, repair…)")]].map(([k, l]) =>
       h("button", { role: "radio", "aria-checked": String(biz === k), onclick: () => { biz = k; drawBiz(); } }, l)));
     drawBiz();
     return h("div", { class: "view" },
@@ -2858,6 +3112,8 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       countryLangCard(),
       h("div", { class: "card grid" }, h("h2", { text: L("Uri ng negosyo", "Business type") }), bizBox,
         h("div", { class: "muted small", text: L("Kainan: may order number sa resibo at 20% Senior/PWD sa pagkain. Open bill: puwedeng magdagdag ng order bago magbayad.", "Food: receipts get an order number and the 20% Senior/PWD discount applies to meals. Open billing: add orders before paying.") }),
+        h("div", { class: "muted small", text: L("Coffee shop, online na tindahan at ibang serbisyo: walang shelf photo at shelf check (hindi kailangan ang LVM). May link ng online shop at chat ng customer ang lahat.", "Coffee shop, online selling shop and other service: no shelf photos or shelf check (no LVM needed). Every type gets an online shop link and customer chat.") }),
+        h("button", { class: "btn", id: "openShop", onclick: () => go("home", "shop") }, L("🛍️ Online shop at chat ng customer ›", "🛍️ Online shop & customer chat ›")),
         h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "vatReg", checked: vat, onchange: (e) => { vat = e.target.checked; } }), L("VAT-registered ang tindahan (kadalasan hindi ang maliliit na tindahan)", "This store is VAT-registered (most small stores are not)"))),
       PK ? null : h("div", { class: "card grid" }, h("h2", { text: L("Basic necessities at prime commodities", "Basic necessities and prime commodities") }),
         h("div", { class: "muted small", text: L(`${R.bnpcRate}% Senior/PWD discount sa mga kategoryang ito (hanggang ₱${R.bnpcWeeklyPurchase} na bili at ₱${R.bnpcWeeklyDiscount} na discount bawat linggo).`, `${R.bnpcRate}% Senior/PWD discount on these categories (up to ₱${R.bnpcWeeklyPurchase} of purchases and ₱${R.bnpcWeeklyDiscount} of discount a week).`) }),
@@ -3636,10 +3892,11 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   // Basic necessities and prime commodities (Price Act list) and medicines, matched on product categories; the store can adjust.
   const BN_RE = /rice|bigas|corn|mais|bread|tinapay|pandesal|fish|isda|sardin|tuna|mackerel|canned|de ?lata|pork|baboy|beef|baka|chicken|manok|poultry|meat|corned|egg|itlog|milk|gatas|dairy|vegetable|gulay|root crop|coffee|kape|creamer|sugar|asukal|oil|mantika|salt|asin|laundry|detergent|soap|sabon|charcoal|uling|firewood|candle|kandila|flour|harina|onion|sibuyas|garlic|bawang|vinegar|suka|patis|fish sauce|soy|toyo|school|paper|battery|baterya|bulb|bumbilya/i;
   const MED_RE = /medicine|gamot|pharma|drug/i;
+  const NO_LVM = new Set(["coffee", "online", "service"]); // these businesses do not need the shelf-photo vision model (LVM)
   function storeCfg() {
     const st = S.store || {}, biz = st.bizType || "retail";
     const bn = Array.isArray(st.bnCats) ? new Set(st.bnCats) : null, med = Array.isArray(st.medCats) ? new Set(st.medCats) : null;
-    return { biz, food: biz.startsWith("food"), tabs: biz === "food-tab", vatReg: !!st.vatReg,
+    return { biz, food: biz.startsWith("food") || biz === "coffee", tabs: biz === "food-tab", vatReg: !!st.vatReg, lvm: !NO_LVM.has(biz),
       isMed: (p) => (med ? med.has(p.category || "Other") : MED_RE.test(p.category || "")), isBN: (p) => (bn ? bn.has(p.category || "Other") : BN_RE.test(p.category || "")) };
   }
   const weekStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
@@ -4299,7 +4556,7 @@ ${catalog}`;
   const ORDER_ST = { draft: ["Draft", "Draft"], sent: ["Naipadala", "Sent"], received: ["Natanggap", "Received"], cancelled: ["Kinansela", "Cancelled"] };
   // ---------- SUPPLIER ORDERS: a sent order also goes to KELSON (the supplier) and pops up in the Super Admin ----------
   // Only what the supplier needs: store type, items, quantities, cost — never customer names. Everything else stays on this device.
-  const BIZ_LABEL = { retail: "Sari-sari store", grocery: "Grocery", "food-pay": "Restaurant", "food-tab": "Restaurant" };
+  const BIZ_LABEL = { retail: "Sari-sari store", grocery: "Grocery", "food-pay": "Restaurant", "food-tab": "Restaurant", coffee: "Coffee shop", online: "Online shop", service: "Service" };
   const SUP_ST = { new: ["Bago — hinihintay ang supplier", "New — waiting for the supplier"], accepted: ["Tinanggap ng supplier", "Accepted by the supplier"], delivering: ["Padating na", "Out for delivery"], received: ["Natanggap", "Received"], cancelled: ["Kinansela", "Cancelled"], declined: ["Hindi tinanggap ng supplier", "Declined by the supplier"] };
   let supOrders = new Map(), supWatching = false;
   function watchMySupplyOrders() { if (supWatching || !S.db) return; supWatching = true;
@@ -5957,6 +6214,8 @@ At most 40 items. Skip anything you cannot read clearly; do not guess.`, { image
       h("div", { class: "small muted", text: `Send photos of your shelves and fridge. ${POINTS_PER_PHOTO} points for every photo KELSON approves.` }));
   }
   function viewShelfSubmit() {
+    if (!storeCfg().lvm) return h("div", { class: "view" }, h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: "Shelf photos", style: "margin-top:8px" }))),
+      h("div", { class: "card", text: L("Hindi kailangan ng shelf photo sa uring ito ng negosyo. Palitan sa Setting ng tindahan kung tindahan ka na may estante.", "Shelf photos are not needed for this business type. Change it in Store settings if you run a store with shelves.") }));
     watchMySubs();
     let display = "shelf"; const consent = h("input", { type: "checkbox", id: "shelfConsent" });
     const submit = async () => {

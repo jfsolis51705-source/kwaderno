@@ -606,7 +606,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     return 0.6 * (hit / (tot || 1)) + 0.4 * (back / qt.length);
   }
   /** Engine 3: products named in the question. */
-  function findProducts(q, products) {
+  function findProducts(q, products, max) {
     const qt = toks(q).flatMap((w) => (ALIAS[w] ? [w, ...ALIAS[w].split(" ")] : [w])); if (!qt.length) return [];
     const out = [];
     for (const p of products || []) {
@@ -616,7 +616,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       const score = hit / Math.min(pt.length, 3);
       if (strong && score >= 0.5) out.push({ p, score: Math.min(1, score) });
     }
-    return out.sort((a, b) => b.score - a.score).slice(0, 4);
+    return out.sort((a, b) => b.score - a.score).slice(0, max || 4);
   }
   function build(faqs) {
     const items = (faqs || []).filter((f) => f && f.q && f.a).map((f) => { const all = [f.q, ...(f.alt || [])].join(" "); return { f, t: toks(all), tp: new Set([...topics(all), ...(f.topic ? [f.topic] : [])]) }; });
@@ -670,7 +670,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     const w = hit / Math.max(ta.length, tb.length), t = pa.size || pb.size ? tp / new Set([...pa, ...pb]).size : 0;
     return Math.max(w, 0.5 * w + 0.5 * t);
   }
-  root.KelsonFAQ = { answer, topics, similar, findProducts, norm, TOPICS, AI_TOPIC, TOPIC_AI };
+  root.KelsonFAQ = { answer, topics, similar, findProducts, norm, toks, ALIAS, TOPICS, AI_TOPIC, TOPIC_AI };
 })(typeof window !== "undefined" ? window : globalThis);
 /* KELSON meaning model — a small neural network trained by KELSON on store questions (English, Tagalog, Taglish, Urdu, Roman Urdu).
  * It turns a question into 64 numbers ("meaning") and names what the customer wants (hours, delivery, price…).
@@ -2035,6 +2035,33 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     return { sales: sales.length, days, costKnown, level };
   }
   // Find the product the question names. Needs 2+ matching words, or a one-word name that matches fully.
+  // Price watch for a product: the nearest area (barangay → city → district → province) where 3+ stores sell it
+  function priceWatchFor(k) {
+    const pw = S.insights?.priceWatch; if (!pw || !k) return null; const st = S.store || {};
+    for (const [pre, name, label] of [["b:", st.barangay, L("Barangay", "Barangay")], ["c:", st.city, L("Lungsod/bayan", "City/town")], ["d:", st.district, "District"], ["p:", st.province, L("Probinsya", "Province")]]) {
+      const row = name && pw[pre + name]?.[k];
+      if (row) { const [mode, modeN, n, min, max, cost, costN] = row; return { area: `${label} ${name}`, mode, modeN, n, min, max, cost, costN }; }
+    }
+    return null;
+  }
+  function priceWatchLines(k, myPrice) {
+    const w = priceWatchFor(k); if (!w) return [];
+    const lines = [L(`📍 Price watch, ${w.area} (${w.n} tindahan): pinakakaraniwang presyo ${peso(w.mode)} (${w.modeN} sa ${w.n}), mula ${peso(w.min)} hanggang ${peso(w.max)}`,
+      `📍 Price watch, ${w.area} (${w.n} stores): most common price ${peso(w.mode)} (${w.modeN} of ${w.n}), from ${peso(w.min)} to ${peso(w.max)}`)];
+    if (w.cost) lines.push(L(`Kuha nila (puhunan): mga ${peso(w.cost)} (mula sa ${w.costN} tindahan na nagbabahagi ng puhunan)`, `They buy it at about ${peso(w.cost)} (from ${w.costN} stores that share costs)`));
+    if (myPrice > 0 && w.mode > 0) { const d = myPrice - w.mode; if (Math.abs(d) >= w.mode * 0.05) lines.push(d > 0 ? L(`Mas mataas ka ng ${peso(d)} kaysa sa karamihan sa lugar mo.`, `You are ${peso(d)} above most stores near you.`) : L(`Mas mura ka ng ${peso(-d)} kaysa sa karamihan sa lugar mo.`, `You are ${peso(-d)} below most stores near you.`)); }
+    return lines;
+  }
+  // All variants a question points to ("coke" → every Coca-Cola size); a variant word in the question ("mismo", "1.5l") narrows it.
+  const NOT_PRODUCT = new Set("price prices presyo magkano much how rate qeemat kitne kitna halaga cost update srp bentahan ang ng mga sa lahat all variant variants uri ilan stock left kaka ngayon today latest new".split(" "));
+  function variantsOf(q, list, nameOf) {
+    const F = KelsonFAQ, qw = F.toks(q).flatMap((w) => (F.ALIAS[w] ? F.ALIAS[w].split(" ") : [w])).filter((w) => !NOT_PRODUCT.has(w));
+    if (!qw.length) return [];
+    const has = (toks, w) => toks.some((t) => t === w || (w.length >= 4 && t.length >= 4 && (t.startsWith(w) || w.startsWith(t))));
+    const all = list.filter((x) => { const t = F.toks(nameOf(x)); return qw.every((w) => has(t, w)); });
+    return all.length ? all : F.findProducts(q, list.map((x) => ({ n: nameOf(x), x })), 12).filter((h) => h.score >= 0.6).map((h) => h.p.x);
+  }
+  const PRICE_Q = /\b(price|prices|presyo|magkano|much|rate|qeemat|kitne|kitna|halaga|cost|update|srp|bentahan)\b/i;
   // a product other KELSON stores sell (network totals), for one this store doesn't carry
   function netProduct(q) {
     const list = S.insights?.products || []; if (!list.length) return null;
@@ -2430,7 +2457,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
         lastSold ? L(`Huling nabenta: ${peso(lastSold.price)} noong ${fmtDate(lastSold.at)}`, `Last sold at ${peso(lastSold.price)} on ${fmtDate(lastSold.at)}`) : L("Wala pang naitalang benta nito.", "No sales of it recorded yet."),
         ago3 ? L(`3 araw na ang nakaraan: ${peso(ago3.price)}`, `3 days ago: ${peso(ago3.price)}`) + chg(ago3) : null,
         ago7 ? L(`Isang linggo na ang nakaraan: ${peso(ago7.price)}`, `A week ago: ${peso(ago7.price)}`) + chg(ago7) : null].filter(Boolean);
-      const lines = [...priceLines, L(`Benta: ${qtyFmt(q7)} pcs sa 7 araw, ${qtyFmt(q30)} pcs sa 30 araw`, `Sales: ${qtyFmt(q7)} pcs in 7 days, ${qtyFmt(q30)} pcs in 30 days`), L(`Stock: ${qtyFmt(stock)} ${p.unit || "pc"} (reorder sa ${qtyFmt(p.reorder || 0)})`, `Stock: ${qtyFmt(stock)} ${p.unit || "pc"} (reorder at ${qtyFmt(p.reorder || 0)})`), L(`Presyo: ${peso(p.price)}${p.cost ? `, tubo ${peso(p.price - p.cost)} kada piraso` : ""}`, `Price: ${peso(p.price)}${p.cost ? `, profit ${peso(p.price - p.cost)} per piece` : ""}`)];
+      const lines = [...priceLines, ...priceWatchLines(normName(p.name), p.price), L(`Benta: ${qtyFmt(q7)} pcs sa 7 araw, ${qtyFmt(q30)} pcs sa 30 araw`, `Sales: ${qtyFmt(q7)} pcs in 7 days, ${qtyFmt(q30)} pcs in 30 days`), L(`Stock: ${qtyFmt(stock)} ${p.unit || "pc"} (reorder sa ${qtyFmt(p.reorder || 0)})`, `Stock: ${qtyFmt(stock)} ${p.unit || "pc"} (reorder at ${qtyFmt(p.reorder || 0)})`), L(`Presyo: ${peso(p.price)}${p.cost ? `, tubo ${peso(p.price - p.cost)} kada piraso` : ""}`, `Price: ${peso(p.price)}${p.cost ? `, profit ${peso(p.price - p.cost)} per piece` : ""}`)];
       if (n) lines.push(L(`Karaniwang presyo sa ibang tindahan: ${peso(n.med)} (${peso(n.min)}–${peso(n.max)})`, `Usual price in other stores: ${peso(n.med)} (${peso(n.min)}–${peso(n.max)})`));
       if (n && p.price > n.med * 1.15) lines.push(L("Pansin: mas mataas ka sa karaniwan. Baka lumipat ang mamimili.", "Note: you are above the usual price. Buyers may go elsewhere."));
       if (n && p.price < n.med * 0.85) lines.push(L("Pansin: mas mura ka sa karaniwan. Puwede pang itaas nang kaunti.", "Note: you are below the usual price. You could raise it a little."));
@@ -2476,13 +2503,40 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     const q = String(raw || "").trim().slice(0, 300), qt = toks(q), Q = dataQuality();
     if (!qt.length && !force) return null;
     if (force && force.startsWith("kb:")) { const e = kbAll().find((x) => x.id === force.slice(3)); if (e) return kbAnswer({ e, cov: 1, tcov: 1 }, Q, []); }
+    if (!force && /\b(price ?watch|bantay ?presyo|presyo sa (paligid|lugar)|area prices?|prices? (near|around) me|market prices?)\b/i.test(q)) {
+      const rows = activeProducts().map((p) => ({ p, w: priceWatchFor(normName(p.name)) })).filter((r) => r.w && r.p.price > 0);
+      const off = rows.map((r) => ({ ...r, d: r.p.price - r.w.mode })).filter((r) => Math.abs(r.d) >= r.w.mode * 0.05).sort((u, v) => Math.abs(v.d) / v.w.mode - Math.abs(u.d) / u.w.mode);
+      return { kind: "data", intent: "pricewatch", title: L("Price watch sa lugar mo", "Price watch near you"), confidence: rows.length ? "medium" : "low",
+        lines: !activeProducts().some((p) => p.price > 0) ? [L("Magdagdag muna ng paninda na may presyo, saka ikukumpara sa mga kalapit na tindahan.", "Add products with prices first; then they are compared with nearby stores.")]
+          : !rows.length ? [L("Wala pang sapat na tindahan sa lugar mo (kailangan ng 3 o higit pa bawat produkto).", "Not enough stores near you yet (needs 3 or more per product).")]
+          : [L(`${rows.length} sa paninda mo ang may presyo mula sa mga kalapit na tindahan.`, `${rows.length} of your products have prices from nearby stores.`),
+            ...(off.length ? off.slice(0, 8).map((r) => `${r.p.name}: ${L("ikaw", "you")} ${peso(r.p.price)} · ${L("karamihan", "most")} ${peso(r.w.mode)} (${r.d > 0 ? "+" : "−"}${peso(Math.abs(r.d))})`) : [L("Tugma ang mga presyo mo sa karamihan sa lugar mo. 👍", "Your prices match most stores near you. 👍")])],
+        action: off.length ? L("Tingnan ang mga mas mataas: baka lumipat ang mamimili. Ang mas mura: puwede pang itaas nang kaunti.", "Check the ones above: buyers may go elsewhere. The ones below: you could raise them a little.") : null,
+        evidence: [L("Mula sa mga tindahan sa lugar mo na nagbabahagi (3 o higit pa bawat produkto); walang tindahang nakikilala.", "From stores in your area that share (3 or more per product); no single store can be identified.")], assumptions: [], alts: [] };
+    }
+    if (!force && PRICE_Q.test(q)) {
+      const own = variantsOf(q, activeProducts(), (p) => p.name);
+      if (own.length >= 2) return { kind: "data", intent: "variants", title: L(`${own.length} uri na tinda mo`, `${own.length} variants you sell`), confidence: "high",
+        lines: own.slice(0, 8).map((p) => { const w = priceWatchFor(normName(p.name)); return `${p.name}: ${peso(p.price)}` + (p.cost ? L(` (puhunan ${peso(p.cost)})`, ` (cost ${peso(p.cost)})`) : "") + (w ? L(` · karamihan sa lugar ${peso(w.mode)}`, ` · most nearby ${peso(w.mode)}`) : ""); }),
+        action: L("Itanong ang isang uri para sa detalye, hal. “magkano ang " + own[0].name + "”.", "Ask about one variant for details, e.g. “how much is " + own[0].name + "”."),
+        evidence: [L("Mula sa listahan ng paninda mo at sa price watch ng lugar mo.", "From your product list and your area's price watch.")], assumptions: [], alts: own.slice(0, 3).map((p) => ({ id: "product", label: p.name })) };
+    }
     const net = force || findProduct(qt) ? null : netProduct(q);
     const off = force || findProduct(qt) || net ? null : offTopic(qt); // a question that names a product is never off-topic
     // a product you don't sell yet: answer at once with the usual price in other KELSON stores (totals of 3+ stores, dated)
-    if (net && /\b(price|prices|presyo|magkano|much|rate|qeemat|kitne|kitna|halaga|cost|update|srp|bentahan)\b/i.test(q)) {
+    const netAll = net ? variantsOf(q, S.insights?.products || [], (x) => x.name) : [];
+    if (netAll.length >= 2 && PRICE_Q.test(q)) {
+      const asOf = S.insights?.updatedAt ? fmtDate(S.insights.updatedAt) : null;
+      return { kind: "data", intent: "netprice", title: L(`${netAll.length} uri sa ibang tindahan`, `${netAll.length} variants in other stores`), confidence: "medium",
+        lines: [L("Wala ang mga ito sa listahan ng paninda mo.", "None of these are in your product list."),
+          ...netAll.slice(0, 8).map((x) => { const w = priceWatchFor(x.k); return `${x.name}: ` + (w ? L(`karamihan sa lugar mo ${peso(w.mode)} (${w.modeN}/${w.n})`, `most near you ${peso(w.mode)} (${w.modeN}/${w.n})`) + (w.cost ? L(`, kuha ~${peso(w.cost)}`, `, bought at ~${peso(w.cost)}`) : "") + " · " : "") + L(`${x.carry} tindahan: ${peso(x.med)}`, `${x.carry} stores: ${peso(x.med)}`); })],
+        action: L("Itanong ang isang uri para sa detalye.", "Ask about one variant for details.") + (asOf ? L(` Datos as of ${asOf}.`, ` Data as of ${asOf}.`) : ""),
+        evidence: [L("Kabuuan lang mula sa 3 o higit pang tindahan; walang tindahang nakikilala.", "Totals from 3 or more stores only; no single store can be identified.")], assumptions: [], alts: [] };
+    }
+    if (net && PRICE_Q.test(q)) {
       const x = net, asOf = S.insights?.updatedAt ? fmtDate(S.insights.updatedAt) : null;
       return { kind: "data", intent: "netprice", title: x.name, confidence: x.carry >= 5 ? "medium" : "low",
-        lines: [L(`Wala ito sa listahan ng paninda mo, kaya walang sariling presyo.`, `This isn't in your product list, so you have no price of your own for it.`),
+        lines: [L(`Wala ito sa listahan ng paninda mo, kaya walang sariling presyo.`, `This isn't in your product list, so you have no price of your own for it.`), ...priceWatchLines(x.k, 0),
           L(`Karaniwang presyo sa ${x.carry} tindahan ng KELSON: ${peso(x.med)} (${peso(x.min)}–${peso(x.max)})`, `Usual price in ${x.carry} KELSON stores: ${peso(x.med)} (${peso(x.min)}–${peso(x.max)})`) + (asOf ? L(`, as of ${asOf}`, `, as of ${asOf}`) : "")],
         action: L(`Kung ititinda mo ito, idagdag sa Products at itakda ang presyo malapit sa ${peso(x.med)}.`, `If you start selling it, add it in Products and price it near ${peso(x.med)}.`),
         evidence: [L("Kabuuan lang mula sa 3 o higit pang tindahan; walang ibang tindahan na nakikilala.", "Totals from 3 or more stores only; no single store can be identified.")], assumptions: [], alts: [] };
@@ -5679,7 +5733,23 @@ ${catalog}`;
       const inArea = stores.filter((x) => x.barangay === b); if (inArea.length < 3) continue;
       byArea[b] = aggregateProducts(inArea).filter((x) => x.carry >= 3).sort((p, q) => q.perWeek - p.perWeek).slice(0, 10).map((x) => x.k);
     }
-    const body = { stores: stores.length, sampleStores: stores.filter((x) => x.sample).length, products, byArea };
+    // Price watch: for each area and product sold by 3+ stores there → majority price, range, and buying cost (3+ stores sharing costs)
+    const priceWatch = {}, keep = new Set(products.map((x) => x.k));
+    const areaKeys = (st) => [st.barangay && "b:" + st.barangay, st.city && "c:" + st.city, st.district && "d:" + st.district, st.province && "p:" + st.province].filter(Boolean);
+    const groups = new Map(); for (const st of stores) for (const ak of areaKeys(st)) { if (!groups.has(ak)) groups.set(ak, []); groups.get(ak).push(st); }
+    for (const [ak, inArea] of groups) {
+      if (inArea.length < 3) continue; const out = {};
+      for (const x of aggregateProducts(inArea)) {
+        if (x.carry < 3 || !keep.has(x.k)) continue;
+        const prices = x.rows.map((r) => Math.round(r.price || 0)).filter((v) => v > 0); if (prices.length < 3) continue;
+        const cnt = new Map(); for (const v of prices) cnt.set(v, (cnt.get(v) || 0) + 1);
+        const [mode, modeN] = [...cnt].sort((u, v) => v[1] - u[1] || u[0] - v[0])[0];
+        const costs = x.rows.map((r) => r.cost || 0).filter((v) => v > 0).sort((u, v) => u - v);
+        out[x.k] = [mode, modeN, prices.length, Math.min(...prices), Math.max(...prices), costs.length >= 3 ? costs[Math.floor(costs.length / 2)] : null, costs.length];
+      }
+      if (Object.keys(out).length) priceWatch[ak] = out;
+    }
+    const body = { stores: stores.length, sampleStores: stores.filter((x) => x.sample).length, products, byArea, priceWatch };
     const key = JSON.stringify(body); if (key === lastInsights) return;
     lastInsights = key;
     S.db.doc("network/insights").set({ ...body, updatedAt: new Date().toISOString() }).catch(() => { lastInsights = ""; });

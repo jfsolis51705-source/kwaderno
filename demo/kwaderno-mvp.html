@@ -2035,6 +2035,12 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     return { sales: sales.length, days, costKnown, level };
   }
   // Find the product the question names. Needs 2+ matching words, or a one-word name that matches fully.
+  // a product other KELSON stores sell (network totals), for one this store doesn't carry
+  function netProduct(q) {
+    const list = S.insights?.products || []; if (!list.length) return null;
+    const hit = KelsonFAQ.findProducts(q, list.map((x) => ({ n: x.name, x })))[0];
+    return hit && hit.score >= 0.6 ? hit.p.x : null;
+  }
   function findProduct(qt) {
     let best = null;
     for (const p of activeProducts()) {
@@ -2045,7 +2051,10 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       if (!(matched >= 2 || (matched >= 1 && ratio === 1))) continue;
       if (!best || ratio > best.ratio || (ratio === best.ratio && matched > best.matched)) best = { p, ratio, matched };
     }
-    return best?.p || null;
+    if (best) return best.p;
+    // short names and typos ("coke" → Coca-Cola): the customer-chat product engine, which knows common short names
+    const ps = activeProducts(), hit = KelsonFAQ.findProducts(qt.join(" "), ps.map((p) => ({ n: p.name, p })))[0];
+    return hit && hit.score >= 0.6 ? hit.p.p : null;
   }
   // ---------- KNOWLEDGE BASE: practical answers for running a sari-sari store ----------
   // Starter answers ship with the app. The Super Admin edits them and publishes new ones (network/kb/items);
@@ -2412,7 +2421,16 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       const stock = stockOf(p.id), rate = q14 / 14, days = rate > 0 ? stock / rate : null, need = rate > 0 ? Math.max(0, Math.ceil(rate * (LEAD + COVER) - stock)) : 0;
       const n = (S.insights?.products || []).find((x) => x.k === normName(p.name));
       const exps = activeExpiries().filter((e) => e.productId === p.id).map((e) => daysLeft(e.date)).sort((x, y) => x - y);
-      const lines = [L(`Benta: ${qtyFmt(q7)} pcs sa 7 araw, ${qtyFmt(q30)} pcs sa 30 araw`, `Sales: ${qtyFmt(q7)} pcs in 7 days, ${qtyFmt(q30)} pcs in 30 days`), L(`Stock: ${qtyFmt(stock)} ${p.unit || "pc"} (reorder sa ${qtyFmt(p.reorder || 0)})`, `Stock: ${qtyFmt(stock)} ${p.unit || "pc"} (reorder at ${qtyFmt(p.reorder || 0)})`), L(`Presyo: ${peso(p.price)}${p.cost ? `, tubo ${peso(p.price - p.cost)} kada piraso` : ""}`, `Price: ${peso(p.price)}${p.cost ? `, profit ${peso(p.price - p.cost)} per piece` : ""}`)];
+      const sold = S.sales.filter((s) => !s.voided).flatMap((s) => (s.lines || []).filter((l) => l.productId === p.id && l.price > 0).map((l) => ({ at: s.at, price: l.price })))
+        .sort((x, y) => String(y.at).localeCompare(String(x.at)));
+      const before = (days) => sold.find((x) => Date.now() - new Date(x.at).getTime() >= days * 864e5);
+      const ago3 = before(3), ago7 = before(7), lastSold = sold[0];
+      const chg = (old) => { const d = p.price - old.price; return d ? ` (${d > 0 ? "+" : "−"}${peso(Math.abs(d))}, ${d > 0 ? "+" : "−"}${Math.round(Math.abs(d) / old.price * 100)}%)` : L(" (pareho)", " (same)"); };
+      const priceLines = [L(`Presyo mo ngayon: ${peso(p.price)}`, `Your price now: ${peso(p.price)}`) + (p.cost ? L(` · puhunan ${peso(p.cost)} · tubo ${peso(p.price - p.cost)}`, ` · cost ${peso(p.cost)} · profit ${peso(p.price - p.cost)}`) : ""),
+        lastSold ? L(`Huling nabenta: ${peso(lastSold.price)} noong ${fmtDate(lastSold.at)}`, `Last sold at ${peso(lastSold.price)} on ${fmtDate(lastSold.at)}`) : L("Wala pang naitalang benta nito.", "No sales of it recorded yet."),
+        ago3 ? L(`3 araw na ang nakaraan: ${peso(ago3.price)}`, `3 days ago: ${peso(ago3.price)}`) + chg(ago3) : null,
+        ago7 ? L(`Isang linggo na ang nakaraan: ${peso(ago7.price)}`, `A week ago: ${peso(ago7.price)}`) + chg(ago7) : null].filter(Boolean);
+      const lines = [...priceLines, L(`Benta: ${qtyFmt(q7)} pcs sa 7 araw, ${qtyFmt(q30)} pcs sa 30 araw`, `Sales: ${qtyFmt(q7)} pcs in 7 days, ${qtyFmt(q30)} pcs in 30 days`), L(`Stock: ${qtyFmt(stock)} ${p.unit || "pc"} (reorder sa ${qtyFmt(p.reorder || 0)})`, `Stock: ${qtyFmt(stock)} ${p.unit || "pc"} (reorder at ${qtyFmt(p.reorder || 0)})`), L(`Presyo: ${peso(p.price)}${p.cost ? `, tubo ${peso(p.price - p.cost)} kada piraso` : ""}`, `Price: ${peso(p.price)}${p.cost ? `, profit ${peso(p.price - p.cost)} per piece` : ""}`)];
       if (n) lines.push(L(`Karaniwang presyo sa ibang tindahan: ${peso(n.med)} (${peso(n.min)}–${peso(n.max)})`, `Usual price in other stores: ${peso(n.med)} (${peso(n.min)}–${peso(n.max)})`));
       if (n && p.price > n.med * 1.15) lines.push(L("Pansin: mas mataas ka sa karaniwan. Baka lumipat ang mamimili.", "Note: you are above the usual price. Buyers may go elsewhere."));
       if (n && p.price < n.med * 0.85) lines.push(L("Pansin: mas mura ka sa karaniwan. Puwede pang itaas nang kaunti.", "Note: you are below the usual price. You could raise it a little."));
@@ -2458,7 +2476,17 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     const q = String(raw || "").trim().slice(0, 300), qt = toks(q), Q = dataQuality();
     if (!qt.length && !force) return null;
     if (force && force.startsWith("kb:")) { const e = kbAll().find((x) => x.id === force.slice(3)); if (e) return kbAnswer({ e, cov: 1, tcov: 1 }, Q, []); }
-    const off = force ? null : offTopic(qt);
+    const net = force || findProduct(qt) ? null : netProduct(q);
+    const off = force || findProduct(qt) || net ? null : offTopic(qt); // a question that names a product is never off-topic
+    // a product you don't sell yet: answer at once with the usual price in other KELSON stores (totals of 3+ stores, dated)
+    if (net && /\b(price|prices|presyo|magkano|much|rate|qeemat|kitne|kitna|halaga|cost|update|srp|bentahan)\b/i.test(q)) {
+      const x = net, asOf = S.insights?.updatedAt ? fmtDate(S.insights.updatedAt) : null;
+      return { kind: "data", intent: "netprice", title: x.name, confidence: x.carry >= 5 ? "medium" : "low",
+        lines: [L(`Wala ito sa listahan ng paninda mo, kaya walang sariling presyo.`, `This isn't in your product list, so you have no price of your own for it.`),
+          L(`Karaniwang presyo sa ${x.carry} tindahan ng KELSON: ${peso(x.med)} (${peso(x.min)}–${peso(x.max)})`, `Usual price in ${x.carry} KELSON stores: ${peso(x.med)} (${peso(x.min)}–${peso(x.max)})`) + (asOf ? L(`, as of ${asOf}`, `, as of ${asOf}`) : "")],
+        action: L(`Kung ititinda mo ito, idagdag sa Products at itakda ang presyo malapit sa ${peso(x.med)}.`, `If you start selling it, add it in Products and price it near ${peso(x.med)}.`),
+        evidence: [L("Kabuuan lang mula sa 3 o higit pang tindahan; walang ibang tindahan na nakikilala.", "Totals from 3 or more stores only; no single store can be identified.")], assumptions: [], alts: [] };
+    }
     if (off) return { kind: "offtopic", title: L("Pang-negosyo lang ang tanong dito", "Business questions only"),
       lines: [off === "rude" ? L("Pakiusap, magalang na tanong lang po.", "Please keep questions respectful.") : L("Tungkol lang sa tindahan, paninda, pera, utang at sa paggamit ng app ang sinasagot dito.", "Only questions about your store, products, money, credit and using the app are answered here.")],
       evidence: [], assumptions: [], action: null, suggest: askExamples() };
@@ -2470,7 +2498,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     const kb = force ? [] : kbSearch(qt); let top = kb[0]?.ok ? kb[0] : null;
     // owner model: confident → its answer; agreeing with the word search → that answer; otherwise the usual rules decide
     const om = !force && ownerAi ? ownerAi.run(q) : null;
-    if (om && om.label.startsWith("kb:")) {
+    if (om && om.label.startsWith("kb:") && !(prod && !howto)) { // a product of yours named → your own data answers first
       const id = om.label.slice(3), e = kbAll().find((x) => x.id === id), agree = kb[0]?.e.id === id;
       if (e && (om.p >= 0.4 || (agree && om.p >= 0.2))) { const r0 = kbAnswer({ e, cov: Math.max(om.p, kb[0]?.cov || 0), tcov: 1 }, Q, kb.filter((m) => m.ok && m.e.id !== id && m.cov >= 0.6).map((m) => ({ id: "kb:" + m.e.id, label: kbText(m.e).q })).slice(0, 2)); r0.engine = "ai"; r0.aiP = om.p + (agree ? 0.25 : 0); if (r0.aiP >= 0.6) r0.confidence = "high"; return r0; }
     }

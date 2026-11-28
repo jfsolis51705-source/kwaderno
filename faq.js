@@ -1,6 +1,7 @@
 /* KELSON customer chat engine — runs fully offline, no AI, nothing is sent anywhere.
  * Three engines answer a customer's question:
- *   1. Topic engine: finds what the question is about (hours, place, delivery, payment, price…) in English, Tagalog and Urdu.
+ *   1. Meaning engine: the KELSON meaning model (a small neural network, meaning.js) when it has loaded; until then
+ *      topic rules that find what the question is about (hours, place, delivery, payment, price…) in English, Tagalog and Urdu.
  *   2. Word engine: compares the words with each saved question, forgiving spelling mistakes (letter-group matching).
  *   3. Product engine: finds products from the store's list and answers with the price.
  * When none is sure, the question goes to the owner (a person answers last).
@@ -68,27 +69,43 @@
     const N = items.length || 1, idf = (w) => Math.log(1 + N / (df.get(w) || 0.5));
     return { items, idf };
   }
-  /** Answer one question. Returns {kind:"faq"|"product"|"none", faq, products, score, engines}. */
+  // the meaning model's names for what a customer wants, matched to the topics the auto answers carry
+  const AI_TOPIC = { hours: "hours", location: "where", delivery: "deliver", payment: "pay", contact: "contact", menu: "menu", order: "order", returns: "returns" };
+  const TOPIC_AI = Object.fromEntries(Object.entries(AI_TOPIC).map(([a, t]) => [t, a]));
+  /** Answer one question. Returns {kind:"faq"|"product"|"human"|"smalltalk"|"none", faq, products, score, engines}.
+   *  With opts.ai (the KELSON meaning model) engine 1 is the AI; without it, engine 1 is the topic rules. */
   function answer(q, faqs, products, opts) {
-    const o = opts || {}, idx = build(faqs), qt = toks(q), qtp = topics(q);
+    const o = opts || {}, ai = o.ai || null, idx = build(faqs), qt = toks(q), qtp = topics(q);
+    const r = ai ? ai.run(q) : null;
+    if (r && r.label === "human" && r.p >= 0.5) return { kind: "human", score: r.p, intent: r.label, engines: { meaning: +r.p.toFixed(2), word: 0, product: 0 } };
+    if (r && (r.label === "greeting" || r.label === "thanks") && r.p >= 0.6 && qt.length <= 4) return { kind: "smalltalk", intent: r.label, score: r.p, engines: { meaning: +r.p.toFixed(2), word: 0, product: 0 } };
     let best = null;
     for (const it of idx.items) {
-      // "have", "price" and "order" say what the customer wants to do, not what about: only subject topics are compared
-      const qs = [...qtp].filter((x) => !INTENT.has(x)), fs = [...it.tp].filter((x) => !INTENT.has(x));
-      let inter = 0; for (const x of qs) if (fs.includes(x)) inter++;
-      const uni = new Set([...qs, ...fs]).size;
-      const topic = uni ? inter / uni : 0, word = wordScore(qt, it.t, idx.idf);
-      const score = Math.max(topic * 0.6 + word * 0.4, word * 0.85, inter ? 0.42 + 0.2 * word : 0);
-      if (!best || score > best.score) best = { it, score, topic, word };
+      const word = wordScore(qt, it.t, idx.idf); let first, score;
+      if (r) {
+        const ff = it.f, intent = ff.intent || TOPIC_AI[ff.topic] || ai.run(ff.q).label;
+        let sim = 0; for (const x of [ff.q, ...(ff.alt || [])]) sim = Math.max(sim, ai.cos(r.vec, ai.run(x).vec));
+        const match = intent === r.label ? r.p : 0;
+        first = Math.max(sim, match);
+        score = Math.max(0.55 * first + 0.45 * word, word * 0.85, match >= (o.match || 0.4) ? 0.45 + 0.25 * sim + 0.2 * word : 0);
+      } else {
+        // "have", "price" and "order" say what the customer wants to do, not what about: only subject topics are compared
+        const qs = [...qtp].filter((x) => !INTENT.has(x)), fs = [...it.tp].filter((x) => !INTENT.has(x));
+        let inter = 0; for (const x of qs) if (fs.includes(x)) inter++;
+        const uni = new Set([...qs, ...fs]).size;
+        first = uni ? inter / uni : 0;
+        score = Math.max(first * 0.6 + word * 0.4, word * 0.85, inter ? 0.42 + 0.2 * word : 0);
+      }
+      if (!best || score > best.score) best = { it, score, first, word };
     }
     const prods = findProducts(q, products);
-    const wantsProduct = qtp.has("price") || qtp.has("have") || qtp.has("order") || !qtp.size;
-    const engines = { topic: best ? +best.topic.toFixed(2) : 0, word: best ? +best.word.toFixed(2) : 0, product: prods[0] ? +prods[0].score.toFixed(2) : 0 };
-    const sure = o.sure || 0.4;
-    if (prods.length && (wantsProduct || !best || best.score < sure + 0.15)) return { kind: "product", products: prods.map((x) => x.p), score: prods[0].score, engines };
-    if (best && best.score >= sure) return { kind: "faq", faq: best.it.f, score: best.score, engines };
-    if ((qtp.has("price") || qtp.has("have")) && qt.length) return { kind: "none", reason: "product", score: 0, engines };
-    return { kind: "none", score: best ? best.score : 0, engines };
+    const wantsProduct = r ? ["price", "availability", "order", "other"].includes(r.label) || r.p < 0.5 : qtp.has("price") || qtp.has("have") || qtp.has("order") || !qtp.size;
+    const engines = { [r ? "meaning" : "topic"]: best ? +best.first.toFixed(2) : 0, word: best ? +best.word.toFixed(2) : 0, product: prods[0] ? +prods[0].score.toFixed(2) : 0 };
+    const sure = o.sure || (r ? 0.45 : 0.4), extra = r ? { intent: r.label, intentP: +r.p.toFixed(2) } : {};
+    if (prods.length && (wantsProduct || !best || best.score < sure + 0.15)) return { kind: "product", products: prods.map((x) => x.p), score: prods[0].score, engines, ...extra };
+    if (best && best.score >= sure && !(r && r.label === "other" && r.p >= 0.6 && best.word < 0.5)) return { kind: "faq", faq: best.it.f, score: best.score, engines, ...extra };
+    if ((r ? r.label === "price" || r.label === "availability" : qtp.has("price") || qtp.has("have")) && qt.length) return { kind: "none", reason: "product", score: 0, engines, ...extra };
+    return { kind: "none", score: best ? best.score : 0, engines, ...extra };
   }
   /** How alike two questions are (0..1): used to group questions customers keep asking. */
   function similar(a, b) {

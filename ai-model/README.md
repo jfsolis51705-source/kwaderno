@@ -9,3 +9,10 @@ It runs on the phone in plain JavaScript (`scanner-pwa/meaning.js`), about 1 MB,
 - **Honest results** (`test2.json`, 70 questions written after training): intent right 91.4%. End to end with a typical store's answers: right 80%, passed to the owner 16%, wrong 4% (rules alone: right 43%, wrong 14%).
 - **Build:** `python3 train.py 3` → `kelson-meaning.json` (deterministic). Deploy it next to `shop.html` (GitHub Pages) and publish it with the app as `ai/kelson-meaning.json`. The trained file is not committed here (build output).
 - Prices and stock never come from the model: they come only from the store's own list (engine 3). Unsure questions go to the owner.
+
+## Daily practice and forecast (`scanner-pwa/sim.js`)
+Built from `sim-core.js` plus the question bank in `seeds.py` (wrapped as `SIMDATA`). Each day, on the owner's phone, it makes 120 pretend customer
+questions (new spelling mistakes, fillers, the store's own products), runs them through the 3 engines with the store's real answers, and scores:
+right / passed to the owner / wrong / no answer yet ("gaps"). Misses that have a right answer become practice phrasings (max 10 per answer; the owner can
+switch this off or reset it). The question mix follows a forecast: business type, payday, weekend, season, and the store's own customer messages.
+The practice uses the same phrasing patterns the model was trained on, so its score is higher than with real customers; the honest number is `test2.json`.

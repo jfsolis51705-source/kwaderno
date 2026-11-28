@@ -670,7 +670,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     const w = hit / Math.max(ta.length, tb.length), t = pa.size || pb.size ? tp / new Set([...pa, ...pb]).size : 0;
     return Math.max(w, 0.5 * w + 0.5 * t);
   }
-  root.KelsonFAQ = { answer, topics, similar, findProducts, norm, TOPICS };
+  root.KelsonFAQ = { answer, topics, similar, findProducts, norm, TOPICS, AI_TOPIC, TOPIC_AI };
 })(typeof window !== "undefined" ? window : globalThis);
 /* KELSON meaning model — a small neural network trained by KELSON on store questions (English, Tagalog, Taglish, Urdu, Roman Urdu).
  * It turns a question into 64 numbers ("meaning") and names what the customer wants (hours, delivery, price…).
@@ -721,6 +721,97 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   /** Fetch and load the model once (url relative to the page). Resolves null if it cannot load: the other engines still answer. */
   function get(url) { return (pending ??= fetch(url).then((r) => (r.ok ? r.json() : null)).then((m) => (m ? load(m) : null)).catch(() => null)); }
   root.KelsonMeaning = { load, get, feats, norm };
+})(typeof window !== "undefined" ? window : globalThis);
+(function (root) {
+  "use strict";
+/* question bank for the daily practice: the same examples the meaning model was trained on */
+  const SIMDATA = {"seeds":{"hours":["what time do you open","what time do you close","what are your opening hours","are you open today","are you open now","open ba kayo ngayon","until what time are you open","store hours please","when do you open tomorrow","are you open on {D}","open pa kayo","bukas ba kayo bukas","anong oras kayo nagbubukas","anong oras kayo nagsasara","hanggang anong oras kayo","sarado ba kayo ngayon","bukas po ba kayo sa {D}","is the shop open at {T}","do you open early","late na ba kayo nagsasara","open 24 hours ba kayo","what time is closing","dukan kab khulti hai","aap kab tak khule hain","kya abhi dukan khuli hai","kal kitne baje kholenge","{D} ko khule hain","دکان کب کھلتی ہے","آپ کب تک کھلے ہیں","کیا ابھی دکان کھلی ہے","کل کتنے بجے کھولیں گے","اوقات کیا ہیں","are you closed on holidays","are you still open","what days are you open","do you open on weekends","open na po ba","nagbukas na ba kayo","what time can i come","abhi khule ho","itwar ko band hota hai","dukan kitne baje band hoti hai","سٹور کتنے بجے بند ہوتا ہے","closed ba kayo today","is the store closed"],"location":["where are you located","where is your store","what is your address","how do i get there","send me your location","pin location please","saan kayo","saan po ang tindahan nyo","saan banda kayo","ano address nyo","malapit ba kayo sa {L}","may landmark ba","where is the shop near {L}","do you have a map","which street are you on","paano pumunta dyan","saan ang branch nyo","aap kahan hain","dukan kahan hai","apna pata bhej dein","location bhejo","{L} ke paas ho kya","آپ کہاں ہیں","دکان کہاں ہے","اپنا پتہ بھیج دیں","لوکیشن بھیجیں","do you have another branch","how do i find you","what's the exact address","anong street kayo","saang barangay kayo","near what landmark","dukan kis jagah pe hai","kahan aana hai","address bata do","share your location","کس جگہ آنا ہے","how far are you","directions to your shop"],"delivery":["do you deliver","can you deliver to {L}","how much is the delivery fee","is delivery free","how long is delivery","can you send it to my house","nagdedeliver ba kayo","may delivery po ba","pwede ipadeliver","magkano delivery fee","libre ba delivery","ilang minuto bago dumating","pwede pahatid sa bahay","hanggang saan kayo nagdedeliver","do you ship nationwide","same day delivery ba","can a rider pick it up","home delivery hai","delivery kitne ki hai","ghar pe bhej sakte ho","{L} mein delivery karte ho","kitni der mein pohnchega","ہوم ڈیلیوری ہے","ڈیلیوری کتنے کی ہے","گھر پر بھیج سکتے ہیں","کتنی دیر میں پہنچے گا","do you do cash on delivery shipping","how long will it take to arrive","when will my order arrive","do you deliver outside the city","may shipping fee ba","ilang araw ang shipping","kailan darating order ko","parcel kab tak aayega","kitne din lagenge","delivery charges kya hain","کتنے دن لگیں گے","can you drop it off","ihahatid nyo ba"],"payment":["how can i pay","do you accept e-wallet","can i pay by bank transfer","do you accept card","cash only ba","payment methods please","paano magbayad","pwede ba e-wallet","tumatanggap ba kayo ng card","pwede bank transfer","cash lang ba","pwede ba cod","can i pay when it arrives","what is your account number","send me your payment details","pwede ba magbayad pagdating","payment kaise karoon","card chalta hai","online payment le lete ho","mobile wallet chalega","cash on delivery hai","ادائیگی کیسے کروں","کارڈ چلتا ہے","آن لائن ادائیگی ہو سکتی ہے","صرف نقد","can i pay half now half later","do you take bank cards","pwede ba bayad online","how do i send payment","saan ko ipapadala bayad","can i pay with my phone wallet","qr payment ba","phone wallet chalega","account number bhej do","bank mein paise bhej doon","اکاؤنٹ نمبر بھیج دیں","is payment on delivery ok","do you need advance payment"],"credit":["can i pay later","can i take it on credit","pwede pautang","pwede ba utang muna","pwede ilista muna","bayaran ko sa sweldo","can i pay next week","do you allow credit","pwede ba hulugan","installment ba","pautang naman po","isulat mo muna sa utang ko","udhaar mil sakta hai","baad mein paise de doon","khata likh lo","agle mahine de doonga","ادھار مل سکتا ہے","بعد میں پیسے دے دوں","کھاتے میں لکھ لیں","how much is my balance","magkano na utang ko","mera kitna udhaar hai","میرا کتنا ادھار ہے","pay you on friday","can i owe you","pwede bukas na bayad","bayad ko next week","utang muna ako","pa-lista po","credit lena hai","tankhwah pe de doonga","kal paise de doonga","تنخواہ پر دے دوں گا","do you have a tab system","can i pay in installments"],"price":["how much is {P}","magkano {P}","magkano po ang {P}","price of {P}","what is the price","how much per piece","{P} how much","hm {P}","magkano isa","magkano kilo","presyo ng {P}","ilan ang presyo","what does {P} cost","{P} kitne ka hai","{P} ki qeemat kya hai","kitne ka hai","rate kya hai","{P} کتنے کا ہے","{P} کی قیمت کیا ہے","قیمت کیا ہے","is {P} expensive","magkano lahat","total how much","price list please","what's the cost","how much each","price per kilo","magkano per piraso","how much for one","ek kitne ka","kilo kitne ka","ایک کتنے کا","price please","magkano na ngayon"],"availability":["do you have {P}","is {P} available","may {P} ba kayo","meron ba kayong {P}","available pa ba {P}","in stock ba {P}","may stock pa ba","wala na ba {P}","kailan darating ang {P}","do you sell {P}","nagbebenta ba kayo ng {P}","is it still available","{P} hai","{P} milega","{P} available hai","kya aap ke paas {P} hai","stock mein hai","{P} ہے","کیا {P} ملے گا","{P} دستیاب ہے","when will {P} be back","sold out na ba","may bagong stock ba","do you still have some","is there stock","available na ba ulit","may natira pa ba","kya stock aa gaya","abhi milega","ابھی ملے گا","do you carry this brand","may ganito ba kayo","is it in stock today"],"order":["how do i order","i want to order","can i order {P}","pa order po","pabili po ng {P}","order ko 2 {P}","paano umorder","can i reserve {P}","pa reserve po","i'd like to buy {P}","pwede ba mag pre order","kukunin ko mamaya","can you set aside {P} for me","order kaise karoon","mujhe {P} chahiye","2 {P} bhej do","{P} order karna hai","آرڈر کیسے کروں","مجھے {P} چاہیے","{P} آرڈر کرنا ہے","how to place an order","add to my order","i want to get 2 of those","pa-order ako","kunin ko yung 1 kilo","reserve mo ako ng 2","i'll take three please","add 2 more","mujhe do packet chahiye","teen kilo de do","ek order laga do","دو پیکٹ دے دیں","please prepare my order","for pickup later"],"booking":["can i book an appointment","do you take reservations","can i reserve a table","pa book po ng schedule","available ba kayo bukas ng {T}","pwede ba magpa appointment","can i book a haircut","is there a slot at {T}","walk in ba or appointment","pa reserve ng table for 4","appointment mil sakti hai","kal {T} ka time de do","table book karni hai","اپائنٹمنٹ مل سکتی ہے","ٹیبل بک کرنی ہے","کل کا ٹائم دے دیں","how long is the waiting time","do i need to book ahead","can i schedule a visit","pwede magpa schedule","available slot today","can i come at 4pm for a service","do you accept walk ins","time slot chahiye","booking ho sakti hai","بکنگ ہو سکتی ہے","reserve a seat for tonight","pa book ng table"],"contact":["what is your number","how can i contact you","can i call you","do you have viber","ano number nyo","pwede ba tumawag","paano kayo makokontak","may facebook page ba kayo","give me your phone number","what is your email","aap ka number kya hai","raabta kaise karoon","call kar sakta hoon","آپ کا نمبر کیا ہے","رابطہ کیسے کروں","فون کر سکتا ہوں","how can i message you","do you have whatsapp","saan kayo pwedeng i-text","may cellphone number ba kayo","contact number please","whatsapp number do","phone number bataien","رابطہ نمبر","who can i talk to about orders","email address please"],"menu":["what do you sell","what is on the menu","can i see the menu","ano tinda nyo","ano meron kayo","anong paninda nyo","what services do you offer","do you have a price list","what flavors do you have","anong flavors meron","ano ang bestseller nyo","what do you recommend","ano masarap dito","list of products please","aap kya bechte hain","menu dikhao","kya kya milta hai","آپ کیا بیچتے ہیں","مینو دکھائیں","کیا کیا ملتا ہے","what's your best seller","do you have new items","what can i buy here","what products do you have","ano mga available","anong klase ng kape meron","show me your items","kya kya available hai","aap ke paas kya kya hai","کون سی چیزیں ہیں","what services are there","what's popular here","ano mabenta dito","do you have a catalog"],"returns":["can i return this","do you accept returns","can i exchange it","the item is damaged","may sira yung nabili ko","pwede ba ipapalit","refund please","expired yung binigay nyo","wrong item ang dumating","is there a warranty","may warranty ba","wapas ho sakta hai","badal sakte hain","kharab nikla","واپس ہو سکتا ہے","بدل سکتے ہیں","خراب نکلا","paisay wapas karo","the product is defective","may problema yung item","it doesn't work","di gumagana","wrong size can i change","pwede ibalik","ye chal nahi raha","galat cheez aa gayi","غلط چیز آ گئی","missing item in my order","kulang yung order ko","can i get my money back"],"discount":["do you have a discount","any promo today","may discount ba","pwede tawad","last price na","may sale ba kayo","discount for senior","may freebie ba","buy 1 take 1 ba","can you lower the price","any voucher","discount milega","kam kar do","koi offer hai","رعایت ملے گی","کم کر دیں","کوئی آفر ہے","best price kya hogi","is there a promo code","can i get it cheaper","pwede pa bawasan","may tawad pa ba","any deals","senior discount ba","kuch discount do","rate kam karo","قیمت کم کریں","student discount","free shipping promo","buy more save more"],"wholesale":["do you sell wholesale","price for bulk orders","can i buy by the box","pakyawan ba","magkano per case","bulk order for office","do you supply to stores","reseller price please","per dozen magkano","wholesale rate kya hai","carton ka rate","thok mein milega","ہول سیل ریٹ کیا ہے","کارٹن کا ریٹ","تھوک میں ملے گا","can i order 100 pieces","price if i buy many","bulk price please","magkano pag marami","pang negosyo price","reseller po ako","do you supply sari sari stores","zyada lene pe rate","dukan ke liye maal chahiye","زیادہ لینے پر ریٹ","case price","per box price","can i be a distributor"],"wifi":["do you have wifi","what is the wifi password","may wifi ba kayo","ano password ng wifi","is there internet here","free wifi ba","wifi hai","wifi ka password kya hai","وائی فائی ہے","وائی فائی کا پاس ورڈ","can i charge my phone here","may saksakan ba","internet available","may signal ba dyan","wifi name","can i work on my laptop there","laptop charge kar sakte","is there a power outlet"],"parking":["do you have parking","where can i park","may parking ba","saan pwede mag park","is parking free","parking hai","gaari kahan khari karoon","پارکنگ ہے","گاڑی کہاں کھڑی کروں","is there motorcycle parking","can i park in front","may parking space ba","parking for motorcycles","gaari park ho jayegi","bike parking hai","is it easy to park"],"dine_in":["can we eat there","is dine in available","pwede kumain dyan","may upuan ba","do you have aircon","is it pet friendly","pwede ba aso","how many seats do you have","can we stay and study","baith ke kha sakte hain","andar baithne ki jagah hai","اندر بیٹھنے کی جگہ ہے","kids friendly ba","may cr ba","do you have a restroom","can i stay inside","may tables ba","pwede mag dine in","is it air conditioned","malamig ba dyan","can we hang out there","family seating hai","andar baith sakte hain","اے سی ہے","is there a comfort room","can i bring kids"],"greeting":["hi","hello","good morning","good evening","hello po","magandang umaga","magandang hapon","kumusta","hey there","yo","assalam o alaikum","salam","aoa","السلام علیکم","سلام","is anyone there","may tao ba","good afternoon","hi po","hello there","magandang gabi","assalamualaikum","hello ji","heyyy","anyone here"],"thanks":["thank you","thanks","salamat","salamat po","maraming salamat","ty","thank u so much","ok thanks","sige salamat","noted thanks","shukriya","bohat shukriya","jazakallah","شکریہ","بہت شکریہ","great thanks","thanks a lot","salamat ha","ok po salamat","thank you so much po","shukria bhai","meherbani","appreciate it","thanks noted"],"human":["can i talk to the owner","i want to talk to a person","real person please","pakausap sa may ari","tao po ba to","is this a bot","i have a complaint","may reklamo ako","you charged me wrong","mali ang sukli","i was overcharged","connect me to staff","malik se baat karni hai","kisi insaan se baat karao","shikayat hai","مالک سے بات کرنی ہے","شکایت ہے","انسان سے بات کرائیں","this is urgent","call me back please","i want a human","can someone call me","need to talk to the manager","pakausap naman sa tao","may problema sa sukli","you charged me twice","doble ang singil","manager se baat karao","paise zyada kaat liye","زیادہ پیسے کاٹ لیے","i want to complain","i'm not happy with the service"],"other":["what is the weather today","who won the game last night","tell me a joke","are you single","ano ulam nyo kagabi","sino crush mo","what is the capital of france","can you do my homework","kya haal hai cricket ka","aaj match kaun jeeta","موسم کیسا ہے","lol","send pics of your cat","how old are you","ano zodiac sign mo","do you like music","kamusta lovelife","who is the president","write me a poem","what's 2 plus 2","i'm bored","ano trending ngayon","mujhe gana sunao","random lang"]},"fill":{"P":["coke","coca cola","rice","bigas","sugar","asukal","eggs","itlog","iced latte","spanish latte","ensaymada","bread","pandesal","noodles","pancit canton","sardines","tuna","shampoo","soap","load","cooking oil","mantika","milk","gatas","coffee","kape","cake","haircut","atta","chawal","cheeni","doodh","chai patti","tapal","biryani masala","anday","ghee","چینی","دودھ","چاول","آٹا","انڈے","shirt","dress","phone case"],"T":["7am","8 am","10","3pm","6:30","9 pm","noon","tanghali","mamayang gabi","subah 9 baje","shaam 5 baje","صبح","شام"],"D":["sunday","linggo","saturday","sabado","monday","lunes","holiday","pasko","friday","jumma","eid","جمعہ","اتوار"],"L":["the market","palengke","the church","simbahan","school","barangay hall","mall","gulberg","model town","masjid","bazaar","بازار","مسجد"]}};
+/* KELSON daily practice ("simulation") and question forecast — runs on the phone, nothing is sent anywhere.
+ * Every day it makes a fresh set of pretend customer questions (new spelling mistakes, fillers, the store's own products,
+ * mixed English / Tagalog / Urdu), sends them through the 3 engines with the store's real answers, and scores the result.
+ * The mix of questions follows the forecast for that day (payday, weekend, season, business type, and the store's own messages).
+ * Misses that have a right answer become practice phrasings the engines learn from. Questions the store cannot answer yet are "gaps". */
+  const INTENTS = Object.keys(SIMDATA.seeds);
+  const PRIORS = {
+    retail: { price: 16, availability: 15, order: 8, hours: 8, delivery: 6, payment: 6, credit: 7, location: 4, contact: 2, menu: 3, returns: 2, discount: 3, wholesale: 3, greeting: 7, thanks: 5, human: 2, other: 3, booking: 0.5, wifi: 0.3, parking: 0.5, dine_in: 0.3 },
+    coffee: { price: 14, availability: 8, order: 9, hours: 9, location: 6, delivery: 6, payment: 6, credit: 1, menu: 9, wifi: 4, dine_in: 5, parking: 2, booking: 3, discount: 3, contact: 2, returns: 1, wholesale: 1, greeting: 6, thanks: 5, human: 1.5, other: 3 },
+    food: { price: 13, availability: 8, order: 11, hours: 9, location: 6, delivery: 9, payment: 6, credit: 1.5, menu: 10, wifi: 1.5, dine_in: 5, parking: 2, booking: 3, discount: 3, contact: 2, returns: 1, wholesale: 1, greeting: 6, thanks: 5, human: 1.5, other: 3 },
+    online: { price: 15, availability: 14, order: 10, delivery: 12, payment: 9, credit: 1.5, returns: 5, discount: 5, wholesale: 3, contact: 3, location: 2, hours: 3, menu: 4, greeting: 5, thanks: 4, human: 3, other: 3, booking: 0.5, wifi: 0, parking: 0, dine_in: 0 },
+    service: { booking: 14, price: 14, hours: 10, location: 7, payment: 6, availability: 5, menu: 8, contact: 4, discount: 4, delivery: 2, order: 3, returns: 3, parking: 3, dine_in: 1, credit: 1, wifi: 1, wholesale: 0.5, greeting: 6, thanks: 5, human: 2.5, other: 3 },
+  };
+  const priorFor = (biz) => PRIORS[biz === "grocery" ? "retail" : biz && biz.startsWith("food") ? "food" : biz] || PRIORS.retail;
+  // a small fast random generator: the same day and store always give the same practice set
+  function rngOf(seedText) { let h = 1779033703 ^ seedText.length; for (let i = 0; i < seedText.length; i++) { h = Math.imul(h ^ seedText.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); }
+    let a = h >>> 0; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  const pick = (r, list) => list[Math.floor(r() * list.length)];
+  /** What customers will most likely ask on a date, with the reasons. history = this store's real questions [{intent, at}] */
+  function forecast(opts) {
+    const o = opts || {}, d = o.date ? new Date(o.date) : new Date(), day = d.getDate(), wd = d.getDay(), mo = d.getMonth() + 1, PK = o.country === "PK";
+    const w = { ...priorFor(o.biz) }, why = {}; const bump = (k, f, r) => { if (w[k] == null) return; w[k] *= f; (why[k] ||= []).push(r); };
+    const payday = PK ? day <= 5 : [14, 15, 16, 29, 30, 31, 1].includes(day);
+    if (payday) { bump("credit", 2, "payday"); bump("payment", 1.3, "payday"); bump("order", 1.2, "payday"); bump("wholesale", 1.2, "payday"); }
+    if (wd === 0 || wd === 6) { bump("hours", 1.4, "weekend"); bump("booking", 1.3, "weekend"); bump("delivery", 1.1, "weekend"); bump("dine_in", 1.2, "weekend"); }
+    if (!PK && mo === 12) { bump("hours", 1.3, "Christmas season"); bump("delivery", 1.3, "Christmas season"); bump("discount", 1.4, "Christmas season"); bump("wholesale", 1.3, "Christmas season"); }
+    if (!PK && mo >= 6 && mo <= 10) bump("delivery", 1.3, "rainy season");
+    if (PK && (mo === 6 || mo === 7)) bump("delivery", 1.2, "summer heat");
+    let total = 0; for (const k in w) total += w[k];
+    const dist = {}; for (const k in w) dist[k] = w[k] / (total || 1);
+    // the store's own real questions in the last 30 days count more as they grow
+    const real = (o.history || []).filter((x) => x && x.intent && (!x.at || d - new Date(x.at) < 30 * 864e5));
+    if (real.length >= 10) { const share = Math.min(0.6, real.length / 100), cnt = {}; for (const x of real) cnt[x.intent] = (cnt[x.intent] || 0) + 1;
+      for (const k in dist) dist[k] = (1 - share) * dist[k] + share * ((cnt[k] || 0) / real.length);
+      for (const k in cnt) if (cnt[k] / real.length > 0.1) (why[k] ||= []).push("your customers ask this often"); }
+    return { date: d.toISOString().slice(0, 10), dist, why, realUsed: real.length };
+  }
+  const SHORT = [["you", "u"], ["your", "ur"], ["are", "r"], ["please", "pls"], ["what", "wat"], ["thanks", "thx"], ["po", ""], ["ba", ""]];
+  const PRE = ["", "", "", "hi ", "hello ", "good morning ", "sir ", "maam ", "po ", "excuse me ", "bhai ", "salam ", "boss ", "ate ", "kuya "];
+  const POST = ["", "", "", " po", " please", " pls", " ?", " ??", " thanks", " bhai", " sir", " ba", " na", " yaar", " asap"];
+  function typo(r, s) {
+    return s.split(" ").map((w) => { if (w.length < 4 || r() > 0.25) return w; const x = r(), i = 1 + Math.floor(r() * (w.length - 2));
+      if (x < 0.3) return w.slice(0, i) + w.slice(i + 1); if (x < 0.55) return w.slice(0, i) + w[i + 1] + w[i] + w.slice(i + 2); if (x < 0.75) return w.slice(0, i) + w[i] + w.slice(i);
+      return w[0] + w.slice(1).replace(/[aeiou]/g, ""); }).join(" ");
+  }
+  function variant(r, t, prodNames) {
+    let target = null, said = null;
+    t = t.replace(/\{([PTDL])\}/g, (m, k) => { if (k === "P" && prodNames.length && r() < 0.75) { target = pick(r, prodNames); return target.short; } const w = pick(r, SIMDATA.fill[k]); if (k === "P") said = w; return w; });
+    if (r() < 0.3) for (const [a, b] of SHORT) if (r() < 0.5) t = t.replace(new RegExp("\\b" + a + "\\b", "g"), b);
+    t = (pick(r, PRE) + t + pick(r, POST)).replace(/\s+/g, " ").trim();
+    if (r() < 0.5) t = typo(r, t);
+    return { q: t, target, said };
+  }
+  const shortName = (n) => n.toLowerCase().replace(/\b\d+(\.\d+)?\s?(g|kg|ml|l|oz|pcs?|pc)\b/g, "").replace(/[()]/g, " ").split(/\s+/).filter(Boolean).slice(0, 3).join(" ");
+  /** One practice round. Returns the scorecard; misses that have a right answer are listed for learning. */
+  function simulate(opts) {
+    const o = opts || {}, F = KelsonFAQ, faqs = o.faqs || [], products = o.products || [], ai = o.ai || null, n = o.n || 120;
+    const fc = forecast(o), r = rngOf((o.seed || "") + fc.date);
+    const prodNames = products.map((p) => ({ p, short: shortName(p.n) })).filter((x) => x.short.length >= 3);
+    const intentOf = (f) => f.intent || F.TOPIC_AI[f.topic] || (ai ? (() => { const x = ai.run(f.q); return x.p >= 0.6 ? x.label : null; })() : null);
+    const faqByIntent = {}; for (const f of faqs) { const k = intentOf(f); if (k && !faqByIntent[k]) faqByIntent[k] = f; }
+    const keys = Object.keys(fc.dist).filter((k) => SIMDATA.seeds[k] && fc.dist[k] > 0), cum = []; let acc = 0; for (const k of keys) { acc += fc.dist[k]; cum.push(acc); }
+    const out = { date: fc.date, n, right: 0, owner: 0, wrong: 0, gap: 0, by: {}, misses: [], wrongs: [], engine: ai ? "ai" : "rules" };
+    for (let i = 0; i < n; i++) {
+      const x = r() * acc; let k = keys[cum.findIndex((c) => x <= c)] || keys[0];
+      const v = variant(r, pick(r, SIMDATA.seeds[k]), prodNames), res = F.answer(v.q, faqs, products, { ai });
+      const want = faqByIntent[k]; let verdict;
+      // a product the store has: the price must come back; one it may not have ("coke"): right only if the store really sells it, else the owner
+      const stocked = v.target ? [v.target.p] : v.said ? F.findProducts(v.said, products).map((y) => y.p) : [];
+      if (k === "price" || k === "availability") verdict = stocked.length ? (res.kind === "product" && res.products.some((y) => stocked.includes(y)) ? "right" : res.kind === "none" ? "owner" : "wrong") : (res.kind === "none" ? "owner" : "wrong");
+      else if (k === "order") verdict = res.kind === "product" || (res.kind === "faq" && intentOf(res.faq) === "order") ? "right" : res.kind === "none" ? "owner" : "wrong";
+      else if (k === "greeting" || k === "thanks") verdict = res.kind === "smalltalk" ? "right" : res.kind === "none" ? "owner" : "wrong";
+      else if (k === "human") verdict = res.kind === "human" || res.kind === "none" ? "right" : "wrong";
+      else if (k === "other") verdict = res.kind === "none" ? "right" : "wrong";
+      else if (!want) verdict = res.kind === "none" || res.kind === "human" ? "gap" : "wrong";
+      else verdict = res.kind === "faq" && res.faq === want ? "right" : res.kind === "none" ? "owner" : "wrong";
+      out[verdict]++; const b = (out.by[k] ||= { n: 0, right: 0, owner: 0, wrong: 0, gap: 0 }); b.n++; b[verdict]++;
+      if (want && verdict !== "right" && !["price", "availability", "order", "greeting", "thanks", "human", "other"].includes(k)) out.misses.push({ q: v.q, intent: k, faqId: want.id });
+      if (verdict === "wrong" && out.wrongs.length < 20) out.wrongs.push({ q: v.q, intent: k, got: res.kind === "faq" ? res.faq.q : res.kind });
+    }
+    out.score = Math.round((100 * out.right) / n);
+    out.gaps = Object.entries(out.by).filter(([, b]) => b.gap).map(([k, b]) => ({ intent: k, share: Math.round((100 * b.n) / n), why: fc.why[k] || [] })).sort((a, b) => b.share - a.share);
+    out.forecast = Object.entries(fc.dist).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, p]) => ({ intent: k, share: Math.round(p * 100), why: fc.why[k] || [], answered: !!faqByIntent[k] || ["price", "availability", "order", "greeting", "thanks", "human", "other"].includes(k) }));
+    return out;
+  }
+  root.KelsonSim = { simulate, forecast, INTENTS };
 })(typeof window !== "undefined" ? window : globalThis);
 </script>
 <script>
@@ -2326,6 +2417,9 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       else if (top && (howto || !dataTop)) return kbAnswer(top, Q, kb.filter((m) => m.ok && m !== top && m.cov >= 0.6 && m.tcov >= 0.5).map((m) => ({ id: "kb:" + m.e.id, label: kbText(m.e).q })).slice(0, 2));
       else if (dataTop) { intent = dataTop.it.id; alts = scored.slice(1).filter((x) => x.score > 0 && x.score >= dataTop.score * 0.6).slice(0, 2).map((x) => ({ id: x.it.id, label: x.it.label })); }
     }
+    if (!intent && !force) { // memory: a question like this was answered before (by KELSON for any store) → answer it right away
+      let mem = null, ms = 0; for (const e of kbAll()) for (const a of e.alts || []) { const s = KelsonFAQ.similar(a, q); if (s > ms) { ms = s; mem = e; } }
+      if (mem && ms >= 0.8) { const r0 = kbAnswer({ e: mem, cov: ms, tcov: ms }, Q, []); r0.memory = true; return r0; } }
     if (!intent) return { kind: "none", title: L("Wala pa akong sagot dito", "I don't have an answer for this yet"),
       lines: [L("Naipadala ang tanong mo sa KELSON (walang pangalan). Kapag may sagot na, babalik ito dito sa tindahan mo — at magagamit din ng lahat ng tindahan.", "Your question was sent to KELSON (no names). When it is answered, the answer comes back here to your store — and every store can use it."), L("Samantala, subukan ang mga tanong sa ibaba.", "Meanwhile, try the questions below.")],
       evidence: [], assumptions: [], action: null, suggest: askExamples() };
@@ -2587,7 +2681,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     const all = kbAll(), out = [];
     for (const x of S.questions) {
       if (!(x.kind === "none" || x.kind === "kb-weak") || x.seenAt) continue;
-      const k = fold(x.q), e = all.find((y) => (y.alts || []).some((a) => fold(a) === k));
+      const k = fold(x.q), e = all.find((y) => (y.alts || []).some((a) => fold(a) === k)) || all.find((y) => (y.alts || []).some((a) => KelsonFAQ.similar(a, x.q) >= 0.8));
       if (e && (x.kind === "none" || e.id !== x.kb)) out.push({ x, e });
     }
     return out.sort((a, b) => String(b.x.at).localeCompare(String(a.x.at)));
@@ -3002,10 +3096,21 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   // KELSON AI: the meaning model is published with this app (ai/kelson-meaning.json) and runs on this phone only
   let shopAi = null, shopAiState = "off";
   function loadShopAi() { if (shopAiState !== "off") return; shopAiState = "loading";
-    KelsonMeaning.get(new URL("ai/kelson-meaning.json", location.href).href).then((m) => { shopAi = m; shopAiState = m ? "ready" : "failed"; if (sub === "shop") { lastRoute = ""; render(); } }); }
+    KelsonMeaning.get(new URL("ai/kelson-meaning.json", location.href).href).then((m) => { shopAi = m; shopAiState = m ? "ready" : "failed"; if (sub === "shop") refreshShopCards(); }); }
+  // update the AI status and the practice card where they are, so nothing the owner is typing is lost
+  function refreshShopCards() {
+    const st = document.getElementById("aiState"); if (st) st.textContent = aiStateText();
+    const pc = document.getElementById("practiceCard"); if (pc) pc.replaceWith(practiceCard(shopOf()));
+  }
+  const aiStateText = () => (shopAiState === "ready" ? `🧠 KELSON AI: ${L("handa", "ready")} · ${L("tama sa", "right on")} ${shopAi.accuracy}% ${L("ng mga tanong sa test", "of test questions")} · ${L("sa phone lang tumatakbo", "runs on this phone only")}` : shopAiState === "failed" ? L("🧠 KELSON AI: hindi na-load — gumagana pa rin ang ibang engine", "🧠 KELSON AI: could not load — the other engines still answer") : L("🧠 KELSON AI: nilo-load (mga 1 MB, isang beses lang)…", "🧠 KELSON AI: loading (about 1 MB, once)…"));
   const SHOP_KEEP = 200; let lastShopLink = null; // the last link made, shown again after the page redraws
-  const shopOf = () => ({ wa: "", sms: "", ms: "", hours: "", addr: "", delivery: "", pay: "", note: "", inStock: true, offCats: [], faqs: [], autoOff: [], asked: {}, inbox: [], ...(S.store?.shop || {}) });
+  // the newest shop settings: what this device just saved wins over a slower sync, so saves never undo each other
+  let shopLive = null;
+  const shopKey = () => (S.rootBase || "") + "|" + (S.branch || "");
+  const shopOf = () => ({ wa: "", sms: "", ms: "", hours: "", addr: "", delivery: "", pay: "", note: "", inStock: true, offCats: [], faqs: [], autoOff: [], asked: {}, inbox: [], ...((shopLive && shopLive.key === shopKey() ? shopLive.v : S.store?.shop) || {}) });
   async function saveShop(sh, quiet) {
+    if (sh !== undefined && !quiet) shopDraft = {};
+    shopLive = { key: shopKey(), v: { ...sh, inbox: (sh.inbox || []).slice(-SHOP_KEEP) } };
     try { await write("store/profile", { ...S.store, shop: { ...sh, inbox: (sh.inbox || []).slice(-SHOP_KEEP) }, updatedAt: new Date().toISOString() }); if (!quiet) toast(L("Na-save", "Saved")); return true; }
     catch (e) { toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || "")); return false; }
   }
@@ -3025,7 +3130,31 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     return out.filter((f) => !(sh.autoOff || []).includes(f.id));
   }
   // customers' own wording, learned when the owner confirms an answer, is added to that answer's questions
-  const allFaqs = (sh) => [...autoFaqs(sh).map((f) => ({ ...f, alt: [...(f.alt || []), ...((sh.autoAlt || {})[f.id] || [])] })), ...(sh.faqs || []).filter((f) => f.q && f.a)].map((f) => ({ ...f, asked: (sh.asked || {})[f.id] || 0 }));
+  const allFaqs = (sh) => [...autoFaqs(sh).map((f) => ({ ...f, alt: [...(f.alt || []), ...((sh.autoAlt || {})[f.id] || [])] })), ...(sh.faqs || []).filter((f) => f.q && f.a)]
+    .map((f) => ({ ...f, alt: [...(f.alt || []), ...((sh.practice || {})[f.id] || [])], asked: (sh.asked || {})[f.id] || 0 }));
+  // ----- daily practice: pretend customers, scored; misses with a right answer become practice phrasings (learning)
+  const GAP_Q = { credit: ["Can I buy on credit and pay later?", "Puwede bang umutang at magbayad mamaya?"], wholesale: ["Do you have a wholesale price for big orders?", "May presyong pakyawan ba?"], returns: ["Can I return or exchange an item?", "Puwede bang ibalik o ipapalit?"],
+    discount: ["Do you give discounts or promos?", "May discount o promo ba?"], parking: ["Is there parking?", "May parking ba?"], booking: ["Can I book an appointment or reserve?", "Puwede bang magpa-book o magpa-reserve?"], wifi: ["Do you have wifi?", "May wifi ba?"],
+    dine_in: ["Can we sit and eat inside?", "Puwede bang kumain sa loob?"], hours: ["What time are you open?", "Anong oras kayo bukas?"], location: ["Where are you located?", "Saan kayo?"], delivery: ["Do you deliver?", "Nagdedeliver ba kayo?"], payment: ["How can I pay?", "Paano magbayad?"], contact: ["How can I contact you?", "Paano kayo makokontak?"], menu: ["What do you sell?", "Ano ang tinda ninyo?"] };
+  const INTENT_LABEL = { hours: ["Oras", "Hours"], location: ["Lugar", "Location"], delivery: ["Delivery", "Delivery"], payment: ["Bayad", "Payment"], credit: ["Utang", "Credit / pay later"], price: ["Presyo", "Price"], availability: ["May stock ba", "In stock?"], order: ["Order", "Order"], booking: ["Booking", "Booking"], contact: ["Contact", "Contact"], menu: ["Menu / tinda", "Menu / products"], returns: ["Balik / sira", "Returns"], discount: ["Discount", "Discount"], wholesale: ["Pakyawan", "Wholesale"], wifi: ["Wifi", "Wifi"], parking: ["Parking", "Parking"], dine_in: ["Upuan", "Seating"], greeting: ["Bati", "Greeting"], thanks: ["Salamat", "Thanks"], human: ["Gusto ng tao", "Wants a person"], other: ["Iba", "Other"] };
+  const intentLabel = (k) => L(...(INTENT_LABEL[k] || [k, k]));
+  let practiceBusy = false;
+  async function runPractice(sh, quiet) {
+    if (practiceBusy || !shopAi) return null; practiceBusy = true;
+    try {
+      const C = storeCfg(), base = { products: engineProducts(sh), ai: shopAi, biz: C.biz, country: storeCountry(), seed: S.store?.name || "", n: 120, history: (sh.inbox || []).map((x) => ({ intent: x.intent, at: x.at })) };
+      const before = KelsonSim.simulate({ ...base, faqs: allFaqs(sh) });
+      let learned = 0;
+      if (sh.autoLearn !== false) { const pr = { ...(sh.practice || {}) };
+        for (const m of before.misses) { const list = pr[m.faqId] || []; if (!list.includes(m.q) && list.length < 10) { pr[m.faqId] = [...list, m.q.slice(0, 160)]; learned++; } }
+        sh.practice = pr; }
+      const after = learned ? KelsonSim.simulate({ ...base, faqs: allFaqs(sh) }) : before;
+      const day = { d: todayKey(), score: after.score, before: before.score, right: after.right, owner: after.owner, wrong: after.wrong, gap: after.gap, n: after.n, learned };
+      sh.sim = { history: [...((sh.sim?.history) || []).filter((x) => x.d !== day.d), day].slice(-30), gaps: after.gaps, forecast: after.forecast, wrongs: after.wrongs.slice(0, 5), at: new Date().toISOString() };
+      // save only what practice changed, on top of the latest saved shop (the owner may be typing other details)
+      const latest = shopOf(); await saveShop({ ...latest, practice: sh.practice || latest.practice, sim: sh.sim }, true); if (!quiet) toast(L(`Practice: handa sa ${after.score}%`, `Practice: ready for ${after.score}%`)); return day;
+    } finally { practiceBusy = false; }
+  }
   function shopProducts(sh) {
     const C = storeCfg(), off = new Set(sh.offCats || []), stockless = C.biz === "service" || C.biz === "coffee" || C.food;
     return activeProducts().filter((p) => p.price > 0 && !off.has(p.category || "Other") && (!sh.inStock || stockless || stockOf(p.id) > 0)).slice(0, 400);
@@ -3038,7 +3167,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     const body = { v: 1, n: S.store.name || "Store", b: brand, c: storeCountry(), lg: lang, k: storeCfg().biz, cur: c.cur, loc: c.loc,
       ct: { wa: sh.wa || "", sms: sh.sms || "", ms: sh.ms || "" }, h: sh.hours || "", ad: sh.addr || "", dl: sh.delivery || "", py: sh.pay || "", nt: sh.note || "",
       cats, p: prods.map((p) => [p.name, p.price, cats.indexOf(p.category || "Other"), photo(p), p.unit || "pc"]),
-      f: allFaqs(sh).sort((a, b) => b.asked - a.asked).map((f) => ({ q: f.q, a: f.a, alt: f.alt || undefined, topic: f.topic || undefined })) };
+      f: allFaqs(sh).sort((a, b) => b.asked - a.asked).map((f) => ({ q: f.q, a: f.a, alt: f.alt?.length ? f.alt.slice(-14) : undefined, topic: f.topic || undefined, intent: f.intent || undefined })) };
     const json = JSON.stringify(body); let packed;
     try { const buf = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer(); packed = "z" + b64uOf(new Uint8Array(buf)); }
     catch { packed = "j" + b64uOf(new TextEncoder().encode(json)); }
@@ -3052,9 +3181,37 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       const p = activeProducts().find((x) => x.name === m[2].trim()) || activeProducts().find((x) => x.name.toLowerCase() === m[2].trim().toLowerCase()); out.push({ qty: Number(m[1]), name: m[2].trim(), p }); }
     return out.length ? out : null;
   }
+  function practiceCard(sh) {
+    const hist = sh.sim?.history || [], last = hist[hist.length - 1], today = last?.d === todayKey();
+    if (shopAi && !today && !practiceBusy && !practiceCard.tried) { practiceCard.tried = true; setTimeout(() => runPractice(shopOf(), true).then((d) => { if (d && sub === "shop") refreshShopCards(); }), 50); }
+    const pct = (x) => (last ? Math.round((100 * x) / last.n) : 0);
+    const bar = (x) => h("div", { title: `${x.d}: ${x.score}%`, style: `flex:1;min-width:6px;background:var(--accent);border-radius:3px 3px 0 0;height:${Math.max(4, x.score)}%` });
+    return h("div", { class: "card grid", id: "practiceCard" }, h("h2", { text: L("5 · Araw-araw na practice at hula", "5 · Daily practice & forecast") }),
+      h("div", { class: "muted small", text: L("Bawat araw, gumagawa ang app ng 120 kunwaring tanong ng customer (bagong mali sa spelling, Taglish, Urdu, ang mga produkto mo) at sinusubok ang 3 engine. Natututo ang engine sa mga nakaligtaan nito. Sa phone lang ito tumatakbo.",
+        "Every day the app makes 120 pretend customer questions (new spelling mistakes, Taglish, Urdu, your own products) and tests the 3 engines. The engines learn from what they missed. It runs on this phone only.") }),
+      !shopAi ? h("div", { class: "small muted", text: L("Hinihintay ang KELSON AI…", "Waiting for KELSON AI…") })
+      : !last ? h("div", { class: "small muted", text: L("Tumatakbo ang unang practice…", "Running the first practice…") })
+      : h("div", { class: "grid", style: "gap:8px" },
+        h("div", { class: "grid kpis" },
+          h("div", { class: "card kpi" }, h("div", { class: "label", text: L("Handa ngayon", "Ready today") }), h("div", { class: "value num", id: "practiceScore", text: last.score + "%" }), h("div", { class: "muted small", text: last.learned ? L(`mula ${last.before}% · natuto ng ${last.learned}`, `from ${last.before}% · learned ${last.learned}`) : fmtDate(last.d) })),
+          h("div", { class: "card kpi" }, h("div", { class: "label", text: L("Ipapasa sa iyo", "Passed to you") }), h("div", { class: "value num", text: pct(last.owner + last.gap) + "%" }), h("div", { class: "muted small", text: L(`${last.gap} walang sagot pa`, `${last.gap} have no answer yet`) })),
+          h("div", { class: "card kpi" }, h("div", { class: "label", text: L("Maling sagot", "Wrong answers") }), h("div", { class: "value num", text: pct(last.wrong) + "%" }), h("div", { class: "muted small", text: `${last.wrong} / ${last.n}` }))),
+        hist.length > 1 ? h("div", { style: "display:flex;align-items:flex-end;gap:3px;height:60px", "aria-label": L("Iskor bawat araw", "Score per day") }, hist.slice(-14).map(bar)) : null,
+        (sh.sim.gaps || []).length ? h("div", { class: "grid", style: "gap:6px" }, h("b", { text: L("Kulang na sagot (sagutin para tumaas ang iskor)", "Missing answers (answer these to raise the score)") }),
+          h("ul", { class: "list" }, sh.sim.gaps.slice(0, 5).map((g) => h("li", {}, h("span", { class: "grow", text: `${intentLabel(g.intent)} — ${L(`mga ${g.share}% ng tanong`, `about ${g.share}% of questions`)}${g.why.length ? " · " + g.why.join(", ") : ""}` }),
+            GAP_Q[g.intent] ? h("button", { class: "btn sm", "data-gap": g.intent, onclick: () => { const fq = document.getElementById("faqQ"), fa = document.getElementById("faqA"); if (fq) { fq.value = L(GAP_Q[g.intent][1], GAP_Q[g.intent][0]); fq.dataset.intent = g.intent; fa?.focus(); fa?.scrollIntoView({ block: "center" }); } } }, L("Sagutin", "Answer")) : null)))) : h("div", { class: "small", text: L("✅ May sagot ka sa lahat ng inaasahang tanong.", "✅ You have answers for all the expected questions.") }),
+        h("div", { class: "grid", style: "gap:4px" }, h("b", { text: L("Hula: madalas itanong ngayon", "Forecast: most asked today") }),
+          ...(sh.sim.forecast || []).map((f) => h("div", { class: "small", text: `${f.answered ? "✅" : "⚠️"} ${intentLabel(f.intent)} · ${f.share}%${f.why.length ? " · " + f.why.join(", ") : ""}` })),
+          h("div", { class: "muted small", text: L("Mula sa kalendaryo (sweldo, weekend, season), uri ng negosyo, at mga totoong mensahe ng customer mo.", "From the calendar (payday, weekend, season), your business type, and your real customer messages.") }))),
+      h("div", { class: "toolbar", style: "flex-wrap:wrap;gap:8px" },
+        h("button", { class: "btn", id: "practiceRun", disabled: !shopAi || null, onclick: async () => { await runPractice(shopOf()); refreshShopCards(); } }, L("▶ Mag-practice ulit", "▶ Practise again")),
+        h("label", { class: "small", style: "display:flex;gap:6px;align-items:center" }, h("input", { type: "checkbox", id: "autoLearn", checked: sh.autoLearn !== false, onchange: async (e) => { sh.autoLearn = e.target.checked; await saveShop(sh, true); } }), L("Matuto sa practice", "Learn from practice")),
+        Object.keys(sh.practice || {}).length ? h("button", { class: "btn sm", onclick: async () => { sh.practice = {}; if (await saveShop(sh, true)) { toast(L("Na-reset ang natutunan sa practice", "Practice learning reset")); lastRoute = ""; render(); } } }, L("I-reset ang natutunan", "Reset learning")) : null));
+  }
+  let shopDraft = {}; // details typed but not saved yet survive a redraw (a sync or the daily practice can redraw the page)
   function viewShop() {
-    loadShopAi(); const sh = shopOf(), C = storeCfg();
-    const field = (k, label, ph, type) => h("label", { class: "f" }, label, h(type === "area" ? "textarea" : "input", { id: "shop-" + k, value: sh[k] || "", placeholder: ph || "", rows: type === "area" ? 2 : null, maxlength: 300, oninput: (e) => { sh[k] = e.target.value.trim(); } }));
+    loadShopAi(); const sh = { ...shopOf(), ...shopDraft }, C = storeCfg();
+    const field = (k, label, ph, type) => { const el = h(type === "area" ? "textarea" : "input", { id: "shop-" + k, placeholder: ph || "", rows: type === "area" ? 2 : null, maxlength: 300, oninput: (e) => { sh[k] = shopDraft[k] = e.target.value.trim(); } }); el.value = sh[k] || ""; return h("label", { class: "f" }, label, el); };
     const cats = [...new Set(activeProducts().map((p) => p.category || "Other"))].sort(), off = new Set(sh.offCats || []);
     const linkOut = h("div", { class: "grid", id: "shopLinkOut", style: "gap:8px" });
     const drawLink = (r) => linkOut.replaceChildren(
@@ -3092,7 +3249,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
         else { const prev = (sh.autoAlt || {})[faqId] || []; if (!prev.includes(learnQ)) sh.autoAlt = { ...(sh.autoAlt || {}), [faqId]: [...prev, learnQ].slice(-12) }; } }
       else if (a) { sh.faqs = [...(sh.faqs || []), { id: uid(), q, a, at: new Date().toISOString() }]; faqId = sh.faqs[sh.faqs.length - 1].id; sh.asked = { ...(sh.asked || {}), [faqId]: 1 }; }
       const solved = !!(faqId || done); // an answer also closes the same question asked before
-      sh.inbox = [...(sh.inbox || []).map((x) => (solved && x.status === "open" && KelsonFAQ.similar(x.q, q) >= 0.55 ? { ...x, status: "done", faqId: faqId || null } : x)), { id: uid(), q, at: new Date().toISOString(), status: solved ? "done" : "open", faqId: faqId || null }];
+      sh.inbox = [...(sh.inbox || []).map((x) => (solved && x.status === "open" && KelsonFAQ.similar(x.q, q) >= 0.55 ? { ...x, status: "done", faqId: faqId || null } : x)), { id: uid(), q, at: new Date().toISOString(), status: solved ? "done" : "open", faqId: faqId || null, intent: shopAi ? shopAi.run(q).label : null }];
       if (await saveShop(sh, true)) { toast(faqId || done ? L("Natuto ang chat ✓", "The chat learned this ✓") : L("Na-save — sagutin mamaya", "Saved — answer it later")); lastRoute = ""; render(); }
     };
     const runPaste = () => {
@@ -3122,7 +3279,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     groups.sort((a, b) => b.length - a.length);
     const faqList = allFaqs(sh).sort((a, b) => b.asked - a.asked);
     const newQ = h("input", { id: "faqQ", placeholder: L("Tanong", "Question"), maxlength: 200 }), newA = h("textarea", { id: "faqA", rows: 2, placeholder: L("Sagot", "Answer"), maxlength: 800 });
-    return h("div", { class: "view" },
+    return h("div", { class: "view", "data-keep": "1" }, // a sync does not redraw this page while the owner types
       h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: L("Online shop at chat ng customer", "Online shop & customer chat"), style: "margin-top:8px" }))),
       h("div", { class: "banner small" }, L("Gumawa ng link ng shop na puwedeng i-post sa social media. Makikita ng customer ang produkto at presyo, makaka-order sa chat, at masasagot ang tanong nila agad ng 3 engine sa phone nila. Kapag hindi sigurado, ipapasa sa iyo. Walang AI sa cloud; walang listahan ng customer na itinatago ang KELSON.",
         "Make a shop link you can post on social media. Customers see your products and prices, order by chat, and get their questions answered right away by 3 engines on their own phone. When the engines are not sure, the question comes to you. No cloud AI; KELSON keeps no list of your customers.")),
@@ -3144,15 +3301,16 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
           h("span", { class: "chip", text: (f.auto ? L("auto", "auto") : L("sarili", "yours")) + (f.asked ? ` · ${f.asked}×` : "") }),
           h("button", { class: "btn sm", "aria-label": L("Alisin", "Remove"), onclick: async () => { if (f.auto) sh.autoOff = [...(sh.autoOff || []), f.id]; else sh.faqs = (sh.faqs || []).filter((x) => x.id !== f.id); if (await saveShop(sh, true)) { lastRoute = ""; render(); } } }, "✕")))) : h("div", { class: "empty", text: L("Punan ang detalye ng shop para magkaroon ng sagot.", "Fill in the shop details to get answers.") }),
         (sh.autoOff || []).length ? h("button", { class: "btn sm", onclick: async () => { sh.autoOff = []; if (await saveShop(sh, true)) { lastRoute = ""; render(); } } }, L("Ibalik ang mga auto na sagot", "Bring back the auto answers")) : null,
-        h("div", { class: "grid", style: "gap:6px" }, newQ, newA, h("button", { class: "btn", id: "faqAdd", onclick: async () => { const q = newQ.value.trim(), a = newA.value.trim(); if (!q || !a) return toast(L("Punan ang tanong at sagot", "Fill in the question and answer")); sh.faqs = [...(sh.faqs || []), { id: uid(), q, a, at: new Date().toISOString() }]; if (await saveShop(sh)) { lastRoute = ""; render(); } } }, L("+ Magdagdag ng sagot", "+ Add an answer")))),
+        h("div", { class: "grid", style: "gap:6px" }, newQ, newA, h("button", { class: "btn", id: "faqAdd", onclick: async () => { const q = newQ.value.trim(), a = newA.value.trim(); if (!q || !a) return toast(L("Punan ang tanong at sagot", "Fill in the question and answer")); sh.faqs = [...(sh.faqs || []), { id: uid(), q, a, intent: newQ.dataset.intent || undefined, at: new Date().toISOString() }]; if (await saveShop(sh)) { lastRoute = ""; render(); } } }, L("+ Magdagdag ng sagot", "+ Add an answer")))),
       h("div", { class: "card grid", id: "inboxCard" }, h("h2", { text: L("3 · Mensahe ng customer", "3 · Customer messages") }),
         h("div", { class: "muted small", text: L("Kapag pinasa sa iyo ng chat ang tanong o order, i-paste dito: may mungkahing sagot, at matututo ang chat sa sagot mo.", "When the chat passes you a question or an order, paste it here: you get a suggested reply, and the chat learns from your answer.") }),
         pasteIn, h("button", { class: "btn primary", id: "shopPasteGo", onclick: runPaste }, L("Hanapin ang sagot", "Find the answer")), pasteOut,
         groups.length ? h("div", { class: "grid", style: "gap:6px" }, h("b", { text: L(`Problemang sasagutin (${open.length})`, `Questions to answer (${open.length})`) }),
           h("ul", { class: "list" }, groups.slice(0, 12).map((g) => h("li", { style: "cursor:pointer", onclick: () => { pasteIn.value = g[0].q; runPaste(); pasteIn.scrollIntoView({ block: "center" }); } },
             h("span", { class: "grow", text: g[0].q }), g.length > 1 ? h("span", { class: "chip credit", text: L(`${g.length}× tinanong`, `asked ${g.length}×`) }) : null)))) : null),
+      practiceCard(sh),
       h("div", { class: "card grid", id: "tryCard" }, h("h2", { text: L("4 · Subukan ang chat", "4 · Try the chat") }),
-        h("div", { class: "small", id: "aiState", text: shopAiState === "ready" ? `🧠 KELSON AI: ${L("handa", "ready")} · ${L("tama sa", "right on")} ${shopAi.accuracy}% ${L("ng mga tanong sa test", "of test questions")} · ${L("sa phone lang tumatakbo", "runs on this phone only")}` : shopAiState === "failed" ? L("🧠 KELSON AI: hindi na-load — gumagana pa rin ang ibang engine", "🧠 KELSON AI: could not load — the other engines still answer") : L("🧠 KELSON AI: nilo-load (mga 1 MB, isang beses lang)…", "🧠 KELSON AI: loading (about 1 MB, once)…") }), h("div", { class: "toolbar" }, tryIn, h("button", { class: "btn", id: "shopTryGo", onclick: runTry }, L("Itanong", "Ask"))), tryOut),
+        h("div", { class: "small", id: "aiState", text: aiStateText() }), h("div", { class: "toolbar" }, tryIn, h("button", { class: "btn", id: "shopTryGo", onclick: runTry }, L("Itanong", "Ask"))), tryOut),
       C.lvm ? null : h("div", { class: "muted small", text: L("Para sa uring ito ng negosyo, nakatago ang shelf photo at shelf check (hindi kailangan ang LVM).", "For this business type, shelf photos and the shelf check are hidden (no LVM needed).") }));
   }
 

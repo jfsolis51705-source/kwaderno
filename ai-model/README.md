@@ -16,3 +16,14 @@ questions (new spelling mistakes, fillers, the store's own products), runs them 
 right / passed to the owner / wrong / no answer yet ("gaps"). Misses that have a right answer become practice phrasings (max 10 per answer; the owner can
 switch this off or reset it). The question mix follows a forecast: business type, payday, weekend, season, and the store's own customer messages.
 The practice uses the same phrasing patterns the model was trained on, so its score is higher than with real customers; the honest number is `test2.json`.
+
+## Owner question bank and owner model
+- `bank.py` + `bank_kw.py`: 26 everyday problems (sales down, small profit, late supplier, credit not paid or disputed, cash short, expired sale,
+  brownout, lost phone, typhoon, theft, selling online, fake buyers, coffee shop, cost per cup, no-shows, service pricing, kiryana in Pakistan,
+  second branch, data privacy, wrong chat answer, stock mismatch, cheaper competitor, too many products, e-wallet). Each is answered with critical
+  thinking (what is happening → check your numbers → options → decide) in a short human paragraph ("say": Tagalog, English, Urdu), bullets and steps.
+- `train_owner.py`: the owner model, trained on all of KELSON's answers (titles, the ways stores asked, keyword phrases) plus the store-data reports.
+  Input `kbdump.json` is exported from the app (`kbAll()` and `INTENTS`). Output `kelson-owner.json`, published with the app as `ai/kelson-owner.json`.
+- Honest result on `owner_test.json` (69 questions written before training, never seen): right 59%, sent to KELSON 32%, wrong 9%
+  (word search alone: right 46%, wrong 10%). Questions not answered go to the Super Admin, where Claude drafts an answer (with a short human
+  paragraph in Taglish, English and Urdu) that every store then answers offline.

@@ -1,0 +1,122 @@
+/* KELSON online shop page. Everything the page shows is inside the link itself (after the #),
+ * so this page has no server, keeps no list of customers, and sends nothing to KELSON.
+ * Orders and questions the chat cannot answer go straight to the store owner by chat or SMS. */
+(function () {
+  "use strict";
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, attrs, ...kids) => { const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) { if (v == null || v === false) continue; if (k === "text") e.textContent = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : v); }
+    for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c))); return e; };
+  const T = {
+    en: { search: "Search products", all: "All", add: "Add", order: "Send order", items: "item(s)", ask: "💬 Ask us", chatTitle: "Ask us", chatHi: "Hi! Ask about our hours, location, delivery, payment or any product price. If I'm not sure, I'll pass your question to the owner.", type: "Type your question", send: "Send", notSure: "I'm not sure about that one. Tap below to ask the owner directly — they will reply to you.", noProduct: "I couldn't find that product in our list. Tap below to ask the owner if they have it.", askOwner: "Ask the owner", copy: "Copy message", copied: "Copied", yourOrder: "Your order", name: "Your name (optional)", how: "Pickup or delivery", pickup: "Pickup", delivery: "Delivery", addr: "Delivery address", note: "Note (optional)", sendVia: "Send your order to the store:", total: "Total", empty: "No products found.", bad: "This shop link is incomplete. Please ask the store for a new link.", hours: "Hours", where: "Address", deliver: "Delivery", pay: "Payment", made: "Made with", priceNote: "Prices are set by the store and may change. The store confirms your order by chat.", yes: "Yes, we have", orderQ: "Order from your online shop", qFrom: "Question from your online shop", tryAsk: "You can ask, for example:", cartEmpty: "Add products first.", noContact: "This store has not added a chat number yet.", sms: "SMS", call: "Call", privacy: "Your order and questions go only to this store. This page keeps nothing." },
+    tl: { search: "Hanapin ang produkto", all: "Lahat", add: "Idagdag", order: "Ipadala ang order", items: "item", ask: "💬 Magtanong", chatTitle: "Magtanong", chatHi: "Hi! Magtanong tungkol sa oras, lugar, delivery, bayad o presyo ng produkto. Kung hindi ako sigurado, ipapasa ko sa may-ari.", type: "I-type ang tanong", send: "Ipadala", notSure: "Hindi ako sigurado diyan. I-tap sa ibaba para tanungin ang may-ari — sasagutin ka nila.", noProduct: "Wala sa listahan namin ang produktong iyan. I-tap sa ibaba para tanungin ang may-ari kung meron.", askOwner: "Tanungin ang may-ari", copy: "Kopyahin", copied: "Nakopya", yourOrder: "Ang order mo", name: "Pangalan mo (opsyonal)", how: "Pickup o delivery", pickup: "Pickup", delivery: "Delivery", addr: "Address para sa delivery", note: "Paalala (opsyonal)", sendVia: "Ipadala ang order sa tindahan:", total: "Kabuuan", empty: "Walang nahanap.", bad: "Kulang ang link ng tindahang ito. Humingi ng bagong link sa tindahan.", hours: "Oras", where: "Address", deliver: "Delivery", pay: "Bayad", made: "Gawa sa", priceNote: "Ang tindahan ang nagtatakda ng presyo at puwedeng magbago. Kukumpirmahin ng tindahan ang order mo sa chat.", yes: "Opo, meron kami", orderQ: "Order mula sa online shop mo", qFrom: "Tanong mula sa online shop mo", tryAsk: "Puwede mong itanong, halimbawa:", cartEmpty: "Magdagdag muna ng produkto.", noContact: "Wala pang chat number ang tindahang ito.", sms: "SMS", call: "Tumawag", privacy: "Sa tindahang ito lang mapupunta ang order at tanong mo. Walang iniimbak ang page na ito." },
+    ur: { search: "مصنوعات تلاش کریں", all: "سب", add: "شامل کریں", order: "آرڈر بھیجیں", items: "اشیاء", ask: "💬 پوچھیں", chatTitle: "ہم سے پوچھیں", chatHi: "سلام! اوقات، پتہ، ڈیلیوری، ادائیگی یا کسی چیز کی قیمت کے بارے میں پوچھیں۔ اگر مجھے یقین نہ ہو تو آپ کا سوال مالک تک پہنچا دوں گا۔", type: "اپنا سوال لکھیں", send: "بھیجیں", notSure: "اس بارے میں مجھے یقین نہیں۔ نیچے دبا کر براہِ راست مالک سے پوچھیں — وہ جواب دیں گے۔", noProduct: "یہ چیز ہماری فہرست میں نہیں ملی۔ نیچے دبا کر مالک سے پوچھیں۔", askOwner: "مالک سے پوچھیں", copy: "پیغام کاپی کریں", copied: "کاپی ہو گیا", yourOrder: "آپ کا آرڈر", name: "آپ کا نام (اختیاری)", how: "خود لیں یا ڈیلیوری", pickup: "خود لیں", delivery: "ڈیلیوری", addr: "ڈیلیوری کا پتہ", note: "نوٹ (اختیاری)", sendVia: "اپنا آرڈر دکان کو بھیجیں:", total: "کل", empty: "کچھ نہیں ملا۔", bad: "اس دکان کا لنک نامکمل ہے۔ دکان سے نیا لنک مانگیں۔", hours: "اوقات", where: "پتہ", deliver: "ڈیلیوری", pay: "ادائیگی", made: "بنایا گیا", priceNote: "قیمتیں دکان طے کرتی ہے اور بدل سکتی ہیں۔ دکان چیٹ پر آپ کے آرڈر کی تصدیق کرے گی۔", yes: "جی ہاں، دستیاب ہے", orderQ: "آپ کی آن لائن دکان سے آرڈر", qFrom: "آپ کی آن لائن دکان سے سوال", tryAsk: "مثال کے طور پر پوچھیں:", cartEmpty: "پہلے چیزیں شامل کریں۔", noContact: "اس دکان نے ابھی چیٹ نمبر نہیں دیا۔", sms: "SMS", call: "کال", privacy: "آپ کا آرڈر اور سوال صرف اسی دکان کو جاتے ہیں۔ یہ صفحہ کچھ محفوظ نہیں کرتا۔" },
+  };
+  let lang = "en", t = T.en, D = null; const cart = new Map(); let cat = -1, query = "";
+  const b64u = (s) => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+  async function decode(hash) {
+    const raw = hash.replace(/^#/, ""); if (raw.length < 3) throw new Error("empty");
+    const kind = raw[0], bytes = b64u(raw.slice(1));
+    let text;
+    if (kind === "z") text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+    else if (kind === "j") text = new TextDecoder().decode(bytes);
+    else throw new Error("format");
+    const d = JSON.parse(text); if (!d || d.v !== 1 || typeof d.n !== "string") throw new Error("version"); return d;
+  }
+  const str = (x, max) => (typeof x === "string" ? x.slice(0, max || 400) : "");
+  const money = (c) => (D.cur || "₱") + ((c || 0) / 100).toLocaleString(D.loc || "en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const okImg = (u) => typeof u === "string" && /^https:\/\/[^\s"'<>]+$/.test(u);
+  const products = () => (Array.isArray(D.p) ? D.p : []).map((r, i) => ({ i, n: str(r[0], 120), p: Math.max(0, Math.round(+r[1] || 0)), c: +r[2] || 0, img: okImg(r[3]) ? r[3] : "", u: str(r[4], 12) })).filter((x) => x.n);
+  const digits = (s) => String(s || "").replace(/[^\d]/g, "");
+  function contactLinks(text) {
+    const ct = D.ct || {}, enc = encodeURIComponent(text), out = [];
+    const wa = digits(ct.wa); if (wa.length >= 8) out.push(h("a", { href: `https://wa.me/${wa}?text=${enc}`, target: "_blank", rel: "noopener" }, "WhatsApp"));
+    const ms = String(ct.ms || "").replace(/[^A-Za-z0-9.]/g, ""); if (ms) out.push(h("a", { href: `https://m.me/${ms}?text=${enc}`, target: "_blank", rel: "noopener" }, "Messenger"));
+    const sm = String(ct.sms || "").replace(/[^\d+]/g, ""); if (sm.length >= 7) out.push(h("a", { href: `sms:${sm}?&body=${enc}` }, t.sms));
+    const copy = h("button", { type: "button", onclick: async () => { try { await navigator.clipboard.writeText(text); copy.textContent = t.copied; } catch { /* ignore */ } } }, t.copy);
+    return h("div", { class: "grid", style: "gap:8px;grid-template-columns:1fr" }, out.length ? h("div", { class: "contact" }, out) : h("div", { class: "muted small", text: t.noContact }), copy);
+  }
+  function openDlg(title, body) { $("#dt").textContent = title; $("#dbody").replaceChildren(body); const d = $("#dlg"); if (!d.open) d.showModal(); }
+  function cartTotal() { let tot = 0, n = 0; const P = products(); for (const [i, q] of cart) { const p = P[i]; if (p) { tot += p.p * q; n += q; } } return { tot, n }; }
+  function drawCart() { const { tot, n } = cartTotal(); $("#cartbar").hidden = !n; $("#ctotal").textContent = money(tot); $("#ccount").textContent = `${n} ${t.items}`; }
+  function qtyBox(p) {
+    const box = h("div", { class: "qty" }); const draw = () => { const q = cart.get(p.i) || 0;
+      box.replaceChildren(q ? h("button", { type: "button", "aria-label": "−", onclick: () => { q <= 1 ? cart.delete(p.i) : cart.set(p.i, q - 1); draw(); drawCart(); } }, "−") : null,
+        q ? h("b", { text: String(q) }) : null,
+        h("button", { type: "button", class: q ? "" : "primary", onclick: () => { cart.set(p.i, q + 1); draw(); drawCart(); } }, q ? "+" : t.add)); };
+    draw(); return box;
+  }
+  function initials(n) { const w = n.replace(/[^\p{L}\p{N} ]/gu, " ").split(/\s+/).filter(Boolean); return ((w[0] || "?")[0] + ((w[1] || "")[0] || "")).toUpperCase(); }
+  function drawList() {
+    const q = KelsonFAQ.norm(query), list = products().filter((p) => (cat < 0 || p.c === cat) && (!q || KelsonFAQ.norm(p.n).includes(q)));
+    const grid = $("#plist"); if (!grid) return;
+    grid.replaceChildren(...(list.length ? list.map((p) => h("div", { class: "p" },
+      h("div", { class: "img" }, p.img ? h("img", { src: p.img, alt: p.n, loading: "lazy", referrerpolicy: "no-referrer", onerror: (e) => { e.target.replaceWith(initials(p.n)); } }) : initials(p.n)),
+      h("div", { class: "n", text: p.n }), h("div", { class: "pr", text: money(p.p) + (p.u && p.u !== "pc" ? " / " + p.u : "") }), qtyBox(p))) : [h("div", { class: "empty", text: t.empty })]));
+  }
+  function info() {
+    const rows = [[t.hours, D.h], [t.where, D.ad], [t.deliver, D.dl], [t.pay, D.py]].filter(([, v]) => v);
+    return rows.length || D.nt ? h("div", { class: "p", style: "margin:12px 0" }, D.nt ? h("div", { text: str(D.nt, 400) }) : null,
+      rows.map(([k, v]) => h("div", { class: "small" }, h("b", { text: k + ": " }), str(v, 300)))) : null;
+  }
+  function render() {
+    $("#sname").textContent = str(D.n, 80); document.title = str(D.n, 80);
+    const cats = Array.isArray(D.cats) ? D.cats.map((c) => str(c, 40)) : [];
+    $("#ssub").textContent = [str(D.ad, 80), D.h ? "⏰ " + str(D.h, 60) : ""].filter(Boolean).join(" · ");
+    const chips = h("div", { class: "chips", role: "group" }, [[-1, t.all], ...cats.map((c, i) => [i, c])].map(([i, l]) => h("button", { type: "button", class: "chip", "aria-pressed": String(cat === i), onclick: () => { cat = i; render(); } }, l)));
+    const search = h("input", { type: "search", placeholder: t.search, value: query, "aria-label": t.search, oninput: (e) => { query = e.target.value; drawList(); } });
+    $("#main").replaceChildren(info(), h("div", { class: "bar" }, search), cats.length > 1 ? chips : null, h("div", { class: "grid", id: "plist", style: "margin-top:10px" }), h("p", { class: "muted small", text: t.priceNote }));
+    drawList(); drawCart();
+    $("#orderBtn").textContent = t.order; const ask = $("#askBtn"); ask.textContent = t.ask; ask.hidden = false;
+    $("#foot").replaceChildren(h("div", { text: t.privacy }), h("div", { style: "margin-top:6px" }, `${t.made} ${D.b === "KWADERNO" ? "KWADERNO" : "KELSON"}`));
+  }
+  function orderText(form) {
+    const P = products(), lines = [...cart].map(([i, q]) => { const p = P[i]; return p ? `• ${q} × ${p.n} — ${money(p.p * q)}` : ""; }).filter(Boolean);
+    const { tot } = cartTotal();
+    return [`🛒 ${t.orderQ} (${str(D.n, 80)})`, ...lines, `${t.total}: ${money(tot)}`, form.name ? `${t.name.replace(/ \(.*\)$/, "")}: ${form.name}` : "", `${t.how}: ${form.how === "delivery" ? t.delivery : t.pickup}`, form.how === "delivery" && form.addr ? `${t.addr}: ${form.addr}` : "", form.note ? `${t.note.replace(/ \(.*\)$/, "")}: ${form.note}` : ""].filter(Boolean).join("\n");
+  }
+  function openOrder() {
+    if (!cartTotal().n) return;
+    const form = { name: "", how: "pickup", addr: "", note: "" }; const out = h("div");
+    const redraw = () => out.replaceChildren(h("div", { class: "small", text: t.sendVia }), contactLinks(orderText(form)));
+    const P = products();
+    const body = h("div", { class: "grid", style: "gap:10px;grid-template-columns:1fr" },
+      h("div", {}, [...cart].map(([i, q]) => h("div", { class: "line small" }, h("span", { text: `${q} × ${P[i]?.n || ""}` }), h("b", { text: money((P[i]?.p || 0) * q) }))), h("div", { class: "line", style: "margin-top:6px" }, h("b", { text: t.total }), h("b", { text: money(cartTotal().tot) }))),
+      h("input", { placeholder: t.name, maxlength: 60, oninput: (e) => { form.name = e.target.value.trim(); redraw(); } }),
+      h("select", { "aria-label": t.how, onchange: (e) => { form.how = e.target.value; addr.hidden = form.how !== "delivery"; redraw(); } }, h("option", { value: "pickup" }, t.pickup), h("option", { value: "delivery" }, t.delivery)),
+      null, h("textarea", { placeholder: t.note, rows: 2, maxlength: 300, oninput: (e) => { form.note = e.target.value.trim(); redraw(); } }), out);
+    const addr = h("input", { placeholder: t.addr, maxlength: 200, hidden: true, oninput: (e) => { form.addr = e.target.value.trim(); redraw(); } });
+    body.insertBefore(addr, body.children[3]);
+    redraw(); openDlg(t.yourOrder, body);
+  }
+  function faqs() { return (Array.isArray(D.f) ? D.f : []).map((f) => ({ q: str(f.q, 200), a: str(f.a, 800), alt: Array.isArray(f.alt) ? f.alt.map((x) => str(x, 200)) : [], topic: str(f.topic, 20) })).filter((f) => f.q && f.a); }
+  function openChat() {
+    const msgs = h("div", { class: "msgs", "aria-live": "polite" });
+    const say = (who, node) => { msgs.append(h("div", { class: "m " + who }, node)); msgs.scrollTop = msgs.scrollHeight; };
+    const F = faqs(), P = products();
+    const reply = (q) => {
+      say("me", q); const r = KelsonFAQ.answer(q, F, P);
+      if (r.kind === "faq") say("bot", r.faq.a);
+      else if (r.kind === "product") say("bot", h("div", {}, h("div", { text: t.yes + ":" }), r.products.map((p) => h("div", { class: "line", style: "gap:12px" }, h("span", { text: p.n }), h("b", { text: money(p.p) })))));
+      else say("bot", h("div", { class: "grid", style: "gap:8px;grid-template-columns:1fr" }, h("div", { text: r.reason === "product" ? t.noProduct : t.notSure }), h("b", { class: "small", text: t.askOwner + ":" }), contactLinks(`❓ ${t.qFrom} (${str(D.n, 80)}):\n${q}`)));
+    };
+    say("bot", t.chatHi);
+    const ex = F.slice(0, 4).map((f) => h("button", { type: "button", class: "chip", onclick: () => reply(f.q) }, f.q));
+    const input = h("input", { placeholder: t.type, maxlength: 300, "aria-label": t.type, enterkeyhint: "send" });
+    const send = () => { const q = input.value.trim(); if (!q) return; input.value = ""; reply(q); input.focus(); };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send(); } });
+    openDlg(t.chatTitle, h("div", { class: "grid", style: "gap:10px;grid-template-columns:1fr" }, msgs, ex.length ? h("div", { class: "small muted", text: t.tryAsk }) : null, ex.length ? h("div", { class: "chips", style: "flex-wrap:wrap" }, ex) : null, h("div", { class: "row" }, input, h("button", { type: "button", class: "primary", onclick: send }, t.send))));
+    setTimeout(() => input.focus(), 50);
+  }
+  $("#dclose").addEventListener("click", () => $("#dlg").close());
+  $("#orderBtn").addEventListener("click", openOrder);
+  $("#askBtn").addEventListener("click", openChat);
+  async function start() {
+    try { D = await decode(location.hash); }
+    catch { $("#sname").textContent = "Online shop"; $("#main").replaceChildren(h("p", { class: "empty err", text: T.en.bad + " · " + T.tl.bad })); return; }
+    lang = T[D.lg] ? D.lg : "en"; t = T[lang]; document.documentElement.lang = lang; if (lang === "ur") document.documentElement.dir = "rtl";
+    cart.clear(); render();
+  }
+  window.addEventListener("hashchange", start);
+  start();
+})();

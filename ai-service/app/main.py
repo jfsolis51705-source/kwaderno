@@ -2,6 +2,7 @@
 KWADERNO receipt AI service.
 
   POST /v1/extract   multipart `file` (JPG/PNG/WebP/PDF) -> Extraction JSON (centavos)
+  POST /v1/answer    {question, context, names} -> backup AI answer (local open model → Gemini → KELSON Brain)
   GET  /health
 
 Auth: `Authorization: Bearer $AI_SERVICE_TOKEN` (shared secret with the app; required unless
@@ -15,6 +16,7 @@ import logging
 import os
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
+from pydantic import BaseModel, Field
 
 from .providers.base import ProviderError
 from .schema import Extraction
@@ -59,6 +61,20 @@ def sniff(data: bytes) -> str:
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "image/webp"
     raise HTTPException(status_code=415, detail="unsupported file type")
+
+
+class AnswerIn(BaseModel):
+    question: str = Field(min_length=1, max_length=2000)
+    context: str = Field(default="", max_length=8000)
+    names: list[str] = Field(default_factory=list, max_length=200)
+
+
+@app.post("/v1/answer", dependencies=[Depends(require_token)])
+async def answer_question(body: AnswerIn) -> dict:
+    """Backup AI: KELSON Local AI → Gemini → KELSON Brain (see app/answer.py)."""
+    from .answer import answer
+
+    return await answer(body.question, body.context, body.names)
 
 
 @app.get("/health")

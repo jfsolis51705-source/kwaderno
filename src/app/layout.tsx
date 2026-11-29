@@ -14,6 +14,9 @@ export const metadata: Metadata = {
   applicationName: "KWADERNO",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "KWADERNO", statusBarStyle: "default" },
+  // proprietary: no search indexing, no caching copies, no AI training (see LICENSE)
+  robots: { index: false, follow: false, nocache: true, noimageindex: true, googleBot: { index: false, follow: false, noimageindex: true } },
+  other: { "ai-content": "noai, noimageai", copyright: "All rights reserved. See LICENSE." },
 };
 
 export const viewport: Viewport = {

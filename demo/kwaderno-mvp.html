@@ -259,7 +259,12 @@ th { color: var(--muted); font-weight: 500; font-size: .8rem; }
 td.r, th.r { text-align: right; }
 tfoot td { font-weight: 700; }
 .pills { display: flex; gap: 6px; flex-wrap: wrap; }
-.pills button { border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 6px 12px; font-size: .85rem; }
+.pills button { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 99px; padding: 6px 12px; font-size: .85rem; }
+.didyou { display: grid; gap: 6px; }
+.didyou button { display: flex; gap: 10px; align-items: center; text-align: left; width: 100%; min-height: 44px; padding: 8px 12px; border-radius: 10px;
+  border: 1.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--fg); font-size: .95rem; font-weight: 600; cursor: pointer; }
+.didyou button:hover, .didyou button:focus-visible { background: color-mix(in srgb, var(--accent) 24%, var(--surface)); }
+.didyou .n { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-fg); font-size: .8rem; }
 .pills button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 dialog { border: 0; padding: 0; border-radius: 16px; background: var(--surface); color: var(--fg); width: min(520px, calc(100% - 24px)); max-height: calc(100% - 24px); }
 dialog.wide { width: min(980px, calc(100% - 24px)); }
@@ -2489,6 +2494,22 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   function loadOwnerAi() { if (ownerAiTried) return; ownerAiTried = true; KelsonMeaning.load && fetch(new URL("ai/kelson-owner.json", location.href).href).then((r) => (r.ok ? r.json() : null)).then((m) => { if (m) ownerAi = KelsonMeaning.load(m); }).catch(() => {}); }
   // Not sure → no guessing: "I'll get back to you". The question goes to KELSON (Super Admin, where Claude drafts the answer)
   // and the answer comes back to this store. The closest saved answer is only offered as a "Did you mean…?" button.
+  function didYouMean(q, r) {
+    if (!q || !r || r.kind === "offtopic") return [];
+    const out = [], seen = new Set([r.kbId && "kb:" + r.kbId, r.intent].filter(Boolean));
+    const sure = r.confidence === "high" && r.kind !== "none"; // a confident answer: only closely related options
+    const add = (x) => { if (out.length < 3 && x && x.label && !seen.has(x.id || x.ask)) { seen.add(x.id || x.ask); out.push(x); } };
+    (r.alts || []).forEach(add);
+    if (sure) return out; // a confident answer keeps only its own close alternatives
+    if (out.length < 3 && ownerAi) {
+      const o = ownerAi.run(q), all = kbAll(), order = [...o.probs.keys()].sort((i, j) => o.probs[j] - o.probs[i]);
+      for (const i of order.slice(0, 8)) { if (o.probs[i] < (sure ? 0.15 : 0.06)) break; const lab = ownerAi.labels[i];
+        if (lab.startsWith("kb:")) { const e = all.find((x) => x.id === lab.slice(3)); if (e) add({ id: lab, label: kbText(e).q }); }
+        else if (lab.startsWith("data:")) { const it = INTENTS.find((x) => x.id === lab.slice(5)); if (it) add({ id: it.id, label: tx(it.label) }); } }
+    }
+    if (out.length < 3) for (const m of kbSearch(toks(q))) if (m.ok && (!sure || m.cov >= 0.6)) add({ id: "kb:" + m.e.id, label: kbText(m.e).q }); // shares a real word, not just "store"
+    return out;
+  }
   function answerQuestion(raw, force) {
     const r = answerQuestion1(raw, force);
     if (!force && r && (r.kind === "kb" || r.kind === "kb-weak") && !r.memory && !((r.aiP || 0) >= 0.6) && !(r.kind === "kb" && (r.confidence === "high" || (r.cov || 0) >= 0.6))) {
@@ -2519,7 +2540,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       if (own.length >= 2) return { kind: "data", intent: "variants", title: L(`${own.length} uri na tinda mo`, `${own.length} variants you sell`), confidence: "high",
         lines: own.slice(0, 8).map((p) => { const w = priceWatchFor(normName(p.name)); return `${p.name}: ${peso(p.price)}` + (p.cost ? L(` (puhunan ${peso(p.cost)})`, ` (cost ${peso(p.cost)})`) : "") + (w ? L(` · karamihan sa lugar ${peso(w.mode)}`, ` · most nearby ${peso(w.mode)}`) : ""); }),
         action: L("Itanong ang isang uri para sa detalye, hal. “magkano ang " + own[0].name + "”.", "Ask about one variant for details, e.g. “how much is " + own[0].name + "”."),
-        evidence: [L("Mula sa listahan ng paninda mo at sa price watch ng lugar mo.", "From your product list and your area's price watch.")], assumptions: [], alts: own.slice(0, 3).map((p) => ({ id: "product", label: p.name })) };
+        evidence: [L("Mula sa listahan ng paninda mo at sa price watch ng lugar mo.", "From your product list and your area's price watch.")], assumptions: [], alts: own.slice(0, 3).map((p) => ({ ask: L("Magkano ang ", "How much is ") + p.name, label: p.name })) };
     }
     const net = force || findProduct(qt) ? null : netProduct(q);
     const off = force || findProduct(qt) || net ? null : offTopic(qt); // a question that names a product is never off-topic
@@ -2741,7 +2762,9 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     if (r.suggest) body.push(h("div", { class: "cats" }, r.suggest.map((x) => h("button", { onclick: () => askNow(x) }, x))));
     if (r.evidence?.length || r.assumptions?.length || r.confidenceWhy) body.push(h("details", {}, h("summary", { class: "small", style: "cursor:pointer", text: "Paano ko nalaman" }),
       h("div", { class: "small muted", style: "display:grid;gap:4px;margin-top:6px" }, (r.evidence || []).map((e) => h("div", { text: "• " + e })), (r.assumptions || []).map((x) => h("div", { text: "Assumption: " + x })), r.confidenceWhy ? h("div", { text: (String(r.kind).startsWith("kb") ? "Tugma: " : "Kumpiyansa: ") + r.confidenceWhy }) : null)));
-    if (r.alts?.length) body.push(h("div", { class: "pills" }, h("span", { class: "small muted", text: "Ibig mo bang sabihin:" }), r.alts.map((x) => h("button", { onclick: () => askNow(askState.q, x.id) }, x.label))));
+    const opts = didYouMean(askState.q, r);
+    if (opts.length) body.push(h("div", { class: "didyou", role: "group", "aria-label": L("Ibig mo bang sabihin", "Did you mean") }, h("div", { class: "small", style: "font-weight:700", text: L("Ibig mo bang sabihin:", "Did you mean:") }),
+      opts.map((x, i) => h("button", { type: "button", onclick: () => (x.ask ? askNow(x.ask) : askNow(askState.q, x.id)) }, h("span", { class: "n", text: String(i + 1) }), h("span", { text: x.label })))));
     if (askState.qid && r.kind !== "offtopic") body.push(h("div", { class: "pills", style: "align-items:center" }, h("span", { class: "small muted", text: askState.voted ? "Salamat! Makakatulong ito sa pagpapabuti ng mga sagot." : "Nakatulong ba?" }),
       askState.voted ? [] : [h("button", { onclick: () => askVote(true) }, "👍 Oo"), h("button", { onclick: () => askVote(false) }, "👎 Hindi")]));
     body.push(h("div", { class: "pills" },

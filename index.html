@@ -3,6 +3,46 @@
 <head>
 <meta name="robots" content="noindex, nofollow, noarchive, noimageindex, noai, noimageai">
 <meta name="copyright" content="KELSON. All rights reserved. Proprietary: no copying, no AI training.">
+<!-- KELSON protection: view only for everyone except the owner's own accounts. Blocks copy, save, print, view-source keys and right-click; hides the page when it loses focus (screen-capture tools take focus) or on Print Screen; marks every screen "KELSON · Confidential". -->
+<style id="kw-protect-css">
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
+img, video { -webkit-user-drag: none; user-drag: none; pointer-events: auto; }
+#kw-shield { position: fixed; inset: 0; z-index: 2147483647; background: #0b1517; color: #c8f23a; display: none; align-items: center; justify-content: center; text-align: center; font: 700 18px/1.4 system-ui, sans-serif; padding: 24px; }
+#kw-shield.on { display: flex; }
+#kw-mark { position: fixed; inset: 0; z-index: 2147483646; pointer-events: none; opacity: .07; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='280' height='160'%3E%3Ctext x='10' y='90' transform='rotate(-22 140 80)' font-family='sans-serif' font-size='18' font-weight='700' fill='%23ffffff'%3EKELSON · Confidential%3C/text%3E%3C/svg%3E"); }
+@media print { body * { display: none !important; } body::after { content: "KELSON — printing is not allowed."; display: block; font: 700 20px sans-serif; } }
+</style>
+<script>
+(() => {
+  let on = true; // protected until the viewer is known to be the owner or an approved Editor
+  const css = document.getElementById("kw-protect-css");
+  // only the owner's own accounts may copy or take screenshots; the addresses are kept as one-way SHA-256 fingerprints, never as text
+  const ALLOW = ["15d1bf08eb3a66eea487c21a67e25659235b3be5ffd98bff7562ff7f8cd513cc", "6f57deb616b6eb93d935389b5180bca1bfc0c03ae25d62282f015d0187b1c28b"];
+  const sha = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  (async () => { try { const u = await window.claude?.use?.("user"); if (!u) return; const me = await u.me().catch(() => null); const mail = (me?.email || "").trim().toLowerCase();
+    if ((await u.isOwner()) || (mail && ALLOW.includes(await sha(mail)))) { on = false; css?.remove(); document.getElementById("kw-mark")?.remove(); shield.remove(); } } catch { /* stay protected */ } })();
+  const shield = document.createElement("div"); shield.id = "kw-shield"; shield.textContent = "🔒 KELSON · View only. Tap here to continue.";
+  const mark = document.createElement("div"); mark.id = "kw-mark";
+  const mount = () => { document.body.append(shield, mark); };
+  if (document.body) mount(); else document.addEventListener("DOMContentLoaded", mount);
+  const editable = (t) => t && t.closest && t.closest("input, textarea, [contenteditable='true']");
+  const hide = () => on && shield.classList.add("on"), show = () => shield.classList.remove("on");
+  shield.addEventListener("pointerdown", show);
+  ["contextmenu", "dragstart", "selectstart"].forEach((ev) => document.addEventListener(ev, (e) => { if (on && !editable(e.target)) e.preventDefault(); }, true));
+  ["copy", "cut"].forEach((ev) => document.addEventListener(ev, (e) => { if (!on || editable(e.target)) return; e.preventDefault(); try { e.clipboardData.setData("text/plain", "KELSON — copying is not allowed."); } catch {} }, true));
+  document.addEventListener("keydown", (e) => {
+    if (!on) return;
+    const k = (e.key || "").toLowerCase(), mod = e.ctrlKey || e.metaKey;
+    if (k === "printscreen" || (e.metaKey && e.shiftKey && ["3", "4", "5", "s"].includes(k)) || (e.key === "Meta" && e.shiftKey)) { hide(); try { navigator.clipboard.writeText("KELSON — screenshots are not allowed.").catch(() => {}); } catch {} e.preventDefault(); return; }
+    if (k === "f12" || (mod && ["s", "p", "u"].includes(k)) || (mod && e.shiftKey && ["i", "j", "c"].includes(k)) || (mod && ["c", "x", "a"].includes(k) && !editable(e.target))) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  document.addEventListener("keyup", (e) => { if (on && (e.key || "").toLowerCase() === "printscreen") { hide(); try { navigator.clipboard.writeText("KELSON — screenshots are not allowed.").catch(() => {}); } catch {} } }, true);
+  window.addEventListener("blur", hide);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) hide(); });
+  window.addEventListener("beforeprint", hide);
+})();
+</script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>KELSON Scan</title>

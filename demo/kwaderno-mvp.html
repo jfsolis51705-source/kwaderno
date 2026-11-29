@@ -4926,10 +4926,83 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   }
   const stockLines = [];
   const si = { supplier: "", ref: "", unmatched: [], reading: false, note: "", pay: "cash", dueDays: "7", orderId: null };
+  // ---------- RECEIPT, read on the phone (offline): same reader and product matcher as the logbook photo ----------
+  const RC_SKIP = /\b(sub ?total|total|vat|vatable|tax|change|cash|amount due|tendered|discount|balance|items?\s*sold|no\.? of items|thank|official receipt|sales invoice|tin|permit|min|serial|cashier|terminal|card|gcash|maya|exempt|zero.rated)\b/i;
+  const money2 = (t) => { const m = String(t).replace(/(\d),(\d{3})/g, "$1$2").match(/^(\d{1,6})[.,](\d{2})$/); return m ? Number(m[1] + "." + m[2]) : null; };
+  /** One printed receipt line → {description, qty, unitCost, total}; null for headers, totals and blank lines. */
+  function parseReceiptLine(raw) {
+    let t = String(raw || "").replace(/[₱Pp](?=\s?\d)/g, " ").replace(/\s+/g, " ").trim();
+    if (!t || RC_SKIP.test(t)) return null;
+    let qty = null, unit = null;
+    const qx = t.match(/(\d{1,4})\s*(?:x|X|@|pcs?\.?|pc|pk|cs|bx|ea)\s*@?\s*(\d{1,6}(?:,\d{3})*[.,]\d{2})?/);
+    if (qx) { qty = Number(qx[1]); if (qx[2]) unit = money2(qx[2]); t = t.replace(qx[0], " "); }
+    const amounts = [...t.matchAll(/\d{1,6}(?:,\d{3})*[.,]\d{2}\b/g)].map((m) => money2(m[0])).filter((v) => v != null);
+    t = t.replace(/\d{1,6}(?:,\d{3})*[.,]\d{2}\b/g, " ");
+    if (qty == null) { const lead = t.match(/^\s*(\d{1,3})\s+(?=[A-Za-z])/); if (lead) { qty = Number(lead[1]); t = t.replace(lead[0], " "); } }
+    const description = t.replace(/\s+/g, " ").replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9)]+$/g, "").trim();
+    const total = amounts.length ? amounts[amounts.length - 1] : null;
+    if (unit == null && amounts.length >= 2) unit = amounts[amounts.length - 2];
+    if (qty == null && unit && total) { const r = total / unit; if (Math.abs(r - Math.round(r)) < 0.02 && Math.round(r) >= 1) qty = Math.round(r); }
+    if (unit == null && total != null) unit = qty ? Math.round((total / qty) * 100) / 100 : total;
+    if (qx && qx[2] && !amounts.length) return { description: t.replace(/\s+/g, " ").replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9)]+$/g, "").trim(), qty, unitCost: unit, total: null, letters: /[A-Za-z]{2,}/.test(t) };
+    return { description, qty: qty && qty > 0 ? qty : null, unitCost: unit, total, letters: /[A-Za-z]{2,}/.test(description) };
+  }
+  /** All lines of a receipt → supplier, ref, date and item lines (a name line followed by its numbers line is joined). */
+  function parseReceipt(lines) {
+    const all = lines.map((l) => String(l || "").trim()).filter(Boolean);
+    const ref = (all.join(" ").match(/\b(?:OR|SI|DR|INV(?:OICE)?|RECEIPT|REF)\s*(?:NO\.?|#)?\s*[:#]?\s*([A-Z0-9-]{3,})/i) || [])[1] || null;
+    const dm = all.join(" ").match(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})\b/), date = dm ? `${dm[3].length === 2 ? "20" + dm[3] : dm[3]}-${dm[1].padStart(2, "0")}-${dm[2].padStart(2, "0")}` : null;
+    const supplier = all.slice(0, 4).find((l) => /[A-Za-z]{3,}/.test(l) && !RC_SKIP.test(l) && !/\d{2,}[.,]\d{2}/.test(l)) || null;
+    const items = [];
+    let pending = null;
+    for (const l of all) {
+      const p = parseReceiptLine(l);
+      if (!p) { pending = null; continue; }
+      if (p.letters && p.total == null && p.unitCost == null) { pending = p; continue; } // a name line; its numbers follow
+      if (p.letters && p.qty != null && p.total == null) { pending = p; continue; } // "NAME 24 x 20.00", total on the next line
+      if (!p.letters && pending && p.total != null) {
+        const qty = pending.qty ?? p.qty, unit = (pending.qty != null ? pending.unitCost : null) ?? (p.qty != null ? p.unitCost : null) ?? (qty ? Math.round((p.total / qty) * 100) / 100 : p.total);
+        items.push({ description: pending.description, qty, unitCost: unit, total: p.total, letters: true }); pending = null; continue; }
+      if (p.letters && p.total != null) items.push(p);
+      pending = null;
+    }
+    return { supplier: supplier && items.some((i) => i.description === supplier) ? null : supplier, ref, date, items: items.filter((i) => i.description && i.description !== supplier) };
+  }
+  async function readReceiptOffline(file) {
+    const w = await loadOcr();
+    const read = async (cv) => { const { data } = await withTimeout(w.recognize(cv, {}, { text: true, blocks: true }), window.__OCR_TIMEOUT || 60000);
+      let lines = (data.blocks || []).flatMap((b) => (b.paragraphs || []).flatMap((pg) => pg.lines || [])).map((l) => l.text);
+      if (!lines.length) lines = String(data.text || "").split("\n");
+      return parseReceipt(lines); };
+    let r = await read(await prepImage(file, true));
+    if (!r.items.length) { const g = await read(await prepImage(file, false)); if (g.items.length > r.items.length) r = g; }
+    return r;
+  }
   async function readReceipt() {
     const file = await pickPhoto(true);
     if (!file) return;
     si.reading = true; si.note = ""; render();
+    // 1) on the phone, offline: no AI, nothing leaves the phone
+    let off = null;
+    try { off = await readReceiptOffline(file); } catch { off = null; }
+    if (off && off.items.length) {
+      if (off.supplier && !si.supplier) si.supplier = String(off.supplier).slice(0, 120);
+      if (off.ref && !si.ref) si.ref = String(off.ref).slice(0, 60);
+      let matched = 0;
+      for (const l of off.items) {
+        const m = ocrMatch(l.description), qty = l.qty || 1, cost = l.unitCost;
+        if (m.p) {
+          const ex = stockLines.find((x) => x.productId === m.p.id);
+          if (ex) ex.qty = String((Number(ex.qty) || 0) + qty); else stockLines.push({ productId: m.p.id, qty: String(qty), cost: cost != null ? cost.toFixed(2) : (m.p.cost / 100).toFixed(2), fromReceipt: l.description });
+          matched++;
+        } else si.unmatched.push({ key: uid(), description: l.description.slice(0, 160), qty, cost });
+      }
+      si.note = L(`Binasa sa phone mo (offline, walang AI): ${off.items.length} linya, ${matched} tugma sa mga produkto mo${si.unmatched.length ? `, ${si.unmatched.length} kailangan ng desisyon mo` : ""}. Suriin ang dami at puhunan bago kumpirmahin.`,
+        `Read on your phone (offline, no AI): ${off.items.length} line(s), ${matched} matched to your products${si.unmatched.length ? `, ${si.unmatched.length} need your decision` : ""}. Check quantities and costs before confirming.`);
+      si.reading = false; render(); return;
+    }
+    // 2) nothing readable on the phone: KELSON AI is the last option (Super Admin / owner), if it is available here
+    if (!window.claude?.use) { si.note = L("Walang nabasang linya. Kunan muli nang malapit, maliwanag at diretso, o idagdag ang mga produkto sa ibaba.", "No lines could be read. Try again closer, in good light, straight on, or add the products below."); si.reading = false; render(); return; }
     const catalog = activeProducts().map((p) => `${p.id}\t${p.name}`).join("\n").slice(0, 60000);
     const prompt = `The photo is a supplier receipt or delivery invoice from a Philippine wholesaler for a sari-sari store.
 Read every purchased product line exactly as printed. Return ONLY JSON:
@@ -4954,8 +5027,8 @@ ${catalog}`;
           matched++;
         } else if (l?.description) si.unmatched.push({ key: uid(), description: String(l.description).slice(0, 160), qty, cost });
       }
-      si.note = lines.length ? `KELSON AI read ${lines.length} line(s): ${matched} matched to your products${si.unmatched.length ? `, ${si.unmatched.length} need your decision` : ""}. Check quantities and costs before confirming.` : "No product lines found on that photo.";
-    } catch (e) { si.note = claudeError(e); }
+      si.note = lines.length ? `The phone could not read it, so KELSON AI read ${lines.length} line(s): ${matched} matched to your products${si.unmatched.length ? `, ${si.unmatched.length} need your decision` : ""}. Check quantities and costs before confirming.` : "No product lines found on that photo.";
+    } catch (e) { si.note = L("Walang nabasang linya sa phone, at hindi rin available ang KELSON AI. Kunan muli o idagdag ang mga produkto sa ibaba.", "No lines could be read on the phone, and KELSON AI isn't available. Try again or add the products below."); }
     si.reading = false; render();
   }
   function addUnmatched(u) {
@@ -4986,7 +5059,7 @@ ${catalog}`;
       si.orderId ? h("div", { class: "note", style: "display:flex;gap:8px;align-items:center;justify-content:space-between;background:var(--accent-soft);color:var(--fg)" }, h("b", { text: L("📥 Tinatanggap ang order — ayusin ang dami kung kulang ang dumating.", "📥 Receiving an order — change amounts if less arrived.") }),
         h("button", { class: "btn sm", onclick: () => { si.orderId = null; stockLines.length = 0; go("products", "orders"); } }, L("Kanselahin", "Cancel"))) : null,
       h("div", { class: "card grid", style: "gap:12px" },
-        h("button", { class: "btn primary", disabled: si.reading, onclick: readReceipt }, camIcon(), si.reading ? "KELSON AI is reading the receipt…" : "Read receipt photo"),
+        h("button", { class: "btn primary", disabled: si.reading, onclick: readReceipt }, camIcon(), si.reading ? L("Binabasa ang resibo sa phone mo…", "Reading the receipt on your phone…") : L("Basahin ang litrato ng resibo", "Read receipt photo")),
         si.note ? h("div", { class: "banner", text: si.note }) : null,
         h("div", { class: "form" }, h("label", { class: "f" }, "Supplier (optional)", h("input", { type: "text", id: "siSup", value: si.supplier, placeholder: "e.g. Super8, Suy Sing", oninput: (e) => (si.supplier = e.target.value) })), h("label", { class: "f" }, "Receipt / invoice no. (optional)", h("input", { type: "text", id: "siRef", value: si.ref, oninput: (e) => (si.ref = e.target.value) }))),
         si.unmatched.length ? h("div", { class: "grid", style: "gap:6px" }, h("b", { class: "small", text: "Not in your products yet:" }), si.unmatched.map((u) => h("div", { class: "note", style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" },

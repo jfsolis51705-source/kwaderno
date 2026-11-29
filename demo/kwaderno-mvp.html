@@ -1081,26 +1081,31 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     S.db = db;
     try { S.me = user ? await user.id() : null; } catch { S.me = null; }
     try { S.owner = user ? !!(await user.isOwner()) : false; } catch { S.owner = false; }
+    try { S.canEdit = !S.owner && user ? !!(await user.canEdit()) : false; } catch { S.canEdit = false; }
+    if (S.canEdit && S.me) { try { const d = await db.doc("admin/accounts").get(); S.staffAdmin = (d.exists ? d.data().list || [] : []).some((a) => a.role === "staff" && a.active !== false && a.uid === S.me); } catch { S.staffAdmin = false; } }
     if (!S.owner && !S.me) { S.error = "nodb"; S.ready = true; render(); return; }
     S.rootBase = S.owner ? "" : `stores/${S.me}/`;
     try { S.branch = localStorage.getItem("kw-branch:" + (S.me || "owner")) || ""; } catch { S.branch = ""; }
     document.documentElement.classList.add("lockwait"); setTimeout(() => { if (!S.branchDocLoaded) { S.branchDocLoaded = true; checkOpenLock(); } }, 8000);
+    if (isSA()) db.doc("admin/accounts").onSnapshot((d) => { S.accounts = d.exists ? d.data() : { list: [], log: [] }; processClaims(); if (view === "admin") render(); }, () => {});
+    if (isSA()) db.collection("claims").onSnapshot((snap) => { S.claims = snap.docs.map((d) => ({ id: d.id, ...d.data() })); processClaims(); }, () => {});
+    if (!isSA() && S.me) db.doc("mfrview/" + S.me).onSnapshot((d) => { S.mfrView = d.exists ? d.data() : null; render(); }, () => {});
     db.collection("library").onSnapshot((snap) => { S.library = snap.docs.map((d) => ({ id: d.id, ...d.data() })); libIdx = null; render(); }, () => {});
-    if (S.owner) db.collection("visual").onSnapshot((snap) => { S.visual = snap.docs.map((d) => ({ id: d.id, ...d.data() })); if (view === "admin") render(); }, () => {});
-    if (S.owner) db.collection("stores").onSnapshot((snap) => { S.storesAll = snap.docs.map((d) => ({ id: d.id, ...d.data() })); S.stores = S.storesAll.filter((x) => (x.country || "PH") === adminCountry); try { watchAdminOrders(); } catch { /* later */ } try { autoLearnOcr(); } catch { /* later */ } scheduleAuto(); clearTimeout(insightsT); insightsT = setTimeout(publishInsights, 4000); if (view === "admin") render(); }, () => {});
+    if (isSA()) db.collection("visual").onSnapshot((snap) => { S.visual = snap.docs.map((d) => ({ id: d.id, ...d.data() })); if (view === "admin") render(); }, () => {});
+    if (isSA()) db.collection("stores").onSnapshot((snap) => { S.storesAll = snap.docs.map((d) => ({ id: d.id, ...d.data() })); S.stores = S.storesAll.filter((x) => (x.country || "PH") === adminCountry); try { watchAdminOrders(); } catch { /* later */ } try { autoLearnOcr(); } catch { /* later */ } scheduleAuto(); clearTimeout(insightsT); insightsT = setTimeout(publishInsights, 4000); if (view === "admin") render(); }, () => {});
     db.doc("network/rules").onSnapshot((d) => { S.rules = d.exists ? d.data() : null; render(); }, () => {});
     db.doc("network/ocr").onSnapshot((d) => { S.ocrDict = d.exists ? { entries: [], ...d.data() } : { entries: [] }; if (view === "admin") render(); }, () => {});
     rootRef("store/ocrlearn").onSnapshot((d) => { S.ocrLearn = d.exists ? { pairs: [], ...d.data() } : { pairs: [] }; queueSummary(); }, () => {});
     db.collection("network/kb/items").onSnapshot((snap) => { S.kbDb = snap.docs.map((d) => ({ id: d.id, ...d.data() })); kbIdx = null; bizSet = null; if (view === "home" || view === "admin") render(); }, () => {});
-    if (S.owner) db.doc("admin/kbmeta").onSnapshot((d) => { S.kbMeta = d.exists ? { dismissed: [], ...d.data() } : { dismissed: [] }; scheduleAuto(); if (view === "admin") render(); }, () => {});
+    if (isSA()) db.doc("admin/kbmeta").onSnapshot((d) => { S.kbMeta = d.exists ? { dismissed: [], ...d.data() } : { dismissed: [] }; scheduleAuto(); if (view === "admin") render(); }, () => {});
     db.doc("network/insights").onSnapshot((d) => { S.insights = d.exists ? d.data() : null; if (view === "home") render(); }, () => {});
     db.doc("network/enginepack").onSnapshot((d) => { S.enginePack = d.exists ? d.data() : null; }, () => {});
-    if (S.owner) db.doc("admin/manufacturers").onSnapshot((d) => { S.mfrMap = d.exists ? d.data().map || {} : {}; mfrIdx = null; if (view === "admin") render(); }, () => {});
-    if (S.owner) db.doc("admin/photofinder").onSnapshot((d) => { S.photoFinder = d.exists ? { auto: true, tried: {}, ...d.data() } : { auto: true, tried: {} }; setTimeout(() => { try { maybeAutoFind(); } catch { /* later */ } }, 1500); }, () => { S.photoFinder = { auto: true, tried: {} }; });
-    if (S.owner) db.doc("admin/engine").onSnapshot((d) => { S.engine = d.exists ? d.data() : null; if (S.engine?.model?.id !== SE.nnKey) SE.nn = null; if (view === "admin" && !SE.busy) render(); }, () => {});
-    if (S.owner) db.doc("admin/msl").onSnapshot((d) => { S.msl = d.exists ? d.data() : { items: [] }; if (view === "admin") render(); }, () => {});
-    if (S.owner) db.doc("admin/directory").onSnapshot((d) => { S.directory = d.exists ? d.data().stores || [] : []; if (view === "admin") render(); }, () => {});
-    if (S.owner) db.doc("admin/pilot").onSnapshot((d) => { S.pilot = d.exists ? d.data() : { pins: [] }; render(); }, () => { S.pilot = { pins: [] }; render(); });
+    if (isSA()) db.doc("admin/manufacturers").onSnapshot((d) => { S.mfrMap = d.exists ? d.data().map || {} : {}; mfrIdx = null; if (view === "admin") render(); }, () => {});
+    if (isSA()) db.doc("admin/photofinder").onSnapshot((d) => { S.photoFinder = d.exists ? { auto: true, tried: {}, ...d.data() } : { auto: true, tried: {} }; setTimeout(() => { try { maybeAutoFind(); } catch { /* later */ } }, 1500); }, () => { S.photoFinder = { auto: true, tried: {} }; });
+    if (isSA()) db.doc("admin/engine").onSnapshot((d) => { S.engine = d.exists ? d.data() : null; if (S.engine?.model?.id !== SE.nnKey) SE.nn = null; if (view === "admin" && !SE.busy) render(); }, () => {});
+    if (isSA()) db.doc("admin/msl").onSnapshot((d) => { S.msl = d.exists ? d.data() : { items: [] }; if (view === "admin") render(); }, () => {});
+    if (isSA()) db.doc("admin/directory").onSnapshot((d) => { S.directory = d.exists ? d.data().stores || [] : []; if (view === "admin") render(); }, () => {});
+    if (isSA()) db.doc("admin/pilot").onSnapshot((d) => { S.pilot = d.exists ? d.data() : { pins: [] }; render(); }, () => { S.pilot = { pins: [] }; render(); });
     await moveToDevice();
     rootRef("store/branches").onSnapshot((d) => { S.branchDoc = d.exists ? d.data() : {}; S.branches = S.branchDoc.list || []; S.branchDocLoaded = true; checkOpenLock(); try { watchAdminOrders(); } catch { /* later */ } render(); }, () => { S.branchDocLoaded = true; checkOpenLock(); });
     rootRef("store/branchsum").onSnapshot((d) => { S.branchSum = d.exists ? d.data() : {}; if (sub === "branches") render(); }, () => {});
@@ -1144,6 +1149,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     if (sm) { const codes = decodeURIComponent(sm[2]).split(",").map((x) => x.trim()).filter(Boolean).slice(0, 50); pendingScan = { mode: sm[1], codes }; raw = sm[1] === "sell" ? "sell" : "products"; history.replaceState(null, "", "#" + raw); }
     if (raw === "phone" || raw === "phone-land" || raw === "tablet" || raw === "tablet-land" || raw === "desktop") { setLayout(raw); history.replaceState(null, "", "#home"); view = "home"; sub = null; return; }
     if (raw === "admin-phone" || raw === "admin-desktop") { setAdminLayout(raw.slice(6)); history.replaceState(null, "", "#admin"); view = "admin"; sub = null; return; }
+    if (raw === "signin" || raw === "mfr") { view = raw; sub = null; return; }
     if (raw === "admin" || raw.startsWith("admin-")) { view = "admin"; sub = raw.length > 5 ? raw.slice(6) : null; return; }
     const v = VIEWS.find(([k]) => raw === k || raw.startsWith(k + "-"));
     view = v ? v[0] : "home";
@@ -1288,7 +1294,9 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     const route = view + "/" + sub;
     if (route === lastRoute && app.querySelector("[data-keep]")) return; // keep what's typed in an open form
     lastRoute = route;
-    if (!S.owner && S.profileLoaded && !S.hasProfile && S.ready) { lastRoute = ""; return app.replaceChildren(viewSetup()); }
+    if ((view === "signin" || view === "mfr") && !(S.mfrView && !isSA())) return app.replaceChildren(viewSignIn());
+    if (!isSA() && S.mfrView) return app.replaceChildren(viewMfrPortal()); // a manufacturer account sees only its own view
+    if (!S.owner && !(S.staffAdmin && view === "admin") && S.profileLoaded && !S.hasProfile && S.ready) { lastRoute = ""; return app.replaceChildren(viewSetup()); }
     const fns = { home: viewHome, sell: viewSell, products: viewProducts, utang: viewUtang, reports: viewReports, admin: viewAdmin };
     app.replaceChildren(fns[view]());
   }
@@ -5165,7 +5173,7 @@ ${catalog}`;
           edit ? h("button", { class: "btn sm danger", "aria-label": L("Alisin", "Remove"), onclick: () => { o.lines = o.lines.filter((x) => x !== l); save(true); render(); } }, "×") : h("span"))))
           : h("div", { class: "empty", text: L("Wala pang laman ang order.", "This order is empty.") }),
         edit ? pick : null,
-        so && S.owner ? h("button", { class: "btn sm", id: "poAdminView", style: "justify-self:start", onclick: () => go("admin", "orders-" + o.id) }, "👁 Super Admin view") : null,
+        so && isSA() ? h("button", { class: "btn sm", id: "poAdminView", style: "justify-self:start", onclick: () => go("admin", "orders-" + o.id) }, "👁 Super Admin view") : null,
         so ? h("div", { class: "note", id: "poSupSt", style: "display:flex;gap:8px;align-items:center" }, h("span", { "aria-hidden": "true", text: so.status === "delivering" ? "🚚" : so.status === "accepted" ? "✅" : "📨" }),
           h("span", { text: L("Supplier (KELSON): ", "Supplier (KELSON): ") + L(...(SUP_ST[so.status] || [so.status, so.status])) })) : null,
         h("div", { class: "total" }, h("span", { class: "muted", text: L("Tantiyang halaga", "Estimated amount") }), h("span", { class: "v num", text: peso(orderTotal(o)) }))),
@@ -5662,8 +5670,9 @@ ${catalog}`;
   const relTime = (iso) => { if (!iso) return "never"; const m = (Date.now() - new Date(iso)) / 6e4; return m < 1 ? "just now" : m < 60 ? Math.floor(m) + " min ago" : m < 1440 ? Math.floor(m / 60) + " h ago" : Math.floor(m / 1440) + " d ago"; };
 
   function viewAdmin() {
-    if (S.owner) { try { watchAdminOrders(); } catch { /* later */ } clearTimeout(SA.ordT); SA.ordT = setTimeout(newOrderCheck, 600); } // new supplier orders pop up here
-    if (!S.owner) return h("div", { class: "card" }, h("h2", { text: "Owner only" }), h("p", { class: "muted", text: "The KELSON Super Admin dashboard is visible only to the owner of this app." }));
+    if (isSA()) { try { processClaims(); } catch { /* later */ } try { watchAdminOrders(); } catch { /* later */ } clearTimeout(SA.ordT); SA.ordT = setTimeout(newOrderCheck, 600); } // new supplier orders pop up here
+    if (!isSA()) return h("div", { class: "card" }, h("h2", { text: "Owner and staff only" }), h("p", { class: "muted", text: "The KELSON Super Admin dashboard is visible only to the owner of this app and the staff the owner added." }), h("button", { class: "btn", onclick: () => go("signin") }, "Staff sign-in"));
+    if (sub === "accounts") return adminPage("accounts", "Settings — accounts and sharing", viewAccounts());
     if (sub === "visual") return adminPage("visual", "Visual inventory", viewVisual());
     if (sub && sub.startsWith("v-")) { const v = S.visual.find((x) => x.id === sub.slice(2)); if (v) return adminPage("visual", v.name, viewVisualStore(v), true); }
     if (sub === "library") return adminPage("library", "Product photo library", viewLibrary());
@@ -5719,7 +5728,7 @@ ${catalog}`;
 
     return h("div", { class: "view" },
       h("div", { class: "head" },
-        h("div", {}, h("div", { class: "muted small", text: "KELSON · Super Admin · visible only to you" }), h("h1", { text: "All stores" })),
+        h("div", {}, h("div", { class: "muted small", text: "KELSON · Super Admin · only you and your staff" }), h("h1", { text: "All stores" })),
         null),
       adminTabs("stores"),
       samples ? h("div", { class: "banner", style: "display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between" },
@@ -5886,7 +5895,7 @@ ${catalog}`;
   // Only products sold in at least 3 stores are shared, and only as totals, so no single store's numbers are revealed.
   let lastInsights = "";
   function publishInsights() {
-    if (!S.owner || !S.stores.length) return;
+    if (!isSA() || !S.stores.length) return;
     const stores = S.stores; const all = aggregateProducts(stores).filter((x) => x.carry >= 3);
     const products = all.sort((a, b) => b.perWeek - a.perWeek).slice(0, 250).map((x) => ({ k: x.k, name: x.name, cat: x.cat || null, carry: x.carry, perWeek: Math.round(x.perWeek * 10) / 10, med: x.med, min: x.min, max: x.max, tag: x.tag }));
     const byArea = {};
@@ -5991,7 +6000,7 @@ ${catalog}`;
   let auditMonth = "", auditStatus = "", auditDisplay = "", auditSearch = "", drillDisplay = "", drillSel = 0, drillMode = "sku", drillZoom = 1;
   const subsByStore = new Map(); // storeId -> submissions (merchant shelf photos)
   function watchSubmissions() {
-    if (!S.owner) return;
+    if (!isSA()) return;
     for (const st of S.stores) {
       if (st.sample || st.ownerStore || subsByStore.has(st.id)) continue;
       subsByStore.set(st.id, []);
@@ -6001,7 +6010,7 @@ ${catalog}`;
   // ---------- SUPER ADMIN: supplier orders from every store, with a pop-up when a new one arrives ----------
   const adminOrders = new Map(); // storeId -> orders
   function watchAdminOrders() {
-    if (!S.owner || !S.db) return;
+    if (!isSA() || !S.db) return;
     const watch = (key, path) => { if (adminOrders.has(key)) return; adminOrders.set(key, []);
       S.db.collection(path).onSnapshot((snap) => { adminOrders.set(key, snap.docs.map((d) => ({ ...d.data(), _id: d.id, _path: path + "/" + d.id, _store: key }))); newOrderCheck(); if (view === "admin") render(); }, () => {}); };
     for (const st of S.stores) if (!st.sample && !st.ownerStore) watch(st.id, `stores/${st.id}/supplyorders`);
@@ -6011,7 +6020,7 @@ ${catalog}`;
   const supStoreName = (o) => (o._store === "me" ? S.store?.name || "Your store" : o._store.startsWith("me:") ? (S.branches.find((b) => "me:" + b.id === o._store)?.name || "Branch") : S.stores.find((x) => x.id === o._store)?.name || "Store");
   const supSeen = () => { try { return new Set(JSON.parse(localStorage.getItem("kw-admin-orders-seen") || "[]")); } catch { return new Set(); } };
   function newOrderCheck() {
-    if (!S.owner || view !== "admin" || document.getElementById("orderAlert")) return;
+    if (!isSA() || view !== "admin" || document.getElementById("orderAlert")) return;
     const seen = supSeen(), fresh = allSupplyOrders().filter((o) => o.status === "new" && !seen.has(o._path));
     if (!fresh.length) return;
     if (document.getElementById("lock") || dlg.open) { clearTimeout(SA.ordT); SA.ordT = setTimeout(newOrderCheck, 5000); return; }
@@ -6615,7 +6624,7 @@ At most 40 items. Skip anything you cannot read clearly; do not guess.`, { image
   // While Super Admin is open: the Coach runs at most twice a day, the network retrains at most daily; the report pops up once per new day.
   var engineAuto = false;
   function engineAutoRun() {
-    if (engineAuto || view !== "admin" || !S.owner || !S.engine || S.engine.cfg?.auto === false) return; engineAuto = true;
+    if (engineAuto || view !== "admin" || !isSA() || !S.engine || S.engine.cfg?.auto === false) return; engineAuto = true;
     setTimeout(async () => { const e = engineDoc(), h12 = Date.now() - Date.parse(e.coachAt || 0) > 12 * 3600e3, d24 = Date.now() - Date.parse(e.trainedAt || 0) > 24 * 3600e3;
       if (teacherPhotos().length >= 2 && h12) await coachRun(true);
       if (teacherPhotos().length >= 2 && d24 && e.startedAt) await strategistTrain(true);
@@ -7065,7 +7074,7 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
   // Auto mode: while this admin page is open, new questions are answered within seconds (reuse first, KELSON AI only for new topics).
   const AI_DAILY_CAP = 50;
   let autoT = null;
-  function scheduleAuto() { clearTimeout(autoT); autoT = setTimeout(() => { if (S.owner && S.kbMeta.auto !== false && !autoBusy && openGroups().length) autoAnswer(openGroups(), null, true); }, 3000); }
+  function scheduleAuto() { clearTimeout(autoT); autoT = setTimeout(() => { if (isSA() && S.kbMeta.auto !== false && !autoBusy && openGroups().length) autoAnswer(openGroups(), null, true); }, 3000); }
   async function autoAnswer(open, btn, background) {
     if (autoBusy) return; autoBusy = true; if (btn) btn.disabled = true;
     const today = todayKey(), used = S.kbMeta.aiDay === today ? S.kbMeta.aiUsed || 0 : 0, publish = S.kbMeta.autoPublish !== false;
@@ -7216,7 +7225,7 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
   function autoLearnOcr() {
     clearTimeout(autoLearnT);
     autoLearnT = setTimeout(async () => {
-      if (!S.owner || !S.db || autoLearnBusy || S.kbMeta.ocrAuto === false) return;
+      if (!isSA() || !S.db || autoLearnBusy || S.kbMeta.ocrAuto === false) return;
       const all = ocrFixGroups(), add = all.map((x) => ({ x, why: autoReason(x, all) })).filter((a) => a.why);
       if (!add.length) return;
       autoLearnBusy = true;
@@ -7322,6 +7331,204 @@ Return ONLY JSON: {"to": "the correct word(s) in lowercase, or null if unsure", 
           try { await S.db.doc("network/rules").set({ ...r, updatedAt: new Date().toISOString(), by: S.me || null }); toast("Rules saved for all stores"); } catch (e) { toast("Could not save: " + (e?.code || "try again")); }
         } }, "Save for all stores")));
   }
+  // ---------- SETTINGS: staff and manufacturer accounts, and what each manufacturer may see ----------
+  // Follows the Philippine Data Privacy Act (RA 10173, NPC Circular 2020-03 on data sharing) and Indonesia's UU PDP (Law 27/2022):
+  // manufacturers get only combined numbers for areas with 5 or more stores, only from stores that chose level 1, and never money or credit.
+  // Passwords are kept only as a one-way PBKDF2 fingerprint. Real access still needs the person's own signed-in account:
+  // staff must be given Editor access in Share; the password is a second lock on top of that.
+  const APP_LINK = "https://claude.ai/artifact/8JVsaCApj6gs8P2kSzpASY";
+  const MFR_FIELDS = [
+    ["carry", "Stores that carry each product", "How many stores sell each of the company's products, per area."],
+    ["oos", "Out of stock", "How many of those stores have run out of each product, per area."],
+    ["price", "Shelf price range", "The lowest, usual and highest selling price of each product."],
+    ["shelf", "Shelf share from photos", "Facings of the company's products in shelf photos, per area."],
+    ["units", "Units sold, combined", "Pieces sold in the last 30 days, added up for an area. Never money, never one store."],
+  ];
+  const NEVER_SHARED = "Never shared with a manufacturer: a store's income, sales in pesos or rupiah, profit, credit (utang / kasbon), customer names, or any single store's numbers.";
+  const MIN_STORES = 5;
+  const isSA = () => !!(S.owner || S.staffAdmin);
+  const cleanUser = (v) => String(v || "").trim().toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 32);
+  async function pwVerifier(username, password) {
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(password)), "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode("kelson-account:" + cleanUser(username)), iterations: 150000 }, key, 256);
+    return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  function newPassword() { const a = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"; const out = []; while (out.length < 12) { const [x] = crypto.getRandomValues(new Uint8Array(1)); if (x < 216) out.push(a[x % 54]); } return out.join(""); }
+  const accountsList = () => S.accounts?.list || [];
+  async function saveAccounts(list, what) {
+    const log = [{ at: new Date().toISOString(), by: S.me || "owner", what }, ...(S.accounts?.log || [])].slice(0, 300);
+    await S.db.doc("admin/accounts").set({ list, log, updatedAt: new Date().toISOString() });
+  }
+  function mfrCompanies() { return [...new Set([...MFR_BRANDS.map(([co]) => co), ...Object.values(S.mfrMap || {})])].filter(Boolean).sort((a, b) => a.localeCompare(b)); }
+  /** What one manufacturer account may see: combined by city, 5+ stores, level-1 stores only, no money. */
+  function mfrPack(acc) {
+    const f = new Set(acc.fields || []), co = acc.company, areaOf = (st) => geoOf(st).city || st.city || "Other areas";
+    const stores = S.stores.filter((x) => (adminSample || !x.sample) && shareOf(x).learn);
+    const byArea = new Map();
+    for (const st of stores) { const a = areaOf(st); (byArea.get(a) || byArea.set(a, []).get(a)).push(st); }
+    let other = []; const areas = [];
+    for (const [name, list] of byArea) { if (list.length >= MIN_STORES) areas.push({ name, list }); else other = other.concat(list); }
+    if (other.length >= MIN_STORES) areas.push({ name: "Other areas (combined)", list: other });
+    const products = new Map();
+    for (const a of areas) for (const st of a.list) for (const it of st.items || []) {
+      if (!it.k || mfrOf(it.name) !== co) continue;
+      const p = products.get(it.k) || products.set(it.k, { name: it.name, areas: new Map(), prices: [] }).get(it.k);
+      const x = p.areas.get(a.name) || p.areas.set(a.name, { stores: a.list.length, carry: 0, oos: 0, units: 0 }).get(a.name);
+      x.carry++; if ((it.stock ?? 1) <= 0) x.oos++; x.units += it.s30 || 0; if (it.price) p.prices.push(it.price);
+    }
+    const out = [...products.values()].map((p) => {
+      const ps = p.prices.sort((a, b) => a - b), row = { name: p.name, areas: [] };
+      if (f.has("price") && ps.length >= MIN_STORES) row.price = { low: ps[0], usual: ps[Math.floor(ps.length / 2)], high: ps[ps.length - 1] };
+      for (const [name, x] of p.areas) { const r = { area: name, stores: x.stores }; if (f.has("carry")) r.carry = x.carry; if (f.has("oos")) r.oos = x.oos; if (f.has("units")) r.units = x.units; row.areas.push(r); }
+      return row;
+    }).sort((a, b) => a.name.localeCompare(b.name));
+    let shelf = null;
+    if (f.has("shelf")) {
+      const keep = [mkIsland, mkRegion, mkCity, mkCat]; mkIsland = mkRegion = mkCity = mkCat = "";
+      try { const m = new Map(); for (const r of marketData().shelf) { const a = r.g.city || "Other areas"; const x = m.get(a) || m.set(a, { stores: new Set(), all: 0, mine: 0 }).get(a); x.stores.add(r.store); x.all += r.facings; if (r.co === co) x.mine += r.facings; }
+        shelf = [...m].filter(([, x]) => x.stores.size >= MIN_STORES).map(([area, x]) => ({ area, stores: x.stores.size, share: x.all ? Math.round((x.mine / x.all) * 1000) / 10 : 0 })); }
+      finally { [mkIsland, mkRegion, mkCity, mkCat] = keep; }
+    }
+    return { company: co, name: acc.name || "", fields: [...f], products: out, shelf, minStores: MIN_STORES, country: adminCountry, sample: S.stores.some((x) => x.sample) && adminSample, updatedAt: new Date().toISOString(), note: NEVER_SHARED };
+  }
+  async function publishMfr(acc) { if (!acc.uid) return; await S.db.doc("mfrview/" + acc.uid).set(acc.active === false ? { active: false, updatedAt: new Date().toISOString() } : { active: true, ...mfrPack(acc) }); }
+  let claimBusy = false, mfrRefreshed = false;
+  /** Owner or staff opened Super Admin: confirm waiting manufacturer sign-ins and refresh what each manufacturer sees. */
+  async function processClaims() {
+    if (!isSA() || claimBusy || !S.accounts || !S.claims || !S.stores) return; claimBusy = true;
+    try {
+      let list = accountsList().slice(), changed = [];
+      for (const c of S.claims) {
+        const i = list.findIndex((a) => a.role === "mfr" && a.username === cleanUser(c.username) && a.active !== false);
+        const ok = i >= 0 && list[i].verifier === c.verifier && (!list[i].uid || list[i].uid === c.id);
+        if (ok) { list[i] = { ...list[i], uid: c.id, boundAt: list[i].boundAt || new Date().toISOString() }; changed.push(`Manufacturer sign-in confirmed: ${list[i].username} (${list[i].company})`); await publishMfr(list[i]); }
+        else changed.push(`Manufacturer sign-in refused: ${cleanUser(c.username) || "(no username)"}`);
+        try { await S.db.doc("claims/" + c.id).delete(); } catch { /* later */ }
+      }
+      if (changed.length) await saveAccounts(list, changed.join(" · "));
+      if (!mfrRefreshed && S.stores.length) { mfrRefreshed = true; for (const a of list.filter((x) => x.role === "mfr" && x.uid)) await publishMfr(a).catch(() => {}); }
+    } catch { /* next time Super Admin opens */ } finally { claimBusy = false; }
+  }
+  function inviteText(acc, password) {
+    const role = acc.role === "staff" ? "Super Admin staff" : `Manufacturer view · ${acc.company}`;
+    return [`KELSON invitation for ${acc.name || acc.username}`, `Role: ${role}`, "", `1. Open: ${APP_LINK}#signin`, "2. Sign in to Claude with your own account.",
+      `3. Username: ${acc.username}`, password ? `   Password: ${password}` : "   Password: the one KELSON sent you (ask for a new one if you lost it)", "", "Keep this private. Do not forward it."].join("\n");
+  }
+  function sendLinkDialog(acc, password) {
+    const text = inviteText(acc, password), enc = encodeURIComponent(text);
+    const ta = h("textarea", { rows: 9, readonly: true, id: "inviteText", style: "width:100%;font:inherit" }); ta.value = text;
+    const go2 = (url) => { try { window.open(url, "_blank", "noopener"); } catch { location.href = url; } };
+    openDialog("Send account link", h("div", { class: "grid" },
+      password ? h("p", { class: "note", text: "This password is shown only now. KELSON keeps only a fingerprint of it, so it can't be shown again." }) : null,
+      ta,
+      h("div", { class: "pills" },
+        h("button", { class: "btn primary", id: "invShare", onclick: async () => { try { if (navigator.share) { await navigator.share({ title: "KELSON invitation", text }); return; } } catch { return; } try { await navigator.clipboard.writeText(text); toast("Copied"); } catch { ta.select(); toast("Select and copy the text"); } } }, "Share"),
+        h("button", { class: "btn", onclick: () => go2("https://wa.me/?text=" + enc) }, "WhatsApp"),
+        h("button", { class: "btn", onclick: () => go2("sms:?&body=" + enc) }, "SMS"),
+        h("button", { class: "btn", onclick: () => go2("mailto:?subject=" + encodeURIComponent("KELSON invitation") + "&body=" + enc) }, "Email"),
+        h("button", { class: "btn", onclick: async () => { try { await navigator.clipboard.writeText(text); toast("Copied"); } catch { ta.select(); toast("Select and copy the text"); } } }, "Copy")),
+      acc.role === "staff" ? h("p", { class: "muted small", text: "Also open this app's Share menu and add this person as Editor. Without it they can't see the Super Admin data, even with the password." }) : h("p", { class: "muted small", text: "The manufacturer opens the link, signs in, and types the username and password. KELSON confirms it the next time you open Super Admin." })));
+  }
+  function accountForm(old, role) {
+    const isMfr = (old?.role || role) === "mfr", cos = mfrCompanies();
+    const name = h("input", { id: "acName", value: old?.name || "", placeholder: isMfr ? "e.g. Juan Cruz, trade marketing" : "e.g. Ana Reyes", maxlength: 60 });
+    const user = h("input", { id: "acUser", value: old?.username || "", placeholder: "e.g. ana.reyes", maxlength: 32, autocapitalize: "off", ...(old ? { readonly: true } : {}) });
+    const co = h("select", { id: "acCompany" }, h("option", { value: "", text: "Choose the company…" }), ...cos.map((c) => h("option", { value: c, text: c, ...(old?.company === c ? { selected: true } : {}) })));
+    const boxes = MFR_FIELDS.map(([k, label, hint]) => h("label", { class: "check", style: "align-items:flex-start" }, h("input", { type: "checkbox", value: k, class: "acField", ...((old?.fields || ["carry", "oos"]).includes(k) ? { checked: true } : {}) }), h("span", {}, h("b", { text: label }), h("br"), h("span", { class: "muted small", text: hint }))));
+    const dsa = h("input", { type: "date", id: "acDsa", value: old?.dsa || "" });
+    const body = h("div", { class: "grid", "data-keep": "1" },
+      h("label", { class: "f" }, isMfr ? "Contact person" : "Staff name", name),
+      h("label", { class: "f" }, "Username", user),
+      isMfr ? h("label", { class: "f" }, "Manufacturer company (the only company whose data this account sees)", co) : null,
+      isMfr ? h("fieldset", { class: "grid", style: "gap:6px;border:1px solid var(--line);border-radius:10px;padding:10px" }, h("legend", { class: "small", text: "What this manufacturer may see" }), ...boxes, h("p", { class: "note small", style: "margin:4px 0 0", text: NEVER_SHARED })) : null,
+      isMfr ? h("label", { class: "f" }, "Data sharing agreement signed on (required before anything is shared)", dsa) : null,
+      isMfr ? h("p", { class: "muted small", text: `Only combined numbers for areas with ${MIN_STORES} or more stores, and only stores that turned on level 1 sharing. Philippines: Data Privacy Act (RA 10173) and NPC Circular 2020-03 data sharing agreement. Indonesia: UU PDP (Law 27/2022).` }) : h("p", { class: "muted small", text: "Staff can open every Super Admin page. Only you, the owner, can add or change accounts." }),
+      h("button", { class: "btn primary", id: "acSave", onclick: async () => {
+        const u = cleanUser(user.value), nm = name.value.trim().slice(0, 60);
+        if (u.length < 3) return toast("Username: at least 3 letters or numbers");
+        if (!old && accountsList().some((a) => a.username === u)) return toast("That username is already used");
+        const fields = [...body.querySelectorAll(".acField:checked")].map((x) => x.value);
+        if (isMfr && !co.value) return toast("Choose the company");
+        if (isMfr && fields.length && !dsa.value) return toast("Enter the date the data sharing agreement was signed");
+        const list = accountsList().slice(); let password = null;
+        if (old) { const i = list.findIndex((a) => a.id === old.id); list[i] = { ...old, name: nm, ...(isMfr ? { company: co.value, fields, dsa: dsa.value || null } : {}) }; }
+        else { password = newPassword(); list.push({ id: uid(), username: u, name: nm, role: isMfr ? "mfr" : "staff", ...(isMfr ? { company: co.value, fields, dsa: dsa.value || null } : {}), verifier: await pwVerifier(u, password), active: true, uid: null, createdAt: new Date().toISOString(), by: S.me || "owner" }); }
+        try { await saveAccounts(list, old ? `Changed ${u}` + (isMfr ? `: ${co.value}, sees ${fields.join(", ") || "nothing"}` : "") : `Added ${isMfr ? "manufacturer" : "staff"} account ${u}`); } catch (e) { return toast("Could not save: " + (e?.code || "try again")); }
+        const acc = list.find((a) => a.username === u); if (isMfr && acc.uid) publishMfr(acc).catch(() => {});
+        dlg.close(); toast("Saved"); if (password) setTimeout(() => sendLinkDialog(acc, password), 200);
+      } }, old ? "Save changes" : "Create account and send link"));
+    openDialog(old ? "Edit account" : isMfr ? "New manufacturer account" : "New staff account", body);
+  }
+  function viewAccounts() {
+    const list = accountsList(), owner = !!S.owner;
+    const status = (a) => a.active === false ? "Paused" : a.uid ? `Signed in · ${fmtDate((a.boundAt || "").slice(0, 10))}` : "Waiting for first sign-in";
+    const act = async (a, what, change) => { const l = accountsList().map((x) => (x.id === a.id ? { ...x, ...change } : x)); try { await saveAccounts(l, what); const n = l.find((x) => x.id === a.id); if (n.role === "mfr") await publishMfr(n); toast("Saved"); } catch (e) { toast("Could not save: " + (e?.code || "try again")); } };
+    return h("div", { class: "grid", id: "accountsView" },
+      h("div", { class: "card" }, h("h2", { style: "margin:0 0 6px", text: "Who can use Super Admin" }),
+        h("p", { class: "muted", style: "margin:0", text: "You, the owner, and the staff you add here. Each person gets a username and password by link, and signs in with their own account." }),
+        h("p", { class: "note small", style: "margin:8px 0 0", text: NEVER_SHARED })),
+      owner ? h("div", { class: "pills" },
+        h("button", { class: "btn primary", id: "addStaff", onclick: () => accountForm(null, "staff") }, "+ Staff account"),
+        h("button", { class: "btn", id: "addMfr", onclick: () => accountForm(null, "mfr") }, "+ Manufacturer account")) : h("p", { class: "muted small", text: "Only the owner can add or change accounts." }),
+      h("div", { class: "card", style: "padding-block:4px" }, list.length ? h("ul", { class: "list", id: "accList" }, list.map((a) => h("li", { style: "flex-wrap:wrap;gap:8px" },
+        h("div", { class: "grow" }, h("b", { text: (a.name || a.username) + (a.role === "staff" ? " · Staff" : " · " + a.company) }),
+          h("div", { class: "muted small", text: `@${a.username} · ${status(a)}${a.role === "mfr" ? " · sees: " + ((a.fields || []).map((k) => MFR_FIELDS.find((f) => f[0] === k)?.[1]).filter(Boolean).join(", ") || "nothing yet") : ""}` })),
+        owner ? h("div", { class: "pills" },
+          h("button", { class: "btn sm", onclick: () => sendLinkDialog(a, null) }, "Send link"),
+          h("button", { class: "btn sm", onclick: async () => { if (!(await askYes("Make a new password?", "The old password stops working. Send the new one with the link.", "New password", "Cancel"))) return; const pw = newPassword(); await act(a, `New password for ${a.username}`, { verifier: await pwVerifier(a.username, pw) }); sendLinkDialog(a, pw); } }, "New password"),
+          a.role === "mfr" ? h("button", { class: "btn sm", onclick: () => accountForm(a) }, "What they see") : null,
+          h("button", { class: "btn sm", onclick: () => act(a, `${a.active === false ? "Resumed" : "Paused"} ${a.username}`, { active: a.active === false }) }, a.active === false ? "Resume" : "Pause"),
+          h("button", { class: "btn sm danger", onclick: async () => { if (!(await askYes("Remove this account?", "They lose access right away.", "Remove", "Cancel"))) return; const l = accountsList().filter((x) => x.id !== a.id); try { if (a.role === "mfr" && a.uid) await S.db.doc("mfrview/" + a.uid).set({ active: false, updatedAt: new Date().toISOString() }); await saveAccounts(l, `Removed ${a.username}`); toast("Removed"); } catch (e) { toast("Could not remove: " + (e?.code || "try again")); } } }, "Remove")) : null))) : h("p", { class: "muted", style: "margin:12px 0", text: "No accounts yet." })),
+      h("div", { class: "card" }, h("h2", { style: "margin:0 0 6px", text: "Access log" }),
+        (S.accounts?.log || []).length ? h("ul", { class: "list", id: "accLog" }, S.accounts.log.slice(0, 40).map((x) => h("li", {}, h("div", { class: "grow" }, h("div", { text: x.what }), h("div", { class: "muted small", text: new Date(x.at).toLocaleString("en-PH") }))))) : h("p", { class: "muted", style: "margin:0", text: "Nothing yet." })));
+  }
+  // Sign-in page (#signin): staff and manufacturers type the username and password they were sent.
+  let signinMsg = "";
+  function viewSignIn() {
+    const user = h("input", { id: "siUser", autocapitalize: "off", autocomplete: "username", placeholder: "Username" });
+    const pw = h("input", { id: "siPass", type: "password", autocomplete: "current-password", placeholder: "Password" });
+    const msg = h("p", { class: "muted small", id: "siMsg", text: signinMsg });
+    const lockKey = "kw-signin-fails";
+    const submit = async (e) => {
+      e.preventDefault();
+      let fails = []; try { fails = JSON.parse(localStorage.getItem(lockKey) || "[]").filter((t) => Date.now() - t < 15 * 60000); } catch { fails = []; }
+      if (fails.length >= 5) { msg.textContent = "Too many tries. Wait 15 minutes."; return; }
+      const u = cleanUser(user.value); if (!u || !pw.value) { msg.textContent = "Type your username and password."; return; }
+      msg.textContent = "Checking…"; const v = await pwVerifier(u, pw.value); pw.value = "";
+      const fail = (t) => { fails.push(Date.now()); try { localStorage.setItem(lockKey, JSON.stringify(fails)); } catch { /* ok */ } msg.textContent = t; };
+      if (S.canEdit || S.owner) { // staff: Editors can read the account list
+        let list = [], d0 = null; try { d0 = await S.db.doc("admin/accounts").get(); list = d0.exists ? d0.data().list || [] : []; } catch { return fail("No connection — try again."); }
+        const i = list.findIndex((a) => a.role === "staff" && a.username === u && a.active !== false);
+        if (i < 0 || list[i].verifier !== v || (list[i].uid && list[i].uid !== S.me)) return fail("Wrong username or password.");
+        list[i] = { ...list[i], uid: S.me, boundAt: list[i].boundAt || new Date().toISOString() };
+        try { S.accounts = { list, log: (d0.exists ? d0.data().log : []) || [] }; await saveAccounts(list, `Staff signed in: ${u}`); } catch { return fail("Could not sign in — try again."); }
+        try { localStorage.removeItem(lockKey); } catch { /* ok */ } location.hash = "#admin"; location.reload(); return;
+      }
+      try { await S.db.doc("claims/" + S.me).set({ username: u, verifier: v, at: new Date().toISOString() }); } catch { return fail("Could not send — check your connection."); }
+      signinMsg = "Sent. KELSON confirms your sign-in the next time the KELSON team opens its dashboard. This page then opens your manufacturer view by itself.";
+      msg.textContent = signinMsg;
+    };
+    return h("div", { class: "view" }, h("div", { class: "card", style: "max-width:420px;margin:24px auto", id: "signinCard" },
+      h("h1", { style: "margin:0 0 4px", text: "Sign in to KELSON" }),
+      h("p", { class: "muted", text: "For KELSON staff and manufacturer partners. Type the username and password from your invitation." }),
+      h("form", { class: "grid", "data-keep": "1", onsubmit: submit }, h("label", { class: "f" }, "Username", user), h("label", { class: "f" }, "Password", pw), h("button", { class: "btn primary", type: "submit" }, "Sign in")),
+      msg, h("p", { class: "muted small", text: "Store owners don't need this page: your store opens by itself." })));
+  }
+  // Manufacturer view: only what the KELSON owner chose to share, combined, no money.
+  function viewMfrPortal() {
+    const v = S.mfrView;
+    if (!v || v.active === false) return h("div", { class: "card", style: "max-width:520px;margin:24px auto" }, h("h2", { text: "Access paused" }), h("p", { class: "muted", text: "The KELSON team paused this manufacturer view. Contact them to turn it back on." }));
+    const f = new Set(v.fields || []), cur = (c) => { const k = COUNTRIES[v.country || "PH"] || COUNTRIES.PH, dd = k.dec ?? 2; return k.cur + ((c || 0) / 100).toLocaleString(k.loc, { minimumFractionDigits: dd, maximumFractionDigits: dd }); };
+    return h("div", { class: "view", id: "mfrPortal" },
+      h("div", { class: "head" }, h("div", {}, h("div", { class: "muted small", text: "KELSON · Manufacturer view" + (v.sample ? " · sample data" : "") }), h("h1", { text: v.company }))),
+      h("p", { class: "muted small", text: `Updated ${new Date(v.updatedAt).toLocaleString("en-PH")} · combined numbers for areas with ${v.minStores} or more stores that chose to share` }),
+      h("p", { class: "note small", text: v.note }),
+      f.size ? null : h("div", { class: "card" }, h("p", { class: "muted", style: "margin:0", text: "Nothing is shared with this account yet." })),
+      v.shelf?.length ? h("div", { class: "card" }, h("h2", { style: "margin:0 0 6px", text: "Shelf share from photos" }), h("ul", { class: "list" }, v.shelf.map((x) => h("li", {}, h("div", { class: "grow", text: `${x.area} · ${x.stores} stores` }), h("b", { class: "num", text: x.share + "%" }))))) : null,
+      (v.products || []).length ? h("div", { class: "card", style: "padding-block:4px" }, h("ul", { class: "list" }, v.products.map((p) => h("li", { style: "display:block" },
+        h("b", { text: p.name }), p.price ? h("div", { class: "muted small", text: `Shelf price: ${cur(p.price.low)} – ${cur(p.price.high)} (usual ${cur(p.price.usual)})` }) : null,
+        ...p.areas.map((a) => h("div", { class: "small", text: [a.area + ` (${a.stores} stores)`, f.has("carry") ? `carried by ${a.carry}` : null, f.has("oos") ? `out of stock in ${a.oos}` : null, f.has("units") ? `${a.units} pcs in 30 days` : null].filter(Boolean).join(" · ") })))))) : f.size ? h("div", { class: "card" }, h("p", { class: "muted", style: "margin:0", text: `No area has ${v.minStores} or more sharing stores with this company's products yet.` })) : null);
+  }
   // Super Admin sections: related pages sit together — store & sales data, orders, AI data, vision (LVM) data, rules
   const ADMIN_GROUPS = [
     { k: "stores", icon: "🏪", label: "Stores & sales", hint: "Every store's sales, stock and directory",
@@ -7336,6 +7543,8 @@ Return ONLY JSON: {"to": "the correct word(s) in lowercase, or null if unsure", 
       pages: () => [["visual", `Visual inventory (${S.visual.length})`, "visual"], ["audit", "Shelf audit", "audit"], ["library", `Photo library (${S.library.length})`, "library"]] },
     { k: "rules", icon: "⚙️", label: "Rules", hint: "Senior/PWD and other discount rules for all stores",
       pages: () => [["rules", "Discount rules", "rules"]] },
+    { k: "settings", icon: "🔐", label: "Settings", hint: "Staff and manufacturer accounts, and what each manufacturer may see",
+      pages: () => [["accounts", "Accounts & sharing", "accounts"]] },
   ];
   // ---------- MANUFACTURERS: sales statistics per company, from the store summaries (no customer data) ----------
   // Built-in brand → company list (Philippine sari-sari staples). The admin can correct it or assign any product; saved in admin/manufacturers.
@@ -7897,7 +8106,7 @@ Return ONLY JSON: {"to": "the correct word(s) in lowercase, or null if unsure", 
     return h("div", { class: "view" },
       h("div", { class: "head" },
         h("div", {}, back ? h("button", { class: "btn sm", style: "margin-bottom:8px", onclick: () => go("admin", tab) }, "‹ Visual inventory") : null,
-          h("div", { class: "muted small", text: "KELSON · Super Admin · visible only to you" }), h("h1", { text: title })),
+          h("div", { class: "muted small", text: "KELSON · Super Admin · only you and your staff" }), h("h1", { text: title })),
         null),
       adminTabs(tab), body);
   }
@@ -8226,7 +8435,7 @@ Return ONLY JSON: {"to": "the correct word(s) in lowercase, or null if unsure", 
   window.addEventListener("message", (e) => {
     const d = e.data; if (!d || typeof d.type !== "string" || !d.type.startsWith("kw-photo-")) return;
     let ok = false; try { ok = new URL(SCANNER_URL()).origin === e.origin && e.source === online.win; } catch { ok = false; }
-    if (!ok || !S.owner) return;
+    if (!ok || !isSA()) return;
     if (d.type === "kw-photo-hello") { e.source.postMessage({ type: "kw-photo-list", items: online.list, auto: online.auto }, e.origin); return; }
     photoEvent(d);
   });
@@ -8286,7 +8495,7 @@ Return ONLY JSON: {"to": "the correct word(s) in lowercase, or null if unsure", 
   /** Automatic start when Super Admin opens: in the background if this page can reach the databases, else on the next ordinary tap (a tab). */
   var autoNeedsTap = false;
   async function maybeAutoFind() {
-    if (autoFindTried || view !== "admin" || !S.owner || !S.photoFinder || S.photoFinder.auto === false || !S.stores?.length) return;
+    if (autoFindTried || view !== "admin" || !isSA() || !S.photoFinder || S.photoFinder.auto === false || !S.stores?.length) return;
     autoFindTried = true; const t = autoFindTargets(); if (!t.length) return;
     let direct = false; try { const d = await photoJson("https://world.openfoodfacts.org/api/v2/product/737628064502.json?fields=code"); direct = !!d; } catch { direct = false; }
     if (direct) runPhotosHere(t.slice(0, 200)); else autoNeedsTap = true;

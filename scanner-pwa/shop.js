@@ -42,9 +42,9 @@
   function drawCart() { const { tot, n } = cartTotal(); $("#cartbar").hidden = !n; $("#ctotal").textContent = money(tot); $("#ccount").textContent = `${n} ${t.items}`; }
   function qtyBox(p) {
     const box = h("div", { class: "qty" }); const draw = () => { const q = cart.get(p.i) || 0;
-      box.replaceChildren(q ? h("button", { type: "button", "aria-label": "−", onclick: () => { q <= 1 ? cart.delete(p.i) : cart.set(p.i, q - 1); draw(); drawCart(); } }, "−") : null,
+      box.replaceChildren(...[q ? h("button", { type: "button", "aria-label": "−", onclick: () => { q <= 1 ? cart.delete(p.i) : cart.set(p.i, q - 1); draw(); drawCart(); } }, "−") : null,
         q ? h("b", { text: String(q) }) : null,
-        h("button", { type: "button", class: q ? "" : "primary", onclick: () => { cart.set(p.i, q + 1); draw(); drawCart(); } }, q ? "+" : t.add)); };
+        h("button", { type: "button", class: q ? "" : "primary", onclick: () => { cart.set(p.i, q + 1); draw(); drawCart(); } }, q ? "+" : t.add)].filter(Boolean)); }; // native replaceChildren would print "null"
     draw(); return box;
   }
   function initials(n) { const w = n.replace(/[^\p{L}\p{N} ]/gu, " ").split(/\s+/).filter(Boolean); return ((w[0] || "?")[0] + ((w[1] || "")[0] || "")).toUpperCase(); }

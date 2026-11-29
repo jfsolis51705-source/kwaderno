@@ -147,20 +147,26 @@ ul { margin: 0; padding-left: 18px; display: grid; gap: 4px }
 .prog i { display: block; height: 100%; width: 0; background: var(--signal); transition: width .3s linear }
 .cap { font: 500 12px var(--mono); color: var(--dim) }
 footer { color: var(--dim); font-size: 12.5px }
+.techbtn { font: 500 11px var(--mono); padding: 4px 8px; border-radius: 99px; color: var(--dim); justify-self: start }
+.techbtn[aria-pressed="true"] { color: var(--signal); border-color: var(--signal) }
+:root.simple .tech { display: none !important }
+:root.simple .show-tech .tech { display: revert !important }
+:root:not(.simple) .techbtn.local { display: none }
+#techAll { font: 600 12px var(--body); padding: 6px 10px; border-radius: 99px }
 [data-view] { display: none } [data-view].on { display: grid; gap: 18px }
 </style>
 
 <header class="bar"><div class="in">
   <div class="brand">
     <div><b>MOBIUS SYSTEM</b> <small>· Kiko, the 2nd brain of KELSON</small></div>
-    <span class="live" id="live"><i></i><span id="liveTxt">Built-in snapshot · 29 Nov 2026</span></span>
+    <span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" id="techAll" aria-pressed="false">⚙ Technical details: hidden</button><span class="live" id="live"><i></i><span id="liveTxt">Built-in snapshot · 29 Nov 2026</span></span></span>
   </div>
   <form class="search" id="askForm" autocomplete="off">
     <input id="q" type="search" placeholder="Ask Kiko: what's delayed? how does engine 2 work? storage limits?" aria-label="Ask Kiko a question">
     <button class="go" type="submit">Ask</button>
   </form>
   <nav class="tabs" aria-label="Views">
-    <a href="#ask" data-tab="ask">Ask</a><a href="#report" data-tab="report">▶ Auto-play report</a><a href="#brain" data-tab="brain">Brain</a><a href="#engines" data-tab="engines">3 engines</a><a href="#status" data-tab="status">Status &amp; SWOT</a>
+    <a href="#ask" data-tab="ask">Ask</a><a href="#report" data-tab="report">▶ Auto-play report</a><a href="#brain" data-tab="brain">Brain</a><a href="#engines" data-tab="engines">3 engines</a><a href="#status" data-tab="status">Status &amp; SWOT</a><a href="#lvm" data-tab="lvm">LVM story</a><a href="#projects" data-tab="projects">All projects</a><a href="#expert" data-tab="expert">Expert Q&amp;A</a>
     <a class="ext" href="https://claude.ai/artifact/5f1ojWYqAvjrYgEr18PJwp" target="_blank" rel="noopener">App tour ↗</a>
     <a class="ext" href="https://claude.ai/artifact/8JVsaCApj6gs8P2kSzpASY" target="_blank" rel="noopener">KELSON app ↗</a>
     <a class="ext" href="https://claude.ai/artifact/8E3x9r5Y83aANXeQ2cCs1f" target="_blank" rel="noopener">Status report ↗</a>
@@ -207,12 +213,12 @@ footer { color: var(--dim); font-size: 12.5px }
     <div class="panel"><h2>How one question travels</h2>
       <div class="flow"><div>The store's own data first: prices, stock, sales</div><div>Engine 1 Meaning reads what the question is about</div><div>Engine 2 Words finds the closest saved answer, even with typos</div><div>Engine 3 Product names the exact product and its real price</div><div>Not sure? “I'll get back to you” and the question goes to Super Admin</div><div>KELSON AI drafts, a person approves, every store learns it offline</div></div>
     </div>
-    <div class="panel"><h2>Engine health</h2><div class="bars" id="engBars"></div><p class="dim mono">Scores are from questions the models never saw during training.</p></div>
+    <div class="panel"><h2>Engine health</h2><div class="bars" id="engBars"></div><p class="dim mono tech">Scores are from questions the models never saw during training.</p></div>
     <div class="grid">
-      <div class="panel"><h2>Neural network inside</h2><p>Hashed words, word pairs and 3–4 letter groups go into a 16,384 × 64 table, stored as small whole numbers (int8). That gives 64 “meaning” numbers, then tanh, then the answer type (21 for customers, 75 topics for owners). Trained in Python with numpy on KELSON's own question bank with spelling mistakes added. It runs in plain JavaScript in under 0.1 ms, with no outside model weights.</p></div>
+      <div class="panel" data-techpanel><h2>Neural network inside</h2><p class="tech">Hashed words, word pairs and 3–4 letter groups go into a 16,384 × 64 table, stored as small whole numbers (int8). That gives 64 “meaning” numbers, then tanh, then the answer type (21 for customers, 75 topics for owners). Trained in Python with numpy on KELSON's own question bank with spelling mistakes added. It runs in plain JavaScript in under 0.1 ms, with no outside model weights.</p></div>
       <div class="panel"><h2>Becoming the next AI</h2><ul id="nextAi"></ul></div>
     </div>
-    <div class="panel"><h2>Open source and free parts</h2><div class="scroll"><table><thead><tr><th>Part</th><th>Used for</th><th>Licence</th></tr></thead><tbody id="ossRows"></tbody></table></div></div>
+    <div class="panel" data-techpanel><h2>Open source and free parts</h2><div class="scroll tech"><table><thead><tr><th>Part</th><th>Used for</th><th>Licence</th></tr></thead><tbody id="ossRows"></tbody></table></div></div>
     <div class="panel"><h2>Backups, all free</h2><ul id="backupList"></ul></div>
   </section>
 
@@ -228,6 +234,34 @@ footer { color: var(--dim); font-size: 12.5px }
     </div>
     <div class="panel"><h2>Storage capacity and limits</h2><div class="bars" id="capBars"></div><div class="scroll"><table><thead><tr><th>Where</th><th>Limit</th><th>Note</th></tr></thead><tbody id="limitRows"></tbody></table></div></div>
     <div class="panel"><h2>SWOT</h2><div class="swot" id="swot"></div></div>
+  </section>
+
+  <!-- LVM STORY -->
+  <section data-view="lvm" aria-labelledby="h-lvm">
+    <div style="display:grid;gap:6px"><span class="eyebrow">How you built it, from scratch</span><h1 id="h-lvm">The LVM: from a field survey to a model that runs offline</h1><p class="dim">LVM is KELSON's shelf vision model. It reads a photo of a sari-sari shelf, finds every product, draws a box, names it and counts its facings. Here is how it was made and how it works.</p></div>
+    <div class="panel"><h2>How it was created</h2><div class="flow" id="lvmSteps"></div></div>
+    <div class="panel"><h2>The 3 vision engines</h2><div class="grid" id="lvmEngines"></div></div>
+    <div class="grid">
+      <div class="panel"><h2>How it learns</h2><ul id="lvmLearn"></ul></div>
+      <div class="panel" data-techpanel><h2>What it measures</h2><div class="scroll tech"><table><thead><tr><th>Metric</th><th>How it is worked out</th></tr></thead><tbody id="lvmMetrics"></tbody></table></div></div>
+    </div>
+    <div class="panel"><h2>Data so far, and what is still true</h2><ul id="lvmData"></ul></div>
+  </section>
+
+  <!-- PROJECTS -->
+  <section data-view="projects" aria-labelledby="h-proj">
+    <div style="display:grid;gap:6px"><span class="eyebrow">Everything connected to Mobius</span><h1 id="h-proj">All KELSON projects</h1><p class="dim">Every page, deck, document and code project, with what it is and where it lives. Kiko can search all of them.</p></div>
+    <div class="panel"><h2>Pages, decks and documents</h2><div class="grid" id="projArt"></div></div>
+    <div class="panel" data-techpanel><h2>Code projects</h2><div class="grid tech" id="projCode"></div></div>
+  </section>
+
+  <!-- EXPERT Q&A -->
+  <section data-view="expert" aria-labelledby="h-exp">
+    <div style="display:grid;gap:6px"><span class="eyebrow">Due diligence · for a professional vision engineer</span><h1 id="h-exp">Prove the LVM exists</h1><p class="dim">The questions a computer-vision engineer will ask, with KELSON's honest answer and where to show the proof. <b style="color:var(--ok)">Proven</b> means you can show it working today. <b style="color:var(--amber)">Partly</b> means it exists but is not measured or finished. <b style="color:var(--bad)">Gap</b> means it is not built yet: say so plainly.</p></div>
+    <div class="panel"><h2>Is it a real LVM, or a copy of how one works?</h2><p>Both parts exist, and they are different things. Reading a brand-new shelf photo the first time still uses an outside large vision model (KELSON AI) as the teacher. What KELSON built is its own system that learns from those readings and from people's checks: Virgo, Libra and Aquarius. It works the way a vision model does (find boxes, recognise products, count facings) using KELSON's own code and a small neural network it trained itself. It is not a large vision model on its own, and it is not a copy of one. Call it "KELSON's own shelf-recognition engines, taught by a large vision model".</p></div>
+    <div class="kpis" id="expKpis"></div>
+    <div class="panel"><h2>Demo script: 10 minutes, in this order</h2><div class="flow" id="expDemo"></div></div>
+    <div id="expList" class="grid" style="grid-template-columns:1fr"></div>
   </section>
 
   <footer id="foot">Mobius System keeps KELSON's own knowledge on this page. Kiko answers from it with the 3 engines, on your device. Live numbers come from the build feed when it is connected.</footer>
@@ -267,6 +301,9 @@ const SNAP = {
     { name: "Owner question AI", used: 0.6, max: 5, unit: "MB on the phone" },
   ],
 };
+const LVM_STEPS_TEXT = "1) Field survey, Jun–Aug 2025: 194 shelf photos from 25 sari-sari stores in 8 barangays of Quezon City, saved in Google Drive. 2) Imported into Super Admin as store albums. 3) KELSON AI read each photo once as the teacher: names, brands, facings, rough boxes. 4) The team checks and corrects; a person's check always wins. 5) Virgo reads shelves with KELSON's own code. 6) Libra scores and tunes Virgo. 7) Aquarius trains a small TensorFlow.js neural network in the browser and publishes it. 8) Stores run it offline in Check my shelf. Graduation when the engines agree with the teacher 85% of the time, 3 days in a row.";
+const LVM_ENGINES_TEXT = "♍ Virgo, the worker: edges → shelf rows → product boxes, a fingerprint per box (colour mix, colour layout, edge pattern), neural network first, then facings. ♎ Libra, the coach: re-reads checked photos without labels, scores agreement, tries 24 settings, lists weak products, daily history. ♒ Aquarius, the strategist: trains the small neural network on checked product crops, 3 experiments, keeps the winner, says what to teach next.";
+const LVM_METRICS_TEXT = "MSL: must-stock list. MSL%: must-stock seen ÷ list. Listing%: ever seen ÷ list. OSA%: listed seen now ÷ listed. OOS% = 100% − OSA%. Facings: product fronts. SOS%: facings ÷ all facings. Shelf presence: stores where it appears ÷ stores photographed. Combined share: average of sales share and shelf share.";
 const K = [
   // app
   { t: "Home screen", a: "app", tags: "home dashboard sales today profit", x: "Shows today's sales, profit, number of sales and money spent, split into cash, e-wallet and credit. The red bar warns about expired batches and bills that are due. Two big buttons start a sale or record a delivery. Scroll down for every tool as an icon; red numbers count things that need you." },
@@ -288,13 +325,27 @@ const K = [
   { t: "Store settings", a: "app", tags: "settings country language business type privacy level backup", x: "Country and language (Philippines or Indonesia; English, Tagalog, Bahasa Indonesia), business type (sari-sari, grocery, food, coffee shop, online shop, service), what to share with KELSON at levels 1 to 3, and backup of the store data." },
   { t: "Sign-up and privacy notice", a: "app", tags: "sign up privacy notice consent ra 10173 uu pdp", x: "One box: I have read and agree, after reading the Privacy Notice. Philippines: Data Privacy Act RA 10173. Indonesia: UU PDP 2022, in Bahasa Indonesia, with breach notice within 3 × 24 hours. Every sale, customer and credit stays on the phone; customer names are never sent." },
   { t: "Countries", a: "app", tags: "philippines indonesia peso rupiah barangay kelurahan", x: "Philippines: pesos; island group → region → city → barangay. Indonesia: rupiah without decimals; provinsi → kabupaten/kota → kecamatan → kelurahan/desa; Indonesian store words like kasbon, modal and warung. Pakistan is hidden but kept for existing stores." },
+  { t: "LVM: the shelf vision model", a: "app", n: "lvm vision shelf", tags: "lvm large vision model shelf photo boxes facings computer vision how it works", x: "The LVM reads a photo of a store shelf, finds every product, draws a box around each one, names it and counts its facings (how many face the customer). It works in three steps on the phone, offline: 1) it finds candidate boxes from the edges in the photo; 2) a small neural network (TensorFlow.js) names each box when it is sure; 3) otherwise it compares the box's fingerprint with boxes a person already checked. It learns in Super Admin → Vision data: from shelf photos a person checked or the AI read with boxes, each split into facings. Training photos: 136 survey shelf photos from Quezon City, plus store photos only when the store allows it (level 1). Demo: 23 products and 63 facings from one photo. Not used for coffee shops, online shops or services." },
+  { t: "Check my shelf (store side)", a: "app", n: "shelf check", tags: "shelf photo check restock mismatch lvm store", x: "On Home → Shelf photo, the owner photographs a shelf. The LVM and the 3 engines run on the phone, offline, and show what to restock and whether the shelf matches the stock in the app. Shelf photos can also be sent to KELSON for points when the store shares at level 1." },
+  { t: "Price watch", a: "app", n: "price watch", tags: "price compare nearby barangay city cost", x: "For one product: your price now, the price 3 days and a week ago, the most common price and buying cost in your barangay or city, and the network price. Area numbers need 3 or more stores." },
+  { t: "Smart tips", a: "app", n: "smart tips", tags: "tips best sellers missing restock slow sellers", x: "Products that sell well in nearby stores but are missing from yours, what to restock soon, price checks and slow sellers." },
+  { t: "Customer meaning AI", a: "build", n: "meaning ai customer model", tags: "neural network intent customer chat model engine 1", x: "KELSON's own small neural network for the customer chat. It names 1 of 21 question types (hours, location, delivery, payment, credit, price, in stock, order and more) in English, Tagalog, Taglish and Urdu. About 1 MB, runs on the customer's phone. 91% right on 70 new questions; chat right 80%, passed to the owner 16%, wrong 4%." },
+  { t: "Owner question AI", a: "build", n: "owner ai model", tags: "neural network owner questions 75 topics model", x: "KELSON's own small neural network for store owners, trained on KELSON's answers and store-data reports, 75 topics, about 0.6 MB on the phone. 51% right, 3% wrong on 69 new questions; the rest go to KELSON instead of guessing." },
+  { t: "KELSON Brain (Python)", a: "build", n: "kelson brain python", tags: "brain python rules memory teach back backup csv", x: "A separate Python program using only the standard library: rules, word similarity, teach-back, memory, CSV import, summaries and its own backups. Runs in a terminal or as a local web app; 15 tests." },
+  { t: "Scan and shop page", a: "build", n: "scan shop pwa", tags: "scanner pwa github pages shop customer offline", x: "A progressive web app on GitHub Pages: the fast barcode scanner (sends counts to KELSON) and the customer shop page. Works offline with a service worker." },
+  { t: "Pay Alert (Android)", a: "build", n: "pay alert android", tags: "android app payment alert kotlin flag secure", x: "A native Android app in Kotlin that tells the cashier when an e-wallet payment arrives. It blocks screenshots and screen recording fully (FLAG_SECURE)." },
+  { t: "Mobius System (this page)", a: "build", n: "mobius kiko", tags: "mobius kiko second brain search live feed report", x: "Kiko searches this page's knowledge with the 3 engines on your device. The status comes from a private live feed that only the owner can read, updated as the build moves. The auto-play report reads the slides aloud." },
+  { t: "Gemini as backup AI", a: "build", n: "gemini backup", tags: "gemini backup ai fallback key google", x: "Gemini is wired into the KELSON AI service for receipt reading. Plan: use it as the backup when the main KELSON AI can't answer, through the service (the app pages can't call outside AI directly). It needs a Gemini API key saved in the environment's settings, not typed into chat. Free tier: send no personal data." },
+  { t: "How the LVM was created from scratch", a: "build", n: "lvm created scratch history survey", tags: "lvm how created built from scratch history field survey drive photos teacher virgo libra aquarius", x: LVM_STEPS_TEXT },
+  { t: "LVM vision engines: Virgo, Libra, Aquarius", a: "build", n: "virgo libra aquarius", tags: "vision engines virgo libra aquarius worker coach strategist hive bees lvm", x: LVM_ENGINES_TEXT },
+  { t: "LVM metrics: MSL, OSA, OOS, SOS", a: "desktop", n: "msl osa oos sos facings", tags: "metrics shelf audit msl osa oos sos facings share of shelf presence", x: LVM_METRICS_TEXT },
   // desktop / super admin
   { t: "Super Admin desktop", a: "desktop", tags: "super admin desktop control room owner staff", x: "The KELSON control room on a computer or phone. Only the owner and the staff the owner adds can open it. It shows totals from every store, never customer names. Seven sections: Stores & sales, Reports, Orders, AI data, Vision (LVM) data, Rules and Settings." },
   { t: "Stores & sales", a: "desktop", tags: "stores directory products compliance", x: "All stores with sales today, 7 and 30 days and credit outstanding; directory; products across stores. The compliance card counts consent and how many stores share at levels 1, 2 and 3." },
   { t: "Reports: market, manufacturers, best sellers, out of stock", a: "desktop", tags: "market area manufacturers best sellers out of stock", x: "Market by area shows which company leads by island group, region, city or barangay, in money or units. Manufacturers groups sales by company. Best sellers ranks products across stores for 30 days. Out of stock lists stores that ran out and the sales lost per day." },
   { t: "Orders, AI data, Vision data, Rules", a: "desktop", tags: "orders knowledge logbook dictionary visual inventory shelf audit photo library rules discount", x: "Orders: supplier orders from stores with picking lists. AI data: questions stores could not answer, saved answers reused first, KELSON AI drafts the rest as the last option; logbook dictionary. Vision: visual inventory of shelf photos, shelf audit, photo library that fills missing product photos for every store. Rules: Senior/PWD discount, VAT and weekly caps with the legal basis." },
   { t: "Settings: accounts and sharing", a: "desktop", tags: "settings accounts staff manufacturer username password link sharing", x: "+ Staff account or + Manufacturer account makes a username and a 12-character password, sent by WhatsApp, SMS, email or Share; the password is kept only as a fingerprint. Staff use every Super Admin page. For a manufacturer you choose the company and what they may see: stores carrying each product, out of stock, shelf price range, shelf share, units sold combined. Never income, sales money, profit, credit or customer names. Only areas with 5 or more stores that chose level 1. Needs the date of a signed data sharing agreement. Pause, new password, remove, and an access log." },
-  { t: "Manufacturer view", a: "desktop", tags: "manufacturer portal company view", x: "A manufacturer signs in at the app link with the username and password from the invitation. KELSON confirms it the next time the owner or staff open Super Admin. Then the manufacturer sees only its own company's combined numbers, refreshed each time Super Admin opens." },
+  { t: "Manufacturer view", a: "desktop", tags: "manufacturer portal company view what they see can see access", x: "A manufacturer signs in at the app link with the username and password from the invitation. KELSON confirms it the next time the owner or staff open Super Admin. Then the manufacturer sees only its own company's combined numbers, refreshed each time Super Admin opens." },
   // how built / security
   { t: "How KELSON was built", a: "build", tags: "built technology html javascript indexeddb supabase github", x: "The store app and Super Admin are one web page (HTML, CSS, JavaScript, about 1.15 MB) published as a web app. Store records live on the device in IndexedDB; shared network documents live in the page's database. The Scan and shop page is a progressive web app on GitHub Pages. A Next.js web portal and a Supabase PostgreSQL backend with row-level security are ready. The Android Pay Alert app is written in Kotlin. Tested with Playwright browser tests." },
   { t: "Security and view-only protection", a: "build", tags: "security protection screenshot copy watermark licence", x: "The app, web portal, tour and reports block copy, right-click, saving, printing and code view, hide when a screenshot tool opens, and carry a KELSON · Confidential watermark. Only the owner's two accounts are exempt, stored as one-way fingerprints. The Android app blocks screenshots fully. A web page can't stop a phone's own screenshot buttons. Proprietary licence; search engines and AI crawlers are asked to stay out." },
@@ -304,6 +355,75 @@ const K = [
   { t: "AI plan: offline first, free AI last", a: "build", tags: "gemini chatgpt free ai train plan", x: "Layer 1 on the phone: the 3 engines, the LVM and a forecast model, offline and free. Layer 2 in the cloud only when the engines aren't sure: Gemini is already wired into ai-service (free tier for testing, anonymised text only). ChatGPT has no free API. Train our own AI only on approved answers and store corrections; use open-weight models such as Qwen (Apache 2.0) or Gemma to train on and later run offline. Check the AI providers' terms with a lawyer." },
   { t: "Stealth Deck plan", a: "build", tags: "stealth deck plan cv logistics financing agents", x: "The deck promises computer-vision order capture, logistics and embedded financing with four AI agents. Built: shelf scan (LVM), manufacturer data. Partly: demand forecasting. Not built: risk and pricing (needs licences), logistics routing. Next in line: shelf scan → reorder → supplier order, then the forecast engine, then a credit-readiness score." },
 ];
+const LVM_STEPS = [
+  "Field survey, June–August 2025: you photographed the shelves of 25 sari-sari stores in 8 barangays of Quezon City. 194 photos went into Google Drive, one folder per store.",
+  "Import: the photos came into Super Admin → Vision (LVM) data → Visual inventory as store albums. Photos showing people or private details are skipped.",
+  "Teacher: KELSON AI, an outside large vision model, read each photo once: product names, brands, facings and rough boxes (\"Read N photos with AI\"). The first 28 photos gave 363 products and 236 different names.",
+  "People check: on the breakdown page the team corrects boxes and facings and marks the photo checked. A person's check always wins over the AI.",
+  "♍ Virgo, the worker, reads shelves with KELSON's own code: edges → shelf rows → product boxes, a fingerprint per box, the neural network first, then facings.",
+  "♎ Libra, the coach, re-reads every checked photo without its labels, scores the agreement, tries 24 settings and keeps the best.",
+  "♒ Aquarius, the strategist, trains a small neural network (TensorFlow.js) inside the browser on the checked product crops, runs 3 experiments and publishes the winner.",
+  "Stores get the model: \"Check my shelf\" downloads it and reads shelf photos on the phone, offline, with no outside AI.",
+];
+const LVM_ENGINES = [
+  ["♍ Virgo · Worker (scout bee)", "Reads shelf photos. Finds shelf rows and product boxes from edges; fingerprints each product by colour mix, colour layout and edge pattern; asks the neural network first; counts facings."],
+  ["♎ Libra · Coach (guard bee)", "Checks and tunes Virgo. Reads every teacher photo without its labels and scores the result; tries 24 settings and keeps the best; lists weak products; keeps a daily history."],
+  ["♒ Aquarius · Strategist (nurse bee)", "Improves the system. Trains a small TensorFlow.js neural network in the browser on the teacher's product crops (each box split into up to 6 facings); runs 3 experiments and keeps the winner; tells the team what to teach next."],
+];
+const LVM_LEARN = ["Teacher: photos checked by the team, plus AI readings during the teaching week, marked AI-taught. Team checks always win.", "Teaching week: 7 days. The coach runs up to twice a day and the network retrains daily while Super Admin is open.", "Graduation: the engines agree with the teacher at least 85% of the time, 3 days in a row. After that the AI only spot-checks.", "Safety net: if accuracy drops, teaching turns back on by itself.", "A learning report pops up once a day: agreement trend, network accuracy, settings tried, weak products and what to teach next.", "The hive: Super Admin is the queen; Virgo, Libra and Aquarius are its special bees; every store phone is a worker bee that sends back only what the owner chose to share."];
+const LVM_METRICS = [["MSL", "Must-stock list: the products every store should carry, set in Shelf audit"], ["MSL%", "Must-stock products seen in this visit ÷ size of the list"], ["Listing%", "Must-stock products ever seen in this store ÷ size of the list"], ["OSA% (on-shelf availability)", "Listed products seen in this visit ÷ listed products"], ["OOS% (out of stock)", "100% − OSA%"], ["Facings", "Product fronts visible, counted per product, editable"], ["SOS% (share of shelf)", "A product's or brand's facings ÷ all facings"], ["Shelf presence", "Stores where it appears ÷ stores photographed"], ["Combined share", "Average of sales share and shelf share, in Market by area"]];
+const LVM_DATA = ["194 shelf photos in Google Drive from 25 stores (field survey, Jun–Aug 2025); 136 are in the app's visual inventory.", "One demo photo reads 23 products and 63 facings, shown in the app tour.", "A first version of Virgo, Libra and Aquarius is live in Super Admin. Its real accuracy will be known once the team has checked real photos.", "Strong needs thousands of checked photos; hundreds are enough to start.", "Until then, facings, SOS% and OSA% are directional estimates, not exact counts.", "Before training on live stores' photos: store consent (level 1), a lawyer's review of the AI provider's terms, and only shelf photos with no people or private details."];
+const EXPERT = [
+  ["Architecture", "What is the model: a detector, a classifier, or both?", "Two stages. Virgo finds candidate product boxes with classic computer vision (edges → shelf rows → boxes), not a learned detector. Aquarius's small neural network (TensorFlow.js) then names each box crop; if it is not sure, a colour and edge fingerprint is matched against boxes a person checked.", "Super Admin → Vision (LVM) data → open a store album → a photo's breakdown: numbered boxes with names and facings. Press re-scan to run it again live.", "partly", "No learned object detector (YOLO-style) yet. It is on the roadmap once there are a few thousand checked photos."],
+  ["Data", "How much labelled data do you have, and who labelled it?", "194 shelf photos from a field survey of 25 sari-sari stores in 8 Quezon City barangays (June–August 2025); 136 are in the app. The first labels come from KELSON AI reading each photo; the team then corrects boxes and facings, and a person's check always wins.", "Visual inventory page: store albums, photo counts, and photos marked checked.", "partly", "Few photos are fully checked with exact boxes. Strong accuracy needs thousands."],
+  ["Classes", "How many products (classes) can it recognise?", "The first 28 photos listed 363 products under 236 different names. The network learns only products that have checked examples; others come back as unknown.", "Shelf audit breakdown: per-product table, plus the learning report's list of weak products.", "partly", "The class count with enough examples per class is still small."],
+  ["Evaluation", "What are your precision, recall or mAP on a held-out test set?", "Today we measure agreement: Libra re-reads every checked photo without its labels and scores how often the engines agree with the teacher, each day. Graduation is at 85% agreement 3 days in a row.", "The daily learning report in Super Admin: agreement trend, network accuracy, settings tried.", "gap", "No standard mAP or precision/recall report yet. Add a held-out set split by store and report box mAP@0.5 and per-class recall."],
+  ["Leakage", "Are train and test photos from different stores and shelves?", "Not yet guaranteed. Libra scores on the same checked photos the network learns from, so agreement is optimistic.", "Say this openly; show the plan.", "gap", "Split by store: train on some stores, test on others never seen."],
+  ["Facings", "How do you count facings?", "Each product box is split into up to 6 facings, which is also the unit the network learns from. The team can edit facings on the breakdown page, and reports use the corrected values.", "Breakdown page: facings column and the edit control.", "proven", "Stacked cans and hanging sachet strips are still hard."],
+  ["On-device", "Does it really run offline on a phone? How fast?", "Yes. Check my shelf loads the published model and fingerprints, then reads the photo in the browser with TensorFlow.js. No outside AI is called.", "Open the store app, turn on airplane mode, Home → Shelf photo → take a photo → restock and count mismatches appear.", "proven", "Speed per photo is not formally benchmarked across phones; measure on 3 low-cost Android phones."],
+  ["Model size", "How big is the model and is it quantised?", "The shelf network is small enough to train in a browser and load on a phone. The text models are int8: about 1 MB and 0.6 MB.", "Super Admin → Vision → engine panel shows the published model; the text model files are in ai-model/.", "partly", "Publish the shelf model's exact size and parameter count."],
+  ["New products", "What happens with a product it has never seen?", "The box is marked unknown, not guessed. During teaching, KELSON AI reads it once; the team checks it; Aquarius retrains.", "Breakdown page: unknown boxes count; learning report: what to teach next.", "proven", "Needs an outside AI or a person for brand-new products."],
+  ["Hard cases", "Lighting, angles, glare, occlusion, crowded sari-sari shelves?", "Libra tries 24 detection settings and keeps the best for the data; fingerprints use colour layout and edge pattern, which tolerate some lighting change.", "Learning report: settings tried and weak products.", "partly", "No stress test by condition yet. Collect bad-light and angled photos and report per condition."],
+  ["Training loop", "How do you retrain, version and roll back?", "Aquarius runs 3 experiments, keeps the winner and publishes it with a model id; stores load the newest id. If accuracy drops, teaching turns back on by itself.", "Super Admin → Vision → engine panel: model id, date, experiment results.", "partly", "No one-click rollback to an older model yet."],
+  ["Reproducibility", "Can I re-run training and get the same model?", "The text models are deterministic (python3 train.py 3). The shelf network trains in the browser from the checked photos.", "ai-model/train.py for the text models; the engine panel for the shelf model.", "partly", "Export the shelf training set and a training script for offline, repeatable runs."],
+  ["What is yours", "Which parts are your own, and which are third-party?", "KELSON's own: Virgo, Libra, Aquarius, the fingerprints, the metrics (MSL, OSA, OOS, SOS), the dataset and its labels. Third-party: KELSON AI as teacher for reading new photos, TensorFlow.js (Apache 2.0) as the runtime.", "The Vision (LVM) overview document and the code.", "proven", "Today's readings of brand-new photos still use an outside vision model."],
+  ["Labels and terms", "Can you legally train on labels made by an outside AI?", "Human-checked labels are the training ground truth; AI readings are marked AI-taught and a person's check wins. A lawyer must review the AI provider's terms before training on AI-made labels.", "The data rights section of the Vision overview.", "partly", "Lawyer's review still to do."],
+  ["Privacy", "Do photos contain people or personal data?", "Photos with people, faces, IDs or names are skipped. Store photos are used only when the store chose level 1 sharing.", "Privacy notice levels; import rules in the Vision overview.", "proven", "Add automatic face blurring before import."],
+  ["Business metrics", "How do shelf readings become retail-audit numbers?", "Products, facings and boxes turn into MSL%, Listing%, OSA%, OOS%, SOS% and shelf presence per photo, per visit and per area, plus combined share with sales.", "Shelf audit breakdown and Reports → Market by area.", "proven", "Treat the numbers as estimates until accuracy is measured."],
+  ["Cost", "What does one photo cost to read?", "With our own engines: nothing per photo, on the phone. With the outside teacher: pay per use, about 15–30 seconds a photo.", "Run Check my shelf offline versus Read with AI in Super Admin.", "proven", ""],
+  ["Scale", "What happens at 10,000 stores?", "Each phone reads its own shelf (the hive), so compute grows with the stores themselves. Super Admin combines what stores chose to share and publishes better models back.", "The hive section of the Vision overview.", "partly", "Not tested at scale; the backend for live sync is built but not yet connected to the apps."],
+];
+const DEMO = ["Open Super Admin → Vision (LVM) data → Visual inventory: 136 real survey photos in store albums.", "Open one album → a photo's breakdown: numbered lime boxes, names, facings, MSL%, OSA%, SOS%.", "Press re-scan: Virgo reads it live with KELSON's own code.", "Show the learning report: agreement trend, settings Libra tried, weak products.", "Show the engine panel: Aquarius's published model and experiments.", "Store app, airplane mode on: Home → Shelf photo → read offline.", "Reports → Market by area: shelf share turned into who leads where.", "Close with the gaps and the plan: mAP on a store-split test set, more checked photos, a learned detector."];
+const PROJECTS = [
+  ["KELSON app + Super Admin", "https://claude.ai/artifact/8JVsaCApj6gs8P2kSzpASY", "The store app and the Super Admin control room in one web page. Version 95."],
+  ["KELSON App Tour", "https://claude.ai/artifact/5f1ojWYqAvjrYgEr18PJwp", "Narrated auto-play user manual, Philippines and Indonesia."],
+  ["Mobius System · Kiko", "https://claude.ai/artifact/HKDnz5Ht52qoUizAhRHK1t", "This second brain: search, live status, LVM story, auto-play report."],
+  ["KELSON Status Report", "https://claude.ai/artifact/8E3x9r5Y83aANXeQ2cCs1f", "What is live and how it works, screen by screen."],
+  ["KELSON Status Report (slides)", "https://claude.ai/artifact/13QnDJ5cWsax2pZYYyKQH2", "32-slide status deck with voice-over."],
+  ["KELSON Deck", "https://claude.ai/artifact/J6xcdzSYX7btMaDR66oxfZ", "28-slide pitch deck with voice-over, including the scanner slide."],
+  ["KELSON Investor Presentation", "https://claude.ai/artifact/Jy9s8urMcUAmQWWXGLcTCh", "Full-screen narrated presentation with auto/manual and voice on/off."],
+  ["KELSON Pitch Presentation", "https://claude.ai/artifact/LZPf612Kg4q5JNX1QnJLHd", "Narrated pitch presentation."],
+  ["KELSON System Workflow", "https://claude.ai/artifact/CjL571Gdka9qTxaZr2q23m", "Picture of how the whole system flows."],
+  ["Super Admin Academy", "https://claude.ai/artifact/KoYT9WWUbo2vY6fWAYECGY", "Training for Super Admin users."],
+  ["KWADERNO Vision (LVM) — Complete Overview", "https://claude.ai/artifact/LoTU5oKGbJFHzgPZxEaAXH", "The LVM document: how it works, metrics, data, roadmap, Virgo, Libra, Aquarius."],
+  ["KWADERNO Order Page", "https://claude.ai/artifact/MCFUyFxkuEruTPrHvmPd99", "Customer order page from the earlier KWADERNO build."],
+  ["KELSON Store", "https://claude.ai/artifact/5qaus4Xia2ue5Vh9Ny25T6", "A KELSON store page published on 29 Nov."],
+  ["KELSON App Tour (Copy)", "https://claude.ai/artifact/YaN3MWoNSmj1eNkyyq5Rbt", "Your copy of the tour."],
+  ["Scan and shop page", "https://jfsolis51705-source.github.io/kwaderno/", "Barcode scanner and customer shop page on GitHub Pages."],
+];
+const CODE = [
+  ["demo-link-app (main work)", "The app file, docs, web portal, protection and this page. 115 saved changes."],
+  ["main", "Next.js web portal (src/), Supabase database migrations (drizzle/), backend and tests."],
+  ["gh-pages", "The live Scan and shop page."],
+  ["scanner-pwa / scanner-classic-v1", "The barcode scanner progressive web app and its older classic version."],
+  ["pay-alert", "Android Pay Alert app in Kotlin; screenshots blocked."],
+  ["retail-intel", "Retail intelligence backend (Python)."],
+  ["legal-watch", "Weekly Philippine and Indonesian law check."],
+  ["backlog", "Planned work."],
+  ["ai-service/", "Python AI service: receipt reading with Gemini, PaddleOCR + Qwen (open-weight), or a mock."],
+  ["ai-model/", "Training for the customer meaning AI and the owner question AI (numpy)."],
+  ["brain/", "KELSON Brain in Python: rules, memory, teach-back, backups."],
+];
 const OSS = [["Tesseract.js 5.1.1", "Reading logbook handwriting on the phone", "Apache 2.0"], ["TensorFlow.js 4.22.0", "Shelf photo model (LVM) on the phone", "Apache 2.0"], ["ZXing 0.21.3", "Barcode and QR reading", "Apache 2.0"], ["NumPy", "Training the 3-engine neural networks", "BSD 3-Clause"], ["Kokoro TTS + ONNX Runtime", "Free recorded narration voice", "Apache 2.0 / MIT"], ["Open Food Facts", "Product names and photos by barcode", "ODbL data, CC BY-SA photos"], ["Next.js", "Web portal", "MIT"], ["Supabase", "Backend database with row-level security", "Apache 2.0"], ["Playwright", "Automated browser tests", "Apache 2.0"], ["Python standard library", "KELSON Brain (rules, memory, backups)", "PSF"]];
 const BACKUP = ["On the phone: every store's records in the browser's own storage (IndexedDB).", "Backup file: Store settings → back up and restore the store data.", "Network copy: the summary each store chooses to share, in the app's database.", "Code: every change saved in the GitHub repository (115 commits), branch demo-link-app.", "Backend ready: Supabase PostgreSQL with row-level security, free plan.", "KELSON Brain: Python program that writes its own memory backups."];
 const NEXT_AI = ["More data: every approved answer and store correction becomes training data (the hive).", "Retrain weekly and test on questions the models never saw.", "Vote: the 3 engines agree before answering; unsure questions go to a person.", "Own language model: a small open-weight model (for example Qwen, Apache 2.0) tuned on approved KELSON answers. Next.", "Runs on the phone offline once phones can carry it. Next.", "Outside AI stays the last option and never sees customer names."];
@@ -311,26 +431,29 @@ const LIMITS = [["App page", "16 MB per page", "Uses about 1.15 MB"], ["Files pe
 const SWOT = { S: ["Works offline on any smartphone; data stays on the device", "Own 3 engines and neural networks, no paid AI per question", "Two countries ready: Philippines and Indonesia, with local laws", "Privacy by design: combined numbers only, never customer names"], W: ["Owner question AI is right 51% of the time; the rest wait for a person", "One web page carries the whole app (1.15 MB) and is getting big", "Financing and logistics are not built", "Demo data, not live stores, in the app today"], O: ["1.3M sari-sari stores and Indonesia's 69% traditional trade", "Manufacturers want shelf and stock data, combined and lawful", "Free open-weight AI can become KELSON's own offline model", "Credit-readiness from consented sales history, once licensed"], T: ["Lending without SEC or OJK licences would be illegal", "Outside AI terms limit training on their answers", "Public GitHub code can be copied until it is made private", "Bigger players with field teams and funding"] };
 
 /* ---------------- the 3 engines (same idea as the KELSON app) ---------------- */
-const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
-const STOP = new Set("the a an and or of to in on for is are was what how why when where which who does do can i my me it its this that with about from at be by as kiko tell show please".split(" "));
+const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+const STOP = new Set("the a an and or of to in on for is are was what how why when where which who does do can i my me it its this that with about from at be by as tell show please".split(" "));
+const ALIAS = { lvm: "lvm vision shelf", ocr: "logbook handwriting", pos: "sell register", sku: "product barcode", utang: "credit", kasbon: "credit", gs1: "barcode photo", ai: "ai", sa: "super admin", dpo: "privacy", ewallet: "payment", created: "created scratch history", create: "created scratch history", made: "created scratch history", history: "history scratch created" };
+const STOP2 = new Set("work works working use used does make made".split(" "));
 const toks = (s) => norm(s).split(" ").filter((w) => w && !STOP.has(w));
+const qtoks = (s) => toks(s).filter((w) => !STOP2.has(w)).flatMap((w) => (ALIAS[w] ? [w, ...ALIAS[w].split(" ")] : [w]));
 function lev(a, b, max) { if (Math.abs(a.length - b.length) > max) return max + 1; const d = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { let prev = d[0]; d[0] = i; let row = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; row = Math.min(row, d[j]); } if (row > max) return max + 1; } return d[b.length]; }
 function wsim(x, w) { if (x === w) return 1; const m = Math.min(x.length, w.length); if (m < 3) return 0; const k = m >= 6 ? 2 : 1; if (lev(x, w, k) <= k && x[0] === w[0]) return .75; if (x.length > 3 && w.length > 3 && (x.startsWith(w) || w.startsWith(x))) return .7; return 0; }
 const fuzzyHas = (list, w) => { let b = 0; for (const x of list) { const s = wsim(x, w); if (s > b) b = s; if (b === 1) break; } return b; };
-const TOPICS = { status: ["status", "pending", "delayed", "building", "progress", "task", "blocked", "done", "update", "late"], engines: ["engine", "meaning", "words", "product", "neural", "model", "intent", "ai", "offline", "accuracy"], storage: ["storage", "capacity", "limit", "size", "space", "mb", "gb", "quota"], swot: ["swot", "strength", "weakness", "opportunity", "threat", "risk"], security: ["security", "screenshot", "protect", "copy", "watermark", "private", "password"], admin: ["super", "admin", "desktop", "manufacturer", "staff", "account", "dashboard"], money: ["sell", "sale", "credit", "utang", "kasbon", "cash", "bill", "expense", "profit"], stock: ["stock", "product", "barcode", "scan", "photo", "expiry", "order", "delivery"], build: ["built", "build", "technology", "code", "open", "source", "licence", "license", "backup", "github", "supabase"], law: ["law", "privacy", "consent", "notice", "legal", "ra", "pdp", "licence"] };
+const TOPICS = { status: ["status", "pending", "delayed", "building", "progress", "task", "blocked", "done", "update", "late"], engines: ["engine", "meaning", "words", "neural", "model", "intent", "offline", "accuracy"], vision: ["lvm", "vision", "shelf", "facings", "photo", "camera"], storage: ["storage", "capacity", "limit", "size", "space", "mb", "gb", "quota"], swot: ["swot", "strength", "weakness", "opportunity", "threat", "risk"], security: ["security", "screenshot", "protect", "copy", "watermark", "private", "password"], admin: ["super", "admin", "desktop", "manufacturer", "staff", "account", "dashboard"], money: ["sell", "sale", "credit", "utang", "kasbon", "cash", "bill", "expense", "profit"], stock: ["stock", "product", "barcode", "scan", "photo", "expiry", "order", "delivery"], build: ["built", "build", "technology", "code", "open", "source", "licence", "license", "backup", "github", "supabase"], law: ["law", "privacy", "consent", "notice", "legal", "ra", "pdp", "licence"] };
 function topicsOf(text) { const w = toks(text), out = new Set(); for (const [k, list] of Object.entries(TOPICS)) for (const p of list) if (w.includes(p) || (p.length >= 4 && fuzzyHas(w, p) >= .7)) { out.add(k); break; } return out; }
 let INDEX = [], DF = new Map();
 function buildIndex(cards) {
-  INDEX = cards.map((c) => { const all = `${c.t} ${c.tags} ${c.x}`; return { c, t: toks(all), head: toks(`${c.t} ${c.tags}`), tp: topicsOf(all), names: new Set(toks(c.t)) }; });
+  INDEX = cards.map((c) => { const all = `${c.t} ${c.tags} ${c.x}`; return { c, t: toks(all), head: toks(`${c.t} ${c.tags}`), tp: topicsOf(`${c.t} ${c.tags}`), names: new Set(toks(`${c.t} ${c.n || ""}`)), live: c.a === "status" || !!c.live }; });
   DF = new Map(); for (const it of INDEX) for (const w of new Set(it.t)) DF.set(w, (DF.get(w) || 0) + 1);
 }
 const idf = (w) => Math.log(1 + INDEX.length / (1 + (DF.get(w) || 0)));
 function engine1(qtp, it) { if (!qtp.size) return 0; let n = 0; for (const k of qtp) if (it.tp.has(k)) n++; return n / qtp.size; }
-function engine2(qt, it) { if (!qt.length) return 0; let hit = 0, tot = 0; for (const w of qt) { const wt = idf(w); tot += wt; const s = Math.max(fuzzyHas(it.head, w), .8 * fuzzyHas(it.t, w)); if (s >= .5) hit += wt * s; } return hit / (tot || 1); }
-function engine3(qt, it) { let hit = 0; for (const n of it.names) if (n.length >= 3 && fuzzyHas(qt, n) >= .75) hit++; return it.names.size ? Math.min(1, hit / Math.min(it.names.size, 2)) : 0; }
+function engine2(qt, it) { if (!qt.length) return 0; let hit = 0, tot = 0; for (const w of qt) { const wt = idf(w); tot += wt; const s = Math.max(fuzzyHas(it.head, w), .35 * fuzzyHas(it.t, w)); if (s >= .3) hit += wt * s; } return hit / (tot || 1); }
+function engine3(qt, it) { let hit = 0; for (const n of it.names) if (n.length >= 3 && fuzzyHas(qt, n) >= .75) hit++; return hit ? Math.min(1, hit / Math.min(it.names.size, 2)) : 0; }
 function search(q) {
-  const qt = toks(q), qtp = topicsOf(q);
-  return INDEX.map((it) => { const e1 = engine1(qtp, it), e2 = engine2(qt, it), e3 = engine3(qt, it); return { it, e1, e2, e3, s: .3 * e1 + .5 * e2 + .2 * e3 }; }).sort((a, b) => b.s - a.s);
+  const qt = qtoks(q), qtp = topicsOf(qt.join(" ")), wantsStatus = ["status", "storage", "swot"].some((k) => qtp.has(k));
+  return INDEX.map((it) => { const e1 = engine1(qtp, it), e2 = engine2(qt, it), e3 = engine3(qt, it); let s = .25 * e1 + .45 * e2 + .3 * e3; if (it.live && !wantsStatus && it.c.a === "status") s *= .45; return { it, e1, e2, e3, s }; }).sort((a, b) => b.s - a.s);
 }
 
 /* ---------------- live feed (owner's private build feed) ---------------- */
@@ -346,12 +469,12 @@ function liveCards() {
     { t: "The 3 engines by name", a: "engines", tags: "engines names engine 1 engine 2 engine 3 meaning words product how doing health", x: LIVE.engines.map((e) => `• ${e.name}: ${e.what} ${e.scoreText}. ${e.detail}`).join("\n") },
     { t: "Storage capacity and limits", a: "status", tags: "storage capacity limits size space", x: LIVE.capacity.map((c) => `• ${c.name}: ${c.used} of ${c.max} ${c.unit}`).join("\n") + "\n" + LIMITS.map((l) => `• ${l[0]}: ${l[1]} (${l[2]})`).join("\n") },
     { t: "SWOT: strengths, weaknesses, opportunities, threats", a: "status", tags: "swot strength weakness opportunity threat risk", x: Object.entries({ Strengths: SWOT.S, Weaknesses: SWOT.W, Opportunities: SWOT.O, Threats: SWOT.T }).map(([k, l]) => `${k}: ${l.join("; ")}.`).join("\n") },
-    { t: "Open source used", a: "engines", tags: "open source licence free libraries", x: OSS.map((o) => `• ${o[0]}: ${o[1]} (${o[2]})`).join("\n") },
+    { t: "Open source used", a: "engines", n: "open source", tags: "open source licence free libraries", x: OSS.map((o) => `• ${o[0]}: ${o[1]} (${o[2]})`).join("\n") },
     { t: "Backups", a: "engines", tags: "backup data free restore", x: BACKUP.map((b) => "• " + b).join("\n") },
     { t: "Becoming the next AI", a: "engines", tags: "next ai future grow learn train", x: NEXT_AI.map((b) => "• " + b).join("\n") },
   ];
 }
-function allCards() { return [...liveCards(), ...K, ...(LIVE.notes || [])]; }
+function allCards() { return [...liveCards(), ...K, ...PROJECTS.map(([t, u, x]) => ({ t, a: "projects", n: t, tags: "project link page " + t, x: x + " Link: " + u })), { t: "Is the LVM real, or a copy of how one works?", a: "expert", n: "lvm real copy same replicate", tags: "lvm real same replicate copy own model large vision model", x: "Both parts exist and they are different. Reading a brand-new shelf photo the first time still uses an outside large vision model (KELSON AI) as the teacher. KELSON's own part is Virgo, Libra and Aquarius: they find boxes, recognise products and count facings with KELSON's own code and a small neural network it trained itself, offline on the phone. It is not a large vision model on its own and not a copy of one: it is KELSON's own shelf-recognition engines, taught by a large vision model." }, ...EXPERT.map(([area, q, a, proof, st, gap]) => ({ t: q, a: "expert", n: "expert lvm " + area, tags: "expert question lvm engineer prove due diligence " + area, x: `${a}\nProve it: ${proof}\nStatus: ${st}.${gap ? " Still open: " + gap : ""}` })), ...CODE.map(([t, x]) => ({ t: "Code: " + t, a: "projects", n: t, tags: "code project branch folder github " + t, x })), ...(LIVE.notes || [])]; }
 
 /* ---------------- rendering ---------------- */
 const $ = (id) => document.getElementById(id);
@@ -369,9 +492,9 @@ function renderAsk(q) {
   }
   const c = top.it.c, pct = (v) => Math.round(v * 100);
   box.append(el("article", { class: "answer" },
-    el("span", { class: "eyebrow", text: ({ app: "Store app", desktop: "Super Admin desktop", build: "How it was built", status: "Live status", engines: "3 engines" })[c.a] || "Kiko" }),
+    el("span", { class: "eyebrow", text: ({ app: "Store app", desktop: "Super Admin desktop", build: "How it was built", status: "Live status", engines: "3 engines", projects: "Project", expert: "Expert Q&A" })[c.a] || "Kiko" }),
     el("div", { class: "t", text: c.t }), el("div", { class: "body", text: c.x }),
-    el("div", { class: "meters" }, [["Engine 1 · Meaning", top.e1], ["Engine 2 · Words", top.e2], ["Engine 3 · Product", top.e3]].map(([n, v]) => el("div", { class: "meter" }, `${n} ${pct(v)}%`, el("b", {}, el("i", { style: `width:${pct(v)}%` }))))),
+    techBtn(), el("div", { class: "meters tech" }, [["Engine 1 · Meaning", top.e1], ["Engine 2 · Words", top.e2], ["Engine 3 · Product", top.e3]].map(([n, v]) => el("div", { class: "meter" }, `${n} ${pct(v)}%`, el("b", {}, el("i", { style: `width:${pct(v)}%` }))))),
     res.slice(1, 4).filter((r) => r.s > .12).length ? el("div", { class: "alt" }, el("span", { class: "dim mono", text: "Did you mean:" }), res.slice(1, 4).filter((r) => r.s > .12).map((r) => el("button", { type: "button", onclick: () => { $("q").value = r.it.c.t; renderAsk(r.it.c.t); } }, r.it.c.t))) : null));
 }
 async function saveQuestion(q) { try { const l = JSON.parse(localStorage.getItem("mobius-q") || "[]"); l.unshift({ q, at: new Date().toISOString() }); localStorage.setItem("mobius-q", JSON.stringify(l.slice(0, 50))); } catch { /* fine */ } try { if (DB) await DB.collection("mobius").doc("q-" + Date.now()).set({ q: q.slice(0, 300), at: new Date().toISOString() }); } catch { /* fine */ } }
@@ -380,7 +503,7 @@ let brainFilter = "all";
 function renderBrain() {
   const areas = [["all", "Everything"], ["app", "Store app"], ["desktop", "Super Admin desktop"], ["build", "How it was built"]];
   $("brainFilter").replaceChildren(...areas.map(([k, l]) => el("button", { type: "button", "aria-pressed": String(brainFilter === k), style: brainFilter === k ? "color:var(--void);background:var(--signal);border-color:var(--signal)" : null, onclick: () => { brainFilter = k; renderBrain(); } }, l)));
-  $("brainCards").replaceChildren(...K.filter((c) => brainFilter === "all" || c.a === brainFilter).map((c) => el("article", { class: "card" }, el("h3", { text: c.t }), el("p", { class: "dim", style: "font-size:14px", text: c.x }), el("span", { class: "tags", text: c.tags }))));
+  $("brainCards").replaceChildren(...K.filter((c) => brainFilter === "all" || c.a === brainFilter).map((c) => el("article", { class: "card" }, el("h3", { text: c.t }), el("p", { class: "dim", style: "font-size:14px", text: c.x }), el("span", { class: "tags tech", text: "Search words: " + c.tags }), techBtn())));
 }
 function renderEngines() {
   $("engCards").replaceChildren(...LIVE.engines.map((e) => el("article", { class: "panel" }, el("span", { class: "eyebrow", text: e.where }), el("h2", { text: e.name }), el("p", { text: e.what }), el("p", { class: "mono", style: "color:var(--signal)", text: e.scoreText }), el("p", { class: "dim", style: "font-size:14px", text: e.detail }))));
@@ -399,10 +522,30 @@ function renderStatus() {
   $("limitRows").replaceChildren(...LIMITS.map((r) => el("tr", {}, ...r.map((v) => el("td", { text: v })))));
   $("swot").replaceChildren(...[["S", "Strengths"], ["W", "Weaknesses"], ["O", "Opportunities"], ["T", "Threats"]].map(([k, l]) => el("div", { class: k }, el("h3", { text: l }), el("ul", {}, SWOT[k].map((x) => el("li", { text: x }))))));
 }
-function renderAll() { buildIndex(allCards()); renderBrain(); renderEngines(); renderStatus(); buildSlides(); showSlide(si, false); if ($("q").value) renderAsk($("q").value); }
+function techBtn() { const b = el("button", { type: "button", class: "techbtn local", "aria-pressed": "false" }, "⚙ Show technical"); b.addEventListener("click", () => { const host = b.closest(".card, .panel, .answer"); const on = host.classList.toggle("show-tech"); b.setAttribute("aria-pressed", String(on)); b.textContent = on ? "⚙ Hide technical" : "⚙ Show technical"; }); return b; }
+function setSimple(on) { document.documentElement.classList.toggle("simple", on); const b = $("techAll"); b.setAttribute("aria-pressed", String(!on)); b.textContent = on ? "⚙ Technical details: hidden" : "⚙ Technical details: shown"; try { localStorage.setItem("mobius-simple", on ? "1" : "0"); } catch { /* fine */ } }
+function addPanelButtons() { document.querySelectorAll("[data-techpanel]").forEach((p) => { if (p.querySelector(":scope > .techbtn")) return; const h = p.querySelector("h2"); h.after(techBtn()); }); }
+function renderLvm() {
+  $("lvmSteps").replaceChildren(...LVM_STEPS.map((x) => el("div", { text: x })));
+  $("lvmEngines").replaceChildren(...LVM_ENGINES.map(([t, x]) => el("article", { class: "card" }, el("h3", { text: t }), el("p", { class: "dim", style: "font-size:14px", text: x }))));
+  $("lvmLearn").replaceChildren(...LVM_LEARN.map((x) => el("li", { text: x })));
+  $("lvmMetrics").replaceChildren(...LVM_METRICS.map((r) => el("tr", {}, ...r.map((v) => el("td", { text: v })))));
+  $("lvmData").replaceChildren(...LVM_DATA.map((x) => el("li", { text: x })));
+  $("projArt").replaceChildren(...PROJECTS.map(([t, u, x]) => el("article", { class: "card" }, el("h3", {}, el("a", { href: u, target: "_blank", rel: "noopener", text: t + " ↗" })), el("p", { class: "dim", style: "font-size:14px", text: x }))));
+  $("projCode").replaceChildren(...CODE.map(([t, x]) => el("article", { class: "card" }, el("h3", { class: "mono", text: t }), el("p", { class: "dim", style: "font-size:14px", text: x }))));
+}
+function renderExpert() {
+  const cnt = (k) => EXPERT.filter((e) => e[4] === k).length, CLS = { proven: "s-done", partly: "s-delayed", gap: "s-blocked" };
+  $("expKpis").replaceChildren(...[[EXPERT.length, "questions"], [cnt("proven"), "proven today"], [cnt("partly"), "partly"], [cnt("gap"), "gaps to close"]].map(([v, l]) => el("div", { class: "kpi" }, el("span", { class: "v", text: String(v) }), el("span", { class: "l", text: l }))));
+  $("expDemo").replaceChildren(...DEMO.map((x) => el("div", { text: x })));
+  $("expList").replaceChildren(...EXPERT.map(([area, q, a, proof, st, gap], i) => el("article", { class: "panel" },
+    el("div", { style: "display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center" }, el("span", { class: "eyebrow", text: `Q${i + 1} · ${area}` }), el("span", { class: "pill " + CLS[st], text: st })),
+    el("h2", { text: q }), el("p", { text: a }), el("p", { class: "dim", style: "font-size:14px" }, el("b", { text: "Prove it: " }), proof), gap ? el("p", { class: "dim", style: "font-size:14px" }, el("b", { text: "Still open: " }), gap) : null)));
+}
+function renderAll() { renderLvm(); renderExpert(); buildIndex(allCards()); renderBrain(); renderEngines(); renderStatus(); buildSlides(); showSlide(si, false); if ($("q").value) renderAsk($("q").value); }
 
 /* ---------------- views ---------------- */
-const VIEWS = ["ask", "report", "brain", "engines", "status"];
+const VIEWS = ["ask", "report", "brain", "engines", "status", "lvm", "projects", "expert"];
 function route() { const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "ask"; document.querySelectorAll("[data-view]").forEach((s) => s.classList.toggle("on", s.dataset.view === v)); document.querySelectorAll("[data-tab]").forEach((a) => { if (a.dataset.tab === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }); }
 addEventListener("hashchange", route);
 $("askForm").addEventListener("submit", (e) => { e.preventDefault(); const q = $("q").value.trim(); if (location.hash !== "#ask") location.hash = "ask"; renderAsk(q); });
@@ -420,6 +563,7 @@ function buildSlides() {
     { k: "Pending", big: `${n("pending").length} tasks waiting`, say: `Next in line: ${names(n("pending"))}.` },
     { k: "Delayed or blocked", big: `${n("delayed").length + n("blocked").length} need attention`, say: [...n("blocked"), ...n("delayed")].map((t) => `${t.title}. ${t.note}`).join(" ") },
     { k: "The 3 engines", big: e.map((x) => x.name.split("·")[1].trim()).join(" · "), say: e.map((x) => `${x.name}: ${x.scoreText}.`).join(" ") + " All three run on the phone, offline, with no outside AI." },
+    { k: "The LVM", big: "Virgo · Libra · Aquarius", say: "The LVM started with a field survey: 194 shelf photos from 25 sari-sari stores in Quezon City. KELSON AI read them once as the teacher, people checked them, and three vision engines took over: Virgo reads the shelf, Libra checks and tunes it, and Aquarius trains the neural network that stores run offline." },
     { k: "Storage and limits", big: `${LIVE.capacity[0].used} of ${LIVE.capacity[0].max} MB`, say: `The whole app is one page of ${LIVE.capacity[0].used} megabytes, out of a 16 megabyte limit. The customer AI is about one megabyte and the owner AI about 0.6 megabytes. Store data lives on each phone.` },
     { k: "SWOT", big: "Strong offline. Weak at new questions.", say: `Strength: ${SWOT.S[0]}. Weakness: ${SWOT.W[0]}. Opportunity: ${SWOT.O[0]}. Threat: ${SWOT.T[0]}.` },
     { k: "Next", big: "Shelf scan → reorder → order.", say: "Next in line from the Stealth Deck: shelf scan to suggested reorder to supplier order, then the forecast engine, then a credit-readiness score once the licences are in place. Ask Kiko anything above." },
@@ -468,5 +612,7 @@ let DB = null;
     LIVE = { ...SNAP, ...d, tasks: d.tasks || SNAP.tasks, engines: d.engines || SNAP.engines, capacity: d.capacity || SNAP.capacity };
     liveOn = true; $("live").classList.add("on"); $("liveTxt").textContent = "Live feed · " + when(LIVE.updatedAt); renderAll(); }, () => {});
 })();
-renderAll(); route();
+let simpleStart = true; try { simpleStart = localStorage.getItem("mobius-simple") !== "0"; } catch { /* fine */ }
+setSimple(simpleStart); $("techAll").addEventListener("click", () => setSimple(!document.documentElement.classList.contains("simple")));
+renderAll(); addPanelButtons(); route();
 </script>

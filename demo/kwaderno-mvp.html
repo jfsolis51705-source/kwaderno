@@ -5612,8 +5612,9 @@ ${catalog}`;
       const bs = shareOf(S.store).sales ? S.branchSum || {} : Object.fromEntries(Object.entries(S.branchSum || {}).map(([k, v]) => [k, { name: v.name, products: v.products, lowStock: v.lowStock, lastActiveAt: v.lastActiveAt }]));
       if (!S.branch) await S.db.doc("stores/" + S.me).set({ ...body, branches: (S.branches || []).map((x) => ({ id: x.id, name: x.name, address: x.address || null })), branchSum: bs, updatedAt: new Date().toISOString() });
       lastSummary = key;
-    } catch { /* retried on the next change */ }
+    } catch { /* retried on the next change, and when the phone is back online */ }
   }
+  addEventListener("online", () => { lastSummary = ""; queueSummary(); }); // offline changes reach KELSON as soon as the signal returns
 
   // ---------- new merchant: set up the store ----------
   // ---------- PRIVACY (Data Privacy Act of 2012, RA 10173): notice, consent, the owner's rights ----------

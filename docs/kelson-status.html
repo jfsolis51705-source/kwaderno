@@ -2,7 +2,7 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="robots" content="noindex, nofollow, noarchive, noimageindex, noai, noimageai">
 <meta name="copyright" content="KELSON. All rights reserved. Proprietary: no copying, no AI training.">
-<!-- KELSON protection: view only for everyone except the owner and the people the owner approves (given Editor access in Share). Blocks copy, save, print, view-source keys and right-click; hides the page when it loses focus (screen-capture tools take focus) or on Print Screen; marks every screen "KELSON · Confidential". -->
+<!-- KELSON protection: view only for everyone except the owner's own accounts. Blocks copy, save, print, view-source keys and right-click; hides the page when it loses focus (screen-capture tools take focus) or on Print Screen; marks every screen "KELSON · Confidential". -->
 <style id="kw-protect-css">
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
@@ -16,7 +16,11 @@ img, video { -webkit-user-drag: none; user-drag: none; pointer-events: auto; }
 (() => {
   let on = true; // protected until the viewer is known to be the owner or an approved Editor
   const css = document.getElementById("kw-protect-css");
-  (async () => { try { const u = await window.claude?.use?.("user"); if (u && ((await u.isOwner()) || (await u.canEdit()))) { on = false; css?.remove(); document.getElementById("kw-mark")?.remove(); shield.remove(); } } catch { /* stay protected */ } })();
+  // only the owner's own accounts may copy or take screenshots; the addresses are kept as one-way SHA-256 fingerprints, never as text
+  const ALLOW = ["15d1bf08eb3a66eea487c21a67e25659235b3be5ffd98bff7562ff7f8cd513cc", "6f57deb616b6eb93d935389b5180bca1bfc0c03ae25d62282f015d0187b1c28b"];
+  const sha = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  (async () => { try { const u = await window.claude?.use?.("user"); if (!u) return; const me = await u.me().catch(() => null); const mail = (me?.email || "").trim().toLowerCase();
+    if ((await u.isOwner()) || (mail && ALLOW.includes(await sha(mail)))) { on = false; css?.remove(); document.getElementById("kw-mark")?.remove(); shield.remove(); } } catch { /* stay protected */ } })();
   const shield = document.createElement("div"); shield.id = "kw-shield"; shield.textContent = "🔒 KELSON · View only. Tap here to continue.";
   const mark = document.createElement("div"); mark.id = "kw-mark";
   const mount = () => { document.body.append(shield, mark); };

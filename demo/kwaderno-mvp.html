@@ -3160,7 +3160,8 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   // The reader's files are published with this app (same site, so the Claude page allows them); the CDN is the backup.
   const OCR_CDN = () => window.__OCR_CDN || "https://cdn.jsdelivr.net/npm";
   const ocrSources = () => { const here = new URL("ocr/", location.href).href;
-    return [{ script: here + "tesseract.min.js", worker: here + "worker.min.js", core: here + "core", lang: here + "lang" },
+    // our own copy of the reader and its engine; the language data comes from the CDN once and then stays on the phone (Tesseract keeps it in IndexedDB)
+    return [{ script: here + "tesseract.min.js", worker: here + "worker.min.js", core: here + "core", lang: OCR_CDN() + "/@tesseract.js-data/eng@1.0.0/4.0.0_best_int" },
       { script: OCR_CDN() + "/tesseract.js@5.1.1/dist/tesseract.min.js", worker: OCR_CDN() + "/tesseract.js@5.1.1/dist/worker.min.js", core: OCR_CDN() + "/tesseract.js-core@5.1.1", lang: OCR_CDN() + "/@tesseract.js-data/eng@1.0.0/4.0.0_best_int" }]; };
   const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
   const loadScript = (src) => new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = src; sc.onload = res; sc.onerror = () => { sc.remove(); rej(new Error("load")); }; document.head.append(sc); });

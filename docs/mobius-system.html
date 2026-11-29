@@ -1,0 +1,472 @@
+<title>Mobius System · Kiko</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="robots" content="noindex, nofollow, noarchive, noimageindex, noai, noimageai">
+<!-- KELSON protection: view only for everyone except the owner's own accounts. Blocks copy, save, print, view-source keys and right-click; hides the page when it loses focus (screen-capture tools take focus) or on Print Screen; marks every screen "KELSON · Confidential". -->
+<style id="kw-protect-css">
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
+img, video { -webkit-user-drag: none; user-drag: none; pointer-events: auto; }
+#kw-shield { position: fixed; inset: 0; z-index: 2147483647; background: #0b1517; color: #c8f23a; display: none; align-items: center; justify-content: center; text-align: center; font: 700 18px/1.4 system-ui, sans-serif; padding: 24px; }
+#kw-shield.on { display: flex; }
+#kw-mark { position: fixed; inset: 0; z-index: 2147483646; pointer-events: none; opacity: .07; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='280' height='160'%3E%3Ctext x='10' y='90' transform='rotate(-22 140 80)' font-family='sans-serif' font-size='18' font-weight='700' fill='%23ffffff'%3EKELSON %C2%B7 Confidential%3C/text%3E%3C/svg%3E"); }
+@media print { body * { display: none !important; } body::after { content: "KELSON — printing is not allowed."; display: block; font: 700 20px sans-serif; } }
+</style>
+<script>
+(() => {
+  let on = true; // protected until the viewer is known to be the owner or an approved Editor
+  const css = document.getElementById("kw-protect-css");
+  // only the owner's own accounts may copy or take screenshots; the addresses are kept as one-way SHA-256 fingerprints, never as text
+  const ALLOW = ["15d1bf08eb3a66eea487c21a67e25659235b3be5ffd98bff7562ff7f8cd513cc", "6f57deb616b6eb93d935389b5180bca1bfc0c03ae25d62282f015d0187b1c28b"];
+  const sha = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  (async () => { try { const u = await window.claude?.use?.("user"); if (!u) return; const me = await u.me().catch(() => null); const mail = (me?.email || "").trim().toLowerCase();
+    if ((await u.isOwner()) || (mail && ALLOW.includes(await sha(mail)))) { on = false; css?.remove(); document.getElementById("kw-mark")?.remove(); shield.remove(); } } catch { /* stay protected */ } })();
+  const shield = document.createElement("div"); shield.id = "kw-shield"; shield.textContent = "🔒 KELSON · View only. Tap here to continue.";
+  const mark = document.createElement("div"); mark.id = "kw-mark";
+  const mount = () => { document.body.append(shield, mark); };
+  if (document.body) mount(); else document.addEventListener("DOMContentLoaded", mount);
+  const editable = (t) => t && t.closest && t.closest("input, textarea, [contenteditable='true']");
+  const hide = () => on && shield.classList.add("on"), show = () => shield.classList.remove("on");
+  shield.addEventListener("pointerdown", show);
+  ["contextmenu", "dragstart", "selectstart"].forEach((ev) => document.addEventListener(ev, (e) => { if (on && !editable(e.target)) e.preventDefault(); }, true));
+  ["copy", "cut"].forEach((ev) => document.addEventListener(ev, (e) => { if (!on || editable(e.target)) return; e.preventDefault(); try { e.clipboardData.setData("text/plain", "KELSON — copying is not allowed."); } catch {} }, true));
+  document.addEventListener("keydown", (e) => {
+    if (!on) return;
+    const k = (e.key || "").toLowerCase(), mod = e.ctrlKey || e.metaKey;
+    if (k === "printscreen" || (e.metaKey && e.shiftKey && ["3", "4", "5", "s"].includes(k)) || (e.key === "Meta" && e.shiftKey)) { hide(); try { navigator.clipboard.writeText("KELSON — screenshots are not allowed.").catch(() => {}); } catch {} e.preventDefault(); return; }
+    if (k === "f12" || (mod && ["s", "p", "u"].includes(k)) || (mod && e.shiftKey && ["i", "j", "c"].includes(k)) || (mod && ["c", "x", "a"].includes(k) && !editable(e.target))) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  document.addEventListener("keyup", (e) => { if (on && (e.key || "").toLowerCase() === "printscreen") { hide(); try { navigator.clipboard.writeText("KELSON — screenshots are not allowed.").catch(() => {}); } catch {} } }, true);
+  window.addEventListener("blur", hide);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) hide(); });
+  window.addEventListener("beforeprint", hide);
+})();
+</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a mission-control console — sticky command bar with the search field, five views (Ask · Report · Brain · Engines · Status); the Möbius strip turns while Kiko thinks */
+:root {
+  --void: #070b16; --deck: #0d1424; --panel: #121b30; --line: #22304d; --ink: #e8eefc; --dim: #93a1c4;
+  --signal: #5ee6ff; --signal-soft: #10324a; --amber: #ffb347; --amber-soft: #3a2a12; --ok: #57e39a; --ok-soft: #0f3326; --bad: #ff6b7d; --bad-soft: #3a1520; --idle: #a9b6d6; --idle-soft: #1b2440;
+  --display: "Unbounded", "Segoe UI", system-ui, sans-serif; --body: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif; --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box }
+html { background: var(--void) }
+body { background: var(--void); color: var(--ink); font: 15px/1.6 var(--body); margin: 0 }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--deck) }
+a { color: var(--signal) }
+:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; border-radius: 6px }
+.bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: color-mix(in srgb, var(--deck) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line) }
+.bar .in { max-width: 1120px; margin: 0 auto; padding-block: 10px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 10px }
+.brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between }
+.brand b { font: 700 15px/1 var(--display); letter-spacing: .04em }
+.brand small { font: 500 11px var(--mono); color: var(--dim); letter-spacing: .08em; text-transform: uppercase }
+.live { display: inline-flex; align-items: center; gap: 6px; font: 500 11px var(--mono); color: var(--dim) }
+.live i { width: 8px; height: 8px; border-radius: 50%; background: var(--idle) }
+.live.on i { background: var(--ok); box-shadow: 0 0 0 0 var(--ok); animation: ping 2s infinite }
+@keyframes ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent) } 100% { box-shadow: 0 0 0 10px transparent } }
+.tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none }
+.tabs a { flex: 0 0 auto; text-decoration: none; color: var(--dim); font: 600 13px var(--body); padding: 7px 12px; border-radius: 99px; border: 1px solid var(--line) }
+.tabs a[aria-current="page"] { color: var(--void); background: var(--signal); border-color: var(--signal) }
+.tabs a.ext { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 50%, var(--line)) }
+main { max-width: 1120px; margin: 0 auto; padding-block: 20px 72px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 18px }
+h1 { font: 700 clamp(24px, 4.4vw, 40px)/1.1 var(--display); margin: 0; text-wrap: balance; letter-spacing: -.01em }
+h2 { font: 700 17px/1.25 var(--display); margin: 0; text-wrap: balance }
+h3 { font: 700 15px/1.3 var(--body); margin: 0 }
+p { margin: 0; max-width: 70ch }
+.dim { color: var(--dim) }
+.mono { font-family: var(--mono); font-size: 12.5px }
+.eyebrow { font: 500 11px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--signal) }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 18px; align-items: center }
+.hero canvas { width: 220px; height: 150px; max-width: 100% }
+@media (max-width: 640px) { .hero { grid-template-columns: 1fr } .hero canvas { width: 100%; height: 120px } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 12px; min-width: 0; align-content: start }
+.pill { align-self: center }
+.tasks4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px }
+.kpi { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 2px; background: var(--deck) }
+.kpi .v { font: 700 22px/1.1 var(--display); font-variant-numeric: tabular-nums }
+.kpi .l { font-size: 12.5px; color: var(--dim) }
+.pill { display: inline-block; font: 500 10.5px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; padding: 5px 8px; border-radius: 99px; white-space: nowrap }
+.s-building { color: var(--signal); background: var(--signal-soft) } .s-pending { color: var(--idle); background: var(--idle-soft) } .s-delayed { color: var(--amber); background: var(--amber-soft) } .s-blocked { color: var(--bad); background: var(--bad-soft) } .s-done { color: var(--ok); background: var(--ok-soft) }
+.search { display: flex; gap: 8px }
+.search input { flex: 1; min-width: 0; font: 500 16px var(--body); color: var(--ink); background: var(--void); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px }
+.search input:focus { border-color: var(--signal); outline: none; box-shadow: 0 0 0 3px var(--signal-soft) }
+button { font: 600 14px var(--body); color: var(--ink); background: var(--deck); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; cursor: pointer }
+button:hover { border-color: var(--signal) }
+button.go { background: var(--signal); color: var(--void); border-color: var(--signal) }
+.chips { display: flex; flex-wrap: wrap; gap: 6px }
+.chips button { font-size: 12.5px; padding: 6px 10px; border-radius: 99px; color: var(--dim) }
+.answer { border: 1px solid var(--line); border-left: 3px solid var(--signal); border-radius: 12px; padding: 14px; display: grid; gap: 8px; background: var(--deck) }
+.answer .t { font: 700 16px var(--body) }
+.answer .body { white-space: pre-line }
+.meters { display: flex; flex-wrap: wrap; gap: 10px; font: 500 11.5px var(--mono); color: var(--dim) }
+.meter { display: grid; gap: 3px; min-width: 120px }
+.meter b { display: block; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden }
+.meter b i { display: block; height: 100%; background: var(--signal) }
+.alt { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+.alt button { font-size: 12.5px; padding: 6px 10px }
+.scroll { overflow-x: auto; min-width: 0 }
+table { width: 100%; border-collapse: collapse; font-size: 14px }
+th { text-align: left; font: 500 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--dim); padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line) }
+td { padding: 10px 10px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top }
+tr:last-child td { border-bottom: 0 }
+td:first-child { font-weight: 700; min-width: 140px }
+.num { font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 12.5px }
+.bars { display: grid; gap: 8px }
+.barrow { display: grid; grid-template-columns: minmax(0, 190px) minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 13.5px }
+.barrow .track { height: 8px; background: var(--void); border: 1px solid var(--line); border-radius: 99px; overflow: hidden }
+.barrow .track i { display: block; height: 100%; background: var(--signal); border-radius: 99px }
+.barrow .track i.warn { background: var(--amber) }
+@media (max-width: 560px) { .barrow { grid-template-columns: 1fr auto } .barrow .track { grid-column: 1 / -1 } }
+.swot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px }
+@media (max-width: 640px) { .swot { grid-template-columns: 1fr } }
+.swot > div { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--deck); display: grid; gap: 6px; align-content: start }
+.swot h3 { font: 700 13px var(--mono); letter-spacing: .08em; text-transform: uppercase }
+.swot .S h3 { color: var(--ok) } .swot .W h3 { color: var(--bad) } .swot .O h3 { color: var(--signal) } .swot .T h3 { color: var(--amber) }
+ul { margin: 0; padding-left: 18px; display: grid; gap: 4px }
+.task { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--line) }
+.task:last-child { border-bottom: 0 }
+.task small { display: block; color: var(--dim) }
+.card { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--deck); display: grid; gap: 6px; align-content: start; min-width: 0 }
+.card .tags { font: 500 10.5px var(--mono); color: var(--dim); letter-spacing: .04em }
+.flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; counter-reset: s }
+.flow div { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 13.5px; counter-increment: s; background: var(--deck) }
+.flow div::before { content: counter(s); display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--signal); color: var(--void); font: 600 12px var(--mono); margin-right: 8px }
+/* auto-play report */
+.stage { position: relative; min-height: 380px; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: radial-gradient(120% 90% at 85% 0%, #14244a 0%, var(--deck) 55%, var(--void) 100%); display: grid }
+.stage .grid-bg { position: absolute; inset: 0; background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 40px 40px; opacity: .25; pointer-events: none }
+.slide { position: relative; padding: 26px; display: grid; gap: 14px; align-content: start; animation: rise .6s ease both }
+@keyframes rise { from { opacity: .001; transform: translateY(14px) } to { opacity: 1; transform: none } }
+@media (prefers-reduced-motion: reduce) { .slide { animation: none } .live.on i { animation: none } }
+.slide .big { font: 700 clamp(26px, 5vw, 46px)/1.05 var(--display); letter-spacing: -.01em; text-wrap: balance }
+.slide .say { color: var(--dim); font-size: 15px; max-width: 64ch }
+.ctrl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.prog { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; flex: 1; min-width: 120px }
+.prog i { display: block; height: 100%; width: 0; background: var(--signal); transition: width .3s linear }
+.cap { font: 500 12px var(--mono); color: var(--dim) }
+footer { color: var(--dim); font-size: 12.5px }
+[data-view] { display: none } [data-view].on { display: grid; gap: 18px }
+</style>
+
+<header class="bar"><div class="in">
+  <div class="brand">
+    <div><b>MOBIUS SYSTEM</b> <small>· Kiko, the 2nd brain of KELSON</small></div>
+    <span class="live" id="live"><i></i><span id="liveTxt">Built-in snapshot · 29 Nov 2026</span></span>
+  </div>
+  <form class="search" id="askForm" autocomplete="off">
+    <input id="q" type="search" placeholder="Ask Kiko: what's delayed? how does engine 2 work? storage limits?" aria-label="Ask Kiko a question">
+    <button class="go" type="submit">Ask</button>
+  </form>
+  <nav class="tabs" aria-label="Views">
+    <a href="#ask" data-tab="ask">Ask</a><a href="#report" data-tab="report">▶ Auto-play report</a><a href="#brain" data-tab="brain">Brain</a><a href="#engines" data-tab="engines">3 engines</a><a href="#status" data-tab="status">Status &amp; SWOT</a>
+    <a class="ext" href="https://claude.ai/artifact/5f1ojWYqAvjrYgEr18PJwp" target="_blank" rel="noopener">App tour ↗</a>
+    <a class="ext" href="https://claude.ai/artifact/8JVsaCApj6gs8P2kSzpASY" target="_blank" rel="noopener">KELSON app ↗</a>
+    <a class="ext" href="https://claude.ai/artifact/8E3x9r5Y83aANXeQ2cCs1f" target="_blank" rel="noopener">Status report ↗</a>
+  </nav>
+</div></header>
+
+<main>
+  <!-- ASK -->
+  <section data-view="ask" aria-labelledby="h-ask">
+    <div class="hero">
+      <div style="display:grid;gap:10px;min-width:0">
+        <span class="eyebrow">Second brain · offline search</span>
+        <h1 id="h-ask">Ask Kiko anything about KELSON.</h1>
+        <p class="dim">Kiko searches everything known about the app, the Super Admin desktop, the 3 engines and the live build status. It uses the same three engines as the KELSON app, right here on your device: no internet and no outside AI.</p>
+      </div>
+      <canvas id="mobius" width="440" height="300" aria-hidden="true"></canvas>
+    </div>
+    <div class="chips" id="sugg" aria-label="Try a question"></div>
+    <div id="answers" class="grid" style="grid-template-columns:1fr" aria-live="polite"></div>
+  </section>
+
+  <!-- REPORT -->
+  <section data-view="report" aria-labelledby="h-rep">
+    <div style="display:grid;gap:6px"><span class="eyebrow">Auto-play · narrated · built from the live feed</span><h1 id="h-rep">Mobius status broadcast</h1></div>
+    <div class="stage"><div class="grid-bg"></div><div id="slide" class="slide"></div></div>
+    <div class="ctrl">
+      <button id="rPlay" class="go">▶ Play</button><button id="rPrev">‹ Back</button><button id="rNext">Next ›</button><button id="rVoice">🔊 Voice on</button>
+      <div class="prog" aria-hidden="true"><i id="rProg"></i></div><span class="cap" id="rCap">1 / 9</span>
+    </div>
+    <p class="dim" id="rNote">Press Play. Kiko reads each slide aloud and moves on by itself. The numbers come from the live feed, so the broadcast changes as the build moves.</p>
+  </section>
+
+  <!-- BRAIN -->
+  <section data-view="brain" aria-labelledby="h-brain">
+    <div style="display:grid;gap:6px"><span class="eyebrow">Everything Kiko knows</span><h1 id="h-brain">The KELSON brain</h1><p class="dim">Every screen, icon, setting and Super Admin page, how each works, and how the system was built. Search above, or browse here.</p></div>
+    <div class="chips" id="brainFilter" aria-label="Filter by area"></div>
+    <div class="grid" id="brainCards"></div>
+  </section>
+
+  <!-- ENGINES -->
+  <section data-view="engines" aria-labelledby="h-eng">
+    <div style="display:grid;gap:6px"><span class="eyebrow">Offline intelligence</span><h1 id="h-eng">The 3 engines</h1><p class="dim">KELSON answers on the phone first, with three small engines KELSON built itself. Outside AI is the last option and never sees customer names.</p></div>
+    <div class="grid" id="engCards"></div>
+    <div class="panel"><h2>How one question travels</h2>
+      <div class="flow"><div>The store's own data first: prices, stock, sales</div><div>Engine 1 Meaning reads what the question is about</div><div>Engine 2 Words finds the closest saved answer, even with typos</div><div>Engine 3 Product names the exact product and its real price</div><div>Not sure? “I'll get back to you” and the question goes to Super Admin</div><div>KELSON AI drafts, a person approves, every store learns it offline</div></div>
+    </div>
+    <div class="panel"><h2>Engine health</h2><div class="bars" id="engBars"></div><p class="dim mono">Scores are from questions the models never saw during training.</p></div>
+    <div class="grid">
+      <div class="panel"><h2>Neural network inside</h2><p>Hashed words, word pairs and 3–4 letter groups go into a 16,384 × 64 table, stored as small whole numbers (int8). That gives 64 “meaning” numbers, then tanh, then the answer type (21 for customers, 75 topics for owners). Trained in Python with numpy on KELSON's own question bank with spelling mistakes added. It runs in plain JavaScript in under 0.1 ms, with no outside model weights.</p></div>
+      <div class="panel"><h2>Becoming the next AI</h2><ul id="nextAi"></ul></div>
+    </div>
+    <div class="panel"><h2>Open source and free parts</h2><div class="scroll"><table><thead><tr><th>Part</th><th>Used for</th><th>Licence</th></tr></thead><tbody id="ossRows"></tbody></table></div></div>
+    <div class="panel"><h2>Backups, all free</h2><ul id="backupList"></ul></div>
+  </section>
+
+  <!-- STATUS -->
+  <section data-view="status" aria-labelledby="h-st">
+    <div style="display:grid;gap:6px"><span class="eyebrow" id="stStamp">Status</span><h1 id="h-st">Build status, capacity and SWOT</h1></div>
+    <div class="kpis" id="stKpis"></div>
+    <div class="tasks4">
+      <div class="panel"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><h2>Building now</h2><span class="pill s-building">building</span></div><div id="tBuilding"></div></div>
+      <div class="panel"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><h2>Delayed or blocked</h2><span class="pill s-delayed">delayed</span></div><div id="tDelayed"></div></div>
+      <div class="panel"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><h2>Pending</h2><span class="pill s-pending">pending</span></div><div id="tPending"></div></div>
+      <div class="panel"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><h2>Done lately</h2><span class="pill s-done">done</span></div><div id="tDone"></div></div>
+    </div>
+    <div class="panel"><h2>Storage capacity and limits</h2><div class="bars" id="capBars"></div><div class="scroll"><table><thead><tr><th>Where</th><th>Limit</th><th>Note</th></tr></thead><tbody id="limitRows"></tbody></table></div></div>
+    <div class="panel"><h2>SWOT</h2><div class="swot" id="swot"></div></div>
+  </section>
+
+  <footer id="foot">Mobius System keeps KELSON's own knowledge on this page. Kiko answers from it with the 3 engines, on your device. Live numbers come from the build feed when it is connected.</footer>
+</main>
+
+<script>
+/* ---------------- knowledge (built-in snapshot; the live feed adds to it) ---------------- */
+const SNAP = {
+  updatedAt: "2026-11-29T21:00:00+08:00",
+  appVersion: 95, commits: 115, tests: 12,
+  tasks: [
+    { id: "photos", title: "A real photo on every demo product", state: "building", note: "Real photos found for 45 of 50 demo products. Next: swap the last 5 for real products with photos, then re-record the landscape screen." },
+    { id: "reorder", title: "Shelf scan → suggested reorder → supplier order", state: "pending", note: "From the Stealth Deck: the LVM already finds products on the shelf. Next it suggests the order and sends it." },
+    { id: "forecast", title: "Forecast engine: demand 2 weeks ahead", state: "pending", note: "Trained on each store's own daily sales, on the phone." },
+    { id: "qbank", title: "100 owner questions → answers", state: "delayed", note: "30 of 100 written. Then retrain the owner AI and test." },
+    { id: "idnotice", title: "Indonesian privacy notice: legal review and DPO contact", state: "blocked", note: "Draft ready under UU PDP. Needs a lawyer's review and the name of the data protection officer." },
+    { id: "repo", title: "Make the GitHub code private", state: "blocked", note: "Owner's choice in GitHub settings. On the free plan it takes the Scan and shop page offline." },
+    { id: "credit", title: "Credit-readiness score (no lending yet)", state: "pending", note: "Lending needs SEC registration in the Philippines (RA 9474 / RA 8556) and an OJK licence in Indonesia first." },
+    { id: "chatid", title: "Customer chat: Indonesian training examples", state: "pending", note: "Indonesian works today through keyword rules." },
+    { id: "247", title: "24/7 instant answers to brand-new questions", state: "delayed", note: "Needs a server with its own AI account, paid per question. Today new questions are drafted while Super Admin is open." },
+    { id: "premium", title: "Premium: desktop mode, HR payroll, team chat", state: "delayed", note: "Planned after the pilot." },
+    { id: "watermark", title: "Personal watermark with the viewer's name", state: "pending", note: "Offered. Waiting for the owner's yes." },
+    { id: "accounts", title: "Super Admin Settings: staff and manufacturer accounts", state: "done", note: "Links with username and password, company choice, what each manufacturer sees, access log. Combined numbers only, never money or credit." },
+    { id: "protect", title: "View-only protection on the app, portal and reports", state: "done", note: "Only the owner's two accounts may copy or screenshot. Android app blocks screenshots fully." },
+    { id: "gs1", title: "Tour: real GS1 photos appear one by one", state: "done", note: "Plus the library fill step and the real Maggi barcode 48025522." },
+    { id: "scanner", title: "Tour: deck scanner sample", state: "done", note: "×9 sardines in one count, real photos from barcodes." },
+  ],
+  engines: [
+    { name: "Engine 1 · Meaning", what: "Reads what a question is about. The small neural network (Customer meaning AI) names 1 of 21 question types; topic rules back it up.", where: "Phone, offline, about 1 MB", score: 91, scoreText: "91% question type right on 70 new questions", detail: "Customer chat end to end: right 80%, passed to the owner 16%, wrong 4%." },
+    { name: "Engine 2 · Words", what: "Finds the closest saved answer. Forgives typos and Taglish spelling, and rare words count more (inverse document frequency).", where: "Phone, offline", score: 46, scoreText: "46% right alone, 10% wrong", detail: "Together with engines 1 and 3, the owner question AI gets 51% right and 3% wrong. The rest go to KELSON instead of guessing." },
+    { name: "Engine 3 · Product", what: "Names the exact product in a question and gives its real price and stock. One word finds every variant.", where: "Phone, offline", score: 100, scoreText: "Prices always come from the store's own list", detail: "Prices and stock never come from AI." },
+  ],
+  capacity: [
+    { name: "App page (one file)", used: 1.15, max: 16, unit: "MB" },
+    { name: "App tour files per version", used: 400, max: 511, unit: "files" },
+    { name: "Customer meaning AI", used: 1, max: 5, unit: "MB on the phone" },
+    { name: "Owner question AI", used: 0.6, max: 5, unit: "MB on the phone" },
+  ],
+};
+const K = [
+  // app
+  { t: "Home screen", a: "app", tags: "home dashboard sales today profit", x: "Shows today's sales, profit, number of sales and money spent, split into cash, e-wallet and credit. The red bar warns about expired batches and bills that are due. Two big buttons start a sale or record a delivery. Scroll down for every tool as an icon; red numbers count things that need you." },
+  { t: "Bottom tabs", a: "app", tags: "icons navigation tabs home sell stock scan credit reports branch", x: "Seven tabs: Home, Sell, Stock, the round Scan button in the middle, Credit, Reports and Branch. Home brings you back from anywhere." },
+  { t: "Icon grid", a: "app", tags: "icons tools grid", x: "Sell (POS), Stock in, Add product, Products, Low stock, Expiry, Orders, Credit, Cash ledger, Expenses, Bills, Sales history, Reports, Branches, Attendance, Store settings, Online shop and chat, Shelf photo, Logbook photo, Price watch and Smart tips. Each icon opens its screen; red badges count what needs you." },
+  { t: "Sell (POS)", a: "app", tags: "sell pos register cart cash ewallet credit receipt discount", x: "Tap a product to add it to the sale, or search, or scan. Custom item covers anything without a barcode. Choose cash, e-wallet or credit; change and receipts are worked out, and stock goes down by itself. Senior and PWD discounts apply in the Philippines. Landscape and tablet layouts fit more products and show the cart beside them." },
+  { t: "Barcode scanner", a: "app", tags: "scan barcode gs1 ean upc sku beep vibrate photo", x: "Reads GS1 retail codes (EAN-13, UPC-A, EAN-8), including Philippine 480 codes, plus QR. Beep and vibrate on each read, with a double check before counting. Nine cans means nine beeps. KELSON looks up the real product and photo from the barcode in open product databases. Bluetooth and USB scanners work too." },
+  { t: "Stock in and Add product", a: "app", tags: "stock in delivery add product supplier", x: "Record a delivery: products, quantities and costs; stock goes up when you confirm. Add product opens as part of Stock in, so a new product comes with its first delivery: photo, name, category, unit, price, cost, barcode and quantity." },
+  { t: "Receipt photo", a: "app", tags: "receipt photo supplier read", x: "Photograph the supplier's receipt. KELSON AI reads each line (product, quantity, cost) and matches it to your products. You check and confirm." },
+  { t: "Logbook photo", a: "app", tags: "logbook notebook handwriting ocr tesseract", x: "Photograph a notebook page. The phone reads the handwriting line by line without the internet (Tesseract), using KELSON's product dictionary. Fix any line and it becomes sales or stock-in. KELSON learns from every fix." },
+  { t: "Products, Low stock, Expiry, Orders", a: "app", tags: "products low stock restock expiry orders supplier", x: "Products lists everything with price and stock (orange when low). Low stock is a restock checklist with the estimated cost. Expiry lists batches by date so you sell first what expires first. Orders are for suppliers: make one from the low-stock list, send it, mark it received." },
+  { t: "Credit (utang / kasbon)", a: "app", tags: "credit utang kasbon customers payments reminder", x: "Total owed and each customer's balance and limit. Record payments and send polite reminders. In Indonesia the word is kasbon." },
+  { t: "Cash ledger, Expenses, Bills", a: "app", tags: "cash ledger expenses bills reminders", x: "Cash ledger shows what should be in the drawer. Expenses record what the store spends, so profit is real. Bills keeps rent, electricity, water and internet and reminds you before they are due, including a phone notification when KELSON is in the background." },
+  { t: "Reports and Sales history", a: "app", tags: "reports profit sales history csv", x: "Sales, gross and net profit, credit given and stock value for today, 7 or 30 days, with CSV download. Sales history lists every receipt, filtered by cash, e-wallet, credit or voided." },
+  { t: "Ask KELSON", a: "app", tags: "ask question voice price answer did you mean", x: "Type or speak a question in English, Tagalog or Bahasa Indonesia. Prices come from your own data; up to 3 Did you mean choices; price in nearby stores. If KELSON is not sure it says I'll get back to you, and the answer comes back later." },
+  { t: "Online shop and chat", a: "app", tags: "online shop link customers order chat whatsapp", x: "Makes a shop link to post on social media. Customers order by WhatsApp or SMS without installing anything, and the chat answers questions on their own phone with the 3 engines. WhatsApp or contact number; the address is optional." },
+  { t: "Branches and Attendance", a: "app", tags: "branches attendance staff fingerprint face pin", x: "Add branches; each has its own products, sales, stock and staff, seen together. Owner PIN protects branches. Staff clock in with fingerprint or face, checked by the phone, with a PIN as backup. Selfies stay on the phone; KELSON never sees them." },
+  { t: "Pop-up reminders", a: "app", tags: "popup reminder sound vibrate notification low stock bills", x: "A pop-up shows what is running low, what is expiring and bills that are due, with a chime and vibration. Order it, Restock list or Expiry list act right away. A phone notification can also appear when KELSON is in the background, where the phone allows it." },
+  { t: "Store settings", a: "app", tags: "settings country language business type privacy level backup", x: "Country and language (Philippines or Indonesia; English, Tagalog, Bahasa Indonesia), business type (sari-sari, grocery, food, coffee shop, online shop, service), what to share with KELSON at levels 1 to 3, and backup of the store data." },
+  { t: "Sign-up and privacy notice", a: "app", tags: "sign up privacy notice consent ra 10173 uu pdp", x: "One box: I have read and agree, after reading the Privacy Notice. Philippines: Data Privacy Act RA 10173. Indonesia: UU PDP 2022, in Bahasa Indonesia, with breach notice within 3 × 24 hours. Every sale, customer and credit stays on the phone; customer names are never sent." },
+  { t: "Countries", a: "app", tags: "philippines indonesia peso rupiah barangay kelurahan", x: "Philippines: pesos; island group → region → city → barangay. Indonesia: rupiah without decimals; provinsi → kabupaten/kota → kecamatan → kelurahan/desa; Indonesian store words like kasbon, modal and warung. Pakistan is hidden but kept for existing stores." },
+  // desktop / super admin
+  { t: "Super Admin desktop", a: "desktop", tags: "super admin desktop control room owner staff", x: "The KELSON control room on a computer or phone. Only the owner and the staff the owner adds can open it. It shows totals from every store, never customer names. Seven sections: Stores & sales, Reports, Orders, AI data, Vision (LVM) data, Rules and Settings." },
+  { t: "Stores & sales", a: "desktop", tags: "stores directory products compliance", x: "All stores with sales today, 7 and 30 days and credit outstanding; directory; products across stores. The compliance card counts consent and how many stores share at levels 1, 2 and 3." },
+  { t: "Reports: market, manufacturers, best sellers, out of stock", a: "desktop", tags: "market area manufacturers best sellers out of stock", x: "Market by area shows which company leads by island group, region, city or barangay, in money or units. Manufacturers groups sales by company. Best sellers ranks products across stores for 30 days. Out of stock lists stores that ran out and the sales lost per day." },
+  { t: "Orders, AI data, Vision data, Rules", a: "desktop", tags: "orders knowledge logbook dictionary visual inventory shelf audit photo library rules discount", x: "Orders: supplier orders from stores with picking lists. AI data: questions stores could not answer, saved answers reused first, KELSON AI drafts the rest as the last option; logbook dictionary. Vision: visual inventory of shelf photos, shelf audit, photo library that fills missing product photos for every store. Rules: Senior/PWD discount, VAT and weekly caps with the legal basis." },
+  { t: "Settings: accounts and sharing", a: "desktop", tags: "settings accounts staff manufacturer username password link sharing", x: "+ Staff account or + Manufacturer account makes a username and a 12-character password, sent by WhatsApp, SMS, email or Share; the password is kept only as a fingerprint. Staff use every Super Admin page. For a manufacturer you choose the company and what they may see: stores carrying each product, out of stock, shelf price range, shelf share, units sold combined. Never income, sales money, profit, credit or customer names. Only areas with 5 or more stores that chose level 1. Needs the date of a signed data sharing agreement. Pause, new password, remove, and an access log." },
+  { t: "Manufacturer view", a: "desktop", tags: "manufacturer portal company view", x: "A manufacturer signs in at the app link with the username and password from the invitation. KELSON confirms it the next time the owner or staff open Super Admin. Then the manufacturer sees only its own company's combined numbers, refreshed each time Super Admin opens." },
+  // how built / security
+  { t: "How KELSON was built", a: "build", tags: "built technology html javascript indexeddb supabase github", x: "The store app and Super Admin are one web page (HTML, CSS, JavaScript, about 1.15 MB) published as a web app. Store records live on the device in IndexedDB; shared network documents live in the page's database. The Scan and shop page is a progressive web app on GitHub Pages. A Next.js web portal and a Supabase PostgreSQL backend with row-level security are ready. The Android Pay Alert app is written in Kotlin. Tested with Playwright browser tests." },
+  { t: "Security and view-only protection", a: "build", tags: "security protection screenshot copy watermark licence", x: "The app, web portal, tour and reports block copy, right-click, saving, printing and code view, hide when a screenshot tool opens, and carry a KELSON · Confidential watermark. Only the owner's two accounts are exempt, stored as one-way fingerprints. The Android app blocks screenshots fully. A web page can't stop a phone's own screenshot buttons. Proprietary licence; search engines and AI crawlers are asked to stay out." },
+  { t: "KELSON App tour", a: "build", tags: "tour manual narrated voice", x: "A narrated, auto-playing user manual of every tab and icon, with Philippines and Indonesia versions, zoom, receipt, logbook and scanner samples, GS1 photos appearing one by one, and the free recorded voice." },
+  { t: "Free voice", a: "build", tags: "voice narration kokoro free", x: "Narration is recorded with Kokoro, a free open-source voice that runs on our own machine, so it plays everywhere without paid credits." },
+  { t: "Product photos from barcodes", a: "build", tags: "photos gs1 open food facts library", x: "Real product photos come from Open Food Facts by GS1 barcode (photos CC BY-SA, credited). When there is no match, the Super Admin photo library fills the gap for every store at once. Next: photos stores take themselves, shared at level 1, after the Super Admin checks them." },
+  { t: "AI plan: offline first, free AI last", a: "build", tags: "gemini chatgpt free ai train plan", x: "Layer 1 on the phone: the 3 engines, the LVM and a forecast model, offline and free. Layer 2 in the cloud only when the engines aren't sure: Gemini is already wired into ai-service (free tier for testing, anonymised text only). ChatGPT has no free API. Train our own AI only on approved answers and store corrections; use open-weight models such as Qwen (Apache 2.0) or Gemma to train on and later run offline. Check the AI providers' terms with a lawyer." },
+  { t: "Stealth Deck plan", a: "build", tags: "stealth deck plan cv logistics financing agents", x: "The deck promises computer-vision order capture, logistics and embedded financing with four AI agents. Built: shelf scan (LVM), manufacturer data. Partly: demand forecasting. Not built: risk and pricing (needs licences), logistics routing. Next in line: shelf scan → reorder → supplier order, then the forecast engine, then a credit-readiness score." },
+];
+const OSS = [["Tesseract.js 5.1.1", "Reading logbook handwriting on the phone", "Apache 2.0"], ["TensorFlow.js 4.22.0", "Shelf photo model (LVM) on the phone", "Apache 2.0"], ["ZXing 0.21.3", "Barcode and QR reading", "Apache 2.0"], ["NumPy", "Training the 3-engine neural networks", "BSD 3-Clause"], ["Kokoro TTS + ONNX Runtime", "Free recorded narration voice", "Apache 2.0 / MIT"], ["Open Food Facts", "Product names and photos by barcode", "ODbL data, CC BY-SA photos"], ["Next.js", "Web portal", "MIT"], ["Supabase", "Backend database with row-level security", "Apache 2.0"], ["Playwright", "Automated browser tests", "Apache 2.0"], ["Python standard library", "KELSON Brain (rules, memory, backups)", "PSF"]];
+const BACKUP = ["On the phone: every store's records in the browser's own storage (IndexedDB).", "Backup file: Store settings → back up and restore the store data.", "Network copy: the summary each store chooses to share, in the app's database.", "Code: every change saved in the GitHub repository (115 commits), branch demo-link-app.", "Backend ready: Supabase PostgreSQL with row-level security, free plan.", "KELSON Brain: Python program that writes its own memory backups."];
+const NEXT_AI = ["More data: every approved answer and store correction becomes training data (the hive).", "Retrain weekly and test on questions the models never saw.", "Vote: the 3 engines agree before answering; unsure questions go to a person.", "Own language model: a small open-weight model (for example Qwen, Apache 2.0) tuned on approved KELSON answers. Next.", "Runs on the phone offline once phones can carry it. Next.", "Outside AI stays the last option and never sees customer names."];
+const LIMITS = [["App page", "16 MB per page", "Uses about 1.15 MB"], ["Files per artifact version", "511 files, 256 MB", "The tour uses about 400 files"], ["Uploaded photo", "20 MB each", "Photos are shrunk to 640 px first"], ["Store data on the phone", "Set by the browser", "Usually hundreds of MB or more; Safari may ask"], ["GitHub file", "100 MB each", "Build files are not committed"], ["Supabase free plan", "About 500 MB database", "Check the current plan before launch"], ["Gemini free tier", "Requests per minute and per day", "Google may use free-tier text; send no personal data"]];
+const SWOT = { S: ["Works offline on any smartphone; data stays on the device", "Own 3 engines and neural networks, no paid AI per question", "Two countries ready: Philippines and Indonesia, with local laws", "Privacy by design: combined numbers only, never customer names"], W: ["Owner question AI is right 51% of the time; the rest wait for a person", "One web page carries the whole app (1.15 MB) and is getting big", "Financing and logistics are not built", "Demo data, not live stores, in the app today"], O: ["1.3M sari-sari stores and Indonesia's 69% traditional trade", "Manufacturers want shelf and stock data, combined and lawful", "Free open-weight AI can become KELSON's own offline model", "Credit-readiness from consented sales history, once licensed"], T: ["Lending without SEC or OJK licences would be illegal", "Outside AI terms limit training on their answers", "Public GitHub code can be copied until it is made private", "Bigger players with field teams and funding"] };
+
+/* ---------------- the 3 engines (same idea as the KELSON app) ---------------- */
+const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+const STOP = new Set("the a an and or of to in on for is are was what how why when where which who does do can i my me it its this that with about from at be by as kiko tell show please".split(" "));
+const toks = (s) => norm(s).split(" ").filter((w) => w && !STOP.has(w));
+function lev(a, b, max) { if (Math.abs(a.length - b.length) > max) return max + 1; const d = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { let prev = d[0]; d[0] = i; let row = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; row = Math.min(row, d[j]); } if (row > max) return max + 1; } return d[b.length]; }
+function wsim(x, w) { if (x === w) return 1; const m = Math.min(x.length, w.length); if (m < 3) return 0; const k = m >= 6 ? 2 : 1; if (lev(x, w, k) <= k && x[0] === w[0]) return .75; if (x.length > 3 && w.length > 3 && (x.startsWith(w) || w.startsWith(x))) return .7; return 0; }
+const fuzzyHas = (list, w) => { let b = 0; for (const x of list) { const s = wsim(x, w); if (s > b) b = s; if (b === 1) break; } return b; };
+const TOPICS = { status: ["status", "pending", "delayed", "building", "progress", "task", "blocked", "done", "update", "late"], engines: ["engine", "meaning", "words", "product", "neural", "model", "intent", "ai", "offline", "accuracy"], storage: ["storage", "capacity", "limit", "size", "space", "mb", "gb", "quota"], swot: ["swot", "strength", "weakness", "opportunity", "threat", "risk"], security: ["security", "screenshot", "protect", "copy", "watermark", "private", "password"], admin: ["super", "admin", "desktop", "manufacturer", "staff", "account", "dashboard"], money: ["sell", "sale", "credit", "utang", "kasbon", "cash", "bill", "expense", "profit"], stock: ["stock", "product", "barcode", "scan", "photo", "expiry", "order", "delivery"], build: ["built", "build", "technology", "code", "open", "source", "licence", "license", "backup", "github", "supabase"], law: ["law", "privacy", "consent", "notice", "legal", "ra", "pdp", "licence"] };
+function topicsOf(text) { const w = toks(text), out = new Set(); for (const [k, list] of Object.entries(TOPICS)) for (const p of list) if (w.includes(p) || (p.length >= 4 && fuzzyHas(w, p) >= .7)) { out.add(k); break; } return out; }
+let INDEX = [], DF = new Map();
+function buildIndex(cards) {
+  INDEX = cards.map((c) => { const all = `${c.t} ${c.tags} ${c.x}`; return { c, t: toks(all), head: toks(`${c.t} ${c.tags}`), tp: topicsOf(all), names: new Set(toks(c.t)) }; });
+  DF = new Map(); for (const it of INDEX) for (const w of new Set(it.t)) DF.set(w, (DF.get(w) || 0) + 1);
+}
+const idf = (w) => Math.log(1 + INDEX.length / (1 + (DF.get(w) || 0)));
+function engine1(qtp, it) { if (!qtp.size) return 0; let n = 0; for (const k of qtp) if (it.tp.has(k)) n++; return n / qtp.size; }
+function engine2(qt, it) { if (!qt.length) return 0; let hit = 0, tot = 0; for (const w of qt) { const wt = idf(w); tot += wt; const s = Math.max(fuzzyHas(it.head, w), .8 * fuzzyHas(it.t, w)); if (s >= .5) hit += wt * s; } return hit / (tot || 1); }
+function engine3(qt, it) { let hit = 0; for (const n of it.names) if (n.length >= 3 && fuzzyHas(qt, n) >= .75) hit++; return it.names.size ? Math.min(1, hit / Math.min(it.names.size, 2)) : 0; }
+function search(q) {
+  const qt = toks(q), qtp = topicsOf(q);
+  return INDEX.map((it) => { const e1 = engine1(qtp, it), e2 = engine2(qt, it), e3 = engine3(qt, it); return { it, e1, e2, e3, s: .3 * e1 + .5 * e2 + .2 * e3 }; }).sort((a, b) => b.s - a.s);
+}
+
+/* ---------------- live feed (owner's private build feed) ---------------- */
+let LIVE = { ...SNAP }, liveOn = false;
+function liveCards() {
+  const byState = (s) => LIVE.tasks.filter((t) => t.state === s);
+  const fmt = (l) => l.map((t) => `• ${t.title}: ${t.note}`).join("\n") || "Nothing here right now.";
+  return [
+    { t: "Building now", a: "status", tags: "status building in progress now working", x: fmt(byState("building")) },
+    { t: "Pending tasks", a: "status", tags: "status pending tasks next to do waiting", x: fmt(byState("pending")) },
+    { t: "Delayed and blocked", a: "status", tags: "status delayed blocked late stuck waiting", x: fmt([...byState("delayed"), ...byState("blocked")]) },
+    { t: "Done lately", a: "status", tags: "status done finished completed shipped", x: fmt(byState("done")) },
+    { t: "The 3 engines by name", a: "engines", tags: "engines names engine 1 engine 2 engine 3 meaning words product how doing health", x: LIVE.engines.map((e) => `• ${e.name}: ${e.what} ${e.scoreText}. ${e.detail}`).join("\n") },
+    { t: "Storage capacity and limits", a: "status", tags: "storage capacity limits size space", x: LIVE.capacity.map((c) => `• ${c.name}: ${c.used} of ${c.max} ${c.unit}`).join("\n") + "\n" + LIMITS.map((l) => `• ${l[0]}: ${l[1]} (${l[2]})`).join("\n") },
+    { t: "SWOT: strengths, weaknesses, opportunities, threats", a: "status", tags: "swot strength weakness opportunity threat risk", x: Object.entries({ Strengths: SWOT.S, Weaknesses: SWOT.W, Opportunities: SWOT.O, Threats: SWOT.T }).map(([k, l]) => `${k}: ${l.join("; ")}.`).join("\n") },
+    { t: "Open source used", a: "engines", tags: "open source licence free libraries", x: OSS.map((o) => `• ${o[0]}: ${o[1]} (${o[2]})`).join("\n") },
+    { t: "Backups", a: "engines", tags: "backup data free restore", x: BACKUP.map((b) => "• " + b).join("\n") },
+    { t: "Becoming the next AI", a: "engines", tags: "next ai future grow learn train", x: NEXT_AI.map((b) => "• " + b).join("\n") },
+  ];
+}
+function allCards() { return [...liveCards(), ...K, ...(LIVE.notes || [])]; }
+
+/* ---------------- rendering ---------------- */
+const $ = (id) => document.getElementById(id);
+const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === "text") e.textContent = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (v != null) e.setAttribute(k, v); } for (const c of kids.flat()) if (c != null) e.append(c.nodeType ? c : document.createTextNode(c)); return e; };
+const STATE_CLASS = { building: "s-building", pending: "s-pending", delayed: "s-delayed", blocked: "s-blocked", done: "s-done" };
+const when = (iso) => { try { return new Date(iso).toLocaleString("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch { return iso; } };
+
+function renderAsk(q) {
+  const box = $("answers"); box.replaceChildren();
+  if (!q) return;
+  const res = search(q), top = res[0];
+  if (!top || top.s < .18) {
+    box.append(el("div", { class: "answer" }, el("div", { class: "t", text: "Kiko isn't sure yet" }), el("p", { class: "dim", text: "No answer is close enough, so Kiko won't guess. The question is saved for the next build update." })));
+    saveQuestion(q); return;
+  }
+  const c = top.it.c, pct = (v) => Math.round(v * 100);
+  box.append(el("article", { class: "answer" },
+    el("span", { class: "eyebrow", text: ({ app: "Store app", desktop: "Super Admin desktop", build: "How it was built", status: "Live status", engines: "3 engines" })[c.a] || "Kiko" }),
+    el("div", { class: "t", text: c.t }), el("div", { class: "body", text: c.x }),
+    el("div", { class: "meters" }, [["Engine 1 · Meaning", top.e1], ["Engine 2 · Words", top.e2], ["Engine 3 · Product", top.e3]].map(([n, v]) => el("div", { class: "meter" }, `${n} ${pct(v)}%`, el("b", {}, el("i", { style: `width:${pct(v)}%` }))))),
+    res.slice(1, 4).filter((r) => r.s > .12).length ? el("div", { class: "alt" }, el("span", { class: "dim mono", text: "Did you mean:" }), res.slice(1, 4).filter((r) => r.s > .12).map((r) => el("button", { type: "button", onclick: () => { $("q").value = r.it.c.t; renderAsk(r.it.c.t); } }, r.it.c.t))) : null));
+}
+async function saveQuestion(q) { try { const l = JSON.parse(localStorage.getItem("mobius-q") || "[]"); l.unshift({ q, at: new Date().toISOString() }); localStorage.setItem("mobius-q", JSON.stringify(l.slice(0, 50))); } catch { /* fine */ } try { if (DB) await DB.collection("mobius").doc("q-" + Date.now()).set({ q: q.slice(0, 300), at: new Date().toISOString() }); } catch { /* fine */ } }
+
+let brainFilter = "all";
+function renderBrain() {
+  const areas = [["all", "Everything"], ["app", "Store app"], ["desktop", "Super Admin desktop"], ["build", "How it was built"]];
+  $("brainFilter").replaceChildren(...areas.map(([k, l]) => el("button", { type: "button", "aria-pressed": String(brainFilter === k), style: brainFilter === k ? "color:var(--void);background:var(--signal);border-color:var(--signal)" : null, onclick: () => { brainFilter = k; renderBrain(); } }, l)));
+  $("brainCards").replaceChildren(...K.filter((c) => brainFilter === "all" || c.a === brainFilter).map((c) => el("article", { class: "card" }, el("h3", { text: c.t }), el("p", { class: "dim", style: "font-size:14px", text: c.x }), el("span", { class: "tags", text: c.tags }))));
+}
+function renderEngines() {
+  $("engCards").replaceChildren(...LIVE.engines.map((e) => el("article", { class: "panel" }, el("span", { class: "eyebrow", text: e.where }), el("h2", { text: e.name }), el("p", { text: e.what }), el("p", { class: "mono", style: "color:var(--signal)", text: e.scoreText }), el("p", { class: "dim", style: "font-size:14px", text: e.detail }))));
+  $("engBars").replaceChildren(...LIVE.engines.map((e) => el("div", { class: "barrow" }, el("span", { text: e.name }), el("span", { class: "track" }, el("i", { style: `width:${e.score}%`, class: e.score < 60 ? "warn" : null })), el("span", { class: "num", text: e.score + "%" }))));
+  $("nextAi").replaceChildren(...NEXT_AI.map((x) => el("li", { text: x })));
+  $("ossRows").replaceChildren(...OSS.map((r) => el("tr", {}, ...r.map((v) => el("td", { text: v })))));
+  $("backupList").replaceChildren(...BACKUP.map((x) => el("li", { text: x })));
+}
+function renderStatus() {
+  const n = (s) => LIVE.tasks.filter((t) => t.state === s).length;
+  $("stStamp").textContent = `${liveOn ? "Live feed" : "Built-in snapshot"} · updated ${when(LIVE.updatedAt)}`;
+  $("stKpis").replaceChildren(...[[n("building"), "building now"], [n("pending"), "pending"], [n("delayed") + n("blocked"), "delayed or blocked"], [n("done"), "done lately"], ["v" + LIVE.appVersion, "app version"], [LIVE.tests, "test suites passing"]].map(([v, l]) => el("div", { class: "kpi" }, el("span", { class: "v", text: String(v) }), el("span", { class: "l", text: l }))));
+  const list = (states) => { const l = LIVE.tasks.filter((t) => states.includes(t.state)); return l.length ? l.map((t) => el("div", { class: "task" }, el("span", { class: "pill " + STATE_CLASS[t.state], text: t.state }), el("div", {}, el("b", { text: t.title }), el("small", { text: t.note })))) : [el("p", { class: "dim", text: "Nothing here." })]; };
+  $("tBuilding").replaceChildren(...list(["building"])); $("tDelayed").replaceChildren(...list(["delayed", "blocked"])); $("tPending").replaceChildren(...list(["pending"])); $("tDone").replaceChildren(...list(["done"]));
+  $("capBars").replaceChildren(...LIVE.capacity.map((c) => { const p = Math.min(100, Math.round((c.used / c.max) * 100)); return el("div", { class: "barrow" }, el("span", { text: c.name }), el("span", { class: "track" }, el("i", { style: `width:${Math.max(p, 2)}%`, class: p >= 75 ? "warn" : null })), el("span", { class: "num", text: `${c.used} / ${c.max} ${c.unit}` })); }));
+  $("limitRows").replaceChildren(...LIMITS.map((r) => el("tr", {}, ...r.map((v) => el("td", { text: v })))));
+  $("swot").replaceChildren(...[["S", "Strengths"], ["W", "Weaknesses"], ["O", "Opportunities"], ["T", "Threats"]].map(([k, l]) => el("div", { class: k }, el("h3", { text: l }), el("ul", {}, SWOT[k].map((x) => el("li", { text: x }))))));
+}
+function renderAll() { buildIndex(allCards()); renderBrain(); renderEngines(); renderStatus(); buildSlides(); showSlide(si, false); if ($("q").value) renderAsk($("q").value); }
+
+/* ---------------- views ---------------- */
+const VIEWS = ["ask", "report", "brain", "engines", "status"];
+function route() { const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "ask"; document.querySelectorAll("[data-view]").forEach((s) => s.classList.toggle("on", s.dataset.view === v)); document.querySelectorAll("[data-tab]").forEach((a) => { if (a.dataset.tab === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }); }
+addEventListener("hashchange", route);
+$("askForm").addEventListener("submit", (e) => { e.preventDefault(); const q = $("q").value.trim(); if (location.hash !== "#ask") location.hash = "ask"; renderAsk(q); });
+["What's delayed?", "Pending tasks", "How does engine 2 work?", "Storage limits", "SWOT", "How was KELSON built?", "What can a manufacturer see?", "Backups", "Open source used", "Icons on the home screen"].forEach((s) => $("sugg").append(el("button", { type: "button", onclick: () => { $("q").value = s; renderAsk(s); } }, s)));
+
+/* ---------------- auto-play report ---------------- */
+let SLIDES = [], si = 0, playing = false, voiceOn = true, tts = null, timer = null, runId = 0;
+function buildSlides() {
+  const n = (s) => LIVE.tasks.filter((t) => t.state === s), names = (l) => l.map((t) => t.title).join("; ") || "nothing";
+  const e = LIVE.engines;
+  SLIDES = [
+    { k: "Mobius System · broadcast", big: "KELSON, live from the build.", say: `This is Kiko, the second brain of KELSON. Status as of ${when(LIVE.updatedAt)}. App version ${LIVE.appVersion}, ${LIVE.commits} saved changes, ${LIVE.tests} test suites passing.` },
+    { k: "At a glance", big: `${n("building").length} building · ${n("pending").length} pending · ${n("delayed").length + n("blocked").length} delayed`, say: `${n("done").length} things finished lately, including ${names(n("done").slice(0, 2))}.` },
+    { k: "Building now", big: n("building")[0]?.title || "Nothing in progress", say: n("building").map((t) => `${t.title}. ${t.note}`).join(" ") || "Nothing is being built right now." },
+    { k: "Pending", big: `${n("pending").length} tasks waiting`, say: `Next in line: ${names(n("pending"))}.` },
+    { k: "Delayed or blocked", big: `${n("delayed").length + n("blocked").length} need attention`, say: [...n("blocked"), ...n("delayed")].map((t) => `${t.title}. ${t.note}`).join(" ") },
+    { k: "The 3 engines", big: e.map((x) => x.name.split("·")[1].trim()).join(" · "), say: e.map((x) => `${x.name}: ${x.scoreText}.`).join(" ") + " All three run on the phone, offline, with no outside AI." },
+    { k: "Storage and limits", big: `${LIVE.capacity[0].used} of ${LIVE.capacity[0].max} MB`, say: `The whole app is one page of ${LIVE.capacity[0].used} megabytes, out of a 16 megabyte limit. The customer AI is about one megabyte and the owner AI about 0.6 megabytes. Store data lives on each phone.` },
+    { k: "SWOT", big: "Strong offline. Weak at new questions.", say: `Strength: ${SWOT.S[0]}. Weakness: ${SWOT.W[0]}. Opportunity: ${SWOT.O[0]}. Threat: ${SWOT.T[0]}.` },
+    { k: "Next", big: "Shelf scan → reorder → order.", say: "Next in line from the Stealth Deck: shelf scan to suggested reorder to supplier order, then the forecast engine, then a credit-readiness score once the licences are in place. Ask Kiko anything above." },
+  ];
+}
+function showSlide(i, speak = true) {
+  si = Math.max(0, Math.min(SLIDES.length - 1, i)); const s = SLIDES[si];
+  const box = $("slide"); box.replaceChildren(el("span", { class: "eyebrow", text: `${String(si + 1).padStart(2, "0")} · ${s.k}` }), el("div", { class: "big", text: s.big }), el("p", { class: "say", text: s.say }));
+  box.style.animation = "none"; void box.offsetWidth; box.style.animation = "";
+  $("rCap").textContent = `${si + 1} / ${SLIDES.length}`; $("rProg").style.width = ((si + 1) / SLIDES.length) * 100 + "%";
+  if (speak && playing) narrate(s.say);
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function stopVoice() { try { tts?.stop(); } catch { /* fine */ } try { speechSynthesis.cancel(); } catch { /* fine */ } }
+async function say(text) {
+  if (!voiceOn) return sleep(Math.max(3500, text.split(/\s+/).length * 380));
+  if (tts) { try { await tts.speak(text, { voice: "rounded" }); return; } catch { /* fall back */ } }
+  if ("speechSynthesis" in window) return new Promise((res) => { try { const u = new SpeechSynthesisUtterance(text); u.lang = "en-US"; const g = setTimeout(res, text.split(/\s+/).length * 600 + 3000); u.onend = u.onerror = () => { clearTimeout(g); res(); }; speechSynthesis.speak(u); } catch { res(); } });
+  return sleep(Math.max(3500, text.split(/\s+/).length * 380));
+}
+async function narrate(text) {
+  const my = ++runId; await say(text); if (my !== runId || !playing) return; await sleep(700); if (my !== runId || !playing) return;
+  if (si < SLIDES.length - 1) showSlide(si + 1); else { playing = false; $("rPlay").textContent = "▶ Play again"; }
+}
+$("rPlay").addEventListener("click", () => { if (playing) { playing = false; runId++; stopVoice(); $("rPlay").textContent = "▶ Play"; return; } playing = true; $("rPlay").textContent = "❚❚ Pause"; if (si === SLIDES.length - 1) si = 0; showSlide(si); });
+$("rNext").addEventListener("click", () => { runId++; stopVoice(); showSlide(si + 1); });
+$("rPrev").addEventListener("click", () => { runId++; stopVoice(); showSlide(si - 1); });
+$("rVoice").addEventListener("click", () => { voiceOn = !voiceOn; $("rVoice").textContent = voiceOn ? "🔊 Voice on" : "🔇 Voice off"; if (!voiceOn) stopVoice(); });
+
+/* ---------------- Möbius strip (decorative) ---------------- */
+(() => { const c = $("mobius"), g = c.getContext("2d"), still = matchMedia("(prefers-reduced-motion: reduce)").matches; let t = 0;
+  const draw = () => { const W = c.width, H = c.height; g.clearRect(0, 0, W, H); const R = 92, w = 30, cx = W / 2, cy = H / 2;
+    for (let i = 0; i < 180; i++) { const u = (i / 180) * Math.PI * 2; for (let s = -1; s <= 1; s += .5) { const v = s * w, x = (R + v * Math.cos(u / 2)) * Math.cos(u + t), y = (R + v * Math.cos(u / 2)) * Math.sin(u + t), z = v * Math.sin(u / 2);
+      const px = cx + x * 1.15, py = cy + y * .42 - z * 1.1, depth = (Math.sin(u + t) + 1) / 2; g.fillStyle = `rgba(94,230,255,${.18 + .6 * depth})`; g.fillRect(px, py, 2, 2); } }
+    if (!still) { t += .006; requestAnimationFrame(draw); } };
+  draw(); })();
+
+/* ---------------- connect the live feed and the voice ---------------- */
+let DB = null;
+(async () => {
+  try { tts = await window.claude?.use?.("tts"); } catch { tts = null; }
+  try { DB = await window.claude?.use?.("db"); } catch { DB = null; }
+  if (!DB) return;
+  const t = setTimeout(() => {}, 10000);
+  DB.collection("mobius").doc("status").onSnapshot((snap) => { clearTimeout(t); const d = snap?.exists ? snap.data() : null; if (!d) return;
+    LIVE = { ...SNAP, ...d, tasks: d.tasks || SNAP.tasks, engines: d.engines || SNAP.engines, capacity: d.capacity || SNAP.capacity };
+    liveOn = true; $("live").classList.add("on"); $("liveTxt").textContent = "Live feed · " + when(LIVE.updatedAt); renderAll(); }, () => {});
+})();
+renderAll(); route();
+</script>

@@ -1099,7 +1099,10 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     db.collection("network/kb/items").onSnapshot((snap) => { S.kbDb = snap.docs.map((d) => ({ id: d.id, ...d.data() })); kbIdx = null; bizSet = null; if (view === "home" || view === "admin") render(); }, () => {});
     if (isSA()) db.doc("admin/kbmeta").onSnapshot((d) => { S.kbMeta = d.exists ? { dismissed: [], ...d.data() } : { dismissed: [] }; scheduleAuto(); if (view === "admin") render(); }, () => {});
     db.doc("network/insights").onSnapshot((d) => { S.insights = d.exists ? d.data() : null; if (view === "home") render(); }, () => {});
-    db.doc("network/enginepack").onSnapshot((d) => { S.enginePack = d.exists ? d.data() : null; }, () => {});
+    try { const saved = JSON.parse(localStorage.getItem("kw-enginepack") || "null"); if (saved?.url) S.enginePack = saved; } catch { /* none saved */ }
+    db.doc("network/enginepack").onSnapshot((d) => { const v = d.exists ? d.data() : null; if (v?.url || !S.enginePack) S.enginePack = v; try { if (v?.url) localStorage.setItem("kw-enginepack", JSON.stringify(v)); } catch { /* full */ }
+      // keep the shelf pack, its network and TensorFlow.js on the phone so "Check my shelf" works offline (only for stores that use shelf photos)
+      if (v?.url && !isSA()) setTimeout(() => { try { if (!storeCfg().lvm) return; storePack().then((pk) => pk && storeNn(pk)).catch(() => {}); } catch { /* later */ } }, 8000); }, () => {});
     if (isSA()) db.doc("admin/manufacturers").onSnapshot((d) => { S.mfrMap = d.exists ? d.data().map || {} : {}; mfrIdx = null; if (view === "admin") render(); }, () => {});
     if (isSA()) db.doc("admin/photofinder").onSnapshot((d) => { S.photoFinder = d.exists ? { auto: true, tried: {}, ...d.data() } : { auto: true, tried: {} }; setTimeout(() => { try { maybeAutoFind(); } catch { /* later */ } }, 1500); }, () => { S.photoFinder = { auto: true, tried: {} }; });
     if (isSA()) db.doc("admin/engine").onSnapshot((d) => { S.engine = d.exists ? d.data() : null; if (S.engine?.model?.id !== SE.nnKey) SE.nn = null; if (view === "admin" && !SE.busy) render(); }, () => {});
@@ -1110,6 +1113,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     rootRef("store/branches").onSnapshot((d) => { S.branchDoc = d.exists ? d.data() : {}; S.branches = S.branchDoc.list || []; S.branchDocLoaded = true; checkOpenLock(); try { watchAdminOrders(); } catch { /* later */ } render(); }, () => { S.branchDocLoaded = true; checkOpenLock(); });
     rootRef("store/branchsum").onSnapshot((d) => { S.branchSum = d.exists ? d.data() : {}; if (sub === "branches") render(); }, () => {});
     subscribeStore();
+    setTimeout(() => { gs1Load(storeCountry()).then(() => gs1Load(storeCountry() === "ID" ? "PH" : "ID")).catch(() => {}); }, 6000); // both offline barcode lists (~330 KB each), once, in the background
   }
   // Load one branch's data (products, sales, stock, staff …). Each branch lives under branches/<id>/ in the owner's space.
   let storeUnsubs = [];
@@ -1725,6 +1729,21 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   }
   /** Same barcode written two ways (UPC-A 12 digits vs EAN-13 with a leading 0, spaces) counts as the same. */
   const normCode = (c) => { const t = String(c || "").replace(/\s+/g, ""); return /^\d+$/.test(t) ? t.replace(/^0+(?=\d)/, "") : t; };
+  // ---------- GS1 barcodes offline: KELSON's own product list (from Open Food Facts, ODbL), saved on the phone after the first download ----------
+  const gs1Hits = new Map(), gs1P = {};
+  function gs1Load(cc) { cc = String(cc || "PH").toLowerCase();
+    return (gs1P[cc] ??= cachedJson(new URL(`gs1/${cc}.json`, location.href).href).then((j) => { const m = new Map(); for (const [k, v] of Object.entries(j?.p || {})) m.set(normCode(k), v); return m; }).catch(() => { delete gs1P[cc]; return new Map(); })); }
+  /** A scanned barcode → {name, brand, size, full} from the offline list, or null. Works without internet once the list is on the phone. */
+  async function gs1Lookup(code) {
+    const k = normCode(code); if (!/^\d{8,14}$/.test(k)) return null; if (gs1Hits.has(k)) return gs1Hits.get(k);
+    for (const cc of [storeCountry(), storeCountry() === "ID" ? "PH" : "ID"]) {
+      const raw = (await gs1Load(cc)).get(k); if (!raw) continue;
+      const [name, brand = "", size = ""] = raw.split("|"), has = (x) => x && fold(name).includes(fold(x));
+      const info = { code: k, name, brand, size, full: [brand && !has(brand) ? brand : "", name, size && !has(size) ? size : ""].filter(Boolean).join(" "), source: "Open Food Facts" };
+      gs1Hits.set(k, info); return info;
+    }
+    return null;
+  }
   const byBarcode = (code) => { const n = normCode(code); return n ? S.products.find((p) => !p.archived && (p.barcodes || []).some((b) => normCode(b) === n)) : undefined; };
   /** One digit added, missing or different (a typing slip when the barcode was saved). */
   function oneEditApart(a, b) {
@@ -1787,6 +1806,8 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       h("b", { class: "small", text: L("Idagdag sa paninda na nasa listahan mo:", "Add it to a product you already have:") }), q, list,
       h("button", { class: near.length ? "btn" : "btn primary", onclick: () => { pendingBarcode = code; dlg.close(); go("products", "new"); } }, L("+ Gawing bagong paninda", "+ Add as a new product")),
       h("button", { class: "btn", onclick: () => dlg.close() }, L("Kanselahin", "Cancel"))));
+    if (!qr && !si) gs1Lookup(code).then((info) => { const box = $("#ubPhoto"); if (!info || !box || box.dataset.code !== normCode(code)) return;
+      box.replaceChildren(h("div", { class: "grid", style: "gap:2px", id: "ubGs1" }, h("b", { text: info.full }), h("span", { class: "muted small", text: L("Nasa listahan ng produkto ng KELSON (offline) · Open Food Facts", "Found in KELSON's product list (offline) · Open Food Facts") }))); }).catch(() => {});
   }
   // Product photo or a colored initials placeholder (hue from the name, stable per product).
   // ---------- photos from the KELSON library, automatically, for products without their own photo ----------
@@ -4808,7 +4829,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   function newProductToStockIn() { newToStockIn = true; go("products", "new"); }
   function productForm(p) {
     const scanned = !p && pendingBarcode ? scanInfo.get(normCode(pendingBarcode)) : null; // real name + photo found from the scanned barcode
-    const v = p || { name: draft?.name || scanned?.name || "", unit: "pc", price: draft?.price || 0, cost: 0, reorder: 5, category: draft?.cat || "", barcodes: [] };
+    const v = p || { name: draft?.name || scanned?.name || (pendingBarcode ? gs1Hits.get(normCode(pendingBarcode))?.full : "") || "", unit: "pc", price: draft?.price || 0, cost: 0, reorder: 5, category: draft?.cat || "", barcodes: [] };
     if (!p) draft = null;
     const i = (id, label, val, extra = {}) => h("label", { class: "f" }, label, h("input", { type: "text", id, value: val ?? "", ...extra }));
     const pid = p?.id || "new";
@@ -6507,7 +6528,17 @@ At most 40 items. Skip anything you cannot read clearly; do not guess.`, { image
   // ----- Aquarius · Strategist: a small neural network trained here, in the browser (TensorFlow.js, Apache-2.0) -----
   const TF_URL = "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js";
   let tfLoading = null;
-  function ensureTf() { if (window.tf) return Promise.resolve(window.tf); return (tfLoading ||= new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = TF_URL; sc.async = true; sc.onload = () => (window.tf ? res(window.tf) : rej(new Error("no tf"))); sc.onerror = () => { tfLoading = null; rej(new Error("Could not load TensorFlow.js")); }; document.head.append(sc); })); }
+  // KELSON's own copy (published beside the app) first, kept on the phone after the first load so the LVM runs offline; the public CDN is the backup.
+  async function cachedText(url) {
+    try { if (window.caches) { const c = await caches.open("kw-engine"), hit = await c.match(url); if (hit) return await hit.text(); const r = await fetch(url); if (!r.ok) throw new Error("HTTP " + r.status); await c.put(url, r.clone()); return await r.text(); } } catch { /* fall through */ }
+    const r = await fetch(url); if (!r.ok) throw new Error("HTTP " + r.status); return r.text();
+  }
+  function ensureTf() { if (window.tf) return Promise.resolve(window.tf); return (tfLoading ||= (async () => {
+    for (const url of [new URL("tf/tf.min.js", location.href).href, TF_URL]) {
+      try { const code = await cachedText(url); if (code.length < 100000 || !/Google LLC|tensorflow/i.test(code.slice(0, 4000))) continue; /* not the library (an error page) */ const sc = document.createElement("script"); sc.textContent = code; document.head.append(sc); if (window.tf) return window.tf; } catch { /* next */ }
+    }
+    return await new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = TF_URL; sc.async = true; sc.onload = () => (window.tf ? res(window.tf) : rej(new Error("no tf"))); sc.onerror = () => rej(new Error("Could not load TensorFlow.js")); document.head.append(sc); });
+  })().catch((e) => { tfLoading = null; throw e; })); }
   function nnTensor(tf, im, b, size, jitter) { // one box → size×size RGB in 0..1
     const W = im.naturalWidth || im.width, H = im.naturalHeight || im.height, c = Object.assign(document.createElement("canvas"), { width: size, height: size }), g = c.getContext("2d", { willReadFrequently: true });
     const [x, y, w, hh] = b; const jx = jitter ? (Math.random() - 0.5) * 0.12 * w : 0, jy = jitter ? (Math.random() - 0.5) * 0.12 * hh : 0;

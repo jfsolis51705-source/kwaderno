@@ -4927,17 +4927,21 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   const stockLines = [];
   const si = { supplier: "", ref: "", unmatched: [], reading: false, note: "", pay: "cash", dueDays: "7", orderId: null };
   // ---------- RECEIPT, read on the phone (offline): same reader and product matcher as the logbook photo ----------
-  const RC_SKIP = /\b(sub ?total|total|vat|vatable|tax|change|cash|amount due|tendered|discount|balance|items?\s*sold|no\.? of items|thank|official receipt|sales invoice|tin|permit|min|serial|cashier|terminal|card|gcash|maya|exempt|zero.rated)\b/i;
-  const money2 = (t) => { const m = String(t).replace(/(\d),(\d{3})/g, "$1$2").match(/^(\d{1,6})[.,](\d{2})$/); return m ? Number(m[1] + "." + m[2]) : null; };
+  const RC_SKIP = /\b(sub ?total|total|vat|vatable|tax|change|cash|amount due|tendered|discount|balance|items?\s*sold|no\.? of items|thank|official receipt|sales invoice|tin|permit|min|serial|cashier|terminal|card|gcash|maya|exempt|zero.rated|tunai|kembali|kembalian|jumlah|ppn|pajak|diskon|potongan|bayar|kasir|terima kasih|npwp|jl)\b/i;
+  // amounts: pesos "1,234.50" / "18.50", rupiah "120.000" / "3.000" (dots or commas between thousands, no decimals)
+  const MONEY_RE = /\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{2})?\b|\d{1,6}[.,]\d{2}\b/g;
+  const money2 = (t) => { const v = String(t).trim();
+    let m = v.match(/^(\d{1,3}(?:[.,]\d{3})+)$/); if (m) return Number(m[1].replace(/[.,]/g, ""));
+    m = v.match(/^(\d{1,3}(?:[.,]\d{3})*|\d{1,6})[.,](\d{2})$/); return m ? Number(m[1].replace(/[.,]/g, "") + "." + m[2]) : null; };
   /** One printed receipt line → {description, qty, unitCost, total}; null for headers, totals and blank lines. */
   function parseReceiptLine(raw) {
     let t = String(raw || "").replace(/[₱Pp](?=\s?\d)/g, " ").replace(/\s+/g, " ").trim();
     if (!t || RC_SKIP.test(t)) return null;
     let qty = null, unit = null;
-    const qx = t.match(/(\d{1,4})\s*(?:x|X|@|pcs?\.?|pc|pk|cs|bx|ea)\s*@?\s*(\d{1,6}(?:,\d{3})*[.,]\d{2})?/);
+    const qx = t.match(/(\d{1,4})\s*(?:x|X|@|pcs?\.?|pc|pk|cs|bx|ea|bks|btl|dus)\s*@?\s*(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{2})?|\d{1,6}[.,]\d{2})?(?!\d)/);
     if (qx) { qty = Number(qx[1]); if (qx[2]) unit = money2(qx[2]); t = t.replace(qx[0], " "); }
-    const amounts = [...t.matchAll(/\d{1,6}(?:,\d{3})*[.,]\d{2}\b/g)].map((m) => money2(m[0])).filter((v) => v != null);
-    t = t.replace(/\d{1,6}(?:,\d{3})*[.,]\d{2}\b/g, " ");
+    const amounts = [...t.matchAll(MONEY_RE)].map((m) => money2(m[0])).filter((v) => v != null);
+    t = t.replace(MONEY_RE, " ");
     if (qty == null) { const lead = t.match(/^\s*(\d{1,3})\s+(?=[A-Za-z])/); if (lead) { qty = Number(lead[1]); t = t.replace(lead[0], " "); } }
     const description = t.replace(/\s+/g, " ").replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9)]+$/g, "").trim();
     const total = amounts.length ? amounts[amounts.length - 1] : null;
@@ -4947,12 +4951,14 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     if (qx && qx[2] && !amounts.length) return { description: t.replace(/\s+/g, " ").replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9)]+$/g, "").trim(), qty, unitCost: unit, total: null, letters: /[A-Za-z]{2,}/.test(t) };
     return { description, qty: qty && qty > 0 ? qty : null, unitCost: unit, total, letters: /[A-Za-z]{2,}/.test(description) };
   }
+  // cross-check: when qty × unit cost doesn't give the printed line total, trust total ÷ qty (a misread digit in the unit cost is the usual cause)
+  const rcFix = (it) => { if (it.qty && it.unitCost != null && it.total != null && Math.abs(it.qty * it.unitCost - it.total) > Math.max(1, it.total * 0.01)) return { ...it, unitCost: Math.round((it.total / it.qty) * 100) / 100, fixed: true }; return it; };
   /** All lines of a receipt → supplier, ref, date and item lines (a name line followed by its numbers line is joined). */
   function parseReceipt(lines) {
     const all = lines.map((l) => String(l || "").trim()).filter(Boolean);
-    const ref = (all.join(" ").match(/\b(?:OR|SI|DR|INV(?:OICE)?|RECEIPT|REF)\s*(?:NO\.?|#)?\s*[:#]?\s*([A-Z0-9-]{3,})/i) || [])[1] || null;
-    const dm = all.join(" ").match(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})\b/), date = dm ? `${dm[3].length === 2 ? "20" + dm[3] : dm[3]}-${dm[1].padStart(2, "0")}-${dm[2].padStart(2, "0")}` : null;
-    const supplier = all.slice(0, 4).find((l) => /[A-Za-z]{3,}/.test(l) && !RC_SKIP.test(l) && !/\d{2,}[.,]\d{2}/.test(l)) || null;
+    const ref = (all.join(" ").match(/\b(?:OR|SI|DR|INV(?:OICE)?|RECEIPT|REF|NOTA|STRUK|FAKTUR)\s*(?:NO\.?|#)?\s*[:#]?\s*([A-Z0-9-]{3,})/i) || [])[1] || null;
+    const dm = all.join(" ").match(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})\b/), date = dm ? (() => { let [a, b2] = [Number(dm[1]), Number(dm[2])]; if (a > 12 || storeCountry() === "ID") [a, b2] = [b2, a]; return `${dm[3].length === 2 ? "20" + dm[3] : dm[3]}-${String(a).padStart(2, "0")}-${String(b2).padStart(2, "0")}`; })() : null;
+    const supplier = all.slice(0, 4).find((l) => /[A-Za-z]{3,}/.test(l) && !RC_SKIP.test(l) && !/\d{2,}[.,]\d{2}/.test(l) && !/^\s*(?:OR|SI|NOTA|STRUK|FAKTUR|INV)/i.test(l)) || null;
     const items = [];
     let pending = null;
     for (const l of all) {
@@ -4966,7 +4972,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       if (p.letters && p.total != null) items.push(p);
       pending = null;
     }
-    return { supplier: supplier && items.some((i) => i.description === supplier) ? null : supplier, ref, date, items: items.filter((i) => i.description && i.description !== supplier) };
+    return { supplier: supplier && items.some((i) => i.description === supplier) ? null : supplier, ref, date, items: items.filter((i) => i.description && i.description !== supplier).map(rcFix) };
   }
   async function readReceiptOffline(file) {
     const w = await loadOcr();

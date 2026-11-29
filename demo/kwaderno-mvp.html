@@ -1113,7 +1113,8 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     rootRef("store/branches").onSnapshot((d) => { S.branchDoc = d.exists ? d.data() : {}; S.branches = S.branchDoc.list || []; S.branchDocLoaded = true; checkOpenLock(); try { watchAdminOrders(); } catch { /* later */ } render(); }, () => { S.branchDocLoaded = true; checkOpenLock(); });
     rootRef("store/branchsum").onSnapshot((d) => { S.branchSum = d.exists ? d.data() : {}; if (sub === "branches") render(); }, () => {});
     subscribeStore();
-    setTimeout(() => { gs1Load(storeCountry()).then(() => gs1Load(storeCountry() === "ID" ? "PH" : "ID")).catch(() => {}); }, 6000); // both offline barcode lists (~330 KB each), once, in the background
+    // offline scanning uses the store's own inventory: its products, barcodes and photos are saved on the phone while online
+    setTimeout(() => { saveInventoryPhotos().catch(() => {}); }, 9000);
   }
   // Load one branch's data (products, sales, stock, staff …). Each branch lives under branches/<id>/ in the owner's space.
   let storeUnsubs = [];
@@ -1832,11 +1833,30 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     if (!hit) { let best = 0; for (const it of ix.items) { const f1 = nameMatchScore(p.name, it.name); if (f1 > best) { best = f1; hit = f1 >= 0.8 ? it : null; } } }
     const out = hit ? { url: hit.photo.url, credit: hit.credit?.source ? `${hit.credit.source} (${hit.credit.license || "CC BY-SA"})` : null } : null; ix.memo.set(mk, out); return out;
   }
+  // ---------- offline photos: the store's own product photos are saved on the phone, so an offline scan or sale still shows the picture ----------
+  const offPhotos = new Map(); let offPhotoBusy = false;
+  const offSrc = (u) => offPhotos.get(u) || u;
+  async function saveInventoryPhotos() {
+    if (offPhotoBusy || !window.caches || view === "admin") return; offPhotoBusy = true;
+    try {
+      const c = await caches.open("kw-photos"), urls = new Set();
+      for (const p of activeProducts()) { const u = p.photo?.url; if (photoUrlOk(u) && !u.startsWith("data:")) urls.add(u); else { const lib = libPhotoFor(p); if (lib?.url && photoUrlOk(lib.url) && !lib.url.startsWith("data:")) urls.add(lib.url); } }
+      let changed = false, n = 0;
+      for (const u of [...urls].slice(0, 400)) {
+        if (offPhotos.has(u)) continue;
+        try { let r = await c.match(u); if (!r) { const f = await fetch(u); if (!f.ok) continue; await c.put(u, f.clone()); r = f; }
+          const b = await r.blob(); if (/^text\/|json/.test(b.type) || b.size < 100) continue; /* an error page, not a photo */ offPhotos.set(u, URL.createObjectURL(b)); changed = true; } catch { /* offline: try again next time */ }
+        if (++n % 20 === 0) await new Promise((res) => setTimeout(res, 50));
+      }
+      if (changed && view !== "admin") render();
+    } finally { offPhotoBusy = false; }
+  }
+  addEventListener("online", () => { saveInventoryPhotos().catch(() => {}); });
   function productImage(p) {
     const url = p.photo?.url;
-    if (photoUrlOk(url)) return h("img", { class: "pimg", src: url, alt: p.name, loading: "lazy", title: p.photo.credit ? `Photo: ${p.photo.credit}` : null });
+    if (photoUrlOk(url)) return h("img", { class: "pimg", src: offSrc(url), alt: p.name, loading: "lazy", title: p.photo.credit ? `Photo: ${p.photo.credit}` : null });
     const lib = libPhotoFor(p); // no photo of its own: the KELSON library's photo of this product, if there is one
-    if (lib) return h("img", { class: "pimg", src: lib.url, alt: p.name, loading: "lazy", "data-lib": "1", title: lib.credit ? `Photo: ${lib.credit}` : null });
+    if (lib) return h("img", { class: "pimg", src: offSrc(lib.url), alt: p.name, loading: "lazy", "data-lib": "1", title: lib.credit ? `Photo: ${lib.credit}` : null });
     for (const b of p.barcodes || []) { const si = scanInfo.get(normCode(b)); if (si) return h("img", { class: "pimg", src: si.url, alt: p.name, "data-scan": "1", title: `Photo: ${si.source} (CC BY-SA)` }); }
     const words = p.name.replace(/[^A-Za-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
     const initials = (words[0]?.[0] || "?") + (words[1]?.[0] || "");

@@ -34,3 +34,24 @@ The app and Super Admin, the 3 text engines, the Customer and Owner AI models an
 
 - Kokoro narration voice (`kokoro-v1.0.onnx`, `voices-v1.0.bin`, Apache 2.0): keep a copy in Google Drive or Git LFS.
 - Open-weight AI models: download to the AI server when it exists.
+
+## Mobius names
+
+KELSON is the product; **Mobius** is the technology inside it. Parts built on open source keep their credit line.
+
+| Mobius name | What it is | Ours / built on |
+|---|---|---|
+| Mobius Kiko | The second brain | Ours |
+| Mobius Meaning / Words / Product | The 3 text engines | Ours |
+| Mobius Customer AI, Mobius Owner AI | Small neural networks | Ours |
+| Mobius Vision (Virgo, Libra, Aquarius) | The LVM | Ours; TensorFlow.js (Apache 2.0) |
+| Mobius Metrics | MSL, OSA, OOS, SOS | Ours |
+| Mobius Reader | Logbook and receipt reading | Ours; Tesseract (Apache 2.0) |
+| Mobius Scan | Barcodes and offline lookup | Ours; ZXing (Apache 2.0) |
+| Mobius Product Graph | 14,141 PH + ID products | Ours; Open Food Facts data (ODbL) |
+| Mobius Brain | Python rules and memory | Ours |
+| Mobius Local AI | Backup AI chain | Ours; Qwen 2.5 (Apache 2.0) on Ollama (MIT) |
+| Mobius Hive, Vault, Shield, Accounts, Control | Sharing, on-phone records, protection, accounts, Super Admin | Ours |
+| Mobius Cloud, Mobius Portal | Backend and web portal | Ours; Supabase, PostgreSQL, Next.js, React |
+| Mobius Pay Alert | Android payment alerts | Ours (Kotlin) |
+| Mobius Voice | Narration | Ours; Kokoro (Apache 2.0) |

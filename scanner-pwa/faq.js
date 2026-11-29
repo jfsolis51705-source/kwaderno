@@ -11,16 +11,16 @@
   const norm = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "")
     .replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
   const TOPICS = {
-    hours: ["open", "opens", "opening", "close", "closes", "closing", "closed", "hours", "what time", "oras", "anong oras", "bukas", "sarado", "sara", "kailan", "schedule", "today", "sunday", "linggo", "holiday", "khula", "khuli", "band", "waqt", "timing", "کھلا", "کھلی", "بند", "وقت", "ٹائم"],
-    where: ["where", "address", "location", "located", "place", "direction", "directions", "map", "landmark", "saan", "nasaan", "lugar", "kahan", "pata", "jagah", "کہاں", "پتہ", "جگہ"],
-    deliver: ["deliver", "delivery", "deliveries", "ship", "shipping", "courier", "rider", "fee", "hatid", "ihatid", "padala", "pahatid", "dala", "pickup", "pick up", "pohncha", "پہنچا", "ڈیلیوری", "ڈلیوری"],
-    pay: ["pay", "payment", "payments", "paying", "cash", "ewallet", "e wallet", "wallet", "bank", "transfer", "card", "cod", "bayad", "magbayad", "pambayad", "adayegi", "ادائیگی", "نقد", "ادھار", "credit", "utang", "installment", "hulugan"],
-    price: ["price", "prices", "how much", "cost", "costs", "magkano", "presyo", "halaga", "kitna", "kitne", "kitni", "qeemat", "rate", "قیمت", "کتنا", "کتنے", "کتنی"],
-    have: ["have", "available", "availability", "stock", "in stock", "sold out", "meron", "mayroon", "may", "wala", "ubos", "hai", "milta", "milega", "ہے", "ملتا", "ملے", "دستیاب"],
-    order: ["order", "buy", "purchase", "reserve", "book", "booking", "appointment", "bili", "bumili", "bibili", "pabili", "magpa", "kharid", "mangwana", "آرڈر", "خرید", "بکنگ"],
-    contact: ["contact", "call", "phone", "number", "text", "message", "chat", "tawag", "tumawag", "numero", "raabta", "رابطہ", "فون", "نمبر"],
-    menu: ["menu", "sell", "selling", "products", "items", "catalog", "list", "offer", "services", "service", "benta", "tinda", "paninda", "ano meron", "مینو", "سروس", "چیزیں"],
-    returns: ["return", "refund", "exchange", "warranty", "damaged", "broken", "palit", "papalitan", "sira", "wapas", "badal", "واپس", "بدل", "خراب"],
+    hours: ["jam buka", "jam berapa", "buka", "tutup", "jam operasional", "hari ini", "open", "opens", "opening", "close", "closes", "closing", "closed", "hours", "what time", "oras", "anong oras", "bukas", "sarado", "sara", "kailan", "schedule", "today", "sunday", "linggo", "holiday", "khula", "khuli", "band", "waqt", "timing", "کھلا", "کھلی", "بند", "وقت", "ٹائم"],
+    where: ["dimana", "di mana", "alamat", "lokasi", "letak", "where", "address", "location", "located", "place", "direction", "directions", "map", "landmark", "saan", "nasaan", "lugar", "kahan", "pata", "jagah", "کہاں", "پتہ", "جگہ"],
+    deliver: ["antar", "kirim", "ongkir", "diantar", "pengiriman", "deliver", "delivery", "deliveries", "ship", "shipping", "courier", "rider", "fee", "hatid", "ihatid", "padala", "pahatid", "dala", "pickup", "pick up", "pohncha", "پہنچا", "ڈیلیوری", "ڈلیوری"],
+    pay: ["bayar", "pembayaran", "tunai", "transfer", "qris", "dompet digital", "kasbon", "pay", "payment", "payments", "paying", "cash", "ewallet", "e wallet", "wallet", "bank", "transfer", "card", "cod", "bayad", "magbayad", "pambayad", "adayegi", "ادائیگی", "نقد", "ادھار", "credit", "utang", "installment", "hulugan"],
+    price: ["harga", "berapa", "berapaan", "harganya", "price", "prices", "how much", "cost", "costs", "magkano", "presyo", "halaga", "kitna", "kitne", "kitni", "qeemat", "rate", "قیمت", "کتنا", "کتنے", "کتنی"],
+    have: ["ada", "tersedia", "stok", "masih ada", "habis", "have", "available", "availability", "stock", "in stock", "sold out", "meron", "mayroon", "may", "wala", "ubos", "hai", "milta", "milega", "ہے", "ملتا", "ملے", "دستیاب"],
+    order: ["pesan", "beli", "mau beli", "order", "pesanan", "order", "buy", "purchase", "reserve", "book", "booking", "appointment", "bili", "bumili", "bibili", "pabili", "magpa", "kharid", "mangwana", "آرڈر", "خرید", "بکنگ"],
+    contact: ["hubungi", "nomor", "telepon", "wa", "kontak", "contact", "call", "phone", "number", "text", "message", "chat", "tawag", "tumawag", "numero", "raabta", "رابطہ", "فون", "نمبر"],
+    menu: ["jual apa", "menu", "produk", "daftar", "menu", "sell", "selling", "products", "items", "catalog", "list", "offer", "services", "service", "benta", "tinda", "paninda", "ano meron", "مینو", "سروس", "چیزیں"],
+    returns: ["tukar", "kembalikan", "rusak", "retur", "return", "refund", "exchange", "warranty", "damaged", "broken", "palit", "papalitan", "sira", "wapas", "badal", "واپس", "بدل", "خراب"],
   };
   const INTENT = new Set(["have", "price", "order"]);
   const STOP = new Set("a an the is are am do does did you your we our i me my to of in on at for and or it this that can could would will please po ba ang ng sa na mga ko mo ka ako ikaw kayo ninyo nyo din rin lang naman yung yun ay kay hello hi good morning hey sir maam ma am kya hai ka ki ke se ko main aap ap".split(" "));

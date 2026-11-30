@@ -268,7 +268,7 @@ const toks = (t) => (String(t).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g
 function bestQA(q) { const a = new Set(toks(q)); let best = null; for (const x of QA) { const b = new Set(toks(x.q)); let n = 0; a.forEach((w) => b.has(w) && n++); let sc = a.size && b.size ? n / Math.sqrt(a.size * b.size) : 0; if (sc && CONV[x.ci].lang === guessLang(q)) sc += 0.05; if (!best || sc > best.sc) best = { ...x, sc }; } return best; }
 const guessLang = (t) => /\b(apa|bagaimana|saya|tidak|kabar|terima|penjualan|hari|ini|gimana|nggak)\b/i.test(t) ? "id" : /\b(ang|ng|mga|ako|ka|mo|kumusta|kamusta|paano|salamat|benta|po|ba|ngayon)\b/i.test(t) ? "tl" : "en";
 let live = false, liveMsgs = [], liveC = null;
-function goLive() { if (live) return $("liveIn")?.focus(); live = true; clearTimeout(timer); stopVoice(); playing = false; $("play").textContent = "▶ Play"; $("inp").classList.remove("typing");
+function goLive() { if (live) return $("liveIn")?.focus(); live = true; clearTimeout(timer); stopVoice(); $("typ")?.remove(); playing = false; $("play").textContent = "▶ Play"; $("inp").classList.remove("typing");
   liveC = cur >= 0 ? CONV[cur] : CONV[0]; liveMsgs = []; const f = $("draft"); f.textContent = ""; const inp = document.createElement("input"); inp.id = "liveIn"; inp.type = "text"; inp.autocomplete = "off";
   inp.placeholder = liveC.lang === "tl" ? `Itanong kay ${liveC.name}…` : liveC.lang === "id" ? `Tanya ${liveC.name}…` : `Ask ${liveC.name}…`; inp.style.cssText = "all:unset;width:100%;color:var(--ink)";
   inp.onkeydown = (e) => { if (e.key === "Enter") { liveAsk(inp.value); inp.value = ""; } }; f.append(inp); $("hstat").textContent = "Live · type or tap 🎤"; inp.focus(); }
@@ -292,7 +292,7 @@ function readBtn(z) { const wrap = document.createElement("div"); wrap.className
   const label = () => (b.textContent = ownerKeys.has(z.key) ? "🎙 Read it again (replace my voice)" : "🎙 Read it for me — I'll learn your voice"); label();
   b.onclick = () => { unlock(); stopVoice(); recVoice(b, async (blob, secs) => {
     if (!blob) { listen(lineLang(z), (t) => { if (!t) return tRow("z", "I didn't hear you. Tap 🎙 and read again."); const want = toks(z.text), got = new Set(toks(t)), hit = want.filter((w) => got.has(w)).length;
-        tRow("me", "🗣 " + t); tRow("z", `I understood ${hit} of ${want.length} words. To learn your voice too, open the simulator in Chrome: ${SITE}`); }) || tRow("z", "I can't reach the microphone here. Open the simulator in Chrome to teach me: " + SITE); return; }
+        tRow("me", "🗣 " + t); tRow("z", lineLang(z) === "id" ? `Saya mengerti ${hit} dari ${want.length} kata. Untuk meniru suara Anda, buka di Chrome.` : `Naintindihan ko ang ${hit} sa ${want.length} na salita. Para magaya ko ang boses mo, buksan sa Chrome.`); chromeCard(lineLang(z)); }) || (tRow("z", "I can't reach the microphone here."), chromeCard(lineLang(z))); return; }
     const rawUrl = URL.createObjectURL(blob); const me = tRow("me", `🎤 my reading · ${secs.toFixed(1)} s  ▶`); me.style.cursor = "pointer"; me.onclick = () => tPlayUrl(rawUrl);
     let p = null; try { p = await polish(blob); } catch { p = null; } if (!p) { tRow("z", "I couldn't hear words in that. Try again a little closer."); return; }
     const takes = (await tGet(z.key + "~n")) || 0; await tPut(z.key, p.blob); await tPut(z.key + "~raw", blob); await tPut(z.key + "~n", takes + 1); ownerKeys.add(z.key);
@@ -366,7 +366,14 @@ async function recVoice(btn, done) { if (recStop) return recStop(); let stream;
       if (blob.size < 2000) { tRow("z", "I didn't hear you. Move closer and tap 🎙 again."); return; } done(blob, (Date.now() - t0) / 1000); }; mr.stop(); };
   mr.start(); }
 // start a teaching chat in Tagalog or Indonesian: the helper greets you, you read its reply, then keep talking
-function teachChat(lg) { const ci = CONV.findIndex((c) => c.lang === lg); start(ci); goLive(); teachMode = true; const g = CONV[ci].msgs[0];
+// can this page record sound? (the Claude app blocks it; Chrome allows it) — asked once
+let canRec = null; async function probeRec() { if (canRec !== null) return canRec; try { const st = await navigator.mediaDevices.getUserMedia({ audio: true }); st.getTracks().forEach((t) => t.stop()); canRec = true; } catch { canRec = false; } return canRec; }
+function chromeCard(lg) { const box = document.createElement("div"); box.className = "readme"; const a = document.createElement("a"); a.className = "btn pri"; a.href = SITE; a.target = "_blank"; a.rel = "noopener";
+  a.textContent = lg === "id" ? "🌐 Buka di Chrome untuk mengajari saya dengan suara" : "🌐 Buksan sa Chrome para turuan ako gamit ang boses"; box.append(a); $("log").append(box); $("log").scrollTop = $("log").scrollHeight; }
+async function teachChat(lg) { const ci = CONV.findIndex((c) => c.lang === lg); start(ci); goLive(); $("typ")?.remove(); const g = CONV[ci].msgs[0];
+  teachMode = await probeRec();
+  if (!teachMode) { const z0 = { who: "z", text: lg === "id" ? "Di aplikasi ini saya tidak bisa merekam suara Anda, jadi saya belum bisa meniru Anda. Buka di Chrome untuk mengajari saya. Di sini kita tetap bisa mengobrol." : "Dito sa app na ito, hindi ko ma-record ang boses mo, kaya hindi pa kita magaya. Buksan ito sa Chrome para turuan ako. Dito, puwede pa rin tayong mag-usap.", en: lg === "id" ? "In this app I can't record your voice, so I can't copy you yet. Open it in Chrome to teach me. We can still chat here." : "In this app I can't record your voice, so I can't copy you yet. Open it in Chrome to teach me. We can still chat here." };
+    liveMsgs.push(z0); bubble(z0, liveMsgs.length - 1, liveC, liveMsgs); chromeCard(lg); }
   liveSay({ who: "z", text: g.text, chips: g.chips, audio: g.audio, audioEn: g.audioEn, en: g.en, key: g.key });
   $("hstat").textContent = lg === "tl" ? "Turuan mo ako · magsalita o mag-type sa Tagalog" : "Ajari saya · bicara atau ketik dalam Bahasa Indonesia"; }
 // 🎤 understanding your voice: the page's dictation where offered, else the browser's speech recognition

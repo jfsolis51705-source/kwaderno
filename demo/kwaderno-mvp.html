@@ -94,6 +94,23 @@ nav.tabs a[aria-current="page"] { background: var(--accent-soft); color: var(--a
 nav.bottom { display: none; }
 .lockwait #app { visibility: hidden; }
 #liveScan { position: fixed; inset: 0; z-index: 70; background: #000; display: grid; grid-template-rows: 1fr auto; }
+.bscan [hidden] { display: none !important; }
+#liveScan.bscan { display: flex; flex-direction: column; gap: 8px; padding: max(12px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom)); background: #07131a; color: #e6f6f8; overflow: auto; }
+.bscan .bs-head { text-align: center; line-height: 1.1; } .bscan .bs-head b { letter-spacing: .14em; } .bscan .bs-head small { display: block; color: #8fd3ff; font-size: 11px; }
+.bscan .bs-last { margin: 0; text-align: center; font-size: 14px; color: #cfe; }
+.bscan .bs-list { flex: 1; min-height: 160px; display: flex; flex-direction: column; border: 1px solid #1d4a55; border-radius: 12px; background: #0b1d24; overflow: hidden; }
+.bscan .bs-th, .bscan .bs-total { display: flex; justify-content: space-between; padding: 8px 12px; font: 600 12px ui-monospace, monospace; letter-spacing: .1em; color: #7fd6e0; }
+.bscan .bs-th { border-bottom: 1px dashed #1d4a55; } .bscan .bs-total { border-top: 1px dashed #1d4a55; align-items: center; } .bscan .bs-total b { font-size: 26px; color: #6ff3ff; }
+.bscan .bs-rows { flex: 1; overflow: auto; } .bscan .bs-empty { text-align: center; color: #7a9aa3; margin: 16px; }
+.bscan .bs-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #12323b; }
+.bscan .bs-row.new { background: #0f3a3a; box-shadow: inset 4px 0 #35e07a; } .bscan .bs-row small { display: block; color: #8fb9c2; font: 11px ui-monospace, monospace; } .bscan .bs-q { color: #6ff3ff; font-weight: 800; }
+.bscan .bs-cam { height: 0; overflow: hidden; border-radius: 12px; transition: height .2s; } .bscan .bs-cam.on { height: 34vh; } .bscan .bs-cam video { width: 100%; height: 100%; object-fit: cover; }
+.bscan .bs-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .bscan .btn { background: #0d2830; color: #e6f6f8; border-color: #1d4a55; }
+.bscan .bs-undo:not(:disabled) { border-color: #a34; background: #2a1016; } .bscan .bs-send { background: #5b5bf0; border-color: #5b5bf0; color: #fff; font-weight: 700; }
+.bscan .bs-status { text-align: center; font-size: 13px; color: #9cc; }
+.bscan .bs-ring { position: fixed; left: 50%; top: 50%; width: 230px; height: 230px; margin: -115px 0 0 -115px; border-radius: 50%; display: grid; place-content: center; text-align: center; gap: 2px; background: radial-gradient(circle, #0b2a30 55%, #07131a); border: 3px solid #2fd4e0; box-shadow: 0 0 40px #2fd4e0aa; pointer-events: none; }
+.bscan .bs-ring b { font-size: 54px; color: #eaffff; } .bscan .bs-ring span { font-weight: 700; padding: 0 18px; } .bscan .bs-ring small { font: 12px ui-monospace, monospace; color: #8fd3ff; }
+.bscan .bs-ring.go { animation: bsPop .9s ease-out; } @keyframes bsPop { 0% { transform: scale(.6); opacity: 0 } 15% { transform: scale(1.05); opacity: 1 } 75% { opacity: 1 } 100% { transform: scale(1); opacity: 0 } }
 #liveScan video { width: 100%; height: 100%; object-fit: cover; }
 #liveScan .vf { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 #liveScan .frame { position: relative; width: min(80vw, 440px); aspect-ratio: 1.45 / 1; border-radius: 14px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.55); }
@@ -1512,40 +1529,71 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
    */
   // ---------- live scanner (camera view with a rectangle) — only where the page may use the camera ----------
   const liveCameraAllowed = () => { try { const pp = document.permissionsPolicy || document.featurePolicy; return !!(navigator.mediaDevices?.getUserMedia && pp?.allowsFeature?.("camera")); } catch { return false; } };
-  /** Opens the camera full screen with a scan rectangle; reads what is inside the rectangle several times a second. */
-  function liveScan(title) {
+  /** The KELSON scanner, as it was: camera hidden (tap Show camera to see it), keeps scanning, a big +1 for each item,
+   *  a list with names and counts, then "Send N to KELSON". opts.batch → resolves an array of codes (repeats = quantity);
+   *  otherwise it closes on the first code and resolves that code. "__type__" = type the number, "__photo__" = camera refused. */
+  function liveScan(title, opts = {}) {
     return new Promise((resolve) => {
-      let stream = null, stopped = false, timer = null, busy = false;
+      const batch = !!opts.batch;
+      let stream = null, stopped = false, timer = null, busy = false, pass = 0, camShown = false;
+      const items = [], hist = [], seenAt = new Map();
       const video = h("video", { playsinline: true, muted: true, autoplay: true }); video.muted = true;
-      const frame = h("div", { class: "frame" }, h("i"), h("i"), h("i"), h("i"), h("b"));
-      const hint = h("p", { text: L("Itapat ang barcode o QR code sa loob ng kahon", "Fit the barcode or QR code inside the box") });
-      const end = (code) => { if (stopped) return; stopped = true; clearTimeout(timer); stream?.getTracks().forEach((t) => t.stop()); box.remove(); resolve(code); };
-      const box = h("div", { id: "liveScan", role: "dialog", "aria-modal": "true", "aria-label": title || L("Scanner", "Scanner") },
-        h("div", { style: "position:relative;overflow:hidden" }, video, h("div", { class: "vf" }, frame, hint)),
-        h("div", { class: "bar" }, h("button", { class: "btn", onclick: () => end(null) }, L("Kanselahin", "Cancel")), h("button", { class: "btn", onclick: () => end("__type__") }, L("I-type ang numero", "Type the number"))));
-      document.body.append(box);
+      const camBox = h("div", { class: "bs-cam" }, video);
+      const last = h("p", { class: "bs-last", text: L("Itapat ang likod ng phone sa barcode", "Point the back of the phone at a barcode") });
+      const rows = h("div", { class: "bs-rows" }), total = h("div", { class: "bs-total" });
+      const status = h("div", { class: "bs-status", role: "status", text: L("Binubuksan ang camera…", "Starting camera…") });
+      const ring = h("div", { class: "bs-ring", hidden: true });
+      const undoBtn = h("button", { class: "btn bs-undo", disabled: true, onclick: () => { const c = hist.pop(); if (!c) return; const it = items.find((x) => x.code === c); if (it && --it.qty <= 0) items.splice(items.indexOf(it), 1); draw(); } });
+      const camBtn = h("button", { class: "btn", onclick: () => { camShown = !camShown; camBox.classList.toggle("on", camShown); camBtn.textContent = camShown ? L("🙈 Itago ang camera", "🙈 Hide camera") : L("👁 Ipakita ang camera", "👁 Show camera"); } }, L("👁 Ipakita ang camera", "👁 Show camera"));
+      const sendBtn = h("button", { class: "btn primary bs-send", hidden: true, onclick: () => end(hist.slice()) });
+      const end = (v) => { if (stopped) return; stopped = true; clearTimeout(timer); stream?.getTracks().forEach((t) => t.stop()); box.remove(); resolve(v); };
+      const nameOf = (it) => it.name || (/^\d+$/.test(it.code) ? (it.code.length === 13 ? "EAN-13" : it.code.length === 12 ? "UPC-A" : it.code.length === 8 ? "EAN-8" : L("Barcode", "Barcode")) : "QR");
+      function draw() {
+        const n = hist.length, top = items[0];
+        rows.replaceChildren(...(items.length ? items.map((it, k) => h("div", { class: "bs-row" + (k === 0 ? " new" : "") }, h("div", {}, h("b", { text: nameOf(it) }), h("small", { text: it.code })), h("span", { class: "bs-q", text: "×" + it.qty })))
+          : [h("p", { class: "bs-empty", text: L("Wala pang na-scan — mag-scan ng barcode", "No items yet — scan a barcode") })]));
+        total.replaceChildren(h("span", { text: L(`KABUUAN · ${items.length} PRODUKTO`, `TOTAL · ${items.length} PRODUCT${items.length === 1 ? "" : "S"}`) }), h("b", { text: String(n) }));
+        last.textContent = top ? L("Huli: ", "Last: ") + nameOf(top) : L("Itapat ang likod ng phone sa barcode", "Point the back of the phone at a barcode");
+        undoBtn.disabled = !n; undoBtn.textContent = n ? L("↶ Alisin ang huling scan", "↶ Remove last scan") + ` (${nameOf(items.find((x) => x.code === hist[n - 1]) || { code: hist[n - 1] })})` : L("↶ Alisin ang huling scan", "↶ Remove last scan");
+        sendBtn.hidden = !batch || !n; sendBtn.textContent = L(`Ipadala ang ${n} sa KELSON`, `Send ${n} to KELSON`);
+      }
+      function got(code) {
+        const now = Date.now(); if (now - (seenAt.get(code) || 0) < 1600) { seenAt.set(code, now); return; } seenAt.set(code, now);
+        scanBeep(true);
+        let it = items.find((x) => x.code === code);
+        if (it) { it.qty++; items.splice(items.indexOf(it), 1); items.unshift(it); }
+        else { const p = byBarcode(code); it = { code, qty: 1, name: p?.name || "" }; items.unshift(it);
+          if (!it.name) gs1Lookup(code).then((g) => { if (g && !it.name) { it.name = g.full || g.name; draw(); } }).catch(() => {}); }
+        hist.push(code); draw();
+        ring.replaceChildren(h("b", { text: "+1" }), h("span", { text: nameOf(it) }), h("small", { text: `${code}` }), h("small", { text: `×${it.qty} · ${hist.length} ${L("item", "items")}` }));
+        ring.hidden = false; ring.classList.remove("go"); void ring.offsetWidth; ring.classList.add("go"); clearTimeout(ring._t); ring._t = setTimeout(() => (ring.hidden = true), 900);
+        if (!batch) setTimeout(() => end(code), 450);
+      }
+      const box = h("div", { id: "liveScan", class: "bscan", role: "dialog", "aria-modal": "true", "aria-label": title || L("Scanner", "Scanner") },
+        h("div", { class: "bs-head" }, h("b", { text: "SCAN" }), h("small", { text: "→ KELSON" })), last,
+        h("div", { class: "bs-list" }, h("div", { class: "bs-th" }, h("span", { text: L("PANINDA", "ITEM") }), h("span", { text: "QTY" })), rows, total),
+        camBox, undoBtn, h("div", { class: "bs-two" }, camBtn, h("button", { class: "btn", onclick: () => end("__type__") }, L("⌨ I-type ang numero", "⌨ Type the number"))),
+        sendBtn, status, h("button", { class: "btn", onclick: () => end(batch && hist.length ? hist.slice() : null) }, batch && false ? "" : L("Kanselahin", "Cancel")), ring);
+      draw(); document.body.append(box);
       const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
-      let det = null, ZX = null, reader = null, pass = true;
+      let det = null, ZX = null, reader = null;
       const tick = async () => {
         if (stopped) return;
         if (!busy && video.videoWidth) {
           busy = true;
           try {
-            // map the on-screen rectangle to the camera picture (the video fills the screen, cropped like object-fit: cover)
-            const vr = video.getBoundingClientRect(), fr = frame.getBoundingClientRect();
-            const sc = Math.max(vr.width / video.videoWidth, vr.height / video.videoHeight), ox = (vr.width - video.videoWidth * sc) / 2, oy = (vr.height - video.videoHeight * sc) / 2;
-            let sx = (fr.left - vr.left - ox) / sc, sy = (fr.top - vr.top - oy) / sc, sw = fr.width / sc, sh = fr.height / sc;
-            // every other frame: the whole width of the picture across the box, for a barcode held close that sticks out past the box
-            if ((pass = !pass)) { const cy = sy + sh / 2; sh = Math.min(video.videoHeight, sh * 1.3); sy = Math.max(0, cy - sh / 2); sx = 0; sw = video.videoWidth; }
-            const k = Math.min(2, 1100 / sw); c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+            // the camera is hidden, so read the whole middle of the picture; every other frame the full picture
+            const vw = video.videoWidth, vh = video.videoHeight, full = (pass = (pass + 1) % 2) === 0;
+            const sx = full ? 0 : vw * 0.05, sy = full ? 0 : vh * 0.2, sw = full ? vw : vw * 0.9, sh = full ? vh : vh * 0.6;
+            const k = Math.min(1.5, 1100 / sw); c.width = Math.round(sw * k); c.height = Math.round(sh * k);
             g.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
             let code = null;
             if (det) { try { const r = await det.detect(c); code = r.map((x) => (x.rawValue || "").trim()).find((v) => v && eanOk(v)) || null; } catch { det = null; } }
-            if (!code && reader) { for (const Bin of [ZX.HybridBinarizer, ZX.GlobalHistogramBinarizer]) { try { const t = reader.decode(new ZX.BinaryBitmap(new Bin(new ZX.HTMLCanvasElementLuminanceSource(c)))).getText().trim(); if (t && eanOk(t)) { code = t; break; } } catch { /* keep looking */ } finally { reader.reset(); } } }
-            if (code) { frame.classList.add("hit"); scanBeep(true); setTimeout(() => end(code), 350); return; }
+            if (!code && reader) { for (const Bin of [ZX.HybridBinarizer, ZX.GlobalHistogramBinarizer]) { try { const t = reader.decode(new ZX.BinaryBitmap(new Bin(new ZX.HTMLCanvasElementLuminanceSource(c)))).getText().trim(); if (t && eanOk(t)) { code = t; break; } } catch { /* nothing here */ } } }
+            if (code) got(code);
           } catch { /* next frame */ } finally { busy = false; }
         }
-        timer = setTimeout(tick, 220);
+        if (!stopped) timer = setTimeout(tick, 200);
       };
       (async () => {
         try {
@@ -1553,7 +1601,8 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
           if (stopped) { stream.getTracks().forEach((t) => t.stop()); return; }
           video.srcObject = stream; await video.play().catch(() => {});
           try { const f = (await BarcodeDetector.getSupportedFormats()).filter((x) => BC_FORMATS.includes(x)); if (f.length) det = new BarcodeDetector({ formats: f }); } catch { det = null; }
-          try { ZX = await loadZxing(); const hints = new Map(); hints.set(ZX.DecodeHintType.TRY_HARDER, true); reader = new ZX.MultiFormatReader(); reader.setHints(hints); } catch { if (!det) hint.textContent = L("Hindi ma-load ang barcode reader — i-type ang numero.", "The barcode reader couldn't load — type the number."); }
+          try { ZX = await loadZxing(); const hints = new Map(); hints.set(ZX.DecodeHintType.TRY_HARDER, true); reader = new ZX.MultiFormatReader(); reader.setHints(hints); } catch { /* the phone's own reader only */ }
+          status.textContent = det || reader ? (det ? L("Nag-i-scan… (mabilis na reader)", "Scanning… (fast reader)") : L("Nag-i-scan…", "Scanning…")) : L("Hindi ma-load ang barcode reader — i-type ang numero.", "The barcode reader couldn't load — type the number.");
           tick();
         } catch { end("__photo__"); } // camera refused here: fall back to taking a photo
       })();
@@ -1635,8 +1684,16 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   /** The big middle button: straight to Sell and the scanner; every code read goes into the sale. */
   async function quickScan() {
     if (view !== "sell") go("sell");
-    const code = liveCameraAllowed() ? await liveScan(L("Mabilis na scan", "Quick scan")) : await externalScan(L("Mabilis na scan", "Quick scan"));
+    const code = liveCameraAllowed() ? await liveScan(L("Mabilis na scan", "Quick scan"), { batch: true }) : await externalScan(L("Mabilis na scan", "Quick scan"));
     if (code === "__type__" || code === "__photo__") { const c = await scanBarcode({ ask: true }); if (c) incomingCode(c, "sell"); return; }
+    if (Array.isArray(code)) { // the whole list: known items straight into the sale, then each new barcode one at a time
+      const fresh = [];
+      for (const c of code) { const p = byBarcode(c); if (p) addToCart(p); else if (!fresh.includes(c)) fresh.push(c); }
+      const known = code.length - code.filter((c) => fresh.includes(c)).length;
+      if (known) { toast(L(`${known} na-scan · nasa benta na`, `${known} scanned · added to the sale`)); render(); }
+      for (const c of fresh) { const n = code.filter((x) => x === c).length; await new Promise((r) => { unknownBarcode(c, (np) => { for (let k = 0; k < n; k++) addToCart(np); render(); }); dlg.addEventListener("close", r, { once: true }); }); }
+      return;
+    }
     if (code) incomingCode(code, "sell");
   }
   /** A code from outside: the scanner tab, a Bluetooth/USB scanner, or a #scan- link. */

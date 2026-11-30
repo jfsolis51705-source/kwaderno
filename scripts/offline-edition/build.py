@@ -21,6 +21,8 @@ cp(os.path.join(ROOT, "vendor/tensorflow-tfjs-4.22.0/tf.min.js"), "tf/tf.min.js"
 for f in ["tesseract.min.js", "worker.min.js", "core/tesseract-core-lstm.wasm.js", "core/tesseract-core-simd-lstm.wasm.js"]:
     cp(os.path.join(ROOT, "vendor/tesseract-5.1.1", f), "ocr/" + f)
 cp(os.path.join(ROOT, "vendor/tesseract-5.1.1/lang/eng.traineddata.gz"), "cdn/@tesseract.js-data/eng@1.0.0/4.0.0_best_int/eng.traineddata.gz")
+cp(os.path.join(ROOT, "vendor/zxing-0.21.3/zxing-library-0.21.3.min.js"), "cdn/@zxing/library@0.21.3/umd/index.min.js")  # the barcode reader, kept beside the app
+cp(os.path.join(ROOT, "vendor/zxing-0.21.3/zxing-library.LICENSE"), "cdn/@zxing/library@0.21.3/LICENSE")
 for cc in ["ph", "id"]: cp(os.path.join(ROOT, f"demo/gs1/{cc}.json"), f"gs1/{cc}.json")
 for f in ["kelson-meaning.json", "kelson-owner.json"]: cp(os.path.join(ai_dir, f), "ai/" + f)
 seed = {}

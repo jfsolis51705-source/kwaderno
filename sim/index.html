@@ -91,7 +91,6 @@ h1{font-weight:800;font-size:clamp(30px,4.4vw,46px);line-height:1.05;letter-spac
   </div>
 </div>
 <script src="data.js"></script>
-<script src="teach.js"></script>
 <script>
 {
 const $ = (id) => document.getElementById(id);
@@ -119,9 +118,8 @@ function speakNative(m, v, then) { const my = playToken; let done = false; const
   let wi = 0; u.onboundary = (e) => { if (e.name && e.name !== "word") return; wi++; words.forEach((w, i) => w.classList.toggle("lit", i < wi)); };
   u.onend = () => fin(true); u.onerror = () => fin(false); el?.classList.add("speaking"); speechSynthesis.cancel(); speechSynthesis.speak(u); }
 async function playVoice(m, then) { stopVoice(); try { speechSynthesis.cancel(); } catch {}
-  const own = voiceOn && m.key ? (ownerKeys.has(m.key + "~copy") ? await tGet(m.key + "~copy") : ownerKeys.has(m.key) ? await tGet(m.key) : null) : null; // the owner taught this reply: the system's copy of their reading, else their own reading
-  const lg = lineLang(m); if (!own && voiceOn && lg !== "en" && nativeV[lg]) return speakNative(m, nativeV[lg], then);
-  const url = own ? URL.createObjectURL(own) : lg !== "en" && m.audioEn ? m.audioEn : m.audio; // no native voice on this phone: the reply is spoken in English
+  const lg = lineLang(m); if (voiceOn && lg !== "en" && nativeV[lg]) return speakNative(m, nativeV[lg], then);
+  const url = lg !== "en" && m.audioEn ? m.audioEn : m.audio; // no native voice on this phone: the reply is spoken in English
   if (voiceOn && !url && m.en !== undefined && "speechSynthesis" in window) { const u = new SpeechSynthesisUtterance(m.en); u.lang = "en-US"; u.onend = () => then && then(true); speechSynthesis.speak(u); return; }
   if (!voiceOn || !url || !unlocked || !AC) return then && then(false); const my = playToken; let done = false;
   const fin = (ok) => { if (done || my !== playToken) return; done = true; clearInterval(karaoke); bubbleOf(m)?.classList.remove("speaking"); then && then(ok); };
@@ -138,9 +136,7 @@ function list() {
     const a = document.createElement("span"); a.className = "av"; av(a, c, 36); const t = document.createElement("span"); const n = document.createElement("b"); n.textContent = c.title; const s = document.createElement("small"); s.textContent = `${c.name} · ${TL[c.id] || ""} · ${c.lang === "tl" ? "Tagalog" : c.lang === "id" ? "Bahasa Indonesia" : "English"}`; t.append(n, s); b.append(a, t);
     b.onclick = () => start(i); $("list").append(b); });
 
-  for (const [lg, name, sub] of [["tl", "Teach by chatting · Tagalog", "You talk in Tagalog, it replies in Tagalog, you read the reply, it learns your voice."], ["id", "Teach by chatting · Indonesia", "Talk in Bahasa Indonesia, read its reply, it learns your voice."]]) {
-    const cb = document.createElement("button"); cb.className = "sc"; cb.id = "teachChat-" + lg; cb.setAttribute("role", "listitem"); const ca = document.createElement("span"); ca.className = "av"; ca.textContent = "🎓"; ca.style.cssText = "width:36px;height:36px;font-size:20px;background:#3f8f56";
-    const ct = document.createElement("span"); const cbb = document.createElement("b"); cbb.textContent = name; const cs = document.createElement("small"); cs.textContent = sub; ct.append(cbb, cs); cb.append(ca, ct); cb.onclick = () => { unlock(); teachChat(lg); }; $("list").append(cb); }
+
 }
 function bubble(m, k, c, msgs) {
   const log = $("log"), next = msgs[k + 1], end = !next || next.who !== m.who, row = document.createElement("div");
@@ -160,8 +156,7 @@ function bubble(m, k, c, msgs) {
 }
 // which voice reads each reply, and how close to a native speaker it is
 const SIGN_VOICE = { "♈": "male", "♌": "male", "♐": "male", "♊": "male", "♎": "male", "♒": "male" };
-function voiceInfo(m, c) { const lg0 = lineLang(m); if (m.key && ownerKeys.has(m.key + "~copy")) return { label: `🔊 ${lg0 === "id" ? "Indonesian" : "Tagalog"} voice · copies how you read it`, note: "The helper's own voice, re-timed to follow your reading.", q: "native" };
-  if (m.key && ownerKeys.has(m.key)) return { label: "🔊 your voice · learned from you", note: "You read this reply.", q: "native" }; if (lg0 !== "en" && !nativeV[lg0] && m.audioEn) return { label: `🔊 English voice · ${lg0 === "tl" ? "Tagalog" : "Indonesian"} voice when your phone has one`, note: "Spoken in English until this phone has a native " + (lg0 === "tl" ? "Filipino" : "Indonesian") + " voice.", q: "native" }; if (lg0 !== "en" && nativeV[lg0]) return { label: `🔊 your phone's ${lg0 === "tl" ? "Filipino" : "Indonesian"} voice · native`, note: "Native voice installed on this phone.", q: "native" }; const tg = /\b(ang|ng|mga|ako|mo|sa|na|po)\b/i.test(m.text), id = /\b(yang|dan|tidak|saya|anda|ini|itu|ada|untuk)\b/i.test(m.text), g = SIGN_VOICE[c.logo.t] || "female";
+function voiceInfo(m, c) { const lg0 = lineLang(m);  if (lg0 !== "en" && !nativeV[lg0] && m.audioEn) return { label: `🔊 English voice · ${lg0 === "tl" ? "Tagalog" : "Indonesian"} voice when your phone has one`, note: "Spoken in English until this phone has a native " + (lg0 === "tl" ? "Filipino" : "Indonesian") + " voice.", q: "native" }; if (lg0 !== "en" && nativeV[lg0]) return { label: `🔊 your phone's ${lg0 === "tl" ? "Filipino" : "Indonesian"} voice · native`, note: "Native voice installed on this phone.", q: "native" }; const tg = /\b(ang|ng|mga|ako|mo|sa|na|po)\b/i.test(m.text), id = /\b(yang|dan|tidak|saya|anda|ini|itu|ada|untuk)\b/i.test(m.text), g = SIGN_VOICE[c.logo.t] || "female";
   if (id) return { label: `🔊 ${g} voice · Bahasa Indonesia · close to native`, note: "Read with Indonesian pronunciation rules. Not yet a native Indonesian voice.", q: "close" };
   if (tg) return { label: `🔊 ${g} voice · Tagalog · close to native`, note: "Read with KELSON’s Tagalog pronouncer: Tagalog sounds, stress dictionary and question tone. Not yet a native Filipino voice.", q: "close" };
   return { label: `🔊 ${g} voice · English · native`, note: "Native English voice.", q: "native" }; }
@@ -185,79 +180,8 @@ $("fast").onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 0.6 : 1; $("
 $("all").onclick = () => { stopVoice(); showAll(); };
 $("voice").onclick = () => { unlocked = true; voiceOn = !voiceOn; if (!voiceOn) stopVoice(); $("voice").textContent = voiceOn ? "🔊 Voice on" : "🔇 Voice off"; $("voice").setAttribute("aria-pressed", String(voiceOn)); };
 $("stopv").onclick = () => { stopVoice(); };
-{ const sv = document.createElement("button"); sv.className = "btn"; sv.id = "tSave"; sv.textContent = "💾 Save what I taught"; sv.onclick = () => { if (!live) { const ci = CONV.findIndex((c) => c.lang === "tl"); start(ci); goLive(); } tExport(); }; $("stopv").after(sv); }
-$("fxv").onclick = () => { fx = !fx; $("fxv").textContent = fx ? "🤖 Command voice: on" : "🤖 Command voice: off"; $("fxv").setAttribute("aria-pressed", String(fx)); };
 
-// ---------- 🎙 Teach test: the system reads a Tagalog / Indonesian line, you read it, it answers in English and copies your pronunciation.
-// Everything stays in this browser (recordings in IndexedDB). "Save teaching file" exports it for KELSON's offline voice builder:
-// the stress you mark goes into the pronouncer, so every new recording says those words your way. More readings → more it learns.
-// "Read my replies": every Tagalog / Indonesian reply as plain text; the owner reads it and that recording becomes the reply's voice
-CONV.forEach((c) => c.msgs.forEach((m, k) => { m.key = `r-${c.id}-${k}`; }));
-const UNSURE = { tl: { key: "r-live-unsure-tl", text: "Pasensya, hindi ko pa alam ang sagot diyan. Subukan ang isa sa mga ito:" }, id: { key: "r-live-unsure-id", text: "Maaf, saya belum tahu jawabannya. Coba salah satu ini:" } };
-for (const lg of ["tl", "id"]) TEACH[lg + "r"] = [...CONV.filter((c) => c.lang === lg).flatMap((c) => c.msgs.filter((m) => m.who === "z").map((m) => ({ t: c.title, say: m.text, en: m.en || "", plain: true, key: m.key, audio: m.audio, audioEn: m.audioEn }))),
-  { t: "When it doesn't know", say: UNSURE[lg].text, en: "Sorry, I don't know that one yet. Try one of these.", plain: true, key: UNSURE[lg].key }];
-let ownerKeys = new Set(); const tKey = () => TEACH[T.lg][T.i]?.key || `${T.lg}-${T.i}`;
-let T = { lg: "tl", i: 0, rec: null }; const SITE = "https://jfsolis51705-source.github.io/kwaderno/sim/";
-const tdb = () => new Promise((res, rej) => { const r = indexedDB.open("kw-teach", 1); r.onupgradeneeded = () => r.result.createObjectStore("takes"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-async function tGet(k) { try { const db = await tdb(); return await new Promise((res) => { const q = db.transaction("takes").objectStore("takes").get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch { return null; } }
-async function tPut(k, v) { try { const db = await tdb(); await new Promise((res) => { const t = db.transaction("takes", "readwrite"); t.objectStore("takes").put(v, k); t.oncomplete = res; t.onerror = res; }); } catch {} }
-async function tKeys() { try { const db = await tdb(); return await new Promise((res) => { const q = db.transaction("takes").objectStore("takes").getAllKeys(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); }); } catch { return []; } }
-const tStress = () => { try { return JSON.parse(localStorage.getItem("kw-teach-stress") || "{}"); } catch { return {}; } };
-function tSetStress(lg, w, k) { const s0 = tStress(); (s0[lg] = s0[lg] || {})[w.toLowerCase()] = { k, at: Date.now() }; try { localStorage.setItem("kw-teach-stress", JSON.stringify(s0)); } catch {} }
-async function tStatus() { const keys = await tKeys(); ownerKeys = new Set(keys); const st = tStress(), mine = new Set(TEACH[T.lg].map((d, i) => d.key || `${T.lg}-${i}`)), n = keys.filter((k) => mine.has(k)).length, w = Object.keys(st[T.lg] || {}).length;
-  $("hstat").textContent = T.lg.endsWith("r") ? `Read ${n}/${TEACH[T.lg].length} replies in your voice · learns offline` : `Taught ${n}/${TEACH[T.lg].length} lines · ${w} words marked · learns offline`; }
-tKeys().then((k) => { ownerKeys = new Set(k); });
-function tRow(who, el) { const row = document.createElement("div"); row.className = "row " + (who === "me" ? "me" : "bot end"); if (who !== "me") { const a = document.createElement("span"); a.className = "av"; a.textContent = "🎙"; a.style.cssText = "width:28px;height:28px;font-size:15px;background:#0e7c86"; row.append(a); }
-  const b = document.createElement("div"); b.className = "msg"; if (typeof el === "string") b.textContent = el; else b.append(el); row.append(b); $("log").append(row); $("log").scrollTop = $("log").scrollHeight; return b; }
-function tTag(text) { const t = document.createElement("div"); t.className = "vtag"; t.textContent = text; $("log").append(t); }
-async function tPlayUrl(url, viaFx, rate = 1) { stopVoice(); unlock(); if (!AC) return; const my = playToken; try { const buf = await getBuf(url); if (my !== playToken) return; const s0 = AC.createBufferSource(); s0.buffer = buf; s0.playbackRate.value = rate;
-    const was = fx; fx = !!viaFx; s0.connect(chain(AC.destination)); fx = was; src0 = s0; await new Promise((r) => { s0.onended = r; s0.start(); }); } catch {} }
-function tLine(d) { const st = (tStress()[T.lg]) || {}, p = document.createElement("span");
-  d.w.forEach(([w, syl, k0], wi) => { const k = st[w.toLowerCase()]?.k ?? k0, ws = document.createElement("span"); ws.style.cssText = "display:inline-block;margin-right:.35em";
-    syl.forEach((sy, si) => { const b = document.createElement("span"); b.className = "syl"; b.textContent = sy + (si < syl.length - 1 ? "·" : ""); b.dataset.w = w; b.dataset.k = si;
-      b.style.cssText = "cursor:pointer;border-radius:4px;padding:0 1px;" + (si === k ? "font-weight:800;text-decoration:underline;text-underline-offset:3px" : "opacity:.8");
-      if (syl.length > 1) b.onclick = () => { tSetStress(T.lg, w, si); syl.forEach((_, j) => { const o = ws.children[j]; o.style.fontWeight = j === si ? "800" : ""; o.style.textDecoration = j === si ? "underline" : "none"; o.style.opacity = j === si ? "1" : ".8"; }); tStatus(); };
-      ws.append(b); }); p.append(ws); }); return p; }
-async function tShow() { const d = TEACH[T.lg][T.i]; if (!d) return; const gen = T, key = tKey(), mine = await tGet(key); if (gen !== T) return;
-  tTag(`${T.i + 1}/${TEACH[T.lg].length} · ${d.t}`);
-  if (d.plain) { tRow("z", d.say); tTag(mine ? "🔊 your voice is saved for this reply · read again to replace it" : "📖 read this reply out loud, your own way · it becomes my voice for it"); tRow("z", "Your turn: tap 🎙 Record me and read it."); return; }
-  tRow("z", tLine(d)); tTag(mine ? "🔊 learned from your reading · tap a syllable to change the stress" : `🔊 system voice · ${T.lg === "tl" ? "Tagalog" : "Bahasa Indonesia"} pronouncer · tap a syllable to mark the stress`);
-  if (mine) await tPlayUrl(URL.createObjectURL(mine), true); else await tPlayUrl(`voice/teach-${T.lg}-${T.i}.mp3`);
-  if (gen === T) tRow("z", "Now you read it. Tap 🎙 Record me."); }
-async function tRecord() { if (T.rec) return T.rec(); stopVoice(); let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-  catch { const d = TEACH[T.lg][T.i]; if (d.plain) { if (tHear({ w: (d.say.match(/[A-Za-zÀ-ÿñÑ'-]+/g) || []).map((w) => [w]) }, (t) => t && tRow("z", "To save your voice for this reply, open the simulator in Chrome: " + SITE))) tRow("z", "Listening… read the reply now."); else tRow("z", "I can't reach the microphone here. Open the simulator in Chrome to read to me: " + SITE); return; }
-    if (tHear(d, async (t) => { if (!t) return tRow("z", "I didn't hear you. Tap 🎙 and read again."); await tPlayUrl(`voice/teach-en-${T.lg}-${T.i}.mp3`); tRow("z", "In English: " + d.en); tRow("z", "To let me copy your voice too, open the simulator in Chrome: " + SITE); })) { tRow("z", "Listening… read the line now."); return; }
-    tRow("z", "I can't reach the microphone on this page. Open the simulator in Chrome to read to me: " + SITE); return; }
-  const chunks = [], mr = new MediaRecorder(stream); mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-  const ctx = new (window.AudioContext || window.webkitAudioContext)(), an = ctx.createAnalyser(), buf = new Float32Array(1024); ctx.createMediaStreamSource(stream).connect(an); an.fftSize = 1024;
-  let heard = 0, quiet = 0; const t0 = Date.now(); const vad = setInterval(() => { an.getFloatTimeDomainData(buf); let e = 0; for (const x of buf) e += x * x; const rms = Math.sqrt(e / buf.length); if (rms > 0.02) { heard++; quiet = 0; } else if (heard > 15 && ++quiet > 60) T.rec?.(); if (Date.now() - t0 > 9000) T.rec?.(); }, 20);
-  $("tRec").textContent = "⏹ Done"; $("tRec").classList.add("live");
-  T.rec = () => { T.rec = null; clearInterval(vad); $("tRec").textContent = "🎙 Record me"; $("tRec").classList.remove("live"); mr.onstop = () => { stream.getTracks().forEach((t) => t.stop()); try { ctx.close(); } catch {} tAfter(new Blob(chunks, { type: mr.mimeType || "audio/webm" }), (Date.now() - t0) / 1000); }; mr.stop(); };
-  mr.start(); }
-async function tAfter(blob, secs) { if (blob.size < 2000) { tRow("z", "I didn't hear you. Move closer and tap 🎙 again."); return; }
-  const d = TEACH[T.lg][T.i], key = tKey(); await tPut(key, blob); ownerKeys.add(key); const url = URL.createObjectURL(blob);
-  const me = tRow("me", `🎤 my reading · ${secs.toFixed(1)} s  ▶`); me.style.cursor = "pointer"; me.onclick = () => tPlayUrl(url);
-  if (d.plain) { tRow("z", "Got it. In the chat, this reply now speaks in your voice."); await tPlayUrl(url); tRow("z", "⏭ Next for the next reply."); tStatus(); return; }
-  await tPlayUrl(`voice/teach-en-${T.lg}-${T.i}.mp3`); tRow("z", "In English: " + d.en);
-  tRow("z", "🔁 My copy of you:"); await tPlayUrl(url, true);
-  tRow("z", "That's how I'll say this line from now on. Tap the syllables you stressed above so I learn the words, then ⏭ Next."); tStatus(); }
-async function tExport() { const keys = await tKeys(), audio = {};
-  for (const k of keys) { const b = await tGet(k); if (b instanceof Blob && !k.endsWith("~raw")) audio[k] = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); }
-  const file = { kind: "kelson-teach", version: 1, at: new Date().toISOString(), lines: TEACH, stress: tStress(), audio };
-  const data = JSON.stringify(file), dl = await (window.claude?.use?.("downloads") ?? Promise.resolve(null)).catch(() => null);
-  if (dl) { try { await dl.save({ filename: "kelson-teach.json", data }); } catch { tRow("z", "Saving was cancelled."); return; } }
-  else { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type: "application/json" })); a.download = "kelson-teach.json"; document.body.append(a); a.click(); a.remove(); }
-  tRow("z", `Saved ${keys.length} readings and your stress marks to kelson-teach.json. KELSON's voice builder learns from it offline.`); }
-function startTeach(lg) { live = false; clearTimeout(timer); stopVoice(); playing = false; $("play").textContent = "▶ Play"; cur = -1; T = { lg, i: 0, rec: null }; list();
-  $("log").innerHTML = ""; $("hav").textContent = "🎙"; $("hav").style.background = "#0e7c86"; $("hname").textContent = "Teach test · " + (lg.startsWith("tl") ? "Tagalog" : "Bahasa Indonesia");
-  const chips = $("chips"); chips.innerHTML = ""; [["tlr", "📖 Read my Tagalog replies"], ["idr", "📖 Read my Indonesian replies"], ["tl", "Tagalog drills"], ["id", "Indonesian drills"]].forEach(([k, n]) => { const c = document.createElement("button"); c.className = "chip"; c.textContent = (k === lg ? "✓ " : "") + n; c.onclick = () => startTeach(k); chips.append(c); });
-  $("inp").hidden = true; let bar = $("tBar"); if (!bar) { bar = document.createElement("div"); bar.id = "tBar"; bar.className = "tbar"; $("inp").after(bar); }
-  bar.hidden = false; bar.innerHTML = ""; const btn = (id, t, fn) => { const b = document.createElement("button"); b.className = "btn" + (id === "tRec" ? " pri" : ""); b.id = id; b.textContent = t; b.onclick = fn; bar.append(b); };
-  btn("tRec", "🎙 Record me", () => { unlock(); tRecord(); }); btn("tSay", "🔊", () => { unlock(); tShowAgain(); }); btn("tNext", "⏭ Next", () => { T.i = (T.i + 1) % TEACH[T.lg].length; tShow(); }); btn("tSave", "💾 Save teaching file", tExport);
-  if (lg.endsWith("r")) tRow("z", `Here are all my ${lg === "tlr" ? "Tagalog" : "Indonesian"} replies, as plain text. Read each one your way: your recording becomes my voice for that reply in the chat.`); else tRow("z", lg === "tl" ? "Let's teach me Tagalog. I read a line, you read it after me. I answer in English, copy you, and learn the stress you mark." : "Let's teach me Bahasa Indonesia. I read a line, you read it after me. I answer in English, copy you, and learn the stress you mark.");
-  tStatus(); tShow(); }
-async function tShowAgain() { const d = TEACH[T.lg][T.i], mine = await tGet(tKey()); if (mine) tPlayUrl(URL.createObjectURL(mine), !d.plain); else if (d.plain) { if (d.audio) tPlayUrl(d.audio); } else tPlayUrl(`voice/teach-${T.lg}-${T.i}.mp3`); }
+$("fxv").onclick = () => { fx = !fx; $("fxv").textContent = fx ? "🤖 Command voice: on" : "🤖 Command voice: off"; $("fxv").setAttribute("aria-pressed", String(fx)); };
 
 // ---------- live chat: type or speak (🎤) and the simulator understands you and answers from its own conversations ----------
 const QA = []; CONV.forEach((c, ci) => c.msgs.forEach((m, k) => { if (m.who === "me" && c.msgs[k + 1]?.who === "z") QA.push({ q: m.text, ci, k: k + 1 }); }));
@@ -273,109 +197,13 @@ function goLive() { if (live) return $("liveIn")?.focus(); live = true; clearTim
   inp.placeholder = liveC.lang === "tl" ? `Itanong kay ${liveC.name}…` : liveC.lang === "id" ? `Tanya ${liveC.name}…` : `Ask ${liveC.name}…`; inp.style.cssText = "all:unset;width:100%;color:var(--ink)";
   inp.onkeydown = (e) => { if (e.key === "Enter") { liveAsk(inp.value); inp.value = ""; } }; f.append(inp); $("hstat").textContent = "Live · type or tap 🎤"; inp.focus(); }
 function liveAsk(q) { q = String(q || "").trim(); if (!q) return; unlock(); stopVoice(); const me = { who: "me", text: q }; liveMsgs.push(me); bubble(me, liveMsgs.length - 1, liveC, liveMsgs);
-  const lastZ = [...liveMsgs].reverse().find((m) => m.who === "z" && m.key); if (lastZ) { const a = new Set(toks(q)), b = toks(lastZ.text); const hit = b.filter((w) => a.has(w)).length;
-    if (b.length >= 3 && hit / b.length >= 0.5) { const tl = lineLang(lastZ) === "tl"; const z = { who: "z", text: tl ? `Ah, binasa mo ang sagot ko (${hit} sa ${b.length} na salita ang narinig ko). Pindutin ang 🎙 "Read it for me" sa ilalim nito para matutunan ko ang boses mo.` : `You read my reply aloud (I caught ${hit} of ${b.length} words). Tap 🎙 "Read it for me" under it so I can learn your voice.`, en: `You read my reply aloud. Tap Read it for me under it so I can learn your voice.` };
-      liveMsgs.push(z); bubble(z, liveMsgs.length - 1, liveC, liveMsgs); playVoice(z); const btns = document.querySelectorAll(".readme .btn"); const lb = btns[btns.length - 1]; lb?.classList.add("pulse"); lb?.scrollIntoView({ block: "center" }); return; } }
   const hit = bestQA(q), lg = guessLang(q); let z, c2 = liveC;
   if (hit && hit.sc >= 0.34) { c2 = CONV[hit.ci]; const src = c2.msgs[hit.k]; z = { who: "z", text: src.text, chips: src.chips, audio: src.audio, audioEn: src.audioEn, en: src.en, key: src.key }; }
   else { const pool = QA.filter((x) => CONV[x.ci].lang === lg).map((x) => x.q).filter((x, i, A) => A.indexOf(x) === i).slice(0, 3);
     z = { who: "z", text: lg === "tl" ? "Pasensya, hindi ko pa alam ang sagot diyan. Subukan ang isa sa mga ito:" : lg === "id" ? "Maaf, saya belum tahu jawabannya. Coba salah satu ini:" : "Sorry, I don't know that one yet. Try one of these:", chips: pool, en: "Sorry, I don't know that one yet. Try one of these.", key: lg !== "en" ? UNSURE[lg].key : undefined }; }
   if (c2 !== liveC) { liveC = c2; av($("hav"), c2, 40); $("hname").textContent = c2.name; }
   typing(liveC); clearTimeout(timer); timer = setTimeout(() => { $("typ")?.remove(); liveSay(z); }, 900); }
-let teachMode = false;
-function liveSay(z) { liveMsgs.push(z); bubble(z, liveMsgs.length - 1, liveC, liveMsgs); const tl = z.key && lineLang(z) !== "en";
-  // teaching loop: a reply it hasn't learned yet waits for YOU to read it aloud, then it answers in its Tagalog voice copying you
-  if (teachMode && tl && !ownerKeys.has(z.key + "~copy")) { const vt = [...$("log").querySelectorAll(".vtag")].pop(); if (vt && /English voice/.test(vt.textContent)) vt.remove(); const b = readBtn(z); const ask = document.createElement("div"); ask.className = "vtag"; ask.textContent = lineLang(z) === "id" ? "🎙 Baca balasan saya dengan suara… saya mendengarkan" : "🎙 Basahin mo nang malakas ang sagot ko… nakikinig ako"; $("log").append(ask); setTimeout(() => b.click(), 700); return; }
-  playVoice(z); if (tl) readBtn(z); }
-// 🎓 teach while chatting: under each Tagalog / Indonesian reply, "Read it for me". The system copies you and plays back what it learned.
-function readBtn(z) { const wrap = document.createElement("div"); wrap.className = "readme"; const b = document.createElement("button"); b.className = "btn"; b.type = "button";
-  const label = () => (b.textContent = ownerKeys.has(z.key) ? "🎙 Read it again (replace my voice)" : "🎙 Read it for me — I'll learn your voice"); label();
-  b.onclick = () => { unlock(); stopVoice(); recVoice(b, async (blob, secs) => {
-    if (!blob) { listen(lineLang(z), (t) => { if (!t) return tRow("z", "I didn't hear you. Tap 🎙 and read again."); const want = toks(z.text), got = new Set(toks(t)), hit = want.filter((w) => got.has(w)).length;
-        tRow("me", "🗣 " + t); tRow("z", lineLang(z) === "id" ? `Saya mengerti ${hit} dari ${want.length} kata. Untuk meniru suara Anda, buka di Chrome.` : `Naintindihan ko ang ${hit} sa ${want.length} na salita. Para magaya ko ang boses mo, buksan sa Chrome.`); chromeCard(lineLang(z)); }) || (tRow("z", "I can't reach the microphone here."), chromeCard(lineLang(z))); return; }
-    const rawUrl = URL.createObjectURL(blob); const me = tRow("me", `🎤 my reading · ${secs.toFixed(1)} s  ▶`); me.style.cursor = "pointer"; me.onclick = () => tPlayUrl(rawUrl);
-    let p = null; try { p = await polish(blob); } catch { p = null; } if (!p) { tRow("z", "I couldn't hear words in that. Try again a little closer."); return; }
-    const takes = (await tGet(z.key + "~n")) || 0; await tPut(z.key, p.blob); await tPut(z.key + "~raw", blob); await tPut(z.key + "~n", takes + 1); ownerKeys.add(z.key);
-    const sysUrl = z.audio; let cp = null; if (sysUrl) { tRow("z", "Copying how you read it…"); try { cp = await mimic(sysUrl, p.blob); } catch { cp = null; } }
-    if (cp) { await tPut(z.key + "~copy", cp.blob); ownerKeys.add(z.key + "~copy"); tRow("z", lineLang(z) === "id" ? "🔁 Suara Indonesia saya, meniru cara Anda membaca:" : "🔁 Ang Tagalog kong boses, ginagaya ang pagbasa mo:"); await tPlayUrl(URL.createObjectURL(cp.blob));
-      tTag(`🗣 copied your timing: ${cp.sysSecs.toFixed(1)} s → ${cp.secs.toFixed(1)} s, your pauses and long syllables · from now on this reply uses it`);
-      if (teachMode) tTag(lineLang(z) === "id" ? "🎤 Sekarang tanya lagi dengan suara" : "🎤 Ngayon, magtanong ulit gamit ang boses"); }
-    else { const url = URL.createObjectURL(p.blob); tRow("z", "🔁 What I learned:"); await tPlayUrl(url, true); tTag("✨ improved: silence cut, hum removed, loudness levelled · this reply now speaks in your voice"); }
-    label(); }); };
-  wrap.append(b); $("log").append(wrap); $("log").scrollTop = $("log").scrollHeight; return b; }
-
-// ✨ improve each reading before it becomes the helper's voice: cut the silence before and after, shorten long pauses,
-// remove low hum, level the loudness to the same target for every reply, soften peaks. Kept as a clean 24 kHz WAV.
-async function polish(blob) { unlock(); const raw = await new Promise((res, rej) => blob.arrayBuffer().then((a) => AC.decodeAudioData(a, res, rej)).catch(rej));
-  const sr = raw.sampleRate, x = new Float32Array(raw.length); for (let c = 0; c < raw.numberOfChannels; c++) { const d = raw.getChannelData(c); for (let i = 0; i < d.length; i++) x[i] += d[i] / raw.numberOfChannels; }
-  let lp = 0; const a0 = Math.exp(-2 * Math.PI * 80 / sr); for (let i = 0; i < x.length; i++) { lp = a0 * lp + (1 - a0) * x[i]; x[i] -= lp; } // high-pass ~80 Hz
-  const F = Math.round(sr * 0.02), nf = Math.floor(x.length / F), rms = new Float32Array(nf); for (let k = 0; k < nf; k++) { let e = 0; for (let i = k * F; i < (k + 1) * F; i++) e += x[i] * x[i]; rms[k] = Math.sqrt(e / F); }
-  const sorted = [...rms].sort((a, b) => a - b), noise = sorted[Math.floor(nf * 0.1)] || 0, loud = sorted[Math.floor(nf * 0.9)] || 0, thr = Math.max(0.006, noise * 2.5, loud * 0.08);
-  const sp = [...rms].map((v) => v > thr); let first = sp.indexOf(true), last = sp.lastIndexOf(true); if (first < 0) return null; first = Math.max(0, first - 3); last = Math.min(nf - 1, last + 8);
-  const keep = []; let run = 0; for (let k = first; k <= last; k++) { if (!sp[k]) { run++; if (run > 12) continue; } else run = 0; keep.push(k); } // pauses longer than 240 ms are shortened
-  const y = new Float32Array(keep.length * F); keep.forEach((k, j) => y.set(x.subarray(k * F, (k + 1) * F), j * F));
-  let e = 0, n = 0; keep.forEach((k, j) => { if (sp[k]) { for (let i = j * F; i < (j + 1) * F; i++) e += y[i] * y[i]; n += F; } }); const g = 0.09 / Math.max(1e-4, Math.sqrt(e / Math.max(1, n)));
-  for (let i = 0; i < y.length; i++) y[i] = Math.tanh(y[i] * g * 1.1) / 1.1; // level + soft peaks
-  for (let i = 0; i < Math.min(240, y.length); i++) { y[i] *= i / 240; y[y.length - 1 - i] *= i / 240; } // tiny fades
-  const step = sr >= 44000 ? 2 : 1, out = new Int16Array(Math.floor(y.length / step)); for (let i = 0; i < out.length; i++) { const v = step === 2 ? (y[2 * i] + y[2 * i + 1]) / 2 : y[i]; out[i] = Math.max(-1, Math.min(1, v)) * 32767; }
-  const osr = sr / step, hdr = new DataView(new ArrayBuffer(44)), w = (o, t) => [...t].forEach((ch, i) => hdr.setUint8(o + i, ch.charCodeAt(0)));
-  w(0, "RIFF"); hdr.setUint32(4, 36 + out.length * 2, true); w(8, "WAVEfmt "); hdr.setUint32(16, 16, true); hdr.setUint16(20, 1, true); hdr.setUint16(22, 1, true); hdr.setUint32(24, osr, true); hdr.setUint32(28, osr * 2, true); hdr.setUint16(32, 2, true); hdr.setUint16(34, 16, true); w(36, "data"); hdr.setUint32(40, out.length * 2, true);
-  return { blob: new Blob([hdr.buffer, out.buffer], { type: "audio/wav" }), cut: Math.max(0, raw.duration - y.length / sr), secs: y.length / sr }; }
-
-// 🗣 the system's own Tagalog voice copies HOW you read: its recording of the same reply is lined up with your reading
-// (dynamic time warping over the sound's spectrum), then re-timed to follow you: your pace, your pauses, the syllables you hold longer.
-// Pitch stays the helper's own. All on this phone, no AI and no network.
-async function decodeAt(src, rate) { const ab = src instanceof Blob ? await src.arrayBuffer() : await (await fetch(src)).arrayBuffer(); const buf = await new Promise((res, rej) => AC.decodeAudioData(ab, res, rej));
-  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(buf.duration * rate)), rate), s0 = off.createBufferSource(); s0.buffer = buf; s0.connect(off.destination); s0.start(); return (await off.startRendering()).getChannelData(0).slice(); }
-function trimQuiet(x, sr) { const F = Math.round(sr * 0.02); let mx = 0; const r = []; for (let i = 0; i + F <= x.length; i += F) { let e = 0; for (let j = i; j < i + F; j++) e += x[j] * x[j]; r.push(Math.sqrt(e / F)); mx = Math.max(mx, r[r.length - 1]); }
-  const th = mx * 0.06; let a = r.findIndex((v) => v > th), b = r.length - 1 - [...r].reverse().findIndex((v) => v > th); if (a < 0) return x; a = Math.max(0, a - 2); b = Math.min(r.length - 1, b + 4); return x.slice(a * F, (b + 1) * F); }
-function fft(re, im) { const n = re.length; for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
-  for (let len = 2; len <= n; len <<= 1) { const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang); for (let i = 0; i < n; i += len) { let cr = 1, ci = 0; for (let k = 0; k < len / 2; k++) { const ar = re[i + k + len / 2] * cr - im[i + k + len / 2] * ci, ai = re[i + k + len / 2] * ci + im[i + k + len / 2] * cr;
-    re[i + k + len / 2] = re[i + k] - ar; im[i + k + len / 2] = im[i + k] - ai; re[i + k] += ar; im[i + k] += ai; const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t; } } } }
-function feats(x, sr) { // 24 log band energies every 10 ms, each band mean/variance normalised (so two different voices can be compared)
-  const hop = Math.round(sr * 0.01), N = 512, B = 24, edges = Array.from({ length: B + 1 }, (_, k) => Math.round((700 * (Math.pow(10, (2595 * Math.log10(1 + 100 / 700) + k * (2595 * Math.log10(1 + 7000 / 700) - 2595 * Math.log10(1 + 100 / 700)) / B) / 2595) - 1)) * N / sr));
-  const out = []; const re = new Float32Array(N), im = new Float32Array(N);
-  for (let s0 = 0; s0 + N <= x.length; s0 += hop) { for (let i = 0; i < N; i++) { re[i] = x[s0 + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N)); im[i] = 0; } fft(re, im);
-    const v = new Float32Array(B); for (let b = 0; b < B; b++) { let e = 1e-9; for (let k = edges[b]; k < Math.max(edges[b] + 1, edges[b + 1]); k++) e += re[k] * re[k] + im[k] * im[k]; v[b] = Math.log(e); } out.push(v); }
-  for (let b = 0; b < B; b++) { let m = 0; out.forEach((v) => (m += v[b])); m /= out.length || 1; let sd = 0; out.forEach((v) => (sd += (v[b] - m) ** 2)); sd = Math.sqrt(sd / (out.length || 1)) || 1; out.forEach((v) => (v[b] = (v[b] - m) / sd)); } return out; }
-function dtwPath(A, Bf) { const n = A.length, m = Bf.length, D = new Float32Array(n * m), dist = (i, j) => { let d = 0; for (let k = 0; k < A[i].length; k++) d += (A[i][k] - Bf[j][k]) ** 2; return Math.sqrt(d); };
-  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const c = dist(i, j); D[i * m + j] = c + (i && j ? Math.min(D[(i - 1) * m + j - 1], D[(i - 1) * m + j] + c * 0.5, D[i * m + j - 1] + c * 0.5) : i ? D[(i - 1) * m] : j ? D[j - 1] : 0); }
-  const map = new Float32Array(n); let i = n - 1, j = m - 1; map[i] = j; while (i > 0 || j > 0) { if (!i) j--; else if (!j) i--; else { const a = D[(i - 1) * m + j - 1], b = D[(i - 1) * m + j], c = D[i * m + j - 1]; if (a <= b && a <= c) { i--; j--; } else if (b <= c) i--; else j--; } map[i] = j; }
-  for (let k = 1; k < n; k++) map[k] = Math.max(map[k], map[k - 1]); return { map, cost: D[n * m - 1] / (n + m) }; } // map: user frame → system frame
-function wsola(sys, sr, map, outLen) { // re-time the system voice along the map (40 ms windows, 20 ms hop, ±8 ms best-fit search)
-  const N = Math.round(sr * 0.04), H = N / 2, tol = Math.round(sr * 0.008), win = Float32Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N)), y = new Float32Array(outLen + N), hop10 = sr * 0.01; let prev = -1;
-  for (let o = 0; o + N <= y.length; o += H) { const f = Math.min(map.length - 1, Math.round((o + H) / hop10)); let c = Math.round(map[f] * hop10) - H; c = Math.max(0, Math.min(sys.length - N, c));
-    if (prev >= 0) { const nat = prev + H; let best = c, bv = -Infinity; for (let d = -tol; d <= tol; d += 2) { const p = c + d; if (p < 0 || p + N > sys.length) continue; let v = 0; for (let k = 0; k < H; k += 2) v += sys[p + k] * (sys[nat + k] || 0); if (v > bv) { bv = v; best = p; } } c = best; }
-    for (let k = 0; k < N; k++) y[o + k] += (sys[c + k] || 0) * win[k]; prev = c; } return y.subarray(0, outLen); }
-function wavOf(y, sr) { const out = new Int16Array(y.length); let pk = 1e-6; for (const v of y) pk = Math.max(pk, Math.abs(v)); const g = 0.89 / pk; for (let i = 0; i < y.length; i++) out[i] = Math.max(-1, Math.min(1, y[i] * g)) * 32767;
-  const hdr = new DataView(new ArrayBuffer(44)), w = (o, t) => [...t].forEach((ch, i) => hdr.setUint8(o + i, ch.charCodeAt(0)));
-  w(0, "RIFF"); hdr.setUint32(4, 36 + out.length * 2, true); w(8, "WAVEfmt "); hdr.setUint32(16, 16, true); hdr.setUint16(20, 1, true); hdr.setUint16(22, 1, true); hdr.setUint32(24, sr, true); hdr.setUint32(28, sr * 2, true); hdr.setUint16(32, 2, true); hdr.setUint16(34, 16, true); w(36, "data"); hdr.setUint32(40, out.length * 2, true);
-  return new Blob([hdr.buffer, out.buffer], { type: "audio/wav" }); }
-async function mimic(sysUrl, mine) { const SR = 16000; const u = trimQuiet(await decodeAt(mine, SR), SR), s0 = trimQuiet(await decodeAt(sysUrl, SR), SR);
-  if (u.length < SR * 0.4 || s0.length < SR * 0.4) return null; const { map, cost } = dtwPath(feats(u, SR), feats(s0, SR));
-  const y = wsola(s0, SR, map, u.length); return { blob: wavOf(y, SR), secs: u.length / SR, sysSecs: s0.length / SR, cost }; }
-// one recorder for every "read it" button: stops by itself after you finish (1.2 s of quiet) or at 12 s; tap again to stop
-let recStop = null;
-async function recVoice(btn, done) { if (recStop) return recStop(); let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { return done(null); }
-  const chunks = [], mr = new MediaRecorder(stream); mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-  const ctx = new (window.AudioContext || window.webkitAudioContext)(), an = ctx.createAnalyser(), buf = new Float32Array(1024); ctx.createMediaStreamSource(stream).connect(an); an.fftSize = 1024;
-  const old = btn.textContent; btn.textContent = "⏹ Done reading"; btn.classList.add("live"); let heard = 0, quiet = 0; const t0 = Date.now();
-  const vad = setInterval(() => { an.getFloatTimeDomainData(buf); let e = 0; for (const x of buf) e += x * x; if (Math.sqrt(e / buf.length) > 0.02) { heard++; quiet = 0; } else if (heard > 15 && ++quiet > 60) recStop?.(); if (Date.now() - t0 > 12000) recStop?.(); }, 20);
-  recStop = () => { recStop = null; clearInterval(vad); btn.textContent = old; btn.classList.remove("live"); mr.onstop = () => { stream.getTracks().forEach((t) => t.stop()); try { ctx.close(); } catch {} const blob = new Blob(chunks, { type: mr.mimeType || "audio/webm" });
-      if (blob.size < 2000) { tRow("z", "I didn't hear you. Move closer and tap 🎙 again."); return; } done(blob, (Date.now() - t0) / 1000); }; mr.stop(); };
-  mr.start(); }
-// start a teaching chat in Tagalog or Indonesian: the helper greets you, you read its reply, then keep talking
-// can this page record sound? (the Claude app blocks it; Chrome allows it) — asked once
-let canRec = null; async function probeRec() { if (canRec !== null) return canRec; try { const st = await navigator.mediaDevices.getUserMedia({ audio: true }); st.getTracks().forEach((t) => t.stop()); canRec = true; } catch { canRec = false; } return canRec; }
-function chromeCard(lg) { const box = document.createElement("div"); box.className = "readme"; const a = document.createElement("a"); a.className = "btn pri"; a.href = SITE; a.target = "_blank"; a.rel = "noopener";
-  a.textContent = lg === "id" ? "🌐 Buka di Chrome untuk mengajari saya dengan suara" : "🌐 Buksan sa Chrome para turuan ako gamit ang boses"; box.append(a); $("log").append(box); $("log").scrollTop = $("log").scrollHeight; }
-async function teachChat(lg) { const ci = CONV.findIndex((c) => c.lang === lg); start(ci); goLive(); $("typ")?.remove(); const g = CONV[ci].msgs[0];
-  teachMode = await probeRec();
-  if (!teachMode) { const z0 = { who: "z", text: lg === "id" ? "Di aplikasi ini saya tidak bisa merekam suara Anda, jadi saya belum bisa meniru Anda. Buka di Chrome untuk mengajari saya. Di sini kita tetap bisa mengobrol." : "Dito sa app na ito, hindi ko ma-record ang boses mo, kaya hindi pa kita magaya. Buksan ito sa Chrome para turuan ako. Dito, puwede pa rin tayong mag-usap.", en: lg === "id" ? "In this app I can't record your voice, so I can't copy you yet. Open it in Chrome to teach me. We can still chat here." : "In this app I can't record your voice, so I can't copy you yet. Open it in Chrome to teach me. We can still chat here." };
-    liveMsgs.push(z0); bubble(z0, liveMsgs.length - 1, liveC, liveMsgs); chromeCard(lg); }
-  liveSay({ who: "z", text: g.text, chips: g.chips, audio: g.audio, audioEn: g.audioEn, en: g.en, key: g.key });
-  $("hstat").textContent = lg === "tl" ? "Turuan mo ako · magsalita o mag-type sa Tagalog" : "Ajari saya · bicara atau ketik dalam Bahasa Indonesia"; }
+function liveSay(z) { liveMsgs.push(z); bubble(z, liveMsgs.length - 1, liveC, liveMsgs); playVoice(z); }
 // 🎤 understanding your voice: the page's dictation where offered, else the browser's speech recognition
 let dict = null; (window.claude?.use?.("dictation") ?? Promise.resolve(null)).then((d) => { dict = d; if (!d) return; let said = "";
   d.onPartial?.(({ text }) => { const i = $("liveIn"); if (i) i.value = (said + " " + text).trim(); }); d.onFinal?.(({ text }) => { said = (said + " " + text).trim(); const i = $("liveIn"); if (i) i.value = said; });
@@ -388,17 +216,14 @@ function listen(lg, sink) { // sink(text): where the heard words go
     r.onresult = (e) => { txt = [...e.results].map((x) => x[0].transcript).join(" "); const i = $("liveIn"); if (i && !hearSink) i.value = txt; };
     r.onerror = () => {}; r.onend = () => { micEl()?.classList.remove("listen"); sink(txt.trim() || null); }; r.start(); return true; } catch { return false; } }
 function liveMic() { goLive(); const ok = listen(liveC.lang, (t) => { const i = $("liveIn"); if (i) i.value = ""; if (t) liveAsk(t); });
-  if (!ok) { const z = { who: "z", text: "Voice input isn't available inside this app. Type here, or open the simulator in Chrome to talk: " + SITE }; liveMsgs.push(z); bubble(z, liveMsgs.length - 1, liveC, liveMsgs); } }
+  if (!ok) { const z = { who: "z", text: "Voice input isn't available here. Type your question instead." }; liveMsgs.push(z); bubble(z, liveMsgs.length - 1, liveC, liveMsgs); } }
 (() => { const ic = document.querySelectorAll("#inp .ic svg"), mic = ic[3]; $("inp").querySelector(".ic").removeAttribute("aria-hidden");
   if (mic) { mic.setAttribute("role", "button"); mic.setAttribute("aria-label", "Speak"); mic.setAttribute("tabindex", "0"); mic.style.cursor = "pointer"; mic.addEventListener("click", (e) => { e.stopPropagation(); unlock(); liveMic(); }); }
   $("inp").querySelector(".field").addEventListener("click", () => { unlock(); goLive(); });
   const send = $("inp").querySelector(".send"); send.style.cursor = "pointer"; send.addEventListener("click", () => { const i = $("liveIn"); if (i && i.value.trim()) { liveAsk(i.value); i.value = ""; } else { goLive(); } });
   $("chips").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (!c || $("tBar") && !$("tBar").hidden) return; unlock(); goLive(); liveAsk(c.textContent); }); })();
-const _start2 = start; start = function (i) { teachMode = false; if (live) { live = false; $("draft").textContent = ""; } return _start2(i); };
-// Teach test: the system also listens to WHAT you read and says what it understood
-function tHear(d, after) { const lg = T.lg; const ok = listen(lg, (t) => { if (!t) return after && after(null); const want = d.w.map(([w]) => w.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")), got = new Set(toks(t).concat((t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").match(/[a-z]+/g) || [])));
-    const hitN = want.filter((w) => got.has(w)).length; tRow("me", "🗣 " + t); tRow("z", `I understood ${hitN} of ${want.length} words.` + (hitN < want.length ? " Missed: " + want.filter((w) => !got.has(w)).slice(0, 5).join(", ") + "." : " Every word! 🎉")); after && after(t); }); return ok; }
-const _start = start; start = function (i) { if (!(i >= 0)) i = 0; const bar = $("tBar"); if (bar) bar.hidden = true; $("inp").hidden = false; return _start(i); };
+const _start2 = start; start = function (i) { if (live) { live = false; $("draft").textContent = ""; } return _start2(i); };
+
 if (matchMedia("(prefers-reduced-motion: reduce)").matches) { speed = 2; }
 // phone apps only allow sound after a tap: open with one big "start with voice" button
 playing = false; $("play").textContent = "▶ Play";

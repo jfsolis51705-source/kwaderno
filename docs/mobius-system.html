@@ -796,12 +796,18 @@ fetch("voice/pack.json").then((r) => (r.ok ? r.json() : null)).then((j) => (VPAC
 const vnorm = (t) => norm(t).slice(0, 160);
 const noVoice = () => { try { return !tts && (!("speechSynthesis" in window) || !(speechSynthesis.getVoices() || []).length); } catch { return true; } };
 function packFind(text, key) { if (!VPACK) return null; return VPACK.exact[vnorm(text)] || (key && VPACK.key[key]) || null; }
-// one player, unlocked by the first tap (phone apps only allow sound after a tap), reused for every line
-packAudio = new Audio(); let packTok = 0, packUnlocked = false;
-document.addEventListener("pointerdown", () => { if (packUnlocked) return; packUnlocked = true; try { packAudio.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="; packAudio.play().catch(() => {}); } catch { /* fine */ } }, { capture: true });
-function playPack(file) { return new Promise((res) => { const my = ++packTok; let done = false; const fin = () => { if (done) return; done = true; res(); };
-  try { packAudio.pause(); packAudio.onended = fin; packAudio.onerror = fin; packAudio.src = file; packAudio.play().catch(fin); setTimeout(() => { if (my === packTok && packAudio.paused) fin(); }, 5000); } catch { fin(); } }); }
-function stopVoice() { try { tts?.stop(); } catch { /* fine */ } try { speechSynthesis.cancel(); } catch { /* fine */ } try { packTok++; packAudio?.pause(); } catch { /* fine */ } }
+// Kiko's recordings play through the browser's audio engine: one tap unlocks it, then Kiko can keep talking by itself.
+// The "Command voice" gives it our own futuristic AI sound (radio band, shimmer, a little room); it can be switched off.
+let KAC = null, packTok = 0, packSrc = null, cmdVoice = true; const kbufs = new Map();
+try { cmdVoice = localStorage.getItem("kiko-cmdvoice") !== "0"; } catch { /* default on */ }
+document.addEventListener("pointerdown", () => { try { KAC = KAC || new (window.AudioContext || window.webkitAudioContext)(); KAC.resume(); const b0 = KAC.createBuffer(1, 1, 22050), s0 = KAC.createBufferSource(); s0.buffer = b0; s0.connect(KAC.destination); s0.start(0); } catch { /* no audio engine */ } }, { capture: true });
+function kChain() { const out = KAC.destination; if (!cmdVoice) return out; const hp = KAC.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 200; const pk = KAC.createBiquadFilter(); pk.type = "peaking"; pk.frequency.value = 2600; pk.gain.value = 4; pk.Q.value = 1; const lp = KAC.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 6000;
+  const dl = KAC.createDelay(); dl.delayTime.value = 0.011; const fb = KAC.createGain(); fb.gain.value = 0.28; const wet = KAC.createGain(); wet.gain.value = 0.32; const echo = KAC.createDelay(); echo.delayTime.value = 0.085; const eg = KAC.createGain(); eg.gain.value = 0.2;
+  hp.connect(pk); pk.connect(lp); lp.connect(out); lp.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(out); lp.connect(echo); echo.connect(eg); eg.connect(out); return hp; }
+function playPack(file) { return new Promise(async (res) => { const my = ++packTok; if (!KAC) return res();
+  try { if (!kbufs.has(file)) kbufs.set(file, fetch(file).then((r) => r.arrayBuffer()).then((a) => new Promise((ok, no) => KAC.decodeAudioData(a, ok, no))));
+    const buf = await kbufs.get(file); if (my !== packTok) return res(); const s1 = KAC.createBufferSource(); s1.buffer = buf; s1.connect(kChain()); s1.onended = () => res(); packSrc = s1; s1.start(); } catch { res(); } }); }
+function stopVoice() { try { tts?.stop(); } catch { /* fine */ } try { speechSynthesis.cancel(); } catch { /* fine */ } try { packTok++; packSrc?.stop(); } catch { /* fine */ } packSrc = null; }
 async function say(text) {
   const key = sayKey; sayKey = null;
   if (!voiceOn) return sleep(Math.max(3500, text.split(/\s+/).length * 380));
@@ -847,7 +853,7 @@ renderAll(); addPanelButtons(); route();
 <button id="kOrb" type="button" aria-label="Open Kiko Command"><span>KIKO</span></button>
 <div id="kScan" aria-hidden="true"></div>
 <div id="kHud" hidden role="dialog" aria-label="Kiko Command">
-  <div class="khead"><span class="kcore" aria-hidden="true"></span><div><b>KIKO · MOBIUS COMMAND</b><small id="kStat">● ONLINE · RUNNING ON THIS DEVICE</small></div><button class="kbtn on" id="kVoice" type="button" aria-pressed="true">🔊 Voice</button><button class="kbtn" id="kClose" type="button" aria-label="Close">✕</button></div>
+  <div class="khead"><span class="kcore" aria-hidden="true"></span><div><b>KIKO · MOBIUS COMMAND</b><small id="kStat">● ONLINE · RUNNING ON THIS DEVICE</small></div><button class="kbtn on" id="kVoice" type="button" aria-pressed="true">🔊 Voice</button><button class="kbtn on" id="kFx" type="button" aria-pressed="true" title="Command voice: our own futuristic AI sound">🤖</button><button class="kbtn" id="kClose" type="button" aria-label="Close">✕</button></div>
   <div class="kwave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div class="klog" id="kLog" aria-live="polite"></div>
   <div class="kchips" id="kChips"></div>
@@ -942,6 +948,8 @@ K$("kMenu").addEventListener("click", (e) => { const b = e.target.closest("[data
 inp.addEventListener("input", () => K$("kBar").classList.toggle("typing", !!inp.value.trim())); inp.addEventListener("keydown", (e) => { if (e.key === "Enter") run(inp.value); });
 K$("kOrb").addEventListener("click", () => { hud.hidden = !hud.hidden; if (!hud.hidden) { inp.focus(); if (!log.childElementCount || Date.now() - (hud._at || 0) > 120000) respond(hello(), null, ["Status summary", "Present the status", "Present the engines", "What's delayed?"]); hud._at = Date.now(); } else stopAll(); });
 K$("kClose").addEventListener("click", () => { hud.hidden = true; kRun++; stopVoice(); });
+K$("kFx").classList.toggle("on", cmdVoice); K$("kFx").setAttribute("aria-pressed", String(cmdVoice));
+K$("kFx").addEventListener("click", () => { cmdVoice = !cmdVoice; try { localStorage.setItem("kiko-cmdvoice", cmdVoice ? "1" : "0"); } catch { /* fine */ } K$("kFx").classList.toggle("on", cmdVoice); K$("kFx").setAttribute("aria-pressed", String(cmdVoice)); });
 K$("kVoice").addEventListener("click", () => { kVoice = !kVoice; K$("kVoice").textContent = kVoice ? "🔊 Voice" : "🔇 Muted"; K$("kVoice").classList.toggle("on", kVoice); K$("kVoice").setAttribute("aria-pressed", String(kVoice)); if (!kVoice) stopVoice(); });
 // 🎤 voice commands: the page's dictation where offered, else the browser's own speech recognition
 window.claude?.use?.("dictation").then((d) => { dict = d; if (!d) return; let said = "";

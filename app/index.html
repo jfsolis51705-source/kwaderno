@@ -17,9 +17,11 @@ img, video { -webkit-user-drag: none; user-drag: none; pointer-events: auto; }
 .admin-mode .zbtn { display: none }
 .zlogo { display: inline-grid; place-items: center; border-radius: 50%; color: #fff; font-weight: 700; line-height: 1; flex: none; font-family: "Segoe UI Symbol", "Noto Sans Symbols", system-ui, sans-serif }
 .zlog { max-height: 38vh; overflow: auto; gap: 6px }
-.zmsg { padding: 8px 11px; border-radius: 14px; max-width: 85%; font-size: 14px; line-height: 1.4 }
+.zmsg { padding: 8px 11px; border-radius: 14px; max-width: 85%; font-size: 14px; line-height: 1.4; white-space: pre-line }
 .zfrom { background: var(--accent-soft, rgba(0,0,0,.06)); justify-self: start }
 .zme { background: var(--accent); color: #fff; justify-self: end }
+.zchips { display: flex; gap: 6px; flex-wrap: wrap } .zchip { border: 1px solid var(--accent); color: var(--accent); background: transparent; border-radius: 999px; padding: 5px 11px; font-size: 13px; cursor: pointer }
+.ztyping { letter-spacing: 3px; opacity: .7; animation: zType 1s infinite } @keyframes zType { 50% { opacity: .3 } }
 </style>
 <script>
 (() => {
@@ -5887,26 +5889,107 @@ ${catalog}`;
     }
     zClipDone = false;
     const name = z[0], log = h("div", { class: "grid zlog", id: "zLog" }), input = h("input", { type: "text", id: "zIn", placeholder: L(`Itanong kay ${name}…`, `Ask ${name}…`), autocomplete: "off" });
-    const say = (who, text) => { zChat.push({ who, text }); draw(); if (who === "z" && zVoiceOn) zSpeak(text, z); };
+    // ---------- Mobius Chat: KELSON's own chatbot, on the phone, no outside AI ----------
+    // Remembers the conversation (follow-ups like "kahapon?", "why?", "ano pa?"), small talk in the sign's own character,
+    // a short "typing…", suggestions to tap next, and "did you mean" instead of a guess. Answers still come only from
+    // KELSON's own brain (Owner AI + the store's records) and the how-to engines.
+    const pick = (a) => a[Math.floor(Math.random() * a.length)];
+    const ctx = zChat.ctx || (zChat.ctx = { lastQ: "", intent: null, ans: null, more: [], turns: 0 });
+    const chipsBox = h("div", { class: "zchips", id: "zChips" });
+    const say = (who, text, chips) => { zChat.push({ who, text }); draw(); if (who === "z") { if (zVoiceOn) zSpeak(text, z); showChips(chips); } };
     const draw = () => { log.replaceChildren(...zChat.slice(-30).map((m) => h("div", { class: "zmsg " + (m.who === "z" ? "zfrom" : "zme"), text: m.text }))); log.scrollTop = log.scrollHeight; };
-    const ask = () => { const q = input.value.trim(); if (!q) return; input.value = ""; say("me", q);
-      // KELSON's own brain first, the same as Ask KELSON: Mobius Owner AI neural network + the store's own numbers, offline.
-      // A store-data answer wins; a how-to question goes to the helper's how-to list; general advice comes after that.
-      const r = KelsonFAQ.answer(q, HELP(), [], {}); let a = null; try { a = answerQuestion(q); } catch { a = null; }
-      const aText = a ? [a.say || a.title, ...(a.lines || []).map((x) => (typeof x === "string" ? x : x?.text || "")).filter(Boolean).slice(0, 3)].filter(Boolean).join(" ") : "";
-      const generic = !a || ["none", "offtopic", "smalltalk", "faq", "kb", "human"].includes(a.kind);
-      if (aText && !generic) { say("z", aText); return; }
-      if (!(r.kind === "faq" && r.faq) && r.kind !== "smalltalk" && aText && a.kind !== "none" && a.kind !== "offtopic") { say("z", aText); return; }
-      if (r.kind === "faq" && r.faq) say("z", r.faq.a !== "__intro__" ? r.faq.a : L(`Ako si ${name}, ang helper mo sa KELSON. ${z[5][0]} ako. Tanungin mo ako tungkol sa tindahan mo o kung paano gamitin ang app.`, `I'm ${name}, your KELSON helper. I'm ${z[5][1]}. Ask me about your store or how to use the app.`));
-      else if (r.kind === "smalltalk") say("z", L(`Walang anuman! Nandito lang si ${name}.`, `Anytime! ${name} is right here.`));
-      else say("z", L("Hindi ako sigurado diyan, kaya hindi ako manghuhula. Tanungin mo ako tungkol sa benta, paninda, utang o kung paano gamitin ang app.", "I'm not sure about that one, so I won't guess. Ask me about your sales, stock, credit or how to use the app.")); };
+    const INT_LABEL = { restock: L("Ano ang i-restock?", "What to restock?"), best: L("Pinakamabenta?", "Best sellers?"), slow: L("Hindi nabebenta?", "Slow sellers?"), profit: L("Kita ko?", "My profit?"),
+      sales: L("Benta ngayon?", "Sales today?"), trend: L("Tumaas ba ang benta?", "Are sales going up?"), utang: L("Sino ang may utang?", "Who owes me?"), bills: L("Mga bayarin?", "Bills due?"),
+      expiry: L("Mag-e-expire?", "Expiring soon?"), cash: L("Cash sa kaha?", "Cash in the drawer?"), expenses: L("Gastos ko?", "My expenses?") };
+    const NEXT = { restock: ["best", "slow", "go:checklist"], best: ["restock", "slow", "profit"], slow: ["best", "restock"], profit: ["expenses", "sales", "trend"], sales: ["profit", "trend", "best"],
+      trend: ["best", "slow", "sales"], utang: ["sales", "cash", "go:credit"], bills: ["expenses", "cash"], expiry: ["go:expiry", "restock"], cash: ["sales", "expenses"], expenses: ["profit", "bills"] };
+    const GO = { "go:checklist": [L("📋 Buksan ang restock list", "📋 Open restock list"), () => { dlg.close(); go("products", "checklist"); }], "go:credit": [L("📒 Buksan ang Credit", "📒 Open Credit"), () => { dlg.close(); go("utang"); }],
+      "go:expiry": [L("⏰ Buksan ang expiry list", "⏰ Open expiry list"), () => { dlg.close(); go("products", "expiry"); }] };
+    const START = ["sales", "restock", "best", "utang"];
+    function showChips(list) {
+      const items = (list || []).slice(0, 3).map((c) => GO[c] ? h("button", { class: "zchip", onclick: GO[c][1] }, GO[c][0])
+        : typeof c === "object" ? h("button", { class: "zchip", onclick: () => ask(c.label, c.id) }, c.label)
+        : INT_LABEL[c] ? h("button", { class: "zchip", onclick: () => ask(INT_LABEL[c], c) }, INT_LABEL[c]) : h("button", { class: "zchip", onclick: () => ask(c) }, c));
+      chipsBox.replaceChildren(...items);
+    }
+    const el = z[3], OPEN_OF = () => ({ fire: [L("Sige!", "Alright!"), L("Tara!", "Let's go!"), ""], earth: [L("Okay,", "Okay,"), L("Heto,", "Here it is:"), ""], air: [L("Uy,", "Ooh,"), L("Heto ang nakita ko:", "Here's what I found:"), ""], water: [L("Siyempre,", "Of course,"), L("Heto, para sa'yo:", "Here you go:"), ""] }[el] || [""]);
+    const isFollow = (q) => /^(e |eh |at |and |how about|what about|paano naman|kumusta naman|e ang|eh ang|sa |for )|^(kahapon|ngayon|today|yesterday|this week|last week|this month|last month|ngayong linggo|nakaraang linggo|ngayong buwan|nakaraang buwan|kemarin|hari ini|minggu ini|bulan ini)\??$/i.test(q.trim());
+    function smalltalk(q) {
+      const t = q.toLowerCase().replace(/[!?.,]/g, " ").replace(/\s+/g, " ").trim();
+      if (/^(hi|hello|hey|helo|hoy|uy|kumusta|kamusta|musta|good (morning|afternoon|evening)|magandang (umaga|hapon|gabi)|halo|selamat (pagi|siang|sore|malam))\b/.test(t) && t.split(" ").length <= 4)
+        return [pick([L(`Hello! Si ${name} ito. Ano'ng gusto mong malaman sa tindahan ngayon?`, `Hello! ${name} here. What would you like to know about the store today?`), L(`Hi! Si ${name} ito, handa na. Benta, paninda o utang?`, `Hi! ${name} here, ready to help. Sales, stock or credit?`)]), START];
+      if (/(kumusta ka|how are you|musta ka|apa kabar)/.test(t)) return [L(`Mabuti! ${z[5][0][0].toUpperCase() + z[5][0].slice(1)} pa rin ako. Ikaw, kumusta ang tindahan?`, `Great, thanks! Still ${z[5][1]}. How's the store doing?`), ["sales", "trend"]];
+      if (/^(salamat|thanks|thank you|ty|tnx|thx|terima kasih|makasih)\b/.test(t)) return [pick([L(`Walang anuman! Nandito lang si ${name}.`, `Anytime! ${name} is right here.`), L("Walang problema! May iba pa?", "No problem! Anything else?")]), null];
+      if (/^(bye|paalam|sige na|ok bye|see you|babay|dadah)\b/.test(t)) return [L("Sige, ingat! Balik ka lang kapag may tanong.", "Okay, take care! Come back anytime."), null];
+      if (/(sino ka|who are you|what are you|ano ka|robot ka|are you (a )?(robot|ai|bot|human)|tao ka ba|siapa kamu)/.test(t)) return [L(`Ako si ${name}, ang chat helper ng KELSON. Tumatakbo ako sa phone mo mismo at ang sagot ko ay galing sa sariling talino ng KELSON at sa records ng tindahan mo.`, `I'm ${name}, KELSON's chat helper. I run right on your phone, and my answers come from KELSON's own brain and your store's records.`), START];
+      if (/(joke|biro|patawa|lucu)/.test(t)) return [pick([L("Bakit hindi nalulugi ang tindahang may KELSON? Kasi bawat piso, naka-lista! 😄", "Why doesn't a KELSON store lose money? Because every peso is written down! 😄"), L("Anong sabi ng sardinas sa corned beef? 'Lata tayong dalawa!' 😄", "What did the sardines say to the corned beef? 'We're both canned!' 😄")]), ["sales"]];
+      if (/(pagod|tired|stress|malungkot|sad|hirap|capek|lelah)/.test(t)) return [L("Kaya mo 'yan! Isa-isa lang. Gusto mo bang tingnan natin kung ano ang pinakamahalagang gawin ngayon?", "You've got this! One step at a time. Want me to check what matters most today?"), ["restock", "utang"]];
+      if (/(galing|ang galing|great|good job|nice|love you|bagus|mantap)/.test(t)) return [L("Salamat! Ikaw ang tunay na magaling dito. 💪", "Thank you! You're the real star here. 💪"), null];
+      return null;
+    }
+    function lines(a) { return (a.lines || []).map((x) => (typeof x === "string" ? x : x?.text || "")).filter(Boolean); }
+    function brain(q, force) { // KELSON's own brain, in the language the question was asked in
+      const lq = q && toks(q).some((w) => TL_W.has(w) || EN_W.has(w)) ? detectLang(q) : ctx.lang || lang; let a = null; try { a = withLang(lq, () => answerQuestion(q, force)); } catch { a = null; } return a;
+    }
+    // which store topic a question is about (restock, best, sales…), unless it asks "how to"
+    function intentOf(q) { const qt = toks(q); if (!qt.length || HOWTO.test(" " + qt.join(" ") + " ")) return null;
+      const sc = INTENTS.map((it) => ({ id: it.id, v: it.words.reduce((x, w) => x + phraseScore(qt, toks(w).join(" ")) * (toks(w).length > 1 ? 2 : 1), 0) })).sort((a, b) => b.v - a.v);
+      return sc[0].v >= 1 ? sc[0].id : null; }
+    const TIME_RE = /\b(ngayong linggo|nakaraang linggo|ngayong buwan|nakaraang buwan|this week|last week|this month|last month|ngayon|today|kahapon|yesterday|hari ini|kemarin|minggu ini|bulan ini)\b/gi;
+    const FOLLOW_LEAD = /^(how about|what about|paano naman|kumusta naman|e ang|eh ang|e |eh |at |and )/i;
+    function yesterdaySales(lq) { // a day KELSON's sales answer doesn't list: worked out here from the store's own sales
+      const d0 = new Date(); d0.setHours(0, 0, 0, 0); const a = d0.getTime() - 864e5, b0 = d0.getTime();
+      const xs = S.sales.filter((x) => !x.voided && new Date(x.at).getTime() >= a && new Date(x.at).getTime() < b0), t = xs.reduce((v, x) => v + (x.total || 0), 0);
+      return withLang(lq, () => xs.length ? L(`Benta kahapon: ${peso(t)} (${xs.length} benta).`, `Sales yesterday: ${peso(t)} (${xs.length} sale${xs.length === 1 ? "" : "s"}).`) : L("Walang naitalang benta kahapon.", "No sales were recorded yesterday."));
+    }
+    const generic = (a) => !a || ["none", "offtopic", "smalltalk", "faq", "kb", "human"].includes(a.kind);
+    function reply(q, force) {
+      ctx.turns++;
+      // 1) follow-ups on the last answer
+      if (!force && ctx.ans && /^(bakit|why|paano mo nalaman|how do you know|mengapa|kenapa)\??$/i.test(q.trim())) {
+        const why = [ctx.ans.confidenceWhy, ...(ctx.ans.evidence || [])].filter((x) => typeof x === "string" && x).slice(0, 2).join(" ");
+        return [why ? L("Galing ito sa records ng tindahan mo: ", "It comes from your store's records: ") + why : L("Galing ito sa records ng tindahan mo sa phone na ito.", "It comes from your store's records on this phone."), NEXT[ctx.intent] || START];
+      }
+      if (!force && /^(ano pa|more|iba pa|details|detalye|tell me more|lagi|lainnya)\??$/i.test(q.trim())) {
+        if (ctx.more.length) { const m = ctx.more.splice(0, 3); return ["• " + m.join("\n• "), NEXT[ctx.intent] || START]; }
+        return [L("Iyon na lahat ng nakita ko. May iba ka pang gustong itanong?", "That's everything I found. Anything else?"), NEXT[ctx.intent] || START];
+      }
+      // 2) small talk, in the sign's character
+      if (!force) { const tw = toks(q), sl = tw.some((w) => TL_W.has(w) || EN_W.has(w)) ? detectLang(q) : /\b(salamat|kumusta|kamusta|musta|paalam|magandang|sino ka|ano ka|biro|patawa|pagod|malungkot|galing|hirap)\b/i.test(q) ? "tl" : /\b(terima kasih|makasih|apa kabar|selamat|siapa|lucu|capek|lelah|bagus|mantap)\b/i.test(q) ? "id" : ctx.lang || lang;
+        const st = withLang(sl, () => smalltalk(q)); if (st) { ctx.lang = sl; return st; } }
+      // 3) KELSON's own brain: store numbers first; a short follow-up ("kahapon?") reuses the last topic
+      const decisive = toks(q).some((w) => TL_W.has(w) || EN_W.has(w)), lq = decisive ? detectLang(q) : ctx.lang || lang; ctx.lang = lq;
+      const it = force ? null : intentOf(q.replace(FOLLOW_LEAD, "")), follow = !force && !it && ctx.intent && !HOWTO.test(" " + toks(q).join(" ") + " ") && (isFollow(q) || (q.trim().split(/\s+/).length <= 4 && new RegExp(TIME_RE.source, "i").test(q)));
+      const topic = force || it || (follow ? ctx.intent : null);
+      if (!force && /\b(kahapon|yesterday|kemarin)\b/i.test(q) && (topic === "sales" || (!topic && /benta|sales|penjualan/i.test(q)))) { ctx.intent = "sales"; return [yesterdaySales(lq), NEXT.sales]; }
+      let a = brain(q, force);
+      if (!force && topic && (generic(a) || follow)) { const q2 = follow ? ctx.lastQ.replace(TIME_RE, " ").replace(/\s+/g, " ").trim() + " " + q.replace(FOLLOW_LEAD, "") : q; const a2 = brain(q2, topic); if (!generic(a2)) a = a2; }
+      const help = force ? { kind: "none" } : KelsonFAQ.answer(q, HELP(), [], {});
+      if (a && !generic(a)) {
+        const ls = lines(a); ctx.ans = a; ctx.intent = a.intent || force || ctx.intent; ctx.lastQ = force ? (INT_LABEL[force] || q) : q; ctx.more = ls.slice(3);
+        const head = a.say || a.title || "", body = head && ls.length ? `${head.replace(/[.:!?]$/, "")}:\n• ${ls.slice(0, 3).join("\n• ")}` : [head, ...ls.slice(0, 3)].filter(Boolean).join(" ");
+        const tail = () => ctx.more.length ? L("\n(May iba pa — sabihin lang ang \"ano pa\".)", "\n(There's more — just say \"more\".)") : "";
+        return [`${withLang(lq, () => pick(OPEN_OF()))} ${body}${withLang(lq, tail)}`.trim(), NEXT[ctx.intent] || START];
+      }
+      if (help.kind === "faq" && help.faq) return [help.faq.a !== "__intro__" ? help.faq.a : L(`Ako si ${name}, ang helper mo sa KELSON. ${z[5][0]} ako. Tanungin mo ako tungkol sa tindahan mo o kung paano gamitin ang app.`, `I'm ${name}, your KELSON helper. I'm ${z[5][1]}. Ask me about your store or how to use the app.`), START];
+      if (help.kind === "smalltalk") return [L(`Walang anuman! Nandito lang si ${name}.`, `Anytime! ${name} is right here.`), null];
+      if (a && a.kind !== "none" && a.kind !== "offtopic") { const ls = lines(a); ctx.ans = a; ctx.more = ls.slice(3); return [[a.say || a.title, ...ls.slice(0, 3)].filter(Boolean).join(" "), START]; }
+      // 4) not sure: no guess, offer what it can answer
+      const alts = (a?.alts || []).filter((x) => x && x.label).slice(0, 2).map((x) => ({ id: x.id, label: x.label }));
+      if (a?.kind === "offtopic") return [L("Pang-tindahan lang ang alam ko. Subukan mo ang isa sa mga ito:", "I only know about your store. Try one of these:"), START];
+      return [L("Hindi ako sigurado diyan, kaya hindi ako manghuhula. Ito ba ang ibig mong sabihin?", "I'm not sure about that one, so I won't guess. Did you mean one of these?"), alts.length ? alts : START];
+    }
+    let typingT = 0;
+    const ask = (text, force) => { const q = String(text ?? input.value).trim(); if (!q) return; if (text == null) input.value = ""; say("me", q); chipsBox.replaceChildren();
+      const dots = h("div", { class: "zmsg zfrom ztyping", text: "•••" }); log.append(dots); log.scrollTop = log.scrollHeight;
+      clearTimeout(typingT); typingT = setTimeout(() => { dots.remove(); const [t, chips] = reply(q, force); say("z", t, chips); }, Math.min(900, 350 + q.length * 12)); };
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") ask(); });
     const voiceBtn = h("button", { class: "btn sm", id: "zVoice", onclick: () => { zVoiceOn = !zVoiceOn; try { localStorage.setItem("kw-zvoice", zVoiceOn ? "1" : "0"); } catch { /* fine */ } voiceBtn.textContent = zVoiceOn ? "🔊" : "🔇"; if (!zVoiceOn) { stopClip(); try { speechSynthesis.cancel(); } catch { /* fine */ } } else if (noDeviceVoice()) playClip("z_" + z[0]); } }, zVoiceOn ? "🔊" : "🔇");
     openDialog(name, h("div", { class: "grid", id: "zChat" },
       h("div", { style: "display:flex;gap:12px;align-items:center" }, zLogo(z, 52), h("div", { class: "grid", style: "gap:2px" }, h("b", { text: name }), h("span", { class: "muted small", text: L(`${z[5][0]} · ${z[4] === "male" ? "lalaking boses" : "babaeng boses"}`, `${z[5][1]} · ${z[4]} voice`) })), voiceBtn),
       (() => { const hs = storeHoroscope(z); return h("div", { class: "note", id: "zScope", style: "margin:0" }, h("b", { text: L("Hula ngayong araw para sa tindahan", "Today's store horoscope") }), h("div", { class: "small", text: hs.text }), h("div", { class: "muted small", style: "margin-top:4px", text: hs.note })); })(),
-      log, h("div", { class: "pills", style: "flex-wrap:nowrap" }, input, h("button", { class: "btn primary", id: "zSend", onclick: ask }, L("Itanong", "Ask")))));
-    if (!zChat.length) say("z", L(`Hi! Ako si ${name}, ang helper mo sa KELSON. ${z[5][0]} ako. Paano kita matutulungan?`, `Hi! I'm ${name}, your KELSON helper. I'm ${z[5][1]}. How can I help?`)); else draw();
+      log, chipsBox, h("div", { class: "pills", style: "flex-wrap:nowrap" }, input, h("button", { class: "btn primary", id: "zSend", onclick: () => ask() }, L("Itanong", "Ask")))));
+    if (!zChat.length) say("z", L(`Hi! Ako si ${name}, ang helper mo sa KELSON. ${z[5][0]} ako. Paano kita matutulungan?`, `Hi! I'm ${name}, your KELSON helper. I'm ${z[5][1]}. How can I help?`), START); else { draw(); showChips(NEXT[ctx.intent] || START); }
   }
   function zodiacButton() {
     if (document.getElementById("zodiacBtn")) return;

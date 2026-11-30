@@ -11,6 +11,15 @@ img, video { -webkit-user-drag: none; user-drag: none; pointer-events: auto; }
 #kw-shield.on { display: flex; }
 #kw-mark { position: fixed; inset: 0; z-index: 2147483646; pointer-events: none; opacity: .07; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='280' height='160'%3E%3Ctext x='10' y='90' transform='rotate(-22 140 80)' font-family='sans-serif' font-size='18' font-weight='700' fill='%23ffffff'%3EKELSON %C2%B7 Confidential%3C/text%3E%3C/svg%3E"); }
 @media print { body * { display: none !important; } body::after { content: "KELSON — printing is not allowed."; display: block; font: 700 20px sans-serif; } }
+
+/* Mobius Zodiac helper */
+.zbtn { position: fixed; right: max(14px, env(safe-area-inset-right, 0px)); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); z-index: 40; border: 0; padding: 0; background: none; border-radius: 50%; box-shadow: 0 6px 18px rgba(0,0,0,.28); cursor: pointer }
+.admin-mode .zbtn { display: none }
+.zlogo { display: inline-grid; place-items: center; border-radius: 50%; color: #fff; font-weight: 700; line-height: 1; flex: none; font-family: "Segoe UI Symbol", "Noto Sans Symbols", system-ui, sans-serif }
+.zlog { max-height: 38vh; overflow: auto; gap: 6px }
+.zmsg { padding: 8px 11px; border-radius: 14px; max-width: 85%; font-size: 14px; line-height: 1.4 }
+.zfrom { background: var(--accent-soft, rgba(0,0,0,.06)); justify-self: start }
+.zme { background: var(--accent); color: #fff; justify-self: end }
 </style>
 <script>
 (() => {
@@ -1124,6 +1133,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     subscribeStore();
     // offline scanning uses the store's own inventory: its products, barcodes and photos are saved on the phone while online
     setTimeout(() => { saveInventoryPhotos().catch(() => {}); }, 9000);
+    zodiacButton();
   }
   // Load one branch's data (products, sales, stock, staff …). Each branch lives under branches/<id>/ in the owner's space.
   let storeUnsubs = [];
@@ -1298,7 +1308,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     document.documentElement.lang = lang === "en" ? "en" : lang === "ur" ? "ur" : lang === "id" ? "id" : "fil"; document.title = brand; $("#brandName").textContent = brand;
     langBtn.replaceChildren(...[["en", "English"], ["tl", "Tagalog"], ["id", "Indonesia"], ...(country() === "PK" || lang === "ur" ? [["ur", "اردو"]] : [])].map(([k, l]) => { const x = document.createElement("span"); x.textContent = l; if (lang === k) x.className = "on"; return x; }));
     langBtn.title = lang === "en" ? "Switch to Tagalog" : lang === "tl" ? "Lumipat sa Urdu" : "Switch to English";
-    document.documentElement.classList.toggle("admin-mode", view === "admin");
+    document.documentElement.classList.toggle("admin-mode", view === "admin"); zodiacButtonDraw();
     $("#storeName").textContent = view === "admin" ? "KELSON Super Admin" : S.store.name;
     navLinks($("#tabs"), false); navLinks($("#bottom"), true);
     const app = $("#app");
@@ -1739,6 +1749,15 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   }
   /** Same barcode written two ways (UPC-A 12 digits vs EAN-13 with a leading 0, spaces) counts as the same. */
   const normCode = (c) => { const t = String(c || "").replace(/\s+/g, ""); return /^\d+$/.test(t) ? t.replace(/^0+(?=\d)/, "") : t; };
+  // ---------- Mobius Boost: use what this phone can do (cores, memory, graphics chip, data saver) ----------
+  const DEV = (() => {
+    const cores = navigator.hardwareConcurrency || 2, mem = navigator.deviceMemory || 2, gpu = !!navigator.gpu;
+    let gl = false; try { const c = document.createElement("canvas"); gl = !!(c.getContext("webgl2") || c.getContext("webgl")); } catch { gl = false; }
+    let saver = false; try { saver = !!navigator.connection?.saveData; } catch { saver = false; }
+    const score = (cores >= 8 ? 2 : cores >= 4 ? 1 : 0) + (mem >= 6 ? 2 : mem >= 4 ? 1 : 0) + (gpu ? 1 : 0) + (gl ? 1 : 0);
+    const tier = saver ? "light" : score >= 5 ? "high" : score >= 3 ? "mid" : "light";
+    return { cores, mem, gpu, gl, saver, tier, photoMax: { high: 2200, mid: 1600, light: 1200 }[tier], photoCache: { high: 800, mid: 400, light: 150 }[tier], twoPass: tier === "high" };
+  })();
   // ---------- GS1 barcodes offline: KELSON's own product list (from Open Food Facts, ODbL), saved on the phone after the first download ----------
   const gs1Hits = new Map(), gs1P = {};
   function gs1Load(cc) { cc = String(cc || "PH").toLowerCase();
@@ -1851,7 +1870,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       const c = await caches.open("kw-photos"), urls = new Set();
       for (const p of activeProducts()) { const u = p.photo?.url; if (photoUrlOk(u) && !u.startsWith("data:")) urls.add(u); else { const lib = libPhotoFor(p); if (lib?.url && photoUrlOk(lib.url) && !lib.url.startsWith("data:")) urls.add(lib.url); } }
       let changed = false, n = 0;
-      for (const u of [...urls].slice(0, 400)) {
+      for (const u of [...urls].slice(0, DEV.photoCache)) {
         if (offPhotos.has(u)) continue;
         try { let r = await c.match(u); if (!r) { const f = await fetch(u); if (!f.ok) continue; await c.put(u, f.clone()); r = f; }
           const b = await r.blob(); if (/^text\/|json/.test(b.type) || b.size < 100) continue; /* an error page, not a photo */ offPhotos.set(u, URL.createObjectURL(b)); changed = true; } catch { /* offline: try again next time */ }
@@ -3164,7 +3183,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   // Clean the photo: grayscale, then local-contrast black & white (Bradley threshold) so pen strokes stand out from shadows and ruled lines.
   async function prepImage(file, bw = true) {
     const bmp = await createImageBitmap(file);
-    const k = Math.min(2, 1600 / Math.max(bmp.width, bmp.height)), W = Math.round(bmp.width * k), H = Math.round(bmp.height * k);
+    const k = Math.min(2, DEV.photoMax / Math.max(bmp.width, bmp.height)), W = Math.round(bmp.width * k), H = Math.round(bmp.height * k); // sharper reading on strong phones
     const c = document.createElement("canvas"); c.width = W; c.height = H;
     const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(bmp, 0, 0, W, H);
     const im = x.getImageData(0, 0, W, H), d = im.data, g = new Float32Array(W * H), I = new Float64Array((W + 1) * (H + 1));
@@ -3248,7 +3267,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       // second reading (grayscale) only when the first one matched less than 60% of the item lines
       lb.pass = 1; const A = await readAs(canvas), items = A.rows.filter((r) => !r.header).length;
       let best = A;
-      if (!items || A.rows.filter((r) => r.pid).length / items < 0.6) { lb.pass = 2; const B = await readAs(gray); if (B.score > A.score) best = B; }
+      if (DEV.twoPass || !items || A.rows.filter((r) => r.pid).length / items < 0.6) { lb.pass = 2; const B = await readAs(gray); if (B.score > A.score) best = B; }
       lb.rows = best.rows;
       lb.stage = "review";
       if (!lb.rows.length) lb.err = L("Walang nabasang sulat. Subukang kunan muli nang malapit, maliwanag at diretso.", "No writing was read. Try again closer, in good light, straight on.");
@@ -3650,6 +3669,16 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     return h("div", { class: "view" },
       h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: L("Setting ng tindahan", "Store settings"), style: "margin-top:8px" }))),
       countryLangCard(),
+      (() => { const z = zodiacMine(), bp = birthdayPicker(); return h("div", { class: "card grid", id: "zodiacCard" }, h("h2", { text: L("Ang chat helper mo", "Your chat helper") }),
+        z ? h("div", { style: "display:flex;gap:10px;align-items:center" }, zLogo(z, 40), h("div", {}, h("b", { text: z[0] }), h("div", { class: "muted small", text: L(`${z[5][0]} · ${z[4] === "male" ? "lalaking boses" : "babaeng boses"}`, `${z[5][1]} · ${z[4]} voice`) }))) : h("p", { class: "muted small", style: "margin:0", text: L("Ilagay ang birthday mo para makilala ang helper mo.", "Add your birthday to meet your helper.") }),
+        h("div", { class: "muted small", text: L("Birthday (buwan at araw) — nasa phone lang, hindi ipinapadala:", "Birthday (month and day) — kept on this phone, never sent:") }), bp.el,
+        h("button", { class: "btn", id: "zBdSave", onclick: async () => { const md = bp.value(); if (!zodiacOf(md)) return toast(L("Piliin ang buwan at araw", "Pick the month and day")); try { await write("store/profile", { ...S.store, birthMD: md }); S.store = { ...S.store, birthMD: md }; zChat.length = 0; toast(L(`Ang helper mo ay si ${zodiacOf(md)[0]}`, `Your helper is ${zodiacOf(md)[0]}`)); lastRoute = ""; render(); } catch { toast(L("Hindi na-save", "Could not save")); } } }, L("I-save ang birthday", "Save birthday"))); })(),
+      h("div", { class: "card grid", id: "boostCard" }, h("h2", { text: L("Ang phone na ito · Mobius Boost", "This phone · Mobius Boost") }),
+        h("div", { class: "pills" }, h("b", { class: "pill", text: { high: L("Malakas", "High power"), mid: L("Katamtaman", "Medium power"), light: L("Magaan", "Light mode") }[DEV.tier] }),
+          h("span", { class: "muted small", text: `${DEV.cores} ${L("core", "cores")} · ${DEV.mem >= 8 ? "8+" : DEV.mem} GB · ${DEV.gl ? L("may graphics chip", "graphics chip on") : L("walang graphics chip", "no graphics chip")}${DEV.saver ? L(" · data saver", " · data saver") : ""}` })),
+        h("div", { class: "muted small", text: { high: L("Ginagamit ng KELSON ang buong lakas: mas malinaw na pagbasa ng resibo at kwaderno (2 beses), graphics chip para sa shelf check, at hanggang 800 litrato ng produkto sa phone.", "KELSON uses this phone's full power: sharper receipt and logbook reading (two passes every time), the graphics chip for the shelf check, and up to 800 product photos kept on the phone."),
+          mid: L("Balanseng setting: graphics chip para sa shelf check, at hanggang 400 litrato ng produkto sa phone.", "Balanced: the graphics chip for the shelf check, and up to 400 product photos kept on the phone."),
+          light: L("Magaan para tipid sa baterya at data: mas maliit na litrato at hanggang 150 litrato ng produkto sa phone.", "Light, to save battery and data: smaller photos and up to 150 product photos kept on the phone.") }[DEV.tier] })),
       h("div", { class: "card grid" }, h("h2", { text: L("Uri ng negosyo", "Business type") }), bizBox,
         h("div", { class: "muted small", text: L("Kainan: may order number sa resibo at 20% Senior/PWD sa pagkain. Open bill: puwedeng magdagdag ng order bago magbayad.", "Food: receipts get an order number and the 20% Senior/PWD discount applies to meals. Open billing: add orders before paying.") }),
         h("div", { class: "muted small", text: L("Coffee shop, online na tindahan at ibang serbisyo: walang shelf photo at shelf check (hindi kailangan ang LVM). May link ng online shop at chat ng customer ang lahat.", "Coffee shop, online selling shop and other service: no shelf photos or shelf check (no LVM needed). Every type gets an online shop link and customer chat.") }),
@@ -5032,7 +5061,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       if (!lines.length) lines = String(data.text || "").split("\n");
       return parseReceipt(lines); };
     let r = await read(await prepImage(file, true));
-    if (!r.items.length) { const g = await read(await prepImage(file, false)); if (g.items.length > r.items.length) r = g; }
+    if (!r.items.length || DEV.twoPass) { const g = await read(await prepImage(file, false)); if (g.items.length > r.items.length) r = g; } // strong phones always read twice
     return r;
   }
   async function readReceipt() {
@@ -5646,6 +5675,117 @@ ${catalog}`;
   }
   addEventListener("online", () => { lastSummary = ""; queueSummary(); }); // offline changes reach KELSON as soon as the signal returns
 
+  // ---------- Mobius Zodiac: a chat helper named after the owner's star sign ----------
+  // The birthday (month and day only, no year) is kept on this phone; only the sign is used. Answers come from the 3 engines, offline.
+  // Voice: the phone's own voices; masculine signs (fire, air) speak with a male voice, feminine signs (earth, water) with a female voice.
+  const ZODIAC = [ // name, symbol, first day (MM-DD), element, voice, character
+    ["Capricorn", "♑", "12-22", "earth", "female", ["praktikal at maayos magplano", "practical and a careful planner"]],
+    ["Aquarius", "♒", "01-20", "air", "male", ["malikhain at bukas sa bagong ideya", "inventive and open to new ideas"]],
+    ["Pisces", "♓", "02-19", "water", "female", ["mabait at maunawain", "kind and understanding"]],
+    ["Aries", "♈", "03-21", "fire", "male", ["matapang at mabilis kumilos", "bold and quick to act"]],
+    ["Taurus", "♉", "04-20", "earth", "female", ["matatag at matiyaga", "steady and patient"]],
+    ["Gemini", "♊", "05-21", "air", "male", ["madaldal at mausisa", "chatty and curious"]],
+    ["Cancer", "♋", "06-21", "water", "female", ["maalaga sa suki", "caring with every suki"]],
+    ["Leo", "♌", "07-23", "fire", "male", ["masigla at mainit makitungo", "proud, warm and lively"]],
+    ["Virgo", "♍", "08-23", "earth", "female", ["masinop sa detalye", "careful with details"]],
+    ["Libra", "♎", "09-23", "air", "male", ["patas at kalmado", "fair and calm"]],
+    ["Scorpio", "♏", "10-23", "water", "female", ["matalas at nakatutok", "sharp and focused"]],
+    ["Sagittarius", "♐", "11-22", "fire", "male", ["masayahin at tapat", "cheerful and honest"]],
+  ];
+  const ELEMENT_COLOR = { fire: "#e4572e", earth: "#3f8f56", air: "#2f97c9", water: "#3a62d0" };
+  function zodiacOf(md) { // "MM-DD" → sign row, or null
+    if (!/^\d{2}-\d{2}$/.test(md || "")) return null;
+    const byStart = ZODIAC.slice().sort((a, b) => a[2].localeCompare(b[2]));
+    let hit = byStart[byStart.length - 1]; for (const z of byStart) if (md >= z[2]) hit = z; // before 01-20 → Capricorn
+    return hit;
+  }
+  const zodiacMine = () => zodiacOf(S.store?.birthMD);
+  const zLogo = (z, size = 40) => h("span", { class: "zlogo", "aria-hidden": "true", style: `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.55)}px;background:${ELEMENT_COLOR[z[3]]}`, text: z[1] });
+  // help answers the helper knows (how to use KELSON); the 3 engines pick the closest, offline
+  const HELP = () => [
+    { q: "How do I sell?", alt: ["paano magbenta", "make a sale", "pos", "cara jual"], a: L("Pindutin ang Sell (Magbenta), piliin ang produkto o i-scan ang barcode, tapos piliin ang cash, e-wallet o utang.", "Tap Sell, tap a product or scan its barcode, then choose cash, e-wallet or credit. The stock goes down by itself.") },
+    { q: "How do I add a product?", alt: ["paano magdagdag ng produkto", "new product", "tambah produk"], a: L("Sa Home, pindutin ang Add product. Bahagi ito ng Stock-in: litrato, pangalan, presyo, puhunan, barcode at dami.", "On Home tap Add product. It opens as part of Stock in: photo, name, price, cost, barcode and the quantity in this delivery.") },
+    { q: "How do I record a delivery?", alt: ["stock in", "dumating na paninda", "receipt", "resibo", "nota"], a: L("Pindutin ang Stock-in. Puwede mong kunan ang resibo: babasahin ito ng phone mo kahit walang internet.", "Tap Stock in. You can photograph the supplier's receipt: your phone reads it, even without internet. Check and confirm.") },
+    { q: "How do I scan a barcode?", alt: ["scan", "barcode", "i-scan"], a: L("Pindutin ang bilog na Scan sa ibaba at itutok sa barcode. Beep at vibrate kapag nabasa.", "Tap the round Scan button at the bottom and point at the barcode. It beeps and vibrates when read.") },
+    { q: "How do I record credit?", alt: ["utang", "kasbon", "listahan ng utang", "customer owes"], a: L("Sa Sell, piliin ang Utang at ang customer. Makikita lahat sa Credit, kasama ang paalala.", "In Sell choose Credit and the customer. Everything is in the Credit tab, with polite reminders.") },
+    { q: "How do I send a reminder?", alt: ["paalala", "remind customer", "sms"], a: L("Sa Credit, pindutin ang customer at Remind. Bubuksan ang Messages ng phone mo; gumagana ang SMS kahit walang internet basta may signal.", "In Credit tap the customer, then Remind. It opens your phone's Messages; SMS works without internet as long as there is signal.") },
+    { q: "How do I see my profit?", alt: ["kita", "tubo", "report", "laporan"], a: L("Pindutin ang Reports: benta, kita, gastos at halaga ng stock.", "Tap Reports: sales, gross and net profit, expenses and stock value for today, 7 or 30 days.") },
+    { q: "What is running low?", alt: ["paubos", "low stock", "restock", "ano ang bibilhin"], a: L("Pindutin ang Low stock para sa listahan ng bibilhin at tantiyang gastos.", "Tap Low stock for the restock checklist and the estimated cost.") },
+    { q: "How do I add a bill?", alt: ["bills", "kuryente", "bayarin", "tagihan"], a: L("Pindutin ang Bills at + Add bill. Paaalalahanan ka bago mag-due.", "Tap Bills, then + Add bill. KELSON reminds you before it's due.") },
+    { q: "How do I add a branch?", alt: ["branch", "sangay", "cabang"], a: L("Pindutin ang Branches at + Branch, ilagay ang pangalan at address.", "Tap Branches, then + Branch, and type the name and address.") },
+    { q: "How do staff clock in?", alt: ["attendance", "fingerprint", "staff", "absen"], a: L("Sa Attendance, + Staff, tapos fingerprint o mukha, PIN bilang backup. Nasa phone lang ang selfie.", "In Attendance add + Staff; they clock in with fingerprint or face, PIN as backup. Selfies stay on this phone.") },
+    { q: "How do I read my notebook?", alt: ["logbook", "kwaderno", "handwriting", "buku catatan"], a: L("Pindutin ang Logbook photo at kunan ang pahina. Binabasa ito ng phone mo kahit walang internet.", "Tap Logbook photo and photograph the page. Your phone reads it, even offline. Fix any line, then save.") },
+    { q: "How do I check my shelf?", alt: ["shelf", "estante", "rak", "lvm"], a: L("Pindutin ang Shelf photo. Makikita mo ang dapat i-restock, kahit offline.", "Tap Shelf photo and photograph the shelf. You'll see what to restock, even offline.") },
+    { q: "Does it work without internet?", alt: ["offline", "walang internet", "no signal", "tanpa internet"], a: L("Oo. Gumagana ang benta, stock, utang, scan, resibo at kwaderno kahit walang internet, basta nabuksan na online minsan.", "Yes. Selling, stock, credit, scanning, receipts and logbooks work without internet once KELSON has been opened online one time.") },
+    { q: "Is my data safe?", alt: ["privacy", "data", "sino nakakakita", "aman"], a: L("Nasa phone mo ang benta, customer at utang. Hindi ipinapadala ang pangalan ng customer.", "Your sales, customers and credit stay on this phone. Customer names are never sent. You choose what to share in Settings.") },
+    { q: "How do I make an online shop?", alt: ["online shop", "shop link", "toko online"], a: L("Pindutin ang Online shop and chat at gawin ang shop link.", "Tap Online shop and chat, add your WhatsApp or contact number, then make the shop link to post.") },
+    { q: "How do I change the language?", alt: ["language", "wika", "bahasa", "tagalog"], a: L("Sa itaas, piliin ang English, Tagalog o Indonesia.", "At the top, pick English, Tagalog or Indonesia.") },
+    { q: "Who are you?", alt: ["sino ka", "your name", "what is your name", "siapa kamu", "who is your helper"], a: "__intro__" },
+  ];
+  // a daily horoscope for the store, made on the phone from the sign, the date and the store's own numbers (for fun)
+  function storeHoroscope(z) {
+    const day = todayKey(), seed = [...(z[0] + day)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7), pick = (arr, k = 0) => arr[(seed + k * 7919) % arr.length];
+    const low = activeProducts().filter((p) => stockOf(p.id) <= Math.max(p.reorder || 0, 0)).map((p) => p.name);
+    const best = [...activeProducts()].sort((a, b) => (D.sold.get(b.id) || 0) - (D.sold.get(a.id) || 0)).slice(0, 5).map((p) => p.name);
+    const mood = { fire: [L("Lakas ng loob ang dala mo ngayon.", "Your energy is high today."), L("Magandang araw para sa bagong subok.", "A good day to try something new.")],
+      earth: [L("Tiyaga ang susi ngayon.", "Patience pays today."), L("Ayusin ang maliliit na bagay; lalaki ang kita.", "Small fixes add up to profit.")],
+      air: [L("Kausapin ang mga suki; may magandang balita.", "Talk with your suki; good news travels today."), L("Bago ang ideya, bago ang benta.", "A fresh idea brings fresh sales.")],
+      water: [L("Pakinggan ang kailangan ng suki.", "Listen to what your suki need."), L("Malasakit ang magdadala ng balik na customer.", "Care brings customers back.")] }[z[3]];
+    const tip = low.length ? L(`Unahin ang ${low[0]}: paubos na.`, `Restock ${low[0]} first: it's running low.`) : best.length ? L(`Swerte ngayon ang ${pick(best, 1)}: ilagay sa harap.`, `${pick(best, 1)} is your lucky item today: put it up front.`) : L("Idagdag ang mga produkto mo para sa mas tiyak na hula.", "Add your products for a sharper reading.");
+    const hours = ["8–10 am", "10 am–12 nn", "3–5 pm", "5–7 pm"];
+    return `${pick(mood)} ${tip} ${L("Masuwerteng oras:", "Lucky hours:")} ${pick(hours, 2)}. ${L("(Para sa saya lamang.)", "(Just for fun.)")}`;
+  }
+  // the phone's own voices, offline where the phone has them
+  const F_VOICE = /\b(female|woman|zira|susan|samantha|victoria|karen|moira|tessa|fiona|salli|joanna|aria|jenny|ava|allison|serena|kendra|kimberly|ivy|nicole|catherine|hazel|libby|sonia|natasha|sari|gadis|damayanti|rosa|angelica)\b/i;
+  const M_VOICE = /\b(male|man|david|mark|daniel|alex|fred|george|james|guy|ryan|william|liam|thomas|tom|aaron|arthur|oliver|reed|eric|brian|christopher|andrew|roger|ardi|joey|matthew|justin|rishi|evan|nathan)\b/i;
+  function zSpeak(text, z) {
+    try { if (!("speechSynthesis" in window) || !text) return; speechSynthesis.cancel();
+      const want = lang === "id" ? /^id/i : lang === "tl" ? /^(fil|tl|en)/i : /^en/i, voices = speechSynthesis.getVoices().filter((v) => want.test(v.lang));
+      const re = z[4] === "male" ? M_VOICE : F_VOICE, v = voices.find((x) => re.test(x.name)) || voices.find((x) => !(z[4] === "male" ? F_VOICE : M_VOICE).test(x.name)) || voices[0];
+      const u = new SpeechSynthesisUtterance(text); if (v) { u.voice = v; u.lang = v.lang; } u.pitch = z[4] === "male" ? 0.85 : 1.15; u.rate = 1; speechSynthesis.speak(u);
+    } catch { /* no voice on this phone */ }
+  }
+  let zVoiceOn = (() => { try { return localStorage.getItem("kw-zvoice") !== "0"; } catch { return true; } })();
+  const zChat = [];
+  function birthdayPicker(onSave) {
+    const months = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"], names = L("Ene Peb Mar Abr May Hun Hul Ago Set Okt Nob Dis", "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec").split(" ");
+    const mSel = h("select", { id: "bdMonth" }, h("option", { value: "", text: L("Buwan", "Month") }), months.map((m, i) => h("option", { value: m, text: names[i] })));
+    const dSel = h("select", { id: "bdDay" }, h("option", { value: "", text: L("Araw", "Day") }), Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, "0")).map((d) => h("option", { value: d, text: String(Number(d)) })));
+    return { el: h("div", { class: "pills", style: "gap:8px" }, mSel, dSel), value: () => (mSel.value && dSel.value ? `${mSel.value}-${dSel.value}` : ""), onSave };
+  }
+  function zodiacChat() {
+    const z = zodiacMine();
+    if (!z) { // ask the birthday first
+      const bp = birthdayPicker();
+      openDialog(L("Kilalanin ang helper mo", "Meet your helper"), h("div", { class: "grid", id: "zBirthday" },
+        h("p", { style: "margin:0", text: L("Kailan ang birthday mo? Ang helper mo ay ipapangalan sa zodiac sign mo. Buwan at araw lang, at nasa phone mo lang ito.", "When is your birthday? Your helper is named after your star sign. Month and day only, and it stays on this phone.") }),
+        bp.el, h("button", { class: "btn primary", id: "zSaveBd", onclick: async () => { const md = bp.value(); if (!zodiacOf(md)) return toast(L("Piliin ang buwan at araw", "Pick the month and day"));
+          try { await write("store/profile", { ...S.store, birthMD: md }); S.store = { ...S.store, birthMD: md }; dlg.close(); setTimeout(zodiacChat, 150); } catch { toast(L("Hindi na-save", "Could not save")); } } }, L("Kilalanin ang helper ko", "Meet my helper"))));
+      return;
+    }
+    const name = z[0], log = h("div", { class: "grid zlog", id: "zLog" }), input = h("input", { type: "text", id: "zIn", placeholder: L(`Itanong kay ${name}…`, `Ask ${name}…`), autocomplete: "off" });
+    const say = (who, text) => { zChat.push({ who, text }); draw(); if (who === "z" && zVoiceOn) zSpeak(text, z); };
+    const draw = () => { log.replaceChildren(...zChat.slice(-30).map((m) => h("div", { class: "zmsg " + (m.who === "z" ? "zfrom" : "zme"), text: m.text }))); log.scrollTop = log.scrollHeight; };
+    const ask = () => { const q = input.value.trim(); if (!q) return; input.value = ""; say("me", q);
+      const r = KelsonFAQ.answer(q, HELP(), [], {});
+      if (r.kind === "faq" && r.faq) say("z", r.faq.a !== "__intro__" ? r.faq.a : L(`Ako si ${name}, ang helper mo sa KELSON. ${z[5][0]} ako. Tanungin mo ako kung paano gamitin ang app.`, `I'm ${name}, your KELSON helper. I'm ${z[5][1]}. Ask me how to use the app.`));
+      else if (r.kind === "smalltalk") say("z", L(`Walang anuman! Nandito lang si ${name}.`, `Anytime! ${name} is right here.`));
+      else say("z", L("Hindi ako sigurado diyan. Subukan ang Ask KELSON sa Home, o itanong kung paano magbenta, mag-stock-in, mag-scan o magpaalala.", "I'm not sure about that one. Try Ask KELSON on Home, or ask me how to sell, stock in, scan or send a reminder.")); };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") ask(); });
+    const voiceBtn = h("button", { class: "btn sm", id: "zVoice", onclick: () => { zVoiceOn = !zVoiceOn; try { localStorage.setItem("kw-zvoice", zVoiceOn ? "1" : "0"); } catch { /* fine */ } voiceBtn.textContent = zVoiceOn ? "🔊" : "🔇"; if (!zVoiceOn) try { speechSynthesis.cancel(); } catch { /* fine */ } } }, zVoiceOn ? "🔊" : "🔇");
+    openDialog(name, h("div", { class: "grid", id: "zChat" },
+      h("div", { style: "display:flex;gap:12px;align-items:center" }, zLogo(z, 52), h("div", { class: "grid", style: "gap:2px" }, h("b", { text: name }), h("span", { class: "muted small", text: L(`${z[5][0]} · ${z[4] === "male" ? "lalaking boses" : "babaeng boses"}`, `${z[5][1]} · ${z[4]} voice`) })), voiceBtn),
+      h("div", { class: "note", id: "zScope", style: "margin:0" }, h("b", { text: L("Hula ngayong araw para sa tindahan", "Today's store horoscope") }), h("div", { class: "small", text: storeHoroscope(z) })),
+      log, h("div", { class: "pills", style: "flex-wrap:nowrap" }, input, h("button", { class: "btn primary", id: "zSend", onclick: ask }, L("Itanong", "Ask")))));
+    if (!zChat.length) say("z", L(`Hi! Ako si ${name}, ang helper mo sa KELSON. ${z[5][0]} ako. Paano kita matutulungan?`, `Hi! I'm ${name}, your KELSON helper. I'm ${z[5][1]}. How can I help?`)); else draw();
+  }
+  function zodiacButton() {
+    if (document.getElementById("zodiacBtn")) return;
+    const b = h("button", { id: "zodiacBtn", class: "zbtn", "aria-label": L("Chat helper", "Chat helper"), onclick: () => zodiacChat() });
+    document.body.append(b); zodiacButtonDraw();
+  }
+  function zodiacButtonDraw() { const b = document.getElementById("zodiacBtn"); if (!b) return; b.hidden = !(S.owner || S.hasProfile) || view === "admin"; const z = zodiacMine();
+    b.replaceChildren(z ? zLogo(z, 44) : h("span", { class: "zlogo", style: "width:44px;height:44px;font-size:22px;background:var(--accent)", text: "💬" })); b.title = z ? z[0] : L("Chat helper", "Chat helper"); }
   // ---------- new merchant: set up the store ----------
   // ---------- PRIVACY (Data Privacy Act of 2012, RA 10173): notice, consent, the owner's rights ----------
   // Draft for legal review. Bump PRIVACY_VERSION whenever the notice changes: every store is asked to review it again.
@@ -5764,6 +5904,7 @@ ${catalog}`;
       h("p", { class: "muted small", style: "margin:0", text: L("Para sa kopya ng lahat ng datos mo, gamitin ang backup sa ibaba.", "For a copy of all your data, use the backup below.") }));
   }
   function viewSetup() {
+    const suBirthday = birthdayPicker();
     const f = (id, label, ph, req) => h("label", { class: "f" }, label, h("input", { type: "text", id, placeholder: ph, required: req || null, maxlength: 80 }));
     return h("div", { class: "view", style: "max-width:520px" },
       h("div", {}, h("div", { class: "muted small", text: "Welcome to KWADERNO" }), h("h1", { text: "Set up your store" })),
@@ -5773,8 +5914,9 @@ ${catalog}`;
         const name = $("#su-name").value.trim(); if (!name) return toast("Enter your store name");
         const val = (id) => $("#" + id)?.value?.trim() || null, geo = deviceCountry === "PK" ? pkDistrict(val("su-dist")) : { province: val("su-prov"), district: val("su-kec") };
         if (!$("#su-consent").checked) return toast(L("Kailangan ang pahintulot sa Abiso sa Privacy", "Please agree to the Privacy Notice to continue"));
+        const birthMD = suBirthday.value(); if (!zodiacOf(birthMD)) return toast(L("Ilagay ang buwan at araw ng birthday mo", "Enter the month and day of your birthday"));
         try { await write("store/profile", { name, country: deviceCountry, barangay: val("su-brgy"), city: val("su-city"), district: geo?.district || null, division: geo?.division || null, province: geo?.province || null, createdAt: new Date().toISOString(),
-          privacy: { version: PRIVACY_VERSION, at: new Date().toISOString() }, aiPhotos: false, share: { learn: false, sales: false, at: new Date().toISOString() } }); /* sharing levels are chosen later in Settings */ toast("Store ready!"); go("home"); }
+          privacy: { version: PRIVACY_VERSION, at: new Date().toISOString() }, aiPhotos: false, share: { learn: false, sales: false, at: new Date().toISOString() }, birthMD }); /* sharing levels are chosen later in Settings; the birthday stays on this phone */ toast("Store ready!"); go("home"); }
         catch (err) { toast(err?.code === "permission_denied" ? "Ask the app owner to give you access to use the app (not just view)" : "Could not save: " + (err?.code || "try again")); }
       } },
         countryLangCard(),
@@ -5783,6 +5925,7 @@ ${catalog}`;
           kind === "idprov" ? h("label", { class: "f" }, label, h("select", { id }, h("option", { value: "", text: "—" }), Object.entries(ID_GEO).map(([isl, ps]) => h("optgroup", { label: isl }, ps.map((p) => h("option", { value: p, text: p }))))))
           : kind === "pkdist" ? h("label", { class: "f" }, tx(label), pkDistrictSelect(id))
           : f(id, label, eg)),
+        h("label", { class: "f" }, L("Birthday mo (buwan at araw) · para sa zodiac helper mo, nasa phone lang", "Your birthday (month and day) · for your zodiac helper, kept on this phone"), suBirthday.el),
         h("label", { class: "small", style: "display:flex;gap:8px;align-items:flex-start" }, h("input", { type: "checkbox", id: "su-consent", required: true }),
           h("span", {}, L("Nabasa ko at sumasang-ayon ako sa ", "I have read and agree to the "), h("a", { href: "#", onclick: (e) => { e.preventDefault(); privacyNotice(); } }, L("Abiso sa Privacy", "Privacy Notice")), L(" (kailangan)", " (required)"))),
         h("button", { class: "btn primary big", type: "submit" }, "Start using KWADERNO")));
@@ -6565,9 +6708,10 @@ At most 40 items. Skip anything you cannot read clearly; do not guess.`, { image
     try { if (window.caches) { const c = await caches.open("kw-engine"), hit = await c.match(url); if (hit) return await hit.text(); const r = await fetch(url); if (!r.ok) throw new Error("HTTP " + r.status); await c.put(url, r.clone()); return await r.text(); } } catch { /* fall through */ }
     const r = await fetch(url); if (!r.ok) throw new Error("HTTP " + r.status); return r.text();
   }
+  async function tfTune(tf) { try { if (DEV.gl && tf.getBackend() !== "webgl") await tf.setBackend("webgl"); else if (!DEV.gl) await tf.setBackend("cpu"); await tf.ready(); } catch { /* keep the default */ } return tf; }
   function ensureTf() { if (window.tf) return Promise.resolve(window.tf); return (tfLoading ||= (async () => {
     for (const url of [new URL("tf/tf.min.js", location.href).href, TF_URL]) {
-      try { const code = await cachedText(url); if (code.length < 100000 || !/Google LLC|tensorflow/i.test(code.slice(0, 4000))) continue; /* not the library (an error page) */ const sc = document.createElement("script"); sc.textContent = code; document.head.append(sc); if (window.tf) return window.tf; } catch { /* next */ }
+      try { const code = await cachedText(url); if (code.length < 100000 || !/Google LLC|tensorflow/i.test(code.slice(0, 4000))) continue; /* not the library (an error page) */ const sc = document.createElement("script"); sc.textContent = code; document.head.append(sc); if (window.tf) return tfTune(window.tf); } catch { /* next */ }
     }
     return await new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = TF_URL; sc.async = true; sc.onload = () => (window.tf ? res(window.tf) : rej(new Error("no tf"))); sc.onerror = () => rej(new Error("Could not load TensorFlow.js")); document.head.append(sc); });
   })().catch((e) => { tfLoading = null; throw e; })); }
@@ -6600,7 +6744,7 @@ At most 40 items. Skip anything you cannot read clearly; do not guess.`, { image
         for (let k = 0; k < 6; k++) { const w = 0.08 + Math.random() * 0.1, hh = 0.1 + Math.random() * 0.15, x = Math.random() * (1 - w), y = Math.random() * (1 - hh); if (bx.some(([X, Y, Wd, Hd]) => x < X + Wd && x + w > X && y < Y + Hd && y + hh > Y)) continue; others.push({ im, x: x * W, y: y * H, w: w * W, h: hh * H, name: "__other" }); } }
       const labels = [...classes, ...(others.length >= 4 ? ["__other"] : [])], data = [...classes.flatMap((k) => byName.get(k)), ...(others.length >= 4 ? others.slice(0, 120) : [])];
       const order = data.map((_, i) => i).sort(() => Math.random() - 0.5), nVal = Math.max(1, Math.round(order.length * 0.2)), val = order.slice(0, nVal), trn = order.slice(nVal);
-      const experiments = [{ id: "S32-8", size: 32, f: 8, aug: 4 }, { id: "M40-12", size: 40, f: 12, aug: 6 }, { id: "M40-12-noaug", size: 40, f: 12, aug: 1 }];
+      const experiments = [{ id: "S32-8", size: 32, f: 8, aug: 4 }, { id: "M40-12", size: 40, f: 12, aug: 6 }, { id: "M40-12-noaug", size: 40, f: 12, aug: 1 }, ...(DEV.tier === "high" ? [{ id: "L48-16", size: 48, f: 16, aug: 6 }] : [])]; // a bigger network when this device is strong
       let best = null; const results = [];
       for (const ex of experiments) {
         say(`Experiment ${ex.id}: building ${trn.length * ex.aug} training images…`);

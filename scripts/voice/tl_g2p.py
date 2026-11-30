@@ -37,7 +37,7 @@ LOAN = {"e-wallet": "i-wolet", "ewallet": "i-wolet", "wallet": "wolet", "cash-in
 STRESS = {w: 1 for w in "ako ikaw siya kayo sila kami ngayon ano saan doon gabi buwan taon tubo paninda malamig lamig inumin kumain bigas asukal mantika suka asin itlog tinapay natin namin nila ninyo tingnan lahat marami dagdag magdagdag ilaw ulan bago baryo kasi kaya muna niya siyam anim apat lima pito walo isa dalawa tatlo sampu libo daan maganda magandang mabilis mahal mura bayan tanong sagot kain gawa sabi alam kilala kulang bukas mamaya agad tulong totoo kanino paano bakit magkano nasaan tama mali".split()}
 STRESS.update({w: "g" for w in "wala hindi oo opo lugi tanghali bata sira hinto".split()})
 STRESS.update({w: "G" for w in "batà".split()})
-for w in "paano bakit magkano bata dito diyan bukas apat anim pito walo isa lima sampu libo daan".split(): STRESS.pop(w, None)  # these are penultimate after all
+for w in "paano bakit magkano bata dito diyan bukas libo daan".split(): STRESS.pop(w, None)  # these are penultimate after all
 # more roots (v2): the stress of a root decides the stress of every word made from it (prefixes don't move it; -in/-an do)
 STRESS.update({w: 1 for w in "takbo sulat? bili? benta? lista? bayad? kuha? dating? lakad? tayo upo? labas? pasok? bigay? tinda? hanap? tanggap? linis? ayos? luto? inom? sara? tulog? gising? isip? tapos? simula dala? hiram? utang? sukli? presyo? tingi? diskwento?".split() if not w.endswith("?")})
 STRESS.update({w: 1 for w in "takbo tayo simula lakas laki liit init lamig dami ganda bilis bagal sama buti dumi linaw tapang ingat sigaw tawa iyak lungkot kain inom".split()})
@@ -45,6 +45,8 @@ STRESS.update({w: "g" for w in "sira hinto basa wala hindi gawa? tama? luma? sam
 STRESS.update({w: "G" for w in "bata baga luha punla diwa likha sama? ganda?".split() if not w.endswith("?")})
 STRESS["bata"] = "G"; STRESS["sira"] = "g"
 STRESS.update({"bili": 1, "bigay": 1, "inom": 1, "sara": 1, "tulog": 1, "upo": "g", "luto": "G", "sukli": "g", "takbo": 1, "dala": 1, "kuha": None, "bayad": None})
+# checked against a dictionary: anák, tamà, malî, múra, kúlang, numbers isá dalawá tatló apát limá ánim pitó waló siyám sampû
+STRESS.update({"bago": None, "anak": 1, "tama": "G", "mali": "g", "mura": None, "kulang": None, "isa": 1, "dalawa": 1, "tatlo": 1, "apat": 1, "lima": 1, "anim": None, "pito": 1, "walo": 1, "siyam": 1, "sampu": "g"})
 STRESS = {k: v for k, v in STRESS.items() if v is not None}
 PREFIXES = sorted("pinaka nakaka makaka ipinag ipag nagpa magpa pinag pag mag nag ma na ka pa i in um ipa ika".split(), key=len, reverse=True)
 CLITIC_EXTRA = {"naman": "naman", "pala": "pala", "muna": "muna", "yata": "jata", "kasi": "kasi", "lamang": "lamaŋ", "pa": "pa", "na": "na", "ho": "ho", "sana": "sana"}
@@ -99,6 +101,7 @@ def accented(lw):
 def root_stress(lw):
     """find the root under the affixes (mag-, nag-, -um-, -in-, -in, -an, i-, ma-, pa-, ka-…-an, reduplication) and return (stress, suffixed)"""
     if lw in STRESS: return STRESS[lw], False
+    if lw.endswith("ng") and lw[:-2] in STRESS and lw[-3] in V: return STRESS[lw[:-2]] if STRESS[lw[:-2]] != "g" else 1, False   # linker: dalawáng, magandáng
     tries = [(lw, False)] + [(lw[: -len(sf)], True) for sf in ("hin", "han", "nin", "nan", "in", "an") if lw.endswith(sf) and len(lw) - len(sf) >= 3]
     for w2, suffixed in tries:
       for cand in ([w2] if not suffixed else [w2, w2 + "a", w2 + "o", w2 + "i", w2 + "u"]):

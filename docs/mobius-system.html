@@ -191,6 +191,7 @@ footer { color: var(--dim); font-size: 12.5px }
 #kCap b { font: 500 11px var(--mono); color: var(--signal); letter-spacing: .12em; text-transform: uppercase } #kCap p { font-size: 16px; max-width: none } #kCap .row { display: flex; gap: 8px; justify-content: flex-end }
 @media (prefers-reduced-motion: reduce) { #kOrb::before, #kOrb::after, .kcore::before, .kcore::after, #kHud.talk .kwave i, #kHud.listen .kwave i, #kScan.go { animation: none } .presenting .panel, .presenting .kpi, .presenting .answer, .presenting .card, .presenting .kpis { transition: none } }
 #kHud[hidden], #kCap[hidden] { display: none !important }
+.kai { color: var(--signal) !important; border-color: color-mix(in srgb, var(--signal) 55%, var(--line)) !important }
 @media (max-width: 520px) { #kHud { right: 0; bottom: 0; width: 100vw; height: 100svh; border-radius: 0 } }
 </style>
 
@@ -605,7 +606,7 @@ const SWOT = { S: ["Works offline on any smartphone; data stays on the device", 
 /* ---------------- the 3 engines (same idea as the KELSON app) ---------------- */
 const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 const STOP = new Set("the a an and or of to in on for is are was what how why when where which who does do can i my me it its this that with about from at be by as tell show please".split(" "));
-const ALIAS = { lvm: "lvm vision shelf", ocr: "logbook handwriting", pos: "sell register", sku: "product barcode", utang: "credit", kasbon: "credit", gs1: "barcode photo", ai: "ai", sa: "super admin", dpo: "privacy", ewallet: "payment", created: "created scratch history", create: "created scratch history", made: "created scratch history", history: "history scratch created" };
+const ALIAS = { lvm: "lvm vision shelf", ocr: "logbook handwriting", pos: "sell register", sku: "product barcode", utang: "credit", kasbon: "credit", gs1: "barcode photo", ai: "ai", sa: "super admin", dpo: "privacy", ewallet: "payment", created: "created scratch history", create: "created scratch history", made: "created scratch history", history: "history scratch created", claude: "backup ai outside", limit: "limit backup", limits: "limit backup", quota: "backup limit", credits: "backup limit", down: "backup fallback", outage: "backup fallback", back: "backup", fallback: "backup", gemini: "gemini backup", ollama: "ollama backup local", reach: "limit" };
 const STOP2 = new Set("work works working use used does make made".split(" "));
 const toks = (s) => norm(s).split(" ").filter((w) => w && !STOP.has(w));
 const qtoks = (s) => toks(s).filter((w) => !STOP2.has(w)).flatMap((w) => (ALIAS[w] ? [w, ...ALIAS[w].split(" ")] : [w]));
@@ -655,20 +656,38 @@ const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag)
 const STATE_CLASS = { building: "s-building", pending: "s-pending", delayed: "s-delayed", blocked: "s-blocked", done: "s-done" };
 const when = (iso) => { try { return new Date(iso).toLocaleString("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch { return iso; } };
 
+// ---------- KELSON AI as the last option: answers only from Kiko's own notes; if it's busy or at its limit, Kiko's 3 engines still answer ----------
+let SAMPLE; const aiCache = new Map();
+async function kelsonAI(q) {
+  if (aiCache.has(q)) return aiCache.get(q);
+  if (SAMPLE === undefined) { try { SAMPLE = await window.claude?.use?.("sample"); } catch { SAMPLE = null; } }
+  if (!SAMPLE) return null;
+  const notes = search(q).slice(0, 8).map((r) => `## ${r.it.c.t}\n${r.it.c.x.slice(0, 900)}`).join("\n\n");
+  const prompt = `You are Kiko, the second brain of the KELSON store app. Answer the owner's question using ONLY the notes below. If the notes don't answer it, say plainly that Kiko doesn't know yet. Plain, short English (under 120 words), practical next steps, no headings. Never name any AI company, model or product; say "KELSON AI" or "the outside AI" instead.\n\nNOTES:\n${notes}\n\nQUESTION: ${q}`;
+  try { const r = await SAMPLE(prompt, { modelTier: "quick", cache: true }); const t = (r?.text || "").trim(); if (t) aiCache.set(q, t); return t || null; } catch (e) { return { error: e?.code || "error" }; }
+}
+function aiBlock(q, box) {
+  const card = el("article", { class: "answer" }, el("span", { class: "eyebrow", text: "KELSON AI · from Kiko's notes" }), el("p", { class: "dim", text: "Asking KELSON AI…" })); box.append(card);
+  kelsonAI(q).then((t) => { const p = card.querySelector("p");
+    if (t && typeof t === "string") { p.className = "body"; p.textContent = t; }
+    else if (t && t.error) p.textContent = t.error === "rate_limited" ? "KELSON AI is at its limit right now. Kiko's own engines answered above; ask again later for more." : "KELSON AI didn't answer this time. Kiko's own engines still work offline.";
+    else p.textContent = "KELSON AI isn't available here. Kiko's own engines answered from its notes."; });
+}
 function renderAsk(q) {
   const box = $("answers"); box.replaceChildren();
   if (!q) return;
   const res = search(q), top = res[0];
   if (!top || top.s < .18) {
-    box.append(el("div", { class: "answer" }, el("div", { class: "t", text: "Kiko isn't sure yet" }), el("p", { class: "dim", text: "No answer is close enough, so Kiko won't guess. The question is saved for the next build update." })));
-    saveQuestion(q); return;
+    box.append(el("div", { class: "answer" }, el("div", { class: "t", text: "Kiko's engines aren't sure" }), el("p", { class: "dim", text: "No saved answer is close enough, so Kiko asks KELSON AI to look through its notes. The question is also saved for the next build update." })));
+    saveQuestion(q); aiBlock(q, box); return;
   }
   const c = top.it.c, pct = (v) => Math.round(v * 100);
   box.append(el("article", { class: "answer" },
     el("span", { class: "eyebrow", text: ({ app: "Store app", desktop: "Super Admin desktop", build: "How it was built", status: "Live status", engines: "3 engines", projects: "Project", expert: "Expert Q&A" })[c.a] || "Kiko" }),
     el("div", { class: "t", text: c.t }), el("div", { class: "body", text: c.x }),
     techBtn(), el("div", { class: "meters tech" }, [["Engine 1 · Meaning", top.e1], ["Engine 2 · Words", top.e2], ["Engine 3 · Product", top.e3]].map(([n, v]) => el("div", { class: "meter" }, `${n} ${pct(v)}%`, el("b", {}, el("i", { style: `width:${pct(v)}%` }))))),
-    res.slice(1, 4).filter((r) => r.s > .12).length ? el("div", { class: "alt" }, el("span", { class: "dim mono", text: "Did you mean:" }), res.slice(1, 4).filter((r) => r.s > .12).map((r) => el("button", { type: "button", onclick: () => { $("q").value = r.it.c.t; renderAsk(r.it.c.t); } }, r.it.c.t))) : null));
+    res.slice(1, 4).filter((r) => r.s > .12).length ? el("div", { class: "alt" }, el("span", { class: "dim mono", text: "Did you mean:" }), res.slice(1, 4).filter((r) => r.s > .12).map((r) => el("button", { type: "button", onclick: () => { $("q").value = r.it.c.t; renderAsk(r.it.c.t); } }, r.it.c.t))) : null,
+    el("div", { class: "alt" }, el("button", { type: "button", class: "kai", onclick: (e) => { e.currentTarget.remove(); aiBlock(q, box); } }, "✦ Ask KELSON AI for a fuller answer"))));
 }
 async function saveQuestion(q) { try { const l = JSON.parse(localStorage.getItem("mobius-q") || "[]"); l.unshift({ q, at: new Date().toISOString() }); localStorage.setItem("mobius-q", JSON.stringify(l.slice(0, 50))); } catch { /* fine */ } try { if (DB) await DB.collection("mobius").doc("q-" + Date.now()).set({ q: q.slice(0, 300), at: new Date().toISOString() }); } catch { /* fine */ } }
 
@@ -767,10 +786,23 @@ function showSlide(i, speak = true) {
   if (speak && playing) narrate(s.say);
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-function stopVoice() { try { tts?.stop(); } catch { /* fine */ } try { speechSynthesis.cancel(); } catch { /* fine */ } }
+// Kiko's own recorded voice (free Kokoro, male) for phones and apps with no reading voice: every answer, Present line and broadcast slide
+let VPACK = null, packAudio = null, sayKey = null;
+fetch("voice/pack.json").then((r) => (r.ok ? r.json() : null)).then((j) => (VPACK = j)).catch(() => {});
+const vnorm = (t) => norm(t).slice(0, 160);
+const noVoice = () => { try { return !tts && (!("speechSynthesis" in window) || !(speechSynthesis.getVoices() || []).length); } catch { return true; } };
+function packFind(text, key) { if (!VPACK) return null; return VPACK.exact[vnorm(text)] || (key && VPACK.key[key]) || null; }
+// one player, unlocked by the first tap (phone apps only allow sound after a tap), reused for every line
+packAudio = new Audio(); let packTok = 0, packUnlocked = false;
+document.addEventListener("pointerdown", () => { if (packUnlocked) return; packUnlocked = true; try { packAudio.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="; packAudio.play().catch(() => {}); } catch { /* fine */ } }, { capture: true });
+function playPack(file) { return new Promise((res) => { const my = ++packTok; let done = false; const fin = () => { if (done) return; done = true; res(); };
+  try { packAudio.pause(); packAudio.onended = fin; packAudio.onerror = fin; packAudio.src = file; packAudio.play().catch(fin); setTimeout(() => { if (my === packTok && packAudio.paused) fin(); }, 5000); } catch { fin(); } }); }
+function stopVoice() { try { tts?.stop(); } catch { /* fine */ } try { speechSynthesis.cancel(); } catch { /* fine */ } try { packTok++; packAudio?.pause(); } catch { /* fine */ } }
 async function say(text) {
+  const key = sayKey; sayKey = null;
   if (!voiceOn) return sleep(Math.max(3500, text.split(/\s+/).length * 380));
   if (tts) { try { await tts.speak(text, { voice: "rounded" }); return; } catch { /* fall back */ } }
+  if (noVoice()) { const f = packFind(text, key); if (f) return playPack(f); return sleep(Math.max(2500, text.split(/\s+/).length * 330)); }
   if ("speechSynthesis" in window) return new Promise((res) => { try { const u = new SpeechSynthesisUtterance(text); u.lang = "en-US"; const g = setTimeout(res, text.split(/\s+/).length * 600 + 3000); u.onend = u.onerror = () => { clearTimeout(g); res(); }; speechSynthesis.speak(u); } catch { res(); } });
   return sleep(Math.max(3500, text.split(/\s+/).length * 380));
 }
@@ -827,17 +859,37 @@ const VIEWW = { ask: ["ask", "search", "question"], report: ["report", "broadcas
 const LABEL = { ask: "Ask", report: "Status broadcast", brain: "Brain", engines: "3 engines", status: "Build status", lvm: "LVM", projects: "Projects", expert: "Expert Q&A", names: "Mobius names" };
 const viewOf = (t) => { for (const [v, ws] of Object.entries(VIEWW)) if (ws.some((w) => new RegExp("\\b" + w + "\\b", "i").test(t))) return v; return null; };
 const sleepK = (ms) => new Promise((r) => setTimeout(r, ms));
-async function speak(text) { if (!kVoice) return sleepK(Math.min(6000, 1200 + text.split(/\s+/).length * 250)); hud.classList.add("talk"); try { await say(text.replace(/[•✓✗→]/g, " ").slice(0, 1800)); } finally { hud.classList.remove("talk"); } }
+async function speak(text) { if (noVoice() && /^Good (morning|afternoon|evening)/.test(text) && !packFind(text)) text = helloSpoken(); if (!kVoice) return sleepK(Math.min(6000, 1200 + text.split(/\s+/).length * 250)); hud.classList.add("talk"); try { await say(text.replace(/[•✓✗→]/g, " ").slice(0, 1800)); } finally { hud.classList.remove("talk"); } }
 function add(who, text, src) { const m = el("div", { class: "km " + who }); m.textContent = text; if (src) m.append(el("span", { class: "src", text: src })); log.append(m); log.scrollTop = log.scrollHeight; return m; }
 function setChips(list) { chips.replaceChildren(...(list || []).map((c) => el("button", { type: "button", onclick: () => run(c) }, c))); }
 const n = (s) => LIVE.tasks.filter((t) => t.state === s).length;
 function brief() { return `${n("building")} building, ${n("pending")} pending, ${n("delayed") + n("blocked")} delayed, ${n("done")} done lately. App version ${LIVE.appVersion}.`; }
+function helloSpoken() { const h = new Date().getHours(); return `${h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"}. Kiko online, all systems running on this device.`; }
 function hello() { const h = new Date().getHours(), g = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
   return pickK([`${g}. Kiko online, all systems running on this device. ${brief()}`, `${g}, boss. Mobius is standing by. ${brief()} What should we look at?`, `${g}. I've got the latest build feed loaded: ${brief()}`]); }
-async function respond(text, src, list) { const my = ++kRun; add("k", text, src); setChips(list); if (my === kRun) await speak(text); }
+async function respond(text, src, list) { const my = ++kRun; add("k", text, src); setChips(list); if (my === kRun) await speak(text); else sayKey = null; }
+const cardSpeech = (c) => `${c.t}\n${c.x.length > 520 ? c.x.slice(0, 520).replace(/\s\S*$/, "") + "…" : c.x}`;
+function lineFor(b) { const h2 = b.querySelector("h2")?.textContent?.trim(), body = (b.querySelector("p, li, .body, .kpi, td")?.textContent || "").replace(/\s+/g, " ").trim();
+  const kp = [...b.querySelectorAll(".kpi")].slice(0, 4).map((k) => k.textContent.replace(/\s+/g, " ").trim()).join(". ");
+  return [h2, kp || body.split(/(?<=[.!?])\s/)[0]].filter(Boolean).join(". ").slice(0, 260) || "…"; }
+const ENDS = ["That's the picture. Ask me anything about it.", "End of the section. Want me to present another one?", "That's everything here. Say present and a section name for another."];
+// for building the voice pack: every line Kiko can say, with a stable key where the words don't depend on the live numbers
+window.__kikoLines = () => { const out = [];
+  for (const c of allCards()) out.push({ text: cardSpeech(c).replace(/[•✓✗→]/g, " "), key: "c:" + c.t, stable: !["status"].includes(c.a) });
+  for (const v of Object.keys(LABEL)) { if (v === "report") continue; const sec = document.querySelector(`[data-view="${v}"]`); if (!sec) continue;
+    out.push({ text: `${sec.querySelector("h1")?.textContent || LABEL[v]}.`, key: "p:" + v + ":head", stable: true });
+    [...sec.children].slice(1).filter((b) => b.textContent.trim()).forEach((b) => out.push({ text: lineFor(b), key: "p:" + v + ":" + (b.querySelector("h2")?.textContent?.trim() || "x"), stable: v !== "status" })); }
+  ENDS.forEach((t) => out.push({ text: t, stable: true }));
+  for (const s0 of SLIDES) out.push({ text: s0.say, stable: false });
+  ["Stopped.", "Starting the narrated status broadcast.", "Technical details are on.", "Technical details hidden.", "Anytime.", "Always here.", "You're welcome. Mobius stays on watch.",
+   "I'm Kiko, the second brain of KELSON. I run on this device and answer from the Mobius knowledge with the same 3 engines as the app. I can open and present any section, read the live build feed, and take voice commands.",
+   "My engines aren't sure, so I won't guess. I saved the question for the next build update.", "My engines aren't sure, and KELSON AI is at its limit right now, so I won't guess. I saved the question.",
+   ...Object.values(LABEL).map((l) => `Opening ${l}.`), ...Object.values(LABEL).map((l) => `Presenting ${l}. Sit back.`),
+   "Good morning. Kiko online, all systems running on this device.", "Good afternoon. Kiko online, all systems running on this device.", "Good evening. Kiko online, all systems running on this device."].forEach((t) => out.push({ text: t, stable: true }));
+  return out.map((x) => ({ ...x, n: vnorm(x.text) })); };
 // ---------- Present: dramatic build of a section, bars sweeping up, numbers counting, a scan line, a caption reading along ----------
 async function present(view) {
-  const my = ++pRun; kRun++; stopVoice(); if (location.hash !== "#" + view) location.hash = view; await sleepK(350);
+  const my = ++pRun; kRun++; stopVoice(); hud.hidden = true; if (location.hash !== "#" + view) location.hash = view; await sleepK(350);
   const sec = document.querySelector(`[data-view="${view}"]`); if (!sec) return;
   const blocks = [...sec.children].slice(1).filter((b) => b.offsetParent !== null && b.textContent.trim());
   const bars = [...sec.querySelectorAll(".track i, .meter b i")]; bars.forEach((b) => { b.dataset.w = b.style.width; b.style.width = "0%"; });
@@ -845,18 +897,15 @@ async function present(view) {
   nums.forEach((x) => { if (/^\d[\d,]*$/.test(x.t.trim())) x.v.textContent = "0"; });
   sec.classList.add("presenting"); K$("kCap").hidden = false; K$("kScan").classList.remove("go"); void K$("kScan").offsetWidth; K$("kScan").classList.add("go");
   const head = sec.querySelector("h1")?.textContent || LABEL[view];
-  const cap = async (t, p) => { if (my !== pRun) return; K$("kCapT").textContent = t; K$("kCapP").textContent = p; await speak(p); };
-  window.scrollTo({ top: 0, behavior: "smooth" }); await cap(LABEL[view] + " · presenting", `${head}.`);
+  const cap = async (t, p, key) => { if (my !== pRun) return; K$("kCapT").textContent = t; K$("kCapP").textContent = p; sayKey = key || null; await speak(p); };
+  window.scrollTo({ top: 0, behavior: "smooth" }); await cap(LABEL[view] + " · presenting", `${head}.`, "p:" + view + ":head");
   for (const b of blocks) { if (my !== pRun) break;
     b.classList.add("kshow", "kfocus"); b.scrollIntoView({ behavior: "smooth", block: "center" });
     b.querySelectorAll(".track i, .meter b i").forEach((i) => { setTimeout(() => (i.style.width = i.dataset.w || i.style.width), 120); });
     b.querySelectorAll(".kpi .v").forEach((v) => { const x = nums.find((q) => q.v === v); if (!x || !/^\d[\d,]*$/.test(x.t.trim())) return; const to = +x.t.replace(/,/g, ""), t0 = performance.now();
       const step = (t) => { const k = Math.min(1, (t - t0) / 1100); v.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))).toLocaleString("en-PH"); if (k < 1 && my === pRun) requestAnimationFrame(step); else v.textContent = x.t; }; requestAnimationFrame(step); });
-    const h2 = b.querySelector("h2")?.textContent?.trim(), body = (b.querySelector("p, li, .body, .kpi, td")?.textContent || "").replace(/\s+/g, " ").trim();
-    const kp = [...b.querySelectorAll(".kpi")].slice(0, 4).map((k) => k.textContent.replace(/\s+/g, " ").trim()).join(". ");
-    const line = [h2, kp || body.split(/(?<=[.!?])\s/)[0]].filter(Boolean).join(". ").slice(0, 260);
-    await cap(LABEL[view], line || "…"); await sleepK(500); b.classList.remove("kfocus"); }
-  if (my === pRun) await cap(LABEL[view], pickK(["That's the picture. Ask me anything about it.", "End of the section. Want me to present another one?", "That's everything here. Say present and a section name for another."]));
+    await cap(LABEL[view], lineFor(b), "p:" + view + ":" + (b.querySelector("h2")?.textContent?.trim() || "x")); await sleepK(500); b.classList.remove("kfocus"); }
+  if (my === pRun) await cap(LABEL[view], pickK(ENDS));
   endPresent(sec, nums);
 }
 function endPresent(sec, nums) { (sec ? [sec] : document.querySelectorAll(".presenting")).forEach((s) => { s.classList.remove("presenting"); s.querySelectorAll(".kshow, .kfocus").forEach((b) => b.classList.remove("kshow", "kfocus")); s.querySelectorAll(".track i, .meter b i").forEach((i) => { if (i.dataset.w) i.style.width = i.dataset.w; }); });
@@ -876,8 +925,10 @@ async function run(raw) { const q = String(raw || "").trim(); if (!q) return; ad
   if (/(who are you|what are you|sino ka)/.test(t)) return respond("I'm Kiko, the second brain of KELSON. I run on this device and answer from the Mobius knowledge with the same 3 engines as the app. I can open and present any section, read the live build feed, and take voice commands.", null, ["Present the engines", "Status summary"]);
   if (/(status|summary|how are we|update|what'?s new|kumusta)/.test(t) && !/storage|swot/.test(t)) return respond(`${brief()} Building now: ${LIVE.tasks.filter((x) => x.state === "building").map((x) => x.title).join("; ") || "nothing"}.`, `Live feed · ${when(LIVE.updatedAt)}`, ["Present the status", "What's delayed?", "Play the report"]);
   const res = search(q), top = res[0];
-  if (!top || top.s < .18) { saveQuestion(q); return respond("I'm not sure, so I won't guess. I saved the question for the next build update.", null, ["Status summary", "Open the brain"]); }
-  const c = top.it.c, pct = (x) => Math.round(x * 100), area = c.a && LABEL[c.a] ? c.a : null;
+  if (!top || top.s < .18) { saveQuestion(q); const t = await kelsonAI(q);
+    if (t && typeof t === "string") return respond(t, "KELSON AI · from Kiko's notes", ["Status summary", "Open the brain"]);
+    return respond(t?.error === "rate_limited" ? "My engines aren't sure, and KELSON AI is at its limit right now, so I won't guess. I saved the question." : "My engines aren't sure, so I won't guess. I saved the question for the next build update.", null, ["Status summary", "Open the brain"]); }
+  const c = top.it.c, pct = (x) => Math.round(x * 100), area = c.a && LABEL[c.a] ? c.a : null; sayKey = "c:" + c.t;
   return respond(`${c.t}\n${c.x.length > 520 ? c.x.slice(0, 520).replace(/\s\S*$/, "") + "…" : c.x}`, `3 engines · meaning ${pct(top.e1)}% · words ${pct(top.e2)}% · product ${pct(top.e3)}%`, [...(area ? [`Present ${LABEL[area].toLowerCase()}`, `Open ${LABEL[area].toLowerCase()}`] : []), "Status summary"]);
 }
 K$("kSend").addEventListener("click", () => run(inp.value)); inp.addEventListener("keydown", (e) => { if (e.key === "Enter") run(inp.value); });

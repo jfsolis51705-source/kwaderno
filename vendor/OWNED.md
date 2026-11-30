@@ -54,4 +54,6 @@ KELSON is the product; **Mobius** is the technology inside it. Parts built on op
 | Mobius Hive, Vault, Shield, Accounts, Control | Sharing, on-phone records, protection, accounts, Super Admin | Ours |
 | Mobius Cloud, Mobius Portal | Backend and web portal | Ours; Supabase, PostgreSQL, Next.js, React |
 | Mobius Pay Alert | Android payment alerts | Ours (Kotlin) |
+| Mobius Boost | Uses each phone's technology: Advanced, Standard or Basic | Ours |
+| Mobius Zodiac | Star-sign chat helper on KELSON's own brain, with an on-phone neural network for the daily horoscope | Ours |
 | Mobius Voice | Narration | Ours; Kokoro (Apache 2.0) |

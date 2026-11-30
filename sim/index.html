@@ -282,7 +282,11 @@ function liveAsk(q) { q = String(q || "").trim(); if (!q) return; unlock(); stop
     z = { who: "z", text: lg === "tl" ? "Pasensya, hindi ko pa alam ang sagot diyan. Subukan ang isa sa mga ito:" : lg === "id" ? "Maaf, saya belum tahu jawabannya. Coba salah satu ini:" : "Sorry, I don't know that one yet. Try one of these:", chips: pool, en: "Sorry, I don't know that one yet. Try one of these.", key: lg !== "en" ? UNSURE[lg].key : undefined }; }
   if (c2 !== liveC) { liveC = c2; av($("hav"), c2, 40); $("hname").textContent = c2.name; }
   typing(liveC); clearTimeout(timer); timer = setTimeout(() => { $("typ")?.remove(); liveSay(z); }, 900); }
-function liveSay(z) { liveMsgs.push(z); bubble(z, liveMsgs.length - 1, liveC, liveMsgs); playVoice(z); if (z.key && lineLang(z) !== "en") readBtn(z); }
+let teachMode = false;
+function liveSay(z) { liveMsgs.push(z); bubble(z, liveMsgs.length - 1, liveC, liveMsgs); const tl = z.key && lineLang(z) !== "en";
+  // teaching loop: a reply it hasn't learned yet waits for YOU to read it aloud, then it answers in its Tagalog voice copying you
+  if (teachMode && tl && !ownerKeys.has(z.key + "~copy")) { const vt = [...$("log").querySelectorAll(".vtag")].pop(); if (vt && /English voice/.test(vt.textContent)) vt.remove(); const b = readBtn(z); const ask = document.createElement("div"); ask.className = "vtag"; ask.textContent = lineLang(z) === "id" ? "🎙 Baca balasan saya dengan suara… saya mendengarkan" : "🎙 Basahin mo nang malakas ang sagot ko… nakikinig ako"; $("log").append(ask); setTimeout(() => b.click(), 700); return; }
+  playVoice(z); if (tl) readBtn(z); }
 // 🎓 teach while chatting: under each Tagalog / Indonesian reply, "Read it for me". The system copies you and plays back what it learned.
 function readBtn(z) { const wrap = document.createElement("div"); wrap.className = "readme"; const b = document.createElement("button"); b.className = "btn"; b.type = "button";
   const label = () => (b.textContent = ownerKeys.has(z.key) ? "🎙 Read it again (replace my voice)" : "🎙 Read it for me — I'll learn your voice"); label();
@@ -294,10 +298,11 @@ function readBtn(z) { const wrap = document.createElement("div"); wrap.className
     const takes = (await tGet(z.key + "~n")) || 0; await tPut(z.key, p.blob); await tPut(z.key + "~raw", blob); await tPut(z.key + "~n", takes + 1); ownerKeys.add(z.key);
     const sysUrl = z.audio; let cp = null; if (sysUrl) { tRow("z", "Copying how you read it…"); try { cp = await mimic(sysUrl, p.blob); } catch { cp = null; } }
     if (cp) { await tPut(z.key + "~copy", cp.blob); ownerKeys.add(z.key + "~copy"); tRow("z", lineLang(z) === "id" ? "🔁 Suara Indonesia saya, meniru cara Anda membaca:" : "🔁 Ang Tagalog kong boses, ginagaya ang pagbasa mo:"); await tPlayUrl(URL.createObjectURL(cp.blob));
-      tTag(`🗣 copied your timing: ${cp.sysSecs.toFixed(1)} s → ${cp.secs.toFixed(1)} s, your pauses and long syllables · from now on this reply uses it`); }
+      tTag(`🗣 copied your timing: ${cp.sysSecs.toFixed(1)} s → ${cp.secs.toFixed(1)} s, your pauses and long syllables · from now on this reply uses it`);
+      if (teachMode) tTag(lineLang(z) === "id" ? "🎤 Sekarang tanya lagi dengan suara" : "🎤 Ngayon, magtanong ulit gamit ang boses"); }
     else { const url = URL.createObjectURL(p.blob); tRow("z", "🔁 What I learned:"); await tPlayUrl(url, true); tTag("✨ improved: silence cut, hum removed, loudness levelled · this reply now speaks in your voice"); }
     label(); }); };
-  wrap.append(b); $("log").append(wrap); $("log").scrollTop = $("log").scrollHeight; }
+  wrap.append(b); $("log").append(wrap); $("log").scrollTop = $("log").scrollHeight; return b; }
 
 // ✨ improve each reading before it becomes the helper's voice: cut the silence before and after, shorten long pauses,
 // remove low hum, level the loudness to the same target for every reply, soften peaks. Kept as a clean 24 kHz WAV.
@@ -361,7 +366,7 @@ async function recVoice(btn, done) { if (recStop) return recStop(); let stream;
       if (blob.size < 2000) { tRow("z", "I didn't hear you. Move closer and tap 🎙 again."); return; } done(blob, (Date.now() - t0) / 1000); }; mr.stop(); };
   mr.start(); }
 // start a teaching chat in Tagalog or Indonesian: the helper greets you, you read its reply, then keep talking
-function teachChat(lg) { const ci = CONV.findIndex((c) => c.lang === lg); start(ci); goLive(); const g = CONV[ci].msgs[0];
+function teachChat(lg) { const ci = CONV.findIndex((c) => c.lang === lg); start(ci); goLive(); teachMode = true; const g = CONV[ci].msgs[0];
   liveSay({ who: "z", text: g.text, chips: g.chips, audio: g.audio, audioEn: g.audioEn, en: g.en, key: g.key });
   $("hstat").textContent = lg === "tl" ? "Turuan mo ako · magsalita o mag-type sa Tagalog" : "Ajari saya · bicara atau ketik dalam Bahasa Indonesia"; }
 // 🎤 understanding your voice: the page's dictation where offered, else the browser's speech recognition
@@ -382,7 +387,7 @@ function liveMic() { goLive(); const ok = listen(liveC.lang, (t) => { const i = 
   $("inp").querySelector(".field").addEventListener("click", () => { unlock(); goLive(); });
   const send = $("inp").querySelector(".send"); send.style.cursor = "pointer"; send.addEventListener("click", () => { const i = $("liveIn"); if (i && i.value.trim()) { liveAsk(i.value); i.value = ""; } else { goLive(); } });
   $("chips").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (!c || $("tBar") && !$("tBar").hidden) return; unlock(); goLive(); liveAsk(c.textContent); }); })();
-const _start2 = start; start = function (i) { if (live) { live = false; $("draft").textContent = ""; } return _start2(i); };
+const _start2 = start; start = function (i) { teachMode = false; if (live) { live = false; $("draft").textContent = ""; } return _start2(i); };
 // Teach test: the system also listens to WHAT you read and says what it understood
 function tHear(d, after) { const lg = T.lg; const ok = listen(lg, (t) => { if (!t) return after && after(null); const want = d.w.map(([w]) => w.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")), got = new Set(toks(t).concat((t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").match(/[a-z]+/g) || [])));
     const hitN = want.filter((w) => got.has(w)).length; tRow("me", "🗣 " + t); tRow("z", `I understood ${hitN} of ${want.length} words.` + (hitN < want.length ? " Missed: " + want.filter((w) => !got.has(w)).slice(0, 5).join(", ") + "." : " Every word! 🎉")); after && after(t); }); return ok; }

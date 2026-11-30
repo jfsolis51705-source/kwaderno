@@ -27,7 +27,8 @@ img, video { -webkit-user-drag: none; user-drag: none; pointer-events: auto; }
 .zrow { display: flex; align-items: flex-end; gap: 6px } .zright { justify-content: flex-end } .zav-gap { width: 28px; flex: none } .zrow .zlogo { flex: none }
 .zrow + .zrow { margin-top: 0 } .zend { margin-bottom: 6px } .zright + .zleft, .zleft + .zright { margin-top: 6px }
 .zstamp { text-align: center; font-size: 11px; color: var(--muted, #888); margin: 8px 0 4px } .zseen { text-align: right; font-size: 11px; color: var(--muted, #888); margin: 1px 4px 4px }
-.zbar { display: flex; gap: 8px; align-items: center } .zbar input { flex: 1; border-radius: 999px !important; padding: 10px 14px !important }
+.zbar { display: flex; gap: 6px; align-items: center } .zicon { width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent; font-size: 20px; cursor: pointer; flex: none } .zicon.on { background: #e5484d; animation: zDot 1.2s infinite }
+.zimg { display: block; max-width: 180px; max-height: 220px; border-radius: 12px; margin: 2px 0 } .zedit { border: 0; background: none; font-size: 14px; cursor: pointer; margin-left: 4px; opacity: .7 } .zbar input { flex: 1; border-radius: 999px !important; padding: 10px 14px !important }
 .zsend { width: 42px; height: 42px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font-size: 18px; cursor: pointer; flex: none }
 .ztyping { display: inline-flex; gap: 4px; align-items: center; padding: 12px 14px !important } .ztyping i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .5; animation: zDot 1.2s infinite } .ztyping i:nth-child(2) { animation-delay: .15s } .ztyping i:nth-child(3) { animation-delay: .3s }
 @keyframes zDot { 0%, 60%, 100% { transform: translateY(0); opacity: .4 } 30% { transform: translateY(-4px); opacity: .9 } }
@@ -1135,6 +1136,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     try { S.branch = localStorage.getItem("kw-branch:" + (S.me || "owner")) || ""; } catch { S.branch = ""; }
     document.documentElement.classList.add("lockwait"); setTimeout(() => { if (!S.branchDocLoaded) { S.branchDocLoaded = true; checkOpenLock(); } }, 8000);
     if (isSA()) db.doc("admin/accounts").onSnapshot((d) => { S.accounts = d.exists ? d.data() : { list: [], log: [] }; processClaims(); if (view === "admin") render(); }, () => {});
+    if (isSA()) db.collection("reports").onSnapshot((snap) => { S.reports = snap.docs.flatMap((d) => (d.data().items || []).map((it) => ({ ...it, uid: d.id }))).sort((a, b) => (b.at || "").localeCompare(a.at || "")); reportAlert(); if (view === "admin") render(); }, () => {});
     if (isSA()) db.collection("claims").onSnapshot((snap) => { S.claims = snap.docs.map((d) => ({ id: d.id, ...d.data() })); processClaims(); }, () => {});
     if (!isSA() && S.me) db.doc("mfrview/" + S.me).onSnapshot((d) => { S.mfrView = d.exists ? d.data() : null; render(); }, () => {});
     offRestore(); // last copy of KELSON's shared data, kept on the phone, so answers, rules and tips work with a weak or no signal
@@ -2833,16 +2835,31 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     if (voice.dict !== undefined || !window.claude?.use) return;
     voice.dict = null; voice.tts = null;
     window.claude?.use?.("dictation").then((d) => { voice.dict = d; if (!d) return;
-      d.onPartial(({ text }) => setDraft((voice.said + " " + text).trim()));
-      d.onFinal(({ text }) => { voice.said = (voice.said + " " + text).trim(); setDraft(voice.said); });
-      d.onState(({ state }) => { voice.listening = state === "listening"; micState(); if (state === "idle") { const t = voice.said; voice.said = ""; if (t) askNow(t); } });
+      d.onPartial(({ text }) => (zMicSink ? zMicSink.draft((voice.said + " " + text).trim()) : setDraft((voice.said + " " + text).trim())));
+      d.onFinal(({ text }) => { voice.said = (voice.said + " " + text).trim(); zMicSink ? zMicSink.draft(voice.said) : setDraft(voice.said); });
+      d.onState(({ state }) => { voice.listening = state === "listening"; micState(); zMicSink?.state(voice.listening); if (state === "idle") { const t = voice.said; voice.said = ""; if (t) (zMicSink ? zMicSink.done(t) : askNow(t)); } });
     }).catch(() => {});
     window.claude?.use?.("tts").then((t) => { voice.tts = t; t?.onState(({ state }) => { if (state === "speaking") voice.ttsStarted = true; voice.speaking = state === "speaking"; speakState(); }); }).catch(() => {});
   }
   const setDraft = (t) => { askState.draft = t; const i = document.getElementById("aiQ"); if (i) i.value = t; };
   const micState = () => { const b = document.getElementById("aiMic"); if (b) { b.setAttribute("aria-pressed", String(voice.listening)); b.classList.toggle("primary", voice.listening); } };
   const speakState = () => { const b = document.getElementById("aiSpeak"); if (b) b.textContent = voice.speaking ? L("⏹ Itigil", "⏹ Stop") : L("🔊 Pakinggan", "🔊 Listen"); };
-  function listen() {
+  let zMicSink = null; // the chat helper's mic: where spoken words go while the chat is listening
+  function zListen(sink) {
+    // called straight from the tap: start() must not wait for anything first
+    if (voice.listening) { voice.dict?.stop?.().catch(() => {}); voice.rec?.stop(); return; }
+    zMicSink = sink; voice.said = "";
+    if (voice.dict) { voice.dict.start().catch((e) => { zMicSink = null; toast(e?.code === "not_granted" ? L("Hindi pinayagan ang mikropono — i-type na lang", "Microphone not allowed — type instead") : L("Hindi masimulan ang boses", "Couldn't start voice input")); }); return; }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { zMicSink = null; return toast(L("Walang voice input dito — i-type na lang", "Voice input isn't available here — type instead")); }
+    try { const rec = new SR(); voice.rec = rec; rec.lang = lang === "en" ? "en-PH" : lang === "id" ? "id-ID" : "fil-PH"; rec.interimResults = true;
+      rec.onresult = (e) => { voice.said = [...e.results].map((r) => r[0].transcript).join(" ").trim(); sink.draft(voice.said); };
+      rec.onerror = (e) => toast(e.error === "not-allowed" ? L("Hindi pinayagan ang mikropono — i-type na lang", "Microphone not allowed — type instead") : L("Hindi narinig nang malinaw — subukan ulit", "Didn't catch that — try again"));
+      rec.onend = () => { voice.listening = false; voice.rec = null; sink.state(false); const t = voice.said; voice.said = ""; zMicSink = null; if (t) sink.done(t); };
+      rec.start(); voice.listening = true; sink.state(true);
+    } catch { zMicSink = null; toast(L("Hindi masimulan ang boses", "Couldn't start voice input")); }
+  }
+  function listen() { zMicSink = null;
     // called straight from the tap: start() must not wait for anything first
     if (voice.listening) { voice.dict?.stop?.().catch(() => {}); voice.rec?.stop(); return; }
     voice.said = "";
@@ -5947,8 +5964,10 @@ ${catalog}`;
   function c100Words(x, howMany) { let rot = {}; try { rot = JSON.parse(localStorage.getItem("kw-c100-rot") || "{}"); } catch { rot = {}; }
     const at = rot[x.n] || 0, out = []; for (let k = 0; k < howMany; k++) out.push(x.v[(at + k) % x.v.length]);
     rot[x.n] = (at + howMany) % x.v.length; try { localStorage.setItem("kw-c100-rot", JSON.stringify(rot)); } catch { /* fine */ } return out; }
+  // the owner can give the helper their own name; the sign, logo and voice stay
+  const zName = (z) => { const n = String(S.store?.helperName || "").trim(); return n ? n.slice(0, 24) : z[0]; };
   function zIntro(z) {
-    const name = z[0], hr = new Date().getHours(), pickI = (a, key) => { let i = Math.floor(Math.random() * a.length); try { const last = +localStorage.getItem(key); if (a.length > 1 && i === last) i = (i + 1) % a.length; localStorage.setItem(key, String(i)); } catch { /* fine */ } return a[i]; };
+    const name = zName(z), hr = new Date().getHours(), pickI = (a, key) => { let i = Math.floor(Math.random() * a.length); try { const last = +localStorage.getItem(key); if (a.length > 1 && i === last) i = (i + 1) % a.length; localStorage.setItem(key, String(i)); } catch { /* fine */ } return a[i]; };
     const greet = hr < 11 ? L("Magandang umaga", "Good morning") : hr < 13 ? L("Magandang tanghali", "Good noon") : hr < 18 ? L("Magandang hapon", "Good afternoon") : L("Magandang gabi", "Good evening");
     const me = pickI([L(`${greet}! Si ${name} ito, ang helper mo sa KELSON.`, `${greet}! ${name} here, your KELSON helper.`), L(`${greet}! Nandito ulit si ${name}.`, `${greet}! ${name} is back.`),
       L(`Uy, ${greet.toLowerCase()}! ${name} ang kausap mo.`, `Hey, ${greet.toLowerCase()}! You're chatting with ${name}.`), L(`${greet}! Ako si ${name}, ${z[5][0]}.`, `${greet}! I'm ${name}, ${z[5][1]}.`)], "kw-zintro-a");
@@ -5974,7 +5993,8 @@ ${catalog}`;
       return;
     }
     zClipDone = false;
-    const name = z[0], log = h("div", { class: "grid zlog", id: "zLog" }), input = h("input", { type: "text", id: "zIn", placeholder: L(`Itanong kay ${name}…`, `Ask ${name}…`), autocomplete: "off" });
+    voiceInit();
+    const name = zName(z), log = h("div", { class: "grid zlog", id: "zLog" }), input = h("input", { type: "text", id: "zIn", placeholder: L(`Itanong kay ${name}…`, `Ask ${name}…`), autocomplete: "off" });
     // ---------- Mobius Chat: KELSON's own chatbot, on the phone, no outside AI ----------
     // Remembers the conversation (follow-ups like "kahapon?", "why?", "ano pa?"), small talk in the sign's own character,
     // a short "typing…", suggestions to tap next, and "did you mean" instead of a guess. Answers still come only from
@@ -5982,14 +6002,14 @@ ${catalog}`;
     const pick = (a) => a[Math.floor(Math.random() * a.length)];
     const ctx = zChat.ctx || (zChat.ctx = { lastQ: "", intent: null, ans: null, more: [], turns: 0 });
     const chipsBox = h("div", { class: "zchips", id: "zChips" });
-    const say = (who, text, chips) => { zChat.push({ who, text, at: Date.now() }); draw(); if (who === "z") { if (zVoiceOn) zSpeak(text, z); showChips(chips); } };
+    const say = (who, text, chips, img) => { zChat.push({ who, text, at: Date.now(), img }); draw(); if (who === "z") { if (zVoiceOn) zSpeak(text, z); showChips(chips); } };
     // Messenger-style: helper bubbles on the left with the sign's logo, yours on the right, a time line when there's a gap, "Seen" under your last message
     const hm = (t) => new Date(t || Date.now()).toLocaleTimeString(lang === "en" ? "en-PH" : "fil-PH", { hour: "numeric", minute: "2-digit" });
     const draw = () => { const ms = zChat.slice(-40), out = []; let prevAt = 0;
       ms.forEach((m, k) => { if (!prevAt || (m.at || 0) - prevAt > 10 * 60000) out.push(h("div", { class: "zstamp", text: hm(m.at) })); prevAt = m.at || prevAt;
         const next = ms[k + 1], lastOfGroup = !next || next.who !== m.who;
         if (m.who === "z") out.push(h("div", { class: "zrow zleft" + (lastOfGroup ? " zend" : "") }, lastOfGroup ? zLogo(z, 28) : h("span", { class: "zav-gap" }), h("div", { class: "zmsg zfrom", text: m.text })));
-        else out.push(h("div", { class: "zrow zright" }, h("div", { class: "zmsg zme", text: m.text })));
+        else out.push(h("div", { class: "zrow zright" }, h("div", { class: "zmsg zme" }, m.img ? h("img", { src: m.img, alt: "", class: "zimg" }) : null, m.text ? h("span", { text: m.text }) : null)));
       });
       const lastMe = ms.map((m) => m.who).lastIndexOf("me"); if (lastMe >= 0 && lastMe < ms.length - 1) out.splice(out.length - (ms.length - 1 - lastMe), 0, h("div", { class: "zseen", text: L("Nakita", "Seen") }));
       log.replaceChildren(...out); log.scrollTop = log.scrollHeight; };
@@ -6065,8 +6085,45 @@ ${catalog}`;
       const w1 = tot(0, 7), w0 = tot(7, 14), ch = w0 ? Math.round(((w1 - w0) / w0) * 100) : null;
       if (ch != null && ch >= 10) { ctx.praised = day; return L(`📈 Tumaas ng ${ch}% ang benta mo kumpara noong nakaraang linggo. Ang galing mo!`, `📈 Your sales are up ${ch}% on last week. Well done!`); }
       return null; }
+    // the engines' known fixes for parts of the app (also used to try a fix before a problem report is sent)
+    const fixSteps = () => [
+            [/(scan|scanner|barcode|camera|kamera)/, L("Para sa scanner:\n• Payagan ang camera kapag tinanong.\n• Linisin ang lens at maghanap ng maliwanag na lugar.\n• Ilayo nang 15–20 cm ang barcode at hawakan nang tuwid.\n• Sa Claude app, bubukas ang scanner sa hiwalay na page; sa naka-install na KELSON app, nasa loob mismo.\n• Puwede ring i-type ang numero o gumamit ng Bluetooth scanner.", "For the scanner:\n• Allow the camera when asked.\n• Wipe the lens and find good light.\n• Hold the barcode 15–20 cm away and straight.\n• In the Claude app the scanner opens on a separate page; in the installed KELSON app it's built in.\n• You can also type the number or use a Bluetooth scanner.")],
+            [/(voice|boses|sound|tunog|speak|salita)/, L("Para sa boses:\n• Pindutin ang 🔊 at lakasan ang volume.\n• Kung walang boses ang phone, ang naka-record na boses ng KELSON ang tutunog.", "For the voice:\n• Tap 🔊 and turn the volume up.\n• If the phone has no reading voice, KELSON's recorded voice plays instead.")],
+            [/(sync|internet|offline|signal|load(ing)?)/, L("Para sa internet:\n• Gumagana ang pagbenta, stock at utang kahit offline.\n• Kapag bumalik ang signal, kusa itong magpapadala.\n• Kung naka-'Loading' nang matagal, isara at buksan ulit ang app.", "For internet problems:\n• Selling, stock and credit work offline.\n• When the signal is back, it sends by itself.\n• If it's stuck on Loading, close and reopen the app.")],
+            [/(receipt|resibo|logbook|photo|litrato)/, L("Para sa pagbasa ng resibo o logbook:\n• Kunan nang tuwid, buo ang papel, at maliwanag.\n• Iwasan ang anino at kusot.\n• Tingnan at itama ang nabasa bago i-save.", "For reading receipts or logbooks:\n• Shoot straight on, the whole page, in good light.\n• Avoid shadows and creases.\n• Check and correct what it read before saving.")]];
+    // ---------- report a problem: the engines try to fix it first; if it's still not solved, it goes to KELSON's Super Admin ----------
+    async function sendReport(rp) {
+      if (!S.db || !S.me) throw new Error("offline");
+      const files = [];
+      for (const f of rp.files) { let url = null; try { const as = await window.claude?.use?.("assets"); if (as && f.blob) url = (await as.upload(f.blob)).url; } catch { url = null; } files.push({ name: f.name, type: f.type, url: url || f.small || null }); }
+      const ref = S.db.doc("reports/" + S.me); let prev = []; try { const d = await ref.get(); prev = d.exists ? d.data().items || [] : []; } catch { prev = []; }
+      const item = { id: uid(), at: new Date().toISOString(), text: rp.text.slice(0, 1000), files, tried: (rp.tried || []).slice(0, 4), status: "open", store: S.store?.name || "", helper: name, lang };
+      await ref.set({ items: [...prev.slice(-19), item], updatedAt: item.at });
+      return item;
+    }
+    function reportStep(q) { const rp = ctx.report, t = q.trim();
+      if (rp.step === "describe") { rp.text = (rp.text ? rp.text + " " : "") + t; const lt = t.toLowerCase();
+        const fix = fixSteps().find(([re]) => re.test(lt)), hw = KelsonFAQ.answer(t, HELP(), [], {}), hf = hw.kind === "faq" && hw.faq && hw.faq.a !== "__intro__" ? hw.faq.a : null;
+        const cm0 = c100Match(t)[0], c1 = cm0 && cm0.score >= 0.45 ? c100Words(cm0.x, 1)[0] : null;
+        rp.tried = [fix?.[1], hf, c1].filter(Boolean); rp.step = "confirm";
+        if (rp.tried.length) return [`${L("Subukan muna natin ito:", "Let's try this first:")}\n${rp.tried.slice(0, 2).join("\n\n")}\n\n${L("Naayos ba?", "Did that fix it?")}`, [L("Oo, ayos na", "Yes, it's fixed"), L("Hindi pa, ipadala sa KELSON", "No, send it to KELSON")]];
+        return [L("Salamat sa detalye. Wala akong siguradong ayos dito, kaya ipapadala ko ito sa team ng KELSON. Ipadala na?", "Thanks for the details. I don't have a sure fix for this, so I'll pass it to KELSON's team. Send it now?"), [L("Oo, ipadala", "Yes, send it"), L("Huwag na", "Cancel")]]; }
+      if (rp.step === "confirm") {
+        if (/^(oo,? ayos|yes,? it'?s fixed|ayos na|naayos|fixed|ok na|gumana)/i.test(t)) { ctx.report = null; return [pick([L("Ayos! Salamat sa tiyaga mo.", "Great! Thanks for sticking with it."), L("Yan ang gusto ko! Sabihin mo lang kung may iba pa.", "That's what I like to see! Tell me if anything else comes up.")]), START]; }
+        if (/^(huwag na|cancel|wag na)/i.test(t)) { ctx.report = null; return [L("Sige, hindi ko na ipapadala. Nandito lang ako.", "Okay, I won't send it. I'm right here."), START]; }
+        if (/(hindi pa|ipadala|send|oo,? ipadala|yes,? send|no\b|report)/i.test(t)) { const r1 = ctx.report; ctx.report = null;
+          sendReport(r1).then(() => say("z", L("✅ Naipadala na sa team ng KELSON ang ulat mo. Babalikan ka namin dito sa chat.", "✅ Your report is with KELSON's team. We'll get back to you right here in the chat."), START))
+            .catch(() => { try { const qd = JSON.parse(localStorage.getItem("kw-report-queue") || "[]"); qd.push({ ...r1, files: r1.files.map((f) => ({ name: f.name, type: f.type, small: f.small })) }); localStorage.setItem("kw-report-queue", JSON.stringify(qd.slice(-5))); } catch { /* fine */ }
+              say("z", L("Walang internet ngayon. Nai-save ko ang ulat mo at ipapadala ko kapag may signal na.", "No internet right now. I saved your report and will send it when you're back online."), START); });
+          return [L("Ipinapadala ko na…", "Sending it now…"), null]; }
+        return [L("Naayos ba? Pindutin ang isa:", "Did it get fixed? Tap one:"), [L("Oo, ayos na", "Yes, it's fixed"), L("Hindi pa, ipadala sa KELSON", "No, send it to KELSON")]]; }
+      return null; }
     function reply(q, force) {
       ctx.turns++;
+      if (!force && ctx.report) { const r = reportStep(q); if (r) return r; }
+      if (!force && /(^|\b)(report|i-?report|mag-?report|ulat|may problema sa app|problem with the app|app problem|bug|lapor)\b/i.test(q) && q.trim().split(/\s+/).length <= 8) {
+        ctx.report = { step: "describe", text: "", files: ctx.pendingFiles || [] }; ctx.pendingFiles = [];
+        return [L("Sige, aayusin natin. Ikuwento mo ang problema: ano ang ginagawa mo, at ano ang lumabas? Puwede ka ring mag-attach ng litrato ng screen gamit ang 📎.", "Sure, let's sort it out. Tell me what happened: what were you doing, and what did you see? You can attach a screenshot with 📎 too."), null]; }
       const prevMood = ctx.moodLeft > 0 ? ctx.mood : null, m0 = force ? null : zMood(q); ctx.mood = m0 || (ctx.moodLeft > 0 ? ctx.mood : null); ctx.moodLeft = m0 ? 2 : Math.max(0, (ctx.moodLeft || 0) - 1);
       const mood = ctx.mood;
       if (!force) {
@@ -6076,11 +6133,7 @@ ${catalog}`;
           ctx.mood = null; ctx.moodLeft = 0;
           return withLang(lq0, () => [pick([L("Ayos! Magaling ang ginawa mo. Hakbang-hakbang, lumalakas ang tindahan mo.", "Nice work! That's real progress. Step by step, your store gets stronger."), L("Yan ang gusto ko! Salamat sa tiyaga mo. May susunod pa ba tayong aayusin?", "That's what I like to see! Thanks for sticking with it. Anything else to sort out?")]), NEXT[ctx.intent] || START]); }
         // something in the app isn't working: real steps for that part, or one question to find out which part
-        if (mood === "frustrated") { const t = q.toLowerCase(), TS = [
-            [/(scan|scanner|barcode|camera|kamera)/, L("Para sa scanner:\n• Payagan ang camera kapag tinanong.\n• Linisin ang lens at maghanap ng maliwanag na lugar.\n• Ilayo nang 15–20 cm ang barcode at hawakan nang tuwid.\n• Sa Claude app, bubukas ang scanner sa hiwalay na page; sa naka-install na KELSON app, nasa loob mismo.\n• Puwede ring i-type ang numero o gumamit ng Bluetooth scanner.", "For the scanner:\n• Allow the camera when asked.\n• Wipe the lens and find good light.\n• Hold the barcode 15–20 cm away and straight.\n• In the Claude app the scanner opens on a separate page; in the installed KELSON app it's built in.\n• You can also type the number or use a Bluetooth scanner.")],
-            [/(voice|boses|sound|tunog|speak|salita)/, L("Para sa boses:\n• Pindutin ang 🔊 at lakasan ang volume.\n• Kung walang boses ang phone, ang naka-record na boses ng KELSON ang tutunog.", "For the voice:\n• Tap 🔊 and turn the volume up.\n• If the phone has no reading voice, KELSON's recorded voice plays instead.")],
-            [/(sync|internet|offline|signal|load(ing)?)/, L("Para sa internet:\n• Gumagana ang pagbenta, stock at utang kahit offline.\n• Kapag bumalik ang signal, kusa itong magpapadala.\n• Kung naka-'Loading' nang matagal, isara at buksan ulit ang app.", "For internet problems:\n• Selling, stock and credit work offline.\n• When the signal is back, it sends by itself.\n• If it's stuck on Loading, close and reopen the app.")],
-            [/(receipt|resibo|logbook|photo|litrato)/, L("Para sa pagbasa ng resibo o logbook:\n• Kunan nang tuwid, buo ang papel, at maliwanag.\n• Iwasan ang anino at kusot.\n• Tingnan at itama ang nabasa bago i-save.", "For reading receipts or logbooks:\n• Shoot straight on, the whole page, in good light.\n• Avoid shadows and creases.\n• Check and correct what it read before saving.")]];
+        if (mood === "frustrated") { const t = q.toLowerCase(), TS = fixSteps();
           const hit = TS.find(([re]) => re.test(t));
           if (hit) return [`${pick(CALM().frustrated)}\n${hit[1]}\n${L("Kung ayaw pa rin, sabihin mo kung ano ang nakikita mo sa screen.", "If it still won't work, tell me what you see on the screen.")}`, [L("Ok na!", "It works now!")]];
           if (!/(benta|sales|utang|credit|stock|paninda)/.test(t)) return [`${pick(CALM().frustrated)} ${L("Alin ang hindi gumagana?", "Which part isn't working?")}`, [L("Ang scanner", "The scanner"), L("Ang boses", "The voice"), L("Internet / offline", "Internet / offline"), L("Pagbasa ng resibo", "Reading receipts")].map((x) => ({ label: x + L(" ay hindi gumagana", " is not working"), more: true }))];
@@ -6188,6 +6241,31 @@ ${catalog}`;
       if (a?.kind === "offtopic") return [L("Pang-tindahan lang ang alam ko. Subukan mo ang isa sa mga ito:", "I only know about your store. Try one of these:"), START];
       return [L("Hindi ako sigurado diyan, kaya hindi ako manghuhula. Ito ba ang ibig mong sabihin?", "I'm not sure about that one, so I won't guess. Did you mean one of these?"), alts.length ? alts : START];
     }
+    // 📎 a photo or file: kept with the chat; for a problem, it goes with the report
+    const fileIn = h("input", { type: "file", id: "zFile", accept: "image/*,application/pdf,text/plain", hidden: true, onchange: async () => { const f = fileIn.files?.[0]; fileIn.value = ""; if (!f) return;
+      if (f.size > 15e6) return toast(L("Masyadong malaki ang file (hanggang 15 MB)", "That file is too big (15 MB max)"));
+      let blob = f, small = null, thumb = null;
+      if (/^image\//.test(f.type)) { try { blob = await fitJpeg(f, 1600); const sm = await fitJpeg(f, 640); small = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(sm); }); thumb = small; } catch { blob = f; } }
+      const item = { name: f.name.slice(0, 80), type: f.type, blob, small };
+      if (ctx.report) ctx.report.files.push(item); else (ctx.pendingFiles = ctx.pendingFiles || []).push(item);
+      say("me", thumb ? "" : "📄 " + f.name, null, thumb);
+      setTimeout(() => say("z", ctx.report ? L("Natanggap ko ang file. Ikuwento mo rin ang problema.", "Got the file. Tell me about the problem too.") : L("Natanggap ko! Para saan ito: tanong, o problema sa app na gusto mong i-report?", "Got it! What's it for: a question, or a problem with the app you'd like to report?"), ctx.report ? null : [L("I-report ang problema", "Report a problem"), L("May tanong ako", "I have a question")]), 500);
+    } });
+    // 🎤 speak instead of typing
+    const micBtn = h("button", { class: "zicon", id: "zMic", "aria-label": L("Magsalita", "Speak"), "aria-pressed": "false", onclick: () => zListen({ draft: (t) => { input.value = t; }, state: (on) => { micBtn.classList.toggle("on", on); micBtn.setAttribute("aria-pressed", String(on)); input.placeholder = on ? L("Nakikinig…", "Listening…") : L(`Itanong kay ${name}…`, `Ask ${name}…`); }, done: (t) => { input.value = ""; ask(t); } }) }, "🎤");
+    async function renameHelper() { const inp = h("input", { type: "text", id: "zNameIn", maxlength: 24, value: S.store?.helperName || "", placeholder: z[0] });
+      const ok = await new Promise((res) => openDialog(L("Pangalan ng helper", "Helper's name"), h("div", { class: "grid" }, h("p", { class: "muted", style: "margin:0", text: L(`Bigyan ng sariling pangalan ang helper mo. Ang zodiac sign (${z[0]}), logo at boses ay hindi magbabago. Iwanang blangko para ${z[0]} ulit.`, `Give your helper its own name. The sign (${z[0]}), logo and voice stay the same. Leave it blank to go back to ${z[0]}.`) }), inp,
+        h("button", { class: "btn primary", id: "zNameSave", onclick: () => res(true) }, L("I-save", "Save")))));
+      if (!ok) return; const v = inp.value.trim().slice(0, 24); try { await write("store/profile", { ...S.store, helperName: v }); S.store = { ...S.store, helperName: v }; } catch { toast(L("Hindi na-save", "Could not save")); }
+      dlg.close(); zodiacButtonDraw(); setTimeout(zodiacChat, 150); }
+    async function flushReports() { let qd = []; try { qd = JSON.parse(localStorage.getItem("kw-report-queue") || "[]"); } catch { qd = []; } if (!qd.length || !S.db || !navigator.onLine) return;
+      const left = []; for (const r1 of qd) { try { await sendReport(r1); } catch { left.push(r1); } } try { localStorage.setItem("kw-report-queue", JSON.stringify(left)); } catch { /* fine */ }
+      if (left.length < qd.length) setTimeout(() => say("z", L("✅ Naipadala ko na ang naka-save mong ulat sa KELSON.", "✅ I've sent your saved report to KELSON."), null), 900); }
+    // KELSON's team answered a report: the helper tells the owner in the chat
+    async function checkReplies() { if (!S.db || !S.me) return; try { const d = await S.db.doc("reports/" + S.me).get(); const items = d.exists ? d.data().items || [] : [];
+      let seen = {}; try { seen = JSON.parse(localStorage.getItem("kw-report-seen") || "{}"); } catch { seen = {}; }
+      for (const it of items) if (it.reply && !seen[it.id]) { seen[it.id] = 1; setTimeout(() => say("z", L(`📩 Sagot ng KELSON sa ulat mo ("${it.text.slice(0, 40)}…"): ${it.reply}`, `📩 KELSON's team answered your report ("${it.text.slice(0, 40)}…"): ${it.reply}`), START), 1200); }
+      localStorage.setItem("kw-report-seen", JSON.stringify(seen)); } catch { /* later */ } }
     let typingT = 0;
     const ask = (text, force) => { const q = String(text ?? input.value).trim(); if (!q) return; if (text == null) input.value = ""; say("me", q); chipsBox.replaceChildren();
       const dots = h("div", { class: "zrow zleft zend ztyprow" }, zLogo(z, 28), h("div", { class: "zmsg zfrom ztyping" }, h("i"), h("i"), h("i"))); log.append(dots); log.scrollTop = log.scrollHeight;
@@ -6195,10 +6273,12 @@ ${catalog}`;
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") ask(); });
     const voiceBtn = h("button", { class: "btn sm", id: "zVoice", onclick: () => { zVoiceOn = !zVoiceOn; try { localStorage.setItem("kw-zvoice", zVoiceOn ? "1" : "0"); } catch { /* fine */ } voiceBtn.textContent = zVoiceOn ? "🔊" : "🔇"; if (!zVoiceOn) { stopClip(); try { speechSynthesis.cancel(); } catch { /* fine */ } } else if (noDeviceVoice()) playClip("z_" + z[0]); } }, zVoiceOn ? "🔊" : "🔇");
     openDialog(name, h("div", { class: "grid", id: "zChat" },
-      h("div", { class: "zhead" }, h("span", { class: "zav-on" }, zLogo(z, 44), h("i")), h("div", { class: "grid", style: "gap:1px;flex:1" }, h("b", { text: name }), h("span", { class: "muted small", text: L("Aktibo ngayon · nasa phone mo", "Active now · on your phone") })), voiceBtn),
+      h("div", { class: "zhead" }, h("span", { class: "zav-on" }, zLogo(z, 44), h("i")), h("div", { class: "grid", style: "gap:1px;flex:1" }, h("b", {}, name, h("button", { class: "zedit", id: "zRename", "aria-label": L("Palitan ang pangalan", "Rename"), onclick: renameHelper }, "✏️")), h("span", { class: "muted small", text: L("Aktibo ngayon · nasa phone mo", "Active now · on your phone") })), voiceBtn),
       (() => { const hs = storeHoroscope(z); return h("div", { class: "note", id: "zScope", style: "margin:0" }, h("b", { text: L("Hula ngayong araw para sa tindahan", "Today's store horoscope") }), h("div", { class: "small", text: hs.text }), h("div", { class: "muted small", style: "margin-top:4px", text: hs.note })); })(),
-      log, chipsBox, h("div", { class: "zbar" }, input, h("button", { class: "zsend", id: "zSend", "aria-label": L("Ipadala", "Send"), onclick: () => ask() }, "➤"))));
+      log, chipsBox, h("div", { class: "zbar" }, fileIn, h("button", { class: "zicon", id: "zAttach", "aria-label": L("Mag-attach ng litrato o file", "Attach a photo or file"), onclick: () => fileIn.click() }, "📎"),
+        micBtn, input, h("button", { class: "zsend", id: "zSend", "aria-label": L("Ipadala", "Send"), onclick: () => ask() }, "➤"))));
     // a different introduction every time the chat opens: time of day, the sign's own voice, and one live thing about the store
+    flushReports(); checkReplies();
     const last = zChat[zChat.length - 1];
     setTimeout(() => { try { chatPractice(); } catch { /* practice again tomorrow */ } }, 1500);
     if (!last || Date.now() - (last.at || 0) > 2 * 60000) { draw(); setTimeout(() => say("z", zIntro(z), START), zChat.length ? 300 : 0); } else { draw(); showChips(NEXT[ctx.intent] || START); }
@@ -6371,6 +6451,7 @@ ${catalog}`;
   function viewAdmin() {
     if (isSA()) { try { processClaims(); } catch { /* later */ } try { watchAdminOrders(); } catch { /* later */ } clearTimeout(SA.ordT); SA.ordT = setTimeout(newOrderCheck, 600); } // new supplier orders pop up here
     if (!isSA()) return h("div", { class: "card" }, h("h2", { text: "Owner and staff only" }), h("p", { class: "muted", text: "The KELSON Super Admin dashboard is visible only to the owner of this app and the staff the owner added." }), h("button", { class: "btn", onclick: () => go("signin") }, "Staff sign-in"));
+    if (sub === "reports") return adminPage("reports", "Problem reports from stores", viewReports());
     if (sub === "accounts") return adminPage("accounts", "Settings — accounts and sharing", viewAccounts());
     if (sub === "visual") return adminPage("visual", "Visual inventory", viewVisual());
     if (sub && sub.startsWith("v-")) { const v = S.visual.find((x) => x.id === sub.slice(2)); if (v) return adminPage("visual", v.name, viewVisualStore(v), true); }
@@ -6435,6 +6516,7 @@ ${catalog}`;
         h("span", { class: "pills" },
           h("button", { class: "btn sm", onclick: () => { adminSample = !adminSample; render(); } }, adminSample ? "Hide sample stores" : "Show sample stores"),
           h("button", { class: "btn sm danger", onclick: removeSamples }, "Delete sample stores"))) : null,
+      reportsCard(),
       complianceCard,
       h("div", { class: "grid kpis wide" },
         kpi("Stores", String(stores.length), `${newMonth} joined in 30 days`),
@@ -8812,6 +8894,34 @@ Return ONLY JSON: {"to": "the correct word(s) in lowercase, or null if unsure", 
       h("div", { class: "muted small admin-hint", text: grp.hint }),
       pages.length > 1 ? h("nav", { class: "tabs-admin", "aria-label": grp.label + " pages" }, pages.map(([k, label, to]) => link(k, label, to))) : null);
   }
+  // ---------- problem reports the chat helper couldn't fix: they pop up here for the owner and staff ----------
+  const openReports = () => (S.reports || []).filter((r) => r.status === "open");
+  function reportAlert() { if (!isSA()) return; const open = openReports(); let seen = {}; try { seen = JSON.parse(localStorage.getItem("kw-sa-rep-seen") || "{}"); } catch { seen = {}; }
+    const fresh = open.filter((r) => !seen[r.id]); if (!fresh.length) return;
+    if (dlg.open || document.getElementById("lock")) { clearTimeout(SA.repT); SA.repT = setTimeout(reportAlert, 3000); return; } // wait until the screen is free
+    fresh.forEach((r) => (seen[r.id] = 1)); try { localStorage.setItem("kw-sa-rep-seen", JSON.stringify(seen)); } catch { /* fine */ }
+    const r = fresh[0];
+    openDialog("🛠 New problem report", h("div", { class: "grid", id: "repPop" }, h("p", { style: "margin:0" }, h("b", { text: r.store || "A store" }), " · ", fmtDate(r.at)), h("p", { style: "margin:0", text: r.text }),
+      (r.files || []).filter((x) => x.url && /^image\//.test(x.type || "")).slice(0, 2).map((x) => h("img", { src: x.url, alt: "Attached photo", style: "max-width:100%;border-radius:10px" })),
+      fresh.length > 1 ? h("p", { class: "muted small", style: "margin:0", text: `+ ${fresh.length - 1} more` }) : null,
+      h("div", { class: "row", style: "gap:8px" }, h("button", { class: "btn primary", onclick: () => { dlg.close(); go("admin", "reports"); } }, "Open reports"), h("button", { class: "btn", onclick: () => dlg.close() }, "Later"))));
+  }
+  function reportsCard() { const open = openReports(); return h("div", { class: "card", id: "reportsCard", style: open.length ? "border-color:var(--warn)" : "" },
+    h("div", { class: "row", style: "justify-content:space-between;gap:8px;flex-wrap:wrap" }, h("div", {}, h("h2", { style: "margin:0", text: "🛠 Problem reports" }), h("div", { class: "muted small", text: open.length ? `${open.length} not resolved yet — the chat helper tried its fixes first` : "No open reports. The chat helpers are handling things." })),
+      h("button", { class: "btn" + (open.length ? " primary" : ""), onclick: () => go("admin", "reports") }, "Open"))); }
+  async function setReport(r, patch) { const ref = S.db.doc("reports/" + r.uid); const d = await ref.get(); const items = (d.exists ? d.data().items || [] : []).map((x) => (x.id === r.id ? { ...x, ...patch } : x)); await ref.set({ items, updatedAt: new Date().toISOString() }); }
+  function viewReports() { const all = S.reports || [];
+    if (!all.length) return h("div", { class: "card" }, h("p", { class: "muted", style: "margin:0", text: "No problem reports yet. When a store's chat helper can't fix something, the report shows up here." }));
+    return h("div", { class: "grid" }, all.map((r) => { const reply = h("textarea", { rows: 2, placeholder: "Reply to the store (it shows in their chat)", style: "width:100%" });
+      return h("div", { class: "card grid", style: r.status === "open" ? "border-color:var(--warn)" : "opacity:.8" },
+        h("div", { class: "row", style: "justify-content:space-between;gap:8px;flex-wrap:wrap" }, h("b", { text: r.store || "Store" }), h("span", { class: "pill", text: r.status === "open" ? "Open" : "Fixed" })),
+        h("div", { class: "muted small", text: `${fmtDate(r.at)} · helper ${r.helper || ""}` }), h("p", { style: "margin:0;white-space:pre-line", text: r.text }),
+        (r.files || []).map((x) => x.url && /^image\//.test(x.type || "") ? h("img", { src: x.url, alt: "Attached photo", style: "max-width:min(100%,360px);border-radius:10px" }) : h("div", { class: "small", text: "📄 " + x.name + (x.url ? "" : " (not uploaded)") })),
+        r.tried?.length ? h("details", {}, h("summary", { text: `What the helper tried (${r.tried.length})` }), h("p", { class: "small", style: "white-space:pre-line", text: r.tried.join("\n\n") })) : null,
+        r.reply ? h("div", { class: "note", text: "Your reply: " + r.reply }) : null,
+        r.status === "open" ? h("div", { class: "grid" }, reply, h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
+          h("button", { class: "btn primary", onclick: async () => { try { await setReport(r, { status: "fixed", reply: reply.value.trim() || "Fixed — thank you for reporting it.", fixedAt: new Date().toISOString() }); toast("Marked fixed; the store sees your reply in its chat"); } catch { toast("Could not save — try again"); } } }, "Mark fixed and reply"),
+          h("button", { class: "btn", onclick: async () => { if (!reply.value.trim()) return toast("Write a reply first"); try { await setReport(r, { reply: reply.value.trim() }); toast("Reply sent"); } catch { toast("Could not save — try again"); } } }, "Reply only"))) : null); })); }
   function adminPage(tab, title, body, back) {
     return h("div", { class: "view" },
       h("div", { class: "head" },

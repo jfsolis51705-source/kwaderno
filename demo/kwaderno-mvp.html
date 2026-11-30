@@ -1073,6 +1073,14 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       localStorage.setItem(flag, new Date().toISOString());
     } catch { /* try again next time */ }
   }
+  // ---------- offline: the last copy of KELSON's shared data (answers, rules, tips, dictionary, photo library) kept on the phone ----------
+  const offKeep = (key, v) => { try { LDB.doc("offcache/" + key).set({ v: v == null ? null : JSON.parse(JSON.stringify(v)), at: new Date().toISOString() }); } catch { /* storage full or blocked */ } };
+  async function offRestore() {
+    const apply = { library: (v) => { if (!S.library.length && Array.isArray(v)) { S.library = v; libIdx = null; } }, rules: (v) => { if (!S.rules && v) S.rules = v; },
+      ocr: (v) => { if (!(S.ocrDict.entries || []).length && v) S.ocrDict = { entries: [], ...v }; }, kb: (v) => { if (!S.kbDb.length && Array.isArray(v)) { S.kbDb = v; kbIdx = null; bizSet = null; } }, insights: (v) => { if (!S.insights && v) S.insights = v; } };
+    for (const [k, fn] of Object.entries(apply)) { try { const d = await LDB.doc("offcache/" + k).get(); if (d.exists) fn(d.data().v); } catch { /* none saved yet */ } }
+    render();
+  }
   const resetCodes = new Map(); // codes made in this admin session, kept on screen while the page redraws
   async function boot() {
     let db = null, user = null;
@@ -1090,15 +1098,16 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     if (isSA()) db.doc("admin/accounts").onSnapshot((d) => { S.accounts = d.exists ? d.data() : { list: [], log: [] }; processClaims(); if (view === "admin") render(); }, () => {});
     if (isSA()) db.collection("claims").onSnapshot((snap) => { S.claims = snap.docs.map((d) => ({ id: d.id, ...d.data() })); processClaims(); }, () => {});
     if (!isSA() && S.me) db.doc("mfrview/" + S.me).onSnapshot((d) => { S.mfrView = d.exists ? d.data() : null; render(); }, () => {});
-    db.collection("library").onSnapshot((snap) => { S.library = snap.docs.map((d) => ({ id: d.id, ...d.data() })); libIdx = null; render(); }, () => {});
+    offRestore(); // last copy of KELSON's shared data, kept on the phone, so answers, rules and tips work with a weak or no signal
+    db.collection("library").onSnapshot((snap) => { S.library = snap.docs.map((d) => ({ id: d.id, ...d.data() })); libIdx = null; offKeep("library", S.library); render(); }, () => {});
     if (isSA()) db.collection("visual").onSnapshot((snap) => { S.visual = snap.docs.map((d) => ({ id: d.id, ...d.data() })); if (view === "admin") render(); }, () => {});
     if (isSA()) db.collection("stores").onSnapshot((snap) => { S.storesAll = snap.docs.map((d) => ({ id: d.id, ...d.data() })); S.stores = S.storesAll.filter((x) => (x.country || "PH") === adminCountry); try { watchAdminOrders(); } catch { /* later */ } try { autoLearnOcr(); } catch { /* later */ } scheduleAuto(); clearTimeout(insightsT); insightsT = setTimeout(publishInsights, 4000); if (view === "admin") render(); }, () => {});
-    db.doc("network/rules").onSnapshot((d) => { S.rules = d.exists ? d.data() : null; render(); }, () => {});
-    db.doc("network/ocr").onSnapshot((d) => { S.ocrDict = d.exists ? { entries: [], ...d.data() } : { entries: [] }; if (view === "admin") render(); }, () => {});
+    db.doc("network/rules").onSnapshot((d) => { S.rules = d.exists ? d.data() : null; offKeep("rules", S.rules); render(); }, () => {});
+    db.doc("network/ocr").onSnapshot((d) => { S.ocrDict = d.exists ? { entries: [], ...d.data() } : { entries: [] }; offKeep("ocr", S.ocrDict); if (view === "admin") render(); }, () => {});
     rootRef("store/ocrlearn").onSnapshot((d) => { S.ocrLearn = d.exists ? { pairs: [], ...d.data() } : { pairs: [] }; queueSummary(); }, () => {});
-    db.collection("network/kb/items").onSnapshot((snap) => { S.kbDb = snap.docs.map((d) => ({ id: d.id, ...d.data() })); kbIdx = null; bizSet = null; if (view === "home" || view === "admin") render(); }, () => {});
+    db.collection("network/kb/items").onSnapshot((snap) => { S.kbDb = snap.docs.map((d) => ({ id: d.id, ...d.data() })); kbIdx = null; bizSet = null; offKeep("kb", S.kbDb); if (view === "home" || view === "admin") render(); }, () => {});
     if (isSA()) db.doc("admin/kbmeta").onSnapshot((d) => { S.kbMeta = d.exists ? { dismissed: [], ...d.data() } : { dismissed: [] }; scheduleAuto(); if (view === "admin") render(); }, () => {});
-    db.doc("network/insights").onSnapshot((d) => { S.insights = d.exists ? d.data() : null; if (view === "home") render(); }, () => {});
+    db.doc("network/insights").onSnapshot((d) => { S.insights = d.exists ? d.data() : null; offKeep("insights", S.insights); if (view === "home") render(); }, () => {});
     try { const saved = JSON.parse(localStorage.getItem("kw-enginepack") || "null"); if (saved?.url) S.enginePack = saved; } catch { /* none saved */ }
     db.doc("network/enginepack").onSnapshot((d) => { const v = d.exists ? d.data() : null; if (v?.url || !S.enginePack) S.enginePack = v; try { if (v?.url) localStorage.setItem("kw-enginepack", JSON.stringify(v)); } catch { /* full */ }
       // keep the shelf pack, its network and TensorFlow.js on the phone so "Check my shelf" works offline (only for stores that use shelf photos)
@@ -5443,9 +5452,10 @@ ${catalog}`;
   function remindDialog(c, bal) {
     const msg = `Magandang araw po, ${c.name}! Paalala lang po mula sa ${S.store.name}: ang inyong utang ay ${peso(bal)}. Maaari po kayong magbayad sa tindahan o sa E-wallet. Salamat po!`;
     const box = h("textarea", { id: "remMsg", rows: 5, style: "width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font:inherit" }); box.value = msg;
-    const num = (c.phone || "").replace(/^0/, "+63");
+    const num = (c.phone || "").replace(/^0/, storeCountry() === "ID" ? "+62" : "+63");
     openDialog("Credit reminder", h("div", { class: "grid" },
       h("p", { class: "muted small", text: "Opens your phone's own Messages app with this text — normal SMS rates from your load apply. Be polite: a friendly reminder keeps the suki." }),
+      h("p", { class: "muted small", id: "remOffline", text: L("Walang internet? Gumagana pa rin ang SMS basta may signal. Ang WhatsApp ay ipapadala kapag may internet na ulit.", "No internet? SMS still sends with normal phone signal. WhatsApp sends by itself when the internet is back.") }),
       box,
       c.phone ? h("a", { class: "btn primary big", href: `sms:${num}?body=${encodeURIComponent(msg)}`, onclick: (e) => { e.currentTarget.href = `sms:${num}?body=${encodeURIComponent(box.value)}`; } }, "Open Messages") : h("div", { class: "note", text: "No mobile number saved for this customer — copy the text and send it on Messenger, or add their number." }),
       h("button", { class: "btn", onclick: async () => { try { await navigator.clipboard.writeText(box.value); toast("Copied"); } catch { box.select(); toast("Select and copy the text"); } } }, "Copy text")));

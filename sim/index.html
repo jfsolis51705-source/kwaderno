@@ -119,7 +119,7 @@ function speakNative(m, v, then) { const my = playToken; let done = false; const
   let wi = 0; u.onboundary = (e) => { if (e.name && e.name !== "word") return; wi++; words.forEach((w, i) => w.classList.toggle("lit", i < wi)); };
   u.onend = () => fin(true); u.onerror = () => fin(false); el?.classList.add("speaking"); speechSynthesis.cancel(); speechSynthesis.speak(u); }
 async function playVoice(m, then) { stopVoice(); try { speechSynthesis.cancel(); } catch {}
-  const own = voiceOn && m.key && ownerKeys.has(m.key) ? await tGet(m.key) : null; // the owner read this reply: their voice wins
+  const own = voiceOn && m.key ? (ownerKeys.has(m.key + "~copy") ? await tGet(m.key + "~copy") : ownerKeys.has(m.key) ? await tGet(m.key) : null) : null; // the owner taught this reply: the system's copy of their reading, else their own reading
   const lg = lineLang(m); if (!own && voiceOn && lg !== "en" && nativeV[lg]) return speakNative(m, nativeV[lg], then);
   const url = own ? URL.createObjectURL(own) : lg !== "en" && m.audioEn ? m.audioEn : m.audio; // no native voice on this phone: the reply is spoken in English
   if (voiceOn && !url && m.en !== undefined && "speechSynthesis" in window) { const u = new SpeechSynthesisUtterance(m.en); u.lang = "en-US"; u.onend = () => then && then(true); speechSynthesis.speak(u); return; }
@@ -160,7 +160,8 @@ function bubble(m, k, c, msgs) {
 }
 // which voice reads each reply, and how close to a native speaker it is
 const SIGN_VOICE = { "♈": "male", "♌": "male", "♐": "male", "♊": "male", "♎": "male", "♒": "male" };
-function voiceInfo(m, c) { const lg0 = lineLang(m); if (m.key && ownerKeys.has(m.key)) return { label: "🔊 your voice · learned from you", note: "You read this reply in the Teach test.", q: "native" }; if (lg0 !== "en" && !nativeV[lg0] && m.audioEn) return { label: `🔊 English voice · ${lg0 === "tl" ? "Tagalog" : "Indonesian"} voice when your phone has one`, note: "Spoken in English until this phone has a native " + (lg0 === "tl" ? "Filipino" : "Indonesian") + " voice.", q: "native" }; if (lg0 !== "en" && nativeV[lg0]) return { label: `🔊 your phone's ${lg0 === "tl" ? "Filipino" : "Indonesian"} voice · native`, note: "Native voice installed on this phone.", q: "native" }; const tg = /\b(ang|ng|mga|ako|mo|sa|na|po)\b/i.test(m.text), id = /\b(yang|dan|tidak|saya|anda|ini|itu|ada|untuk)\b/i.test(m.text), g = SIGN_VOICE[c.logo.t] || "female";
+function voiceInfo(m, c) { const lg0 = lineLang(m); if (m.key && ownerKeys.has(m.key + "~copy")) return { label: `🔊 ${lg0 === "id" ? "Indonesian" : "Tagalog"} voice · copies how you read it`, note: "The helper's own voice, re-timed to follow your reading.", q: "native" };
+  if (m.key && ownerKeys.has(m.key)) return { label: "🔊 your voice · learned from you", note: "You read this reply.", q: "native" }; if (lg0 !== "en" && !nativeV[lg0] && m.audioEn) return { label: `🔊 English voice · ${lg0 === "tl" ? "Tagalog" : "Indonesian"} voice when your phone has one`, note: "Spoken in English until this phone has a native " + (lg0 === "tl" ? "Filipino" : "Indonesian") + " voice.", q: "native" }; if (lg0 !== "en" && nativeV[lg0]) return { label: `🔊 your phone's ${lg0 === "tl" ? "Filipino" : "Indonesian"} voice · native`, note: "Native voice installed on this phone.", q: "native" }; const tg = /\b(ang|ng|mga|ako|mo|sa|na|po)\b/i.test(m.text), id = /\b(yang|dan|tidak|saya|anda|ini|itu|ada|untuk)\b/i.test(m.text), g = SIGN_VOICE[c.logo.t] || "female";
   if (id) return { label: `🔊 ${g} voice · Bahasa Indonesia · close to native`, note: "Read with Indonesian pronunciation rules. Not yet a native Indonesian voice.", q: "close" };
   if (tg) return { label: `🔊 ${g} voice · Tagalog · close to native`, note: "Read with KELSON’s Tagalog pronouncer: Tagalog sounds, stress dictionary and question tone. Not yet a native Filipino voice.", q: "close" };
   return { label: `🔊 ${g} voice · English · native`, note: "Native English voice.", q: "native" }; }
@@ -291,8 +292,11 @@ function readBtn(z) { const wrap = document.createElement("div"); wrap.className
     const rawUrl = URL.createObjectURL(blob); const me = tRow("me", `🎤 my reading · ${secs.toFixed(1)} s  ▶`); me.style.cursor = "pointer"; me.onclick = () => tPlayUrl(rawUrl);
     let p = null; try { p = await polish(blob); } catch { p = null; } if (!p) { tRow("z", "I couldn't hear words in that. Try again a little closer."); return; }
     const takes = (await tGet(z.key + "~n")) || 0; await tPut(z.key, p.blob); await tPut(z.key + "~raw", blob); await tPut(z.key + "~n", takes + 1); ownerKeys.add(z.key);
-    const url = URL.createObjectURL(p.blob); tRow("z", takes ? `🔁 What I learned (reading ${takes + 1}, replaces the last one):` : "🔁 What I learned:"); await tPlayUrl(url, true);
-    tTag(`✨ improved: ${p.cut >= 0.1 ? `cut ${p.cut.toFixed(1)} s of silence and long pauses, ` : ""}hum removed, loudness levelled · this reply now speaks in your voice`); label(); }); };
+    const sysUrl = z.audio; let cp = null; if (sysUrl) { tRow("z", "Copying how you read it…"); try { cp = await mimic(sysUrl, p.blob); } catch { cp = null; } }
+    if (cp) { await tPut(z.key + "~copy", cp.blob); ownerKeys.add(z.key + "~copy"); tRow("z", lineLang(z) === "id" ? "🔁 Suara Indonesia saya, meniru cara Anda membaca:" : "🔁 Ang Tagalog kong boses, ginagaya ang pagbasa mo:"); await tPlayUrl(URL.createObjectURL(cp.blob));
+      tTag(`🗣 copied your timing: ${cp.sysSecs.toFixed(1)} s → ${cp.secs.toFixed(1)} s, your pauses and long syllables · from now on this reply uses it`); }
+    else { const url = URL.createObjectURL(p.blob); tRow("z", "🔁 What I learned:"); await tPlayUrl(url, true); tTag("✨ improved: silence cut, hum removed, loudness levelled · this reply now speaks in your voice"); }
+    label(); }); };
   wrap.append(b); $("log").append(wrap); $("log").scrollTop = $("log").scrollHeight; }
 
 // ✨ improve each reading before it becomes the helper's voice: cut the silence before and after, shorten long pauses,
@@ -312,6 +316,39 @@ async function polish(blob) { unlock(); const raw = await new Promise((res, rej)
   const osr = sr / step, hdr = new DataView(new ArrayBuffer(44)), w = (o, t) => [...t].forEach((ch, i) => hdr.setUint8(o + i, ch.charCodeAt(0)));
   w(0, "RIFF"); hdr.setUint32(4, 36 + out.length * 2, true); w(8, "WAVEfmt "); hdr.setUint32(16, 16, true); hdr.setUint16(20, 1, true); hdr.setUint16(22, 1, true); hdr.setUint32(24, osr, true); hdr.setUint32(28, osr * 2, true); hdr.setUint16(32, 2, true); hdr.setUint16(34, 16, true); w(36, "data"); hdr.setUint32(40, out.length * 2, true);
   return { blob: new Blob([hdr.buffer, out.buffer], { type: "audio/wav" }), cut: Math.max(0, raw.duration - y.length / sr), secs: y.length / sr }; }
+
+// 🗣 the system's own Tagalog voice copies HOW you read: its recording of the same reply is lined up with your reading
+// (dynamic time warping over the sound's spectrum), then re-timed to follow you: your pace, your pauses, the syllables you hold longer.
+// Pitch stays the helper's own. All on this phone, no AI and no network.
+async function decodeAt(src, rate) { const ab = src instanceof Blob ? await src.arrayBuffer() : await (await fetch(src)).arrayBuffer(); const buf = await new Promise((res, rej) => AC.decodeAudioData(ab, res, rej));
+  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(buf.duration * rate)), rate), s0 = off.createBufferSource(); s0.buffer = buf; s0.connect(off.destination); s0.start(); return (await off.startRendering()).getChannelData(0).slice(); }
+function trimQuiet(x, sr) { const F = Math.round(sr * 0.02); let mx = 0; const r = []; for (let i = 0; i + F <= x.length; i += F) { let e = 0; for (let j = i; j < i + F; j++) e += x[j] * x[j]; r.push(Math.sqrt(e / F)); mx = Math.max(mx, r[r.length - 1]); }
+  const th = mx * 0.06; let a = r.findIndex((v) => v > th), b = r.length - 1 - [...r].reverse().findIndex((v) => v > th); if (a < 0) return x; a = Math.max(0, a - 2); b = Math.min(r.length - 1, b + 4); return x.slice(a * F, (b + 1) * F); }
+function fft(re, im) { const n = re.length; for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+  for (let len = 2; len <= n; len <<= 1) { const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang); for (let i = 0; i < n; i += len) { let cr = 1, ci = 0; for (let k = 0; k < len / 2; k++) { const ar = re[i + k + len / 2] * cr - im[i + k + len / 2] * ci, ai = re[i + k + len / 2] * ci + im[i + k + len / 2] * cr;
+    re[i + k + len / 2] = re[i + k] - ar; im[i + k + len / 2] = im[i + k] - ai; re[i + k] += ar; im[i + k] += ai; const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t; } } } }
+function feats(x, sr) { // 24 log band energies every 10 ms, each band mean/variance normalised (so two different voices can be compared)
+  const hop = Math.round(sr * 0.01), N = 512, B = 24, edges = Array.from({ length: B + 1 }, (_, k) => Math.round((700 * (Math.pow(10, (2595 * Math.log10(1 + 100 / 700) + k * (2595 * Math.log10(1 + 7000 / 700) - 2595 * Math.log10(1 + 100 / 700)) / B) / 2595) - 1)) * N / sr));
+  const out = []; const re = new Float32Array(N), im = new Float32Array(N);
+  for (let s0 = 0; s0 + N <= x.length; s0 += hop) { for (let i = 0; i < N; i++) { re[i] = x[s0 + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N)); im[i] = 0; } fft(re, im);
+    const v = new Float32Array(B); for (let b = 0; b < B; b++) { let e = 1e-9; for (let k = edges[b]; k < Math.max(edges[b] + 1, edges[b + 1]); k++) e += re[k] * re[k] + im[k] * im[k]; v[b] = Math.log(e); } out.push(v); }
+  for (let b = 0; b < B; b++) { let m = 0; out.forEach((v) => (m += v[b])); m /= out.length || 1; let sd = 0; out.forEach((v) => (sd += (v[b] - m) ** 2)); sd = Math.sqrt(sd / (out.length || 1)) || 1; out.forEach((v) => (v[b] = (v[b] - m) / sd)); } return out; }
+function dtwPath(A, Bf) { const n = A.length, m = Bf.length, D = new Float32Array(n * m), dist = (i, j) => { let d = 0; for (let k = 0; k < A[i].length; k++) d += (A[i][k] - Bf[j][k]) ** 2; return Math.sqrt(d); };
+  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const c = dist(i, j); D[i * m + j] = c + (i && j ? Math.min(D[(i - 1) * m + j - 1], D[(i - 1) * m + j] + c * 0.5, D[i * m + j - 1] + c * 0.5) : i ? D[(i - 1) * m] : j ? D[j - 1] : 0); }
+  const map = new Float32Array(n); let i = n - 1, j = m - 1; map[i] = j; while (i > 0 || j > 0) { if (!i) j--; else if (!j) i--; else { const a = D[(i - 1) * m + j - 1], b = D[(i - 1) * m + j], c = D[i * m + j - 1]; if (a <= b && a <= c) { i--; j--; } else if (b <= c) i--; else j--; } map[i] = j; }
+  for (let k = 1; k < n; k++) map[k] = Math.max(map[k], map[k - 1]); return { map, cost: D[n * m - 1] / (n + m) }; } // map: user frame → system frame
+function wsola(sys, sr, map, outLen) { // re-time the system voice along the map (40 ms windows, 20 ms hop, ±8 ms best-fit search)
+  const N = Math.round(sr * 0.04), H = N / 2, tol = Math.round(sr * 0.008), win = Float32Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N)), y = new Float32Array(outLen + N), hop10 = sr * 0.01; let prev = -1;
+  for (let o = 0; o + N <= y.length; o += H) { const f = Math.min(map.length - 1, Math.round((o + H) / hop10)); let c = Math.round(map[f] * hop10) - H; c = Math.max(0, Math.min(sys.length - N, c));
+    if (prev >= 0) { const nat = prev + H; let best = c, bv = -Infinity; for (let d = -tol; d <= tol; d += 2) { const p = c + d; if (p < 0 || p + N > sys.length) continue; let v = 0; for (let k = 0; k < H; k += 2) v += sys[p + k] * (sys[nat + k] || 0); if (v > bv) { bv = v; best = p; } } c = best; }
+    for (let k = 0; k < N; k++) y[o + k] += (sys[c + k] || 0) * win[k]; prev = c; } return y.subarray(0, outLen); }
+function wavOf(y, sr) { const out = new Int16Array(y.length); let pk = 1e-6; for (const v of y) pk = Math.max(pk, Math.abs(v)); const g = 0.89 / pk; for (let i = 0; i < y.length; i++) out[i] = Math.max(-1, Math.min(1, y[i] * g)) * 32767;
+  const hdr = new DataView(new ArrayBuffer(44)), w = (o, t) => [...t].forEach((ch, i) => hdr.setUint8(o + i, ch.charCodeAt(0)));
+  w(0, "RIFF"); hdr.setUint32(4, 36 + out.length * 2, true); w(8, "WAVEfmt "); hdr.setUint32(16, 16, true); hdr.setUint16(20, 1, true); hdr.setUint16(22, 1, true); hdr.setUint32(24, sr, true); hdr.setUint32(28, sr * 2, true); hdr.setUint16(32, 2, true); hdr.setUint16(34, 16, true); w(36, "data"); hdr.setUint32(40, out.length * 2, true);
+  return new Blob([hdr.buffer, out.buffer], { type: "audio/wav" }); }
+async function mimic(sysUrl, mine) { const SR = 16000; const u = trimQuiet(await decodeAt(mine, SR), SR), s0 = trimQuiet(await decodeAt(sysUrl, SR), SR);
+  if (u.length < SR * 0.4 || s0.length < SR * 0.4) return null; const { map, cost } = dtwPath(feats(u, SR), feats(s0, SR));
+  const y = wsola(s0, SR, map, u.length); return { blob: wavOf(y, SR), secs: u.length / SR, sysSecs: s0.length / SR, cost }; }
 // one recorder for every "read it" button: stops by itself after you finish (1.2 s of quiet) or at 12 s; tap again to stop
 let recStop = null;
 async function recVoice(btn, done) { if (recStop) return recStop(); let stream;

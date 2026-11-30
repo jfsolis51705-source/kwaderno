@@ -3,7 +3,7 @@ Tagalog is written almost as it is spoken, so rules plus a stress dictionary giv
 - sounds: ng → ŋ, ny/ñ → ɲ, r → ɾ (tap), pure vowels a e i o u, glottal stop ʔ before a word-initial vowel and in dictionary words that end in one
 - stress: dictionary first (mabilis = last syllable, malumi/maragsa = with a final glottal stop), otherwise the usual penultimate (malumay)
 - numbers and pesos in Tagalog words; English loanwords respelled the way Filipinos say them; '?' keeps the rising question tone."""
-import re
+import json, os, re
 
 ONES = ["", "isa", "dalawa", "tatlo", "apat", "lima", "anim", "pito", "walo", "siyam"]
 TEENS = ["sampu", "labing-isa", "labindalawa", "labintatlo", "labing-apat", "labinlima", "labing-anim", "labimpito", "labingwalo", "labinsiyam"]
@@ -52,6 +52,11 @@ PREFIXES = sorted("pinaka nakaka makaka ipinag ipag nagpa magpa pinag pag mag na
 CLITIC_EXTRA = {"naman": "naman", "pala": "pala", "muna": "muna", "yata": "jata", "kasi": "kasi", "lamang": "lamaŋ", "pa": "pa", "na": "na", "ho": "ho", "sana": "sana"}
 CLITIC = {"ang": "aŋ", "ng": "naŋ", "mga": "maŋa", "sa": "sa", "na": "na", "at": "ʔat", "ay": "ʔaj", "ba": "ba", "po": "po", "pa": "pa", "ko": "ko", "mo": "mo", "ka": "ka", "si": "si", "ni": "ni", "kay": "kaj", "nang": "naŋ", "may": "maj", "lang": "laŋ", "din": "din", "rin": "ɾin", "daw": "daw", "raw": "ɾaw", "nga": "ŋa"}
 V = "aeiou"
+# stress the owner taught by ear (Teach test → scripts/voice/learn.py): word → stressed syllable (0 = first); beats the dictionary
+try:
+    LEARNED = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "talk", "learned.json"))).get("tl", {})
+except (OSError, ValueError):
+    LEARNED = {}
 
 def segs(word):
     """letters → list of (phoneme, is_vowel)"""
@@ -134,6 +139,7 @@ def word_ipa(w):
     syl = syllables(sg)
     if len(syl) == 1: s = syl[0] + ("ʔ" if st == "g" else ""); return s
     idx = len(syl) - 1 if st in (1, "g") else len(syl) - 2
+    if lw in LEARNED: idx = max(0, min(len(syl) - 1, int(LEARNED[lw]["k"])))
     out = "".join(("ˈ" if k == idx else "") + x for k, x in enumerate(syl))
     if st in ("g", "G"): out += "ʔ"
     return out

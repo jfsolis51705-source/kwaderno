@@ -18,3 +18,16 @@ on recorded minimal pairs: 8 words, stress on the first vs the last syllable, tw
 3 times out of 32. Phrase-final lengthening and consonant bursts swamp the signal. A score that wrong would teach the
 wrong thing, so the coach draws the speaker's loudness and pitch next to their earlier try and lets them judge by ear;
 the word check uses the phone's own speech-to-text. A real stress score needs forced alignment (Next).
+
+## Teach test → offline learning (`learn.py`)
+In the Mobius Chat Simulator pick **Teach test · you + system**: the system reads a Tagalog or Indonesian line,
+you read it after it, it answers in English and plays its copy of your reading (your recording, through the helper's
+voice filter), and you tap the syllables you stressed. **Save teaching file** exports `kelson-teach.json`.
+
+    python3 -I scripts/voice/learn.py kelson-teach.json
+    python3 scripts/voice/drills.py
+
+`learn.py` merges your stress marks into `data/talk/learned.json` (the pronouncer and the drills obey them) and keeps your
+readings in `data/talk/teacher/` (not committed: it's your voice). Every file you teach adds to both.
+Recording needs a page that may use the microphone: the claude.ai preview may block it, the GitHub Pages copy (`/sim/`) allows it.
+Next: training a voice from the teacher bank once enough readings exist (hours, not minutes, of speech).

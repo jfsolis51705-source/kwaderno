@@ -1,0 +1,251 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mobius Chat Simulator</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: a product demo for a store owner
+   IDEA a real phone chat thread, played back exactly as the app replied
+   PICTURE the phone with the live conversation, typing dots and quick replies
+   COLOUR white ground, ink, KELSON teal leads, the sign's own colour on its avatar, orange for "same answer, new words"
+   TYPE Figtree 800 titles + Figtree text
+   LAYOUT laptop: conversation list left, phone centre-right; phone: title, phone, then the list */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1214);--ink:light-dark(#10171a,#e8eef0);--mut:light-dark(#5b6a70,#9fb0b6);--line:light-dark(#e3e8ea,#243035);--teal:#0e7c86;--tealb:light-dark(#0e7c86,#2fb3be);--bub:light-dark(#e9ecef,#2c3236);--panel:light-dark(#f4f7f8,#151c1f);--org:#ff7a1a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));max-width:1240px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(30px,4.4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:0 0 8px}
+.lede{color:var(--mut);margin:0 0 18px;max-width:62ch}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:28px;align-items:start}
+.list{display:grid;gap:8px}
+.sc{display:flex;gap:12px;align-items:center;text-align:left;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;cursor:pointer;min-height:44px}
+.sc:hover{border-color:var(--tealb)}
+.sc[aria-pressed=true]{background:var(--panel);border-color:var(--tealb);box-shadow:inset 4px 0 var(--tealb)}
+.sc b{display:block;font-weight:600}.sc small{color:var(--mut);font-size:13px}
+.av{flex:none;display:inline-grid;place-items:center;border-radius:50%;color:#fff;font-family:"Segoe UI Symbol","Noto Sans Symbols",system-ui,sans-serif;line-height:1}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px;margin-top:16px}
+.fact{background:var(--panel);border-radius:12px;padding:12px 14px}.fact b{display:block;font-size:26px;font-weight:800;line-height:1.1}.fact span{color:var(--mut);font-size:13px}
+.note{font-size:13px;color:var(--mut);margin-top:14px}
+.phone{position:sticky;top:12px;width:100%;max-width:400px;margin:0 auto;border-radius:44px;padding:12px;background:#0b0f10;box-shadow:0 0 0 2px #2a3034 inset}
+.screen{border-radius:34px;overflow:hidden;padding-top:10px;background:var(--bg);display:flex;flex-direction:column;height:min(780px,82svh);min-height:560px}
+.sbar{display:flex;justify-content:space-between;padding:10px 22px 4px;font-size:13px;font-weight:600}
+.top{display:flex;gap:10px;align-items:center;padding:6px 14px 10px;border-bottom:1px solid var(--line)}
+.on{position:relative;display:inline-flex}.on i{position:absolute;right:0;bottom:0;width:12px;height:12px;border-radius:50%;background:#31a24c;border:2px solid var(--bg)}
+.top b{display:block}.top small{color:var(--mut);font-size:12.5px}
+.scope{margin:8px 12px 0;padding:8px 10px;border-radius:12px;background:light-dark(#fff4e0,#3a2c12);color:light-dark(#7a4a00,#f5c46a);font-size:12.5px;line-height:1.35}
+.log{flex:1;overflow-y:auto;padding:10px 10px 6px;display:flex;flex-direction:column;gap:2px;scroll-behavior:smooth}
+.row{display:flex;align-items:flex-end;gap:6px}.row.me{justify-content:flex-end}.gap{width:28px;flex:none}
+.end{margin-bottom:6px}.row.me+.row.bot,.row.bot+.row.me{margin-top:6px}
+.msg{max-width:80%;padding:8px 12px;border-radius:18px;font-size:14.5px;line-height:1.4;white-space:pre-line;overflow-wrap:anywhere;animation:pop .22s ease-out}
+.bot .msg{background:var(--bub)}.me .msg{background:var(--tealb);color:#fff}
+.row.bot:not(.end) .msg{border-bottom-left-radius:6px}
+.msg.new{box-shadow:0 0 0 2px var(--org)}
+.msg .w{transition:color .15s,background .15s;border-radius:4px}.msg.speaking .w{opacity:.55}.msg.speaking .w.lit{opacity:1;background:color-mix(in srgb,var(--tealb) 22%,transparent)}
+.vtag{font-size:11.5px;color:var(--mut);margin:2px 0 6px 36px}.vtag[data-q=close]{color:#c98a12}
+.tag{font-size:11.5px;color:var(--org);font-weight:600;margin:2px 0 4px 34px}
+.typing{display:inline-flex;gap:4px;padding:12px 14px}.typing i{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.45;animation:dot 1.2s infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+.seen{text-align:right;font-size:11px;color:var(--mut);margin:1px 4px 4px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:6px 10px;min-height:40px}.chips::-webkit-scrollbar{display:none}
+.chip{white-space:nowrap;border:1px solid var(--tealb);color:var(--tealb);border-radius:999px;padding:5px 11px;font-size:13px}
+.inp{display:flex;gap:4px;align-items:center;padding:8px 10px 14px;color:var(--tealb)}
+.inp .ic{display:flex;gap:2px;overflow:hidden;max-width:150px;transition:max-width .22s,opacity .18s}.inp .ic svg,.inp .fold svg{width:24px;height:24px;margin:0 5px;flex:none}
+.inp .fold{display:none}.inp.typing .ic{max-width:0;opacity:0}.inp.typing .fold{display:inline-flex}
+.inp .field{flex:1;min-width:0;display:flex;align-items:center;gap:6px;border-radius:999px;padding:0 8px 0 14px;background:color-mix(in srgb,var(--ink) 7%,transparent)}.inp .field svg{width:22px;height:22px;flex:none}
+.inp .field #draft{flex:1;border:0;padding:10px 0;background:none}.inp #draft{color:var(--mut);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.send{width:40px;height:40px;border-radius:50%;color:var(--tealb);display:grid;place-items:center;flex:none}.send svg{width:26px;height:26px}.send .go{display:none}.inp.typing .send{background:var(--tealb);color:#fff}.inp.typing .send .like{display:none}.inp.typing .send .go{display:block;width:20px;height:20px}
+.screen{position:relative}.gate{position:absolute;inset:0;z-index:5;display:grid;place-content:center;gap:10px;padding:24px;text-align:center;border:0;background:color-mix(in srgb,var(--bg) 70%,transparent);backdrop-filter:blur(3px);color:var(--ink);font:inherit;cursor:pointer}.gate b{font-size:20px;padding:14px 22px;border-radius:999px;background:var(--teal);color:#fff;justify-self:center}.gate span{color:var(--mut);font-size:14px;max-width:26ch;justify-self:center}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}
+.btn{font:600 15px Figtree,system-ui,sans-serif;padding:10px 16px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}.btn.pri{background:var(--teal);border-color:var(--teal);color:#fff}
+.btn:focus-visible,.sc:focus-visible{outline:3px solid var(--org);outline-offset:2px}
+@keyframes dot{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-4px);opacity:.9}}
+@keyframes pop{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.msg{animation:none}.typing i{animation:none}}
+@media(max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)}.phone{position:static;order:-1}}
+[hidden]{display:none!important}
+.tbar{display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px 14px}.tbar .btn{font-size:13px;padding:6px 10px}.btn.live{background:#d33;color:#fff;border-color:#d33}.syl:hover{background:color-mix(in srgb,var(--teal) 15%,transparent)}
+</style>
+<div class="band">
+  <h1>Mobius Chat Simulator</h1>
+  <p class="lede">A sari-sari store owner chatting with their KELSON helper on the phone, in English, Tagalog and Bahasa Indonesia. The helper is named after the owner's star sign and answers from the store's own records.</p>
+  <div class="wrap">
+    <div>
+      <div class="list" id="list" role="list"></div>
+      <div class="ctl"><button class="btn pri" id="play">⏸ Pause</button><button class="btn" id="again">↺ Replay</button><button class="btn" id="fast">Speed: normal</button><button class="btn" id="all">Show whole chat</button><button class="btn" id="voice" aria-pressed="true">🔊 Voice on</button><button class="btn" id="stopv">⏹ Stop voice</button><button class="btn" id="fxv" aria-pressed="false">🤖 Command voice: off</button></div>
+      <div class="facts">
+        <div class="fact"><b>100</b><span>sari-sari questions, 10 answers each, never the same words twice in a row</span></div>
+        <div class="fact"><b>48 / 94</b><span>unseen test phrasings answered right on the first try; 9 more got "which do you mean?"</span></div>
+        <div class="fact"><b>Daily</b><span>practice: it re-tests itself every day and learns the phrasings you pick</span></div>
+        <div class="fact"><b>Voice accuracy</b><span>English: native voice ✓<br>Tagalog: close to native<br>Bahasa Indonesia: close to native<br>(no free native Filipino or Indonesian voice yet)</span></div>
+      </div>
+      <p class="note">Sample conversations from the KELSON app. Orange outline: the same question again, the same answer in new words. Tap any reply to hear it again. Voices are male for fire and air signs and female for earth and water signs; Tagalog and Bahasa Indonesia replies use your phone's own Filipino or Indonesian voice when it has one (Android: Settings → Text-to-speech → Google → install Filipino / Indonesian); otherwise a recording. Some of the 100-question answers are still in English.</p>
+    </div>
+    <div class="phone" aria-label="Phone showing the chat">
+      <div class="screen">
+        <div class="top"><span class="on"><span class="av" id="hav"></span><i></i></span><div style="flex:1"><b id="hname"></b><small id="hstat">Active now · on your phone</small></div></div>
+        <div class="log" id="log" aria-live="polite"></div>
+        <div class="chips" id="chips"></div>
+        <div class="inp" id="inp"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M12 7v10M7 12h10" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg><svg viewBox="0 0 24 24"><path fill="currentColor" d="M9 4.5 7.6 6.5H4.5A2.5 2.5 0 0 0 2 9v9a2.5 2.5 0 0 0 2.5 2.5h15A2.5 2.5 0 0 0 22 18V9a2.5 2.5 0 0 0-2.5-2.5h-3.1L15 4.5H9Zm3 4.3a4.6 4.6 0 1 1 0 9.2 4.6 4.6 0 0 1 0-9.2Zm0 2.1a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/></svg><svg viewBox="0 0 24 24"><path fill="currentColor" d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 13.5V19h14v-3.2l-4.2-4.5-3.6 4-2.5-2.6L5 16.5ZM8.5 6.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></svg><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.5a3.5 3.5 0 0 1 3.5 3.5v6a3.5 3.5 0 0 1-7 0V6A3.5 3.5 0 0 1 12 2.5Zm-7 9.5h2a5 5 0 0 0 10 0h2a7 7 0 0 1-6 6.9V21h3v2H8v-2h3v-2.1A7 7 0 0 1 5 12Z"/></svg></span><span class="fold" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg></span><div class="field"><div id="draft">Ask…</div><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><circle cx="8.6" cy="10" r="1.4" fill="#fff"/><circle cx="15.4" cy="10" r="1.4" fill="#fff"/><path d="M7.5 14.2c1.1 1.8 2.6 2.7 4.5 2.7s3.4-.9 4.5-2.7" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg></div><span class="send" aria-hidden="true"><svg class="like" viewBox="0 0 24 24"><path fill="currentColor" d="M2 10h4v11H2zM8 21V10.6l4.6-7.3c.4-.6 1.1-.9 1.8-.7 1 .3 1.6 1.3 1.4 2.3L15 9h5.2a2 2 0 0 1 2 2.4l-1.6 7.8A2.3 2.3 0 0 1 18.4 21H8Z"/></svg><svg class="go" viewBox="0 0 24 24"><path fill="currentColor" d="M3 20.5 21.5 12 3 3.5l.02 6.6L15 12 3.02 13.9 3 20.5Z"/></svg></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="data.js"></script>
+<script src="teach.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const TL = { idn: "Asked in Bahasa Indonesia", mood: "Frustrated, serious, relaxed", hello: "Small talk", sad: "Encouragement, numbers, tips", data: "Store numbers and follow-ups", repeat: "Same question three times", q100: "Answers from the 100 questions", tl100: "Asked in Tagalog", howto: "How to use the app", unsure: "When it isn't sure" };
+let cur = 0, step = 0, timer = 0, playing = true, speed = 1, shown = [], voiceOn = true, audio = null, unlocked = false;
+// each reply was recorded in the sign's own voice (free Kokoro voices): fire and air signs male, earth and water signs female, paced to the sign
+// Sound through the browser's audio engine: one tap unlocks it, then every reply can play by itself (phone apps block each new <audio> play)
+let AC = null, playToken = 0, src0 = null, fx = false; const bufs = new Map();
+function unlock() { if (unlocked && AC && AC.state === "running") return; try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); AC.resume(); const b0 = AC.createBuffer(1, 1, 22050), s0 = AC.createBufferSource(); s0.buffer = b0; s0.connect(AC.destination); s0.start(0); unlocked = true; } catch { unlocked = true; } }
+async function getBuf(url) { if (bufs.has(url)) return bufs.get(url); const p = fetch(url).then((r) => r.arrayBuffer()).then((a) => new Promise((res, rej) => AC.decodeAudioData(a, res, rej))); bufs.set(url, p); return p; }
+function stopVoice() { try { speechSynthesis.cancel(); } catch {} playToken++; try { src0?.stop(); } catch {} src0 = null; clearInterval(karaoke); document.querySelectorAll(".msg.speaking").forEach((x) => x.classList.remove("speaking")); }
+// the "Command" voice: our own futuristic AI sound (radio band, a touch of shimmer and room); off = natural voice
+function chain(out) { if (!fx) return out; const hp = AC.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 220; const lp = AC.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 5200;
+  const dl = AC.createDelay(); dl.delayTime.value = 0.012; const fb = AC.createGain(); fb.gain.value = 0.25; const wet = AC.createGain(); wet.gain.value = 0.35; const echo = AC.createDelay(); echo.delayTime.value = 0.09; const eg = AC.createGain(); eg.gain.value = 0.18;
+  hp.connect(lp); lp.connect(out); lp.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(out); lp.connect(echo); echo.connect(eg); eg.connect(out); return hp; }
+let karaoke = 0;
+// a native phone voice beats any recording: Filipino (fil-PH) or Indonesian (id-ID) from the phone when it has one
+let nativeV = { tl: null, id: null };
+function findNative() { try { const vs = speechSynthesis.getVoices() || []; nativeV.tl = vs.find((v) => /^(fil|tl)/i.test(v.lang)) || null; nativeV.id = vs.find((v) => /^id/i.test(v.lang)) || null; } catch {} }
+try { findNative(); speechSynthesis.addEventListener?.("voiceschanged", findNative); } catch {}
+const lineLang = (m) => /\b(yang|dan|tidak|saya|anda|ini|itu|ada|untuk)\b/i.test(m.text) ? "id" : /\b(ang|ng|mga|ako|mo|sa|na|po)\b/i.test(m.text) ? "tl" : "en";
+function speakNative(m, v, then) { const my = playToken; let done = false; const el = bubbleOf(m), words = el ? el.querySelectorAll(".w") : [];
+  const fin = (ok) => { if (done || my !== playToken) return; done = true; el?.classList.remove("speaking"); then && then(ok); };
+  const u = new SpeechSynthesisUtterance(m.text.replace(/[•📊💡📈⚠️✅📩]/gu, " ")); u.voice = v; u.lang = v.lang; u.rate = Math.min(1.2, Math.max(0.8, speed * 0.95));
+  let wi = 0; u.onboundary = (e) => { if (e.name && e.name !== "word") return; wi++; words.forEach((w, i) => w.classList.toggle("lit", i < wi)); };
+  u.onend = () => fin(true); u.onerror = () => fin(false); el?.classList.add("speaking"); speechSynthesis.cancel(); speechSynthesis.speak(u); }
+async function playVoice(m, then) { stopVoice(); try { speechSynthesis.cancel(); } catch {}
+  const lg = lineLang(m); if (voiceOn && lg !== "en" && nativeV[lg]) return speakNative(m, nativeV[lg], then);
+  if (!voiceOn || !m.audio || !unlocked || !AC) return then && then(false); const my = playToken; let done = false;
+  const fin = (ok) => { if (done || my !== playToken) return; done = true; clearInterval(karaoke); bubbleOf(m)?.classList.remove("speaking"); then && then(ok); };
+  try { const buf = await getBuf(m.audio); if (my !== playToken) return; const s = AC.createBufferSource(); s.buffer = buf; s.playbackRate.value = Math.min(1.3, Math.max(0.8, speed)); s.connect(chain(AC.destination)); s.onended = () => fin(true); src0 = s; s.start();
+    // words light up as they are spoken (spread over the clip's length)
+    const el = bubbleOf(m); if (el) { el.classList.add("speaking"); const words = el.querySelectorAll(".w"), dur = buf.duration / s.playbackRate.value, t0 = AC.currentTime;
+      karaoke = setInterval(() => { const k = Math.floor(((AC.currentTime - t0) / dur) * words.length); words.forEach((w, i) => w.classList.toggle("lit", i <= k)); }, 80); }
+  } catch { fin(false); } }
+document.addEventListener("pointerdown", unlock, { capture: true });
+const av = (el, c, size) => { el.textContent = c.logo.t; el.style.background = c.logo.bg; el.style.width = el.style.height = size + "px"; el.style.fontSize = Math.round(size * 0.55) + "px"; };
+function list() {
+  $("list").innerHTML = "";
+  CONV.forEach((c, i) => { const b = document.createElement("button"); b.className = "sc"; b.setAttribute("aria-pressed", String(i === cur)); b.setAttribute("role", "listitem");
+    const a = document.createElement("span"); a.className = "av"; av(a, c, 36); const t = document.createElement("span"); const n = document.createElement("b"); n.textContent = c.title; const s = document.createElement("small"); s.textContent = `${c.name} · ${TL[c.id] || ""} · ${c.lang === "tl" ? "Tagalog" : c.lang === "id" ? "Bahasa Indonesia" : "English"}`; t.append(n, s); b.append(a, t);
+    b.onclick = () => start(i); $("list").append(b); });
+  const tb = document.createElement("button"); tb.className = "sc"; tb.id = "teachBtn"; tb.setAttribute("role", "listitem"); tb.setAttribute("aria-pressed", String(cur === -1));
+  const ta = document.createElement("span"); ta.className = "av"; ta.textContent = "🎙"; ta.style.cssText = "width:36px;height:36px;font-size:20px;background:#0e7c86"; const tt = document.createElement("span");
+  tt.innerHTML = "<b>Teach test · you + system</b><small>The system reads, you read, it answers in English and copies you. Offline.</small>"; tb.append(ta, tt); tb.onclick = () => startTeach("tl"); $("list").append(tb);
+}
+function bubble(m, k, c, msgs) {
+  const log = $("log"), next = msgs[k + 1], end = !next || next.who !== m.who, row = document.createElement("div");
+  row.className = "row " + (m.who === "me" ? "me" : "bot") + (end ? " end" : "");
+  if (m.who !== "me") { if (end) { const a = document.createElement("span"); a.className = "av"; av(a, c, 28); row.append(a); } else { const g = document.createElement("span"); g.className = "gap"; row.append(g); } }
+  const b = document.createElement("div"); b.className = "msg"; m.el = b;
+  if (m.who !== "me" && m.audio) m.text.split(/(\s+)/).forEach((p) => { if (/^\s+$/.test(p)) b.append(p); else if (p) { const w = document.createElement("span"); w.className = "w"; w.textContent = p; b.append(w); } }); else b.textContent = m.text; if (m.audio) { b.title = "Tap to hear it"; b.style.cursor = "pointer"; b.onclick = () => { unlock(); const v0 = voiceOn; voiceOn = true; playVoice(m); voiceOn = v0; }; }
+  const prevQ = msgs.slice(0, k).filter((x) => x.who === "me").map((x) => x.text), q = k > 0 ? msgs[k - 1] : null;
+  const repeat = m.who !== "me" && q && q.who === "me" && prevQ.slice(0, -1).includes(q.text);
+  if (repeat) b.classList.add("new");
+  row.append(b); log.querySelector(".seen")?.remove();
+  log.append(row); if (m.who !== "me" && m.audio) { const vt = document.createElement("div"); vt.className = "vtag"; const v = voiceInfo(m, c); vt.textContent = v.label; vt.title = v.note; vt.dataset.q = v.q; log.append(vt); }
+  if (repeat) { const t = document.createElement("div"); t.className = "tag"; t.textContent = "Same question · same answer, new words"; log.append(t); }
+  if (m.who !== "me" && q && q.who === "me") { const s = document.createElement("div"); s.className = "seen"; s.textContent = c.lang === "tl" ? "Nakita" : "Seen"; row.before(s); }
+  log.scrollTop = log.scrollHeight;
+  const chips = $("chips"); chips.innerHTML = ""; if (m.who !== "me") (m.chips || []).forEach((x) => { const s = document.createElement("span"); s.className = "chip"; s.textContent = x; chips.append(s); });
+}
+// which voice reads each reply, and how close to a native speaker it is
+const SIGN_VOICE = { "♈": "male", "♌": "male", "♐": "male", "♊": "male", "♎": "male", "♒": "male" };
+function voiceInfo(m, c) { const lg0 = lineLang(m); if (lg0 !== "en" && nativeV[lg0]) return { label: `🔊 your phone's ${lg0 === "tl" ? "Filipino" : "Indonesian"} voice · native`, note: "Native voice installed on this phone.", q: "native" }; const tg = /\b(ang|ng|mga|ako|mo|sa|na|po)\b/i.test(m.text), id = /\b(yang|dan|tidak|saya|anda|ini|itu|ada|untuk)\b/i.test(m.text), g = SIGN_VOICE[c.logo.t] || "female";
+  if (id) return { label: `🔊 ${g} voice · Bahasa Indonesia · close to native`, note: "Read with Indonesian pronunciation rules. Not yet a native Indonesian voice.", q: "close" };
+  if (tg) return { label: `🔊 ${g} voice · Tagalog · close to native`, note: "Read with KELSON’s Tagalog pronouncer: Tagalog sounds, stress dictionary and question tone. Not yet a native Filipino voice.", q: "close" };
+  return { label: `🔊 ${g} voice · English · native`, note: "Native English voice.", q: "native" }; }
+const bubbleOf = (m) => m.el;
+function typing(c) { const row = document.createElement("div"); row.className = "row bot end"; row.id = "typ"; const a = document.createElement("span"); a.className = "av"; av(a, c, 28); const t = document.createElement("div"); t.className = "msg typing"; t.append(document.createElement("i"), document.createElement("i"), document.createElement("i")); row.append(a, t); $("log").append(row); $("log").scrollTop = $("log").scrollHeight; }
+function tick() {
+  clearTimeout(timer); if (cur < 0) return; const c = CONV[cur], msgs = c.msgs; if (!playing) return;
+  if (step >= msgs.length) { timer = setTimeout(() => start((cur + 1) % CONV.length), 5000 / speed); return; }
+  const m = msgs[step];
+  if (m.who === "me") { let i = 0; const typeIt = () => { $("draft").textContent = m.text.slice(0, i) || "Ask…"; $("draft").style.color = "var(--ink)"; $("inp").classList.toggle("typing", i > 0); if (i++ < m.text.length) timer = setTimeout(typeIt, 55 / speed); else timer = setTimeout(() => { $("draft").textContent = c.lang === "tl" ? `Itanong kay ${c.name}…` : `Ask ${c.name}…`; $("draft").style.color = ""; $("inp").classList.remove("typing"); bubble(m, step, c, msgs); step++; tick(); }, 700 / speed); }; typeIt(); }
+  else { typing(c); timer = setTimeout(() => { $("typ")?.remove(); bubble(m, step, c, msgs); step++; const at = step;
+      playVoice(m, (spoke) => { if (!playing || step !== at) return; timer = setTimeout(tick, spoke ? 1400 / speed : (2200 + Math.min(m.text.length * 45, 7000)) / speed); }); }, (step === 0 ? 900 : 1800) / speed); }
+}
+function start(i) { clearTimeout(timer); stopVoice(); cur = i; step = 0; const c = CONV[i]; $("log").innerHTML = ""; $("chips").innerHTML = "";
+  av($("hav"), c, 40); $("hname").textContent = c.name; $("hstat").textContent = c.lang === "tl" ? "Aktibo ngayon · nasa phone mo" : "Active now · on your phone";
+  $("draft").textContent = c.lang === "tl" ? `Itanong kay ${c.name}…` : `${c.lang === "id" ? "Tanya" : "Ask"} ${c.name}…`; list(); tick(); }
+function showAll() { clearTimeout(timer); if (cur < 0) return; const c = CONV[cur]; $("log").innerHTML = ""; c.msgs.forEach((m, k) => bubble(m, k, c, c.msgs)); step = c.msgs.length; playing = false; $("play").textContent = "▶ Play"; }
+$("play").onclick = () => { unlocked = true; playing = !playing; $("play").textContent = playing ? "⏸ Pause" : "▶ Play"; if (playing) tick(); else { clearTimeout(timer); stopVoice(); } };
+$("again").onclick = () => { playing = true; $("play").textContent = "⏸ Pause"; start(cur); };
+$("fast").onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 0.6 : 1; $("fast").textContent = "Speed: " + (speed === 1 ? "normal" : speed === 2 ? "fast" : "slow"); };
+$("all").onclick = () => { stopVoice(); showAll(); };
+$("voice").onclick = () => { unlocked = true; voiceOn = !voiceOn; if (!voiceOn) stopVoice(); $("voice").textContent = voiceOn ? "🔊 Voice on" : "🔇 Voice off"; $("voice").setAttribute("aria-pressed", String(voiceOn)); };
+$("stopv").onclick = () => { stopVoice(); };
+$("fxv").onclick = () => { fx = !fx; $("fxv").textContent = fx ? "🤖 Command voice: on" : "🤖 Command voice: off"; $("fxv").setAttribute("aria-pressed", String(fx)); };
+
+// ---------- 🎙 Teach test: the system reads a Tagalog / Indonesian line, you read it, it answers in English and copies your pronunciation.
+// Everything stays in this browser (recordings in IndexedDB). "Save teaching file" exports it for KELSON's offline voice builder:
+// the stress you mark goes into the pronouncer, so every new recording says those words your way. More readings → more it learns.
+let T = { lg: "tl", i: 0, rec: null }; const SITE = "https://jfsolis51705-source.github.io/kwaderno/sim/";
+const tdb = () => new Promise((res, rej) => { const r = indexedDB.open("kw-teach", 1); r.onupgradeneeded = () => r.result.createObjectStore("takes"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+async function tGet(k) { try { const db = await tdb(); return await new Promise((res) => { const q = db.transaction("takes").objectStore("takes").get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch { return null; } }
+async function tPut(k, v) { try { const db = await tdb(); await new Promise((res) => { const t = db.transaction("takes", "readwrite"); t.objectStore("takes").put(v, k); t.oncomplete = res; t.onerror = res; }); } catch {} }
+async function tKeys() { try { const db = await tdb(); return await new Promise((res) => { const q = db.transaction("takes").objectStore("takes").getAllKeys(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); }); } catch { return []; } }
+const tStress = () => { try { return JSON.parse(localStorage.getItem("kw-teach-stress") || "{}"); } catch { return {}; } };
+function tSetStress(lg, w, k) { const s0 = tStress(); (s0[lg] = s0[lg] || {})[w.toLowerCase()] = { k, at: Date.now() }; try { localStorage.setItem("kw-teach-stress", JSON.stringify(s0)); } catch {} }
+async function tStatus() { const keys = await tKeys(), st = tStress(), n = keys.filter((k) => k.startsWith(T.lg + "-")).length, w = Object.keys(st[T.lg] || {}).length;
+  $("hstat").textContent = `Taught ${n}/${TEACH[T.lg].length} lines · ${w} words marked · learns offline`; }
+function tRow(who, el) { const row = document.createElement("div"); row.className = "row " + (who === "me" ? "me" : "bot end"); if (who !== "me") { const a = document.createElement("span"); a.className = "av"; a.textContent = "🎙"; a.style.cssText = "width:28px;height:28px;font-size:15px;background:#0e7c86"; row.append(a); }
+  const b = document.createElement("div"); b.className = "msg"; if (typeof el === "string") b.textContent = el; else b.append(el); row.append(b); $("log").append(row); $("log").scrollTop = $("log").scrollHeight; return b; }
+function tTag(text) { const t = document.createElement("div"); t.className = "vtag"; t.textContent = text; $("log").append(t); }
+async function tPlayUrl(url, viaFx, rate = 1) { stopVoice(); unlock(); if (!AC) return; const my = playToken; try { const buf = await getBuf(url); if (my !== playToken) return; const s0 = AC.createBufferSource(); s0.buffer = buf; s0.playbackRate.value = rate;
+    const was = fx; fx = !!viaFx; s0.connect(chain(AC.destination)); fx = was; src0 = s0; await new Promise((r) => { s0.onended = r; s0.start(); }); } catch {} }
+function tLine(d) { const st = (tStress()[T.lg]) || {}, p = document.createElement("span");
+  d.w.forEach(([w, syl, k0], wi) => { const k = st[w.toLowerCase()]?.k ?? k0, ws = document.createElement("span"); ws.style.cssText = "display:inline-block;margin-right:.35em";
+    syl.forEach((sy, si) => { const b = document.createElement("span"); b.className = "syl"; b.textContent = sy + (si < syl.length - 1 ? "·" : ""); b.dataset.w = w; b.dataset.k = si;
+      b.style.cssText = "cursor:pointer;border-radius:4px;padding:0 1px;" + (si === k ? "font-weight:800;text-decoration:underline;text-underline-offset:3px" : "opacity:.8");
+      if (syl.length > 1) b.onclick = () => { tSetStress(T.lg, w, si); syl.forEach((_, j) => { const o = ws.children[j]; o.style.fontWeight = j === si ? "800" : ""; o.style.textDecoration = j === si ? "underline" : "none"; o.style.opacity = j === si ? "1" : ".8"; }); tStatus(); };
+      ws.append(b); }); p.append(ws); }); return p; }
+async function tShow() { const d = TEACH[T.lg][T.i]; if (!d) return; const key = `${T.lg}-${T.i}`, mine = await tGet(key);
+  tTag(`${T.i + 1}/${TEACH[T.lg].length} · ${d.t}`);
+  tRow("z", tLine(d)); tTag(mine ? "🔊 learned from your reading · tap a syllable to change the stress" : `🔊 system voice · ${T.lg === "tl" ? "Tagalog" : "Bahasa Indonesia"} pronouncer · tap a syllable to mark the stress`);
+  if (mine) await tPlayUrl(URL.createObjectURL(mine), true); else await tPlayUrl(`voice/teach-${T.lg}-${T.i}.mp3`);
+  tRow("z", "Now you read it. Tap 🎙 Record me."); }
+async function tRecord() { if (T.rec) return T.rec(); stopVoice(); let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch { tRow("z", "I can't reach the microphone on this page. Open the installable simulator to record: " + SITE); return; }
+  const chunks = [], mr = new MediaRecorder(stream); mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  const ctx = new (window.AudioContext || window.webkitAudioContext)(), an = ctx.createAnalyser(), buf = new Float32Array(1024); ctx.createMediaStreamSource(stream).connect(an); an.fftSize = 1024;
+  let heard = 0, quiet = 0; const t0 = Date.now(); const vad = setInterval(() => { an.getFloatTimeDomainData(buf); let e = 0; for (const x of buf) e += x * x; const rms = Math.sqrt(e / buf.length); if (rms > 0.02) { heard++; quiet = 0; } else if (heard > 15 && ++quiet > 60) T.rec?.(); if (Date.now() - t0 > 9000) T.rec?.(); }, 20);
+  $("tRec").textContent = "⏹ Done"; $("tRec").classList.add("live");
+  T.rec = () => { T.rec = null; clearInterval(vad); $("tRec").textContent = "🎙 Record me"; $("tRec").classList.remove("live"); mr.onstop = () => { stream.getTracks().forEach((t) => t.stop()); try { ctx.close(); } catch {} tAfter(new Blob(chunks, { type: mr.mimeType || "audio/webm" }), (Date.now() - t0) / 1000); }; mr.stop(); };
+  mr.start(); }
+async function tAfter(blob, secs) { if (blob.size < 2000) { tRow("z", "I didn't hear you. Move closer and tap 🎙 again."); return; }
+  const d = TEACH[T.lg][T.i], key = `${T.lg}-${T.i}`; await tPut(key, blob); const url = URL.createObjectURL(blob);
+  const me = tRow("me", `🎤 my reading · ${secs.toFixed(1)} s  ▶`); me.style.cursor = "pointer"; me.onclick = () => tPlayUrl(url);
+  await tPlayUrl(`voice/teach-en-${T.lg}-${T.i}.mp3`); tRow("z", "In English: " + d.en);
+  tRow("z", "🔁 My copy of you:"); await tPlayUrl(url, true);
+  tRow("z", "That's how I'll say this line from now on. Tap the syllables you stressed above so I learn the words, then ⏭ Next."); tStatus(); }
+async function tExport() { const keys = await tKeys(), audio = {};
+  for (const k of keys) { const b = await tGet(k); if (b) audio[k] = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); }
+  const file = { kind: "kelson-teach", version: 1, at: new Date().toISOString(), lines: TEACH, stress: tStress(), audio };
+  const data = JSON.stringify(file), dl = await (window.claude?.use?.("downloads") ?? Promise.resolve(null)).catch(() => null);
+  if (dl) { try { await dl.save({ filename: "kelson-teach.json", data }); } catch { tRow("z", "Saving was cancelled."); return; } }
+  else { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type: "application/json" })); a.download = "kelson-teach.json"; document.body.append(a); a.click(); a.remove(); }
+  tRow("z", `Saved ${keys.length} readings and your stress marks to kelson-teach.json. KELSON's voice builder learns from it offline.`); }
+function startTeach(lg) { clearTimeout(timer); stopVoice(); playing = false; $("play").textContent = "▶ Play"; cur = -1; T = { lg, i: 0, rec: null }; list();
+  $("log").innerHTML = ""; $("hav").textContent = "🎙"; $("hav").style.background = "#0e7c86"; $("hname").textContent = "Teach test · " + (lg === "tl" ? "Tagalog" : "Bahasa Indonesia");
+  const chips = $("chips"); chips.innerHTML = ""; [["tl", "Tagalog"], ["id", "Bahasa Indonesia"]].forEach(([k, n]) => { const c = document.createElement("button"); c.className = "chip"; c.textContent = (k === lg ? "✓ " : "") + n; c.onclick = () => startTeach(k); chips.append(c); });
+  $("inp").hidden = true; let bar = $("tBar"); if (!bar) { bar = document.createElement("div"); bar.id = "tBar"; bar.className = "tbar"; $("inp").after(bar); }
+  bar.hidden = false; bar.innerHTML = ""; const btn = (id, t, fn) => { const b = document.createElement("button"); b.className = "btn" + (id === "tRec" ? " pri" : ""); b.id = id; b.textContent = t; b.onclick = fn; bar.append(b); };
+  btn("tRec", "🎙 Record me", () => { unlock(); tRecord(); }); btn("tSay", "🔊", () => { unlock(); tShowAgain(); }); btn("tNext", "⏭ Next", () => { T.i = (T.i + 1) % TEACH[T.lg].length; tShow(); }); btn("tSave", "💾 Save teaching file", tExport);
+  tRow("z", lg === "tl" ? "Let's teach me Tagalog. I read a line, you read it after me. I answer in English, copy you, and learn the stress you mark." : "Let's teach me Bahasa Indonesia. I read a line, you read it after me. I answer in English, copy you, and learn the stress you mark.");
+  tStatus(); tShow(); }
+async function tShowAgain() { const mine = await tGet(`${T.lg}-${T.i}`); if (mine) tPlayUrl(URL.createObjectURL(mine), true); else tPlayUrl(`voice/teach-${T.lg}-${T.i}.mp3`); }
+const _start = start; start = function (i) { if (!(i >= 0)) i = 0; const bar = $("tBar"); if (bar) bar.hidden = true; $("inp").hidden = false; return _start(i); };
+if (matchMedia("(prefers-reduced-motion: reduce)").matches) { speed = 2; }
+// phone apps only allow sound after a tap: open with one big "start with voice" button
+playing = false; $("play").textContent = "▶ Play";
+const gate = document.createElement("button"); gate.className = "gate"; gate.type = "button"; gate.innerHTML = "<b>▶ Tap to start with voice</b><span>Each reply is read aloud in the sign's own voice. Turn it off any time with 🔊 Voice.</span>";
+gate.onclick = () => { unlock(); gate.remove(); playing = true; $("play").textContent = "⏸ Pause"; start(cur); };
+document.querySelector(".screen").append(gate);
+start(0); clearTimeout(timer);
+}
+</script>

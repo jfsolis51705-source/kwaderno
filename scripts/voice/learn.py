@@ -22,7 +22,7 @@ def main(path):
     os.makedirs(BANK, exist_ok=True); saved = 0
     for key, uri in (t.get("audio") or {}).items():
         m = re.fullmatch(r"data:audio/(webm|ogg|mp4|mpeg|wav)[^,]*;base64,([A-Za-z0-9+/=]+)", uri or "")
-        if not re.fullmatch(r"(tl|id)-\d{1,3}", key) or not m: continue
+        if not re.fullmatch(r"(tl|id)-\d{1,3}|r-[a-z0-9]{1,12}-(\d{1,3}|unsure-(tl|id))", key) or not m: continue
         open(os.path.join(BANK, f"{key}.{ {'mpeg': 'mp3'}.get(m.group(1), m.group(1)) }"), "wb").write(base64.b64decode(m.group(2))); saved += 1
     total = len(os.listdir(BANK))
     print(f"learned {new_w} stress marks (tl {len(learned.get('tl', {}))}, id {len(learned.get('id', {}))} words in all); saved {saved} readings ({total} in the bank)")

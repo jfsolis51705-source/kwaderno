@@ -61,6 +61,7 @@ h1{font-weight:800;font-size:clamp(30px,4.4vw,46px);line-height:1.05;letter-spac
 @media(prefers-reduced-motion:reduce){.msg{animation:none}.typing i{animation:none}}
 @media(max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)}.phone{position:static;order:-1}}
 [hidden]{display:none!important}
+.readme{display:flex;justify-content:flex-start;padding-left:34px;margin:-2px 0 6px}.readme .btn{font-size:12.5px;padding:5px 10px}
 #inp .ic svg.listen{color:#e4572e;animation:pulse 1s infinite}@keyframes pulse{50%{opacity:.45}}#liveIn::placeholder{color:var(--mut)}
 .tbar{display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px 14px}.tbar .btn{font-size:13px;padding:6px 10px}.btn.live{background:#d33;color:#fff;border-color:#d33}.syl:hover{background:color-mix(in srgb,var(--teal) 15%,transparent)}
 </style>
@@ -136,9 +137,10 @@ function list() {
   CONV.forEach((c, i) => { const b = document.createElement("button"); b.className = "sc"; b.setAttribute("aria-pressed", String(i === cur)); b.setAttribute("role", "listitem");
     const a = document.createElement("span"); a.className = "av"; av(a, c, 36); const t = document.createElement("span"); const n = document.createElement("b"); n.textContent = c.title; const s = document.createElement("small"); s.textContent = `${c.name} · ${TL[c.id] || ""} · ${c.lang === "tl" ? "Tagalog" : c.lang === "id" ? "Bahasa Indonesia" : "English"}`; t.append(n, s); b.append(a, t);
     b.onclick = () => start(i); $("list").append(b); });
-  const tb = document.createElement("button"); tb.className = "sc"; tb.id = "teachBtn"; tb.setAttribute("role", "listitem"); tb.setAttribute("aria-pressed", String(cur === -1));
-  const ta = document.createElement("span"); ta.className = "av"; ta.textContent = "🎙"; ta.style.cssText = "width:36px;height:36px;font-size:20px;background:#0e7c86"; const tt = document.createElement("span");
-  tt.innerHTML = "<b>Teach test · you + system</b><small>The system reads, you read, it answers in English and copies you. Offline.</small>"; tb.append(ta, tt); tb.onclick = () => startTeach("tl"); $("list").append(tb);
+
+  for (const [lg, name, sub] of [["tl", "Teach by chatting · Tagalog", "You talk in Tagalog, it replies in Tagalog, you read the reply, it learns your voice."], ["id", "Teach by chatting · Indonesia", "Talk in Bahasa Indonesia, read its reply, it learns your voice."]]) {
+    const cb = document.createElement("button"); cb.className = "sc"; cb.id = "teachChat-" + lg; cb.setAttribute("role", "listitem"); const ca = document.createElement("span"); ca.className = "av"; ca.textContent = "🎓"; ca.style.cssText = "width:36px;height:36px;font-size:20px;background:#3f8f56";
+    const ct = document.createElement("span"); const cbb = document.createElement("b"); cbb.textContent = name; const cs = document.createElement("small"); cs.textContent = sub; ct.append(cbb, cs); cb.append(ca, ct); cb.onclick = () => { unlock(); teachChat(lg); }; $("list").append(cb); }
 }
 function bubble(m, k, c, msgs) {
   const log = $("log"), next = msgs[k + 1], end = !next || next.who !== m.who, row = document.createElement("div");
@@ -182,6 +184,7 @@ $("fast").onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 0.6 : 1; $("
 $("all").onclick = () => { stopVoice(); showAll(); };
 $("voice").onclick = () => { unlocked = true; voiceOn = !voiceOn; if (!voiceOn) stopVoice(); $("voice").textContent = voiceOn ? "🔊 Voice on" : "🔇 Voice off"; $("voice").setAttribute("aria-pressed", String(voiceOn)); };
 $("stopv").onclick = () => { stopVoice(); };
+{ const sv = document.createElement("button"); sv.className = "btn"; sv.id = "tSave"; sv.textContent = "💾 Save what I taught"; sv.onclick = () => { if (!live) { const ci = CONV.findIndex((c) => c.lang === "tl"); start(ci); goLive(); } tExport(); }; $("stopv").after(sv); }
 $("fxv").onclick = () => { fx = !fx; $("fxv").textContent = fx ? "🤖 Command voice: on" : "🤖 Command voice: off"; $("fxv").setAttribute("aria-pressed", String(fx)); };
 
 // ---------- 🎙 Teach test: the system reads a Tagalog / Indonesian line, you read it, it answers in English and copies your pronunciation.
@@ -274,7 +277,33 @@ function liveAsk(q) { q = String(q || "").trim(); if (!q) return; unlock(); stop
   else { const pool = QA.filter((x) => CONV[x.ci].lang === lg).map((x) => x.q).filter((x, i, A) => A.indexOf(x) === i).slice(0, 3);
     z = { who: "z", text: lg === "tl" ? "Pasensya, hindi ko pa alam ang sagot diyan. Subukan ang isa sa mga ito:" : lg === "id" ? "Maaf, saya belum tahu jawabannya. Coba salah satu ini:" : "Sorry, I don't know that one yet. Try one of these:", chips: pool, en: "Sorry, I don't know that one yet. Try one of these.", key: lg !== "en" ? UNSURE[lg].key : undefined }; }
   if (c2 !== liveC) { liveC = c2; av($("hav"), c2, 40); $("hname").textContent = c2.name; }
-  typing(liveC); clearTimeout(timer); timer = setTimeout(() => { $("typ")?.remove(); liveMsgs.push(z); bubble(z, liveMsgs.length - 1, liveC, liveMsgs); playVoice(z); }, 900); }
+  typing(liveC); clearTimeout(timer); timer = setTimeout(() => { $("typ")?.remove(); liveSay(z); }, 900); }
+function liveSay(z) { liveMsgs.push(z); bubble(z, liveMsgs.length - 1, liveC, liveMsgs); playVoice(z); if (z.key && lineLang(z) !== "en") readBtn(z); }
+// 🎓 teach while chatting: under each Tagalog / Indonesian reply, "Read it for me". The system copies you and plays back what it learned.
+function readBtn(z) { const wrap = document.createElement("div"); wrap.className = "readme"; const b = document.createElement("button"); b.className = "btn"; b.type = "button";
+  const label = () => (b.textContent = ownerKeys.has(z.key) ? "🎙 Read it again (replace my voice)" : "🎙 Read it for me — I'll learn your voice"); label();
+  b.onclick = () => { unlock(); stopVoice(); recVoice(b, async (blob, secs) => {
+    if (!blob) { listen(lineLang(z), (t) => { if (!t) return tRow("z", "I didn't hear you. Tap 🎙 and read again."); const want = toks(z.text), got = new Set(toks(t)), hit = want.filter((w) => got.has(w)).length;
+        tRow("me", "🗣 " + t); tRow("z", `I understood ${hit} of ${want.length} words. To learn your voice too, open the simulator in Chrome: ${SITE}`); }) || tRow("z", "I can't reach the microphone here. Open the simulator in Chrome to teach me: " + SITE); return; }
+    await tPut(z.key, blob); ownerKeys.add(z.key); const url = URL.createObjectURL(blob);
+    const me = tRow("me", `🎤 my reading · ${secs.toFixed(1)} s  ▶`); me.style.cursor = "pointer"; me.onclick = () => tPlayUrl(url);
+    tRow("z", "🔁 What I learned:"); await tPlayUrl(url, true); tTag("🔊 learned from you · this reply now speaks in your voice"); label(); }); };
+  wrap.append(b); $("log").append(wrap); $("log").scrollTop = $("log").scrollHeight; }
+// one recorder for every "read it" button: stops by itself after you finish (1.2 s of quiet) or at 12 s; tap again to stop
+let recStop = null;
+async function recVoice(btn, done) { if (recStop) return recStop(); let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { return done(null); }
+  const chunks = [], mr = new MediaRecorder(stream); mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  const ctx = new (window.AudioContext || window.webkitAudioContext)(), an = ctx.createAnalyser(), buf = new Float32Array(1024); ctx.createMediaStreamSource(stream).connect(an); an.fftSize = 1024;
+  const old = btn.textContent; btn.textContent = "⏹ Done reading"; btn.classList.add("live"); let heard = 0, quiet = 0; const t0 = Date.now();
+  const vad = setInterval(() => { an.getFloatTimeDomainData(buf); let e = 0; for (const x of buf) e += x * x; if (Math.sqrt(e / buf.length) > 0.02) { heard++; quiet = 0; } else if (heard > 15 && ++quiet > 60) recStop?.(); if (Date.now() - t0 > 12000) recStop?.(); }, 20);
+  recStop = () => { recStop = null; clearInterval(vad); btn.textContent = old; btn.classList.remove("live"); mr.onstop = () => { stream.getTracks().forEach((t) => t.stop()); try { ctx.close(); } catch {} const blob = new Blob(chunks, { type: mr.mimeType || "audio/webm" });
+      if (blob.size < 2000) { tRow("z", "I didn't hear you. Move closer and tap 🎙 again."); return; } done(blob, (Date.now() - t0) / 1000); }; mr.stop(); };
+  mr.start(); }
+// start a teaching chat in Tagalog or Indonesian: the helper greets you, you read its reply, then keep talking
+function teachChat(lg) { const ci = CONV.findIndex((c) => c.lang === lg); start(ci); goLive(); const g = CONV[ci].msgs[0];
+  liveSay({ who: "z", text: g.text, chips: g.chips, audio: g.audio, audioEn: g.audioEn, en: g.en, key: g.key });
+  $("hstat").textContent = lg === "tl" ? "Turuan mo ako · magsalita o mag-type sa Tagalog" : "Ajari saya · bicara atau ketik dalam Bahasa Indonesia"; }
 // 🎤 understanding your voice: the page's dictation where offered, else the browser's speech recognition
 let dict = null; (window.claude?.use?.("dictation") ?? Promise.resolve(null)).then((d) => { dict = d; if (!d) return; let said = "";
   d.onPartial?.(({ text }) => { const i = $("liveIn"); if (i) i.value = (said + " " + text).trim(); }); d.onFinal?.(({ text }) => { said = (said + " " + text).trim(); const i = $("liveIn"); if (i) i.value = said; });

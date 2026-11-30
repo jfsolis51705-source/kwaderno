@@ -5903,18 +5903,47 @@ ${catalog}`;
     expensive: "mahal", rush: "busy", maraming: "busy", dagsa: "busy", theft: "nakaw", thief: "nakaw", holdup: "nakaw", holdap: "nakaw", steal: "nakaw", magnanakaw: "nakaw", brownout: "kuryente",
     outage: "kuryente", electricity: "kuryente", power: "kuryente", typhoon: "bagyo", storm: "bagyo", flood: "baha" };
   function c100Toks(s) { const out = [];
-    for (let x of String(s || "").toLowerCase().replace(/-/g, " ").match(/[a-zñ0-9]+/g) || []) { x = C100_SYN[x] || x; if (C100_STOP.has(x) || x.length < 2) continue;
+    for (let x of String(s || "").toLowerCase().replace(/\bhold[- ]?ups?\b/g, "holdup").replace(/\brobbed\b|\brobbery\b/g, "holdup").replace(/-/g, " ").match(/[a-zñ0-9]+/g) || []) { x = C100_SYN[x] || x; if (C100_STOP.has(x) || x.length < 2) continue;
       for (const p of ["pinaka", "nakaka", "nagpa", "magpa", "pagka", "mag", "nag"]) if (x.startsWith(p) && x.length - p.length >= 4) { x = x.slice(p.length); break; }
       for (const sf of ["ings", "ing", "es", "s"]) if (x.endsWith(sf) && x.length - sf.length >= 4) { x = x.slice(0, -sf.length); break; }
       out.push(x.slice(0, 6)); } return out; }
   let C100IX = null;
-  function c100Match(q) { chat100();
-    if (!C100IX) { const docs = C100.map((x) => ({ x, prim: [x.q, x.tl, ...(x.alt || [])].filter(Boolean).map((p) => new Set(c100Toks(p))), bag: new Set(c100Toks([x.core, ...x.v, x.tlsay || ""].join(" "))) })), df = new Map();
-      for (const d of docs) for (const w of new Set([...d.prim.flatMap((p) => [...p]), ...d.bag])) df.set(w, (df.get(w) || 0) + 1); C100IX = { docs, df }; }
-    const { docs, df } = C100IX, N = docs.length, idf = (w) => Math.log(1 + N / ((df.get(w) || 0) + 0.5)), qt = c100Toks(q), tot = qt.reduce((a, w) => a + idf(w), 0) || 1;
-    return docs.map((d) => { let best = 0; for (const p of d.prim) { const hit = qt.filter((w) => p.has(w)).reduce((a, w) => a + idf(w), 0), pt = [...p].reduce((a, w) => a + idf(w), 0) || 1; best = Math.max(best, 0.7 * hit / tot + 0.3 * hit / pt); }
-      const bh = [...new Set(qt)].filter((w) => d.bag.has(w)).reduce((a, w) => a + idf(w), 0) / tot; return { x: d.x, score: 0.62 * best + 0.38 * bh }; }).sort((a, b) => b.score - a.score);
+  // what the chat learned on this phone: a phrasing the owner used, and which of the 100 questions they picked for it
+  const c100Learned = () => { try { return JSON.parse(localStorage.getItem("kw-c100-learn") || "[]"); } catch { return []; } };
+  function c100Learn(phrase, n) { phrase = String(phrase || "").trim().slice(0, 160); if (!phrase || !n) return; const L0 = c100Learned().filter((x) => x.p.toLowerCase() !== phrase.toLowerCase());
+    L0.push({ p: phrase, n, at: Date.now() }); try { localStorage.setItem("kw-c100-learn", JSON.stringify(L0.slice(-300))); } catch { /* fine */ } C100IX = null; }
+  // the blend the daily practice found works best on this phone (word overlap vs answer words)
+  const c100W = () => { try { const w = JSON.parse(localStorage.getItem("kw-c100-w") || "null"); if (w && w.a > 0 && w.a < 1 && w.b > 0 && w.b < 1) return w; } catch { /* default */ } return { a: 0.62, b: 0.7 }; };
+  function c100Index() { chat100();
+    if (!C100IX) { const learned = c100Learned();
+      const docs = C100.map((x) => ({ x, phr: [x.q, x.tl, ...(x.alt || []), ...learned.filter((l) => l.n === x.n).map((l) => l.p)].filter(Boolean), bag: new Set(c100Toks([x.core, ...x.v, x.tlsay || ""].join(" "))) })), df = new Map();
+      for (const d of docs) { d.prim = d.phr.map((p) => new Set(c100Toks(p))); for (const w of new Set([...d.prim.flatMap((p) => [...p]), ...d.bag])) df.set(w, (df.get(w) || 0) + 1); }
+      const idf = (t) => Math.log(1 + docs.length / ((df.get(t) || 0) + 0.5)); for (const d of docs) d.pt = d.prim.map((p) => [...p].reduce((a, t) => a + idf(t), 0) || 1);
+      C100IX = { docs, df }; } return C100IX; }
+  function c100Match(q, skip, W) { const { docs, df } = c100Index(), w = W || c100W(), N = docs.length, idf = (t) => Math.log(1 + N / ((df.get(t) || 0) + 0.5)), qt = c100Toks(q), tot = qt.reduce((a, t) => a + idf(t), 0) || 1;
+    return docs.map((d) => { let best = 0; d.prim.forEach((p, i) => { if (skip && d.phr[i] === skip) return; const hit = qt.filter((t) => p.has(t)).reduce((a, t) => a + idf(t), 0), pt = d.pt[i]; best = Math.max(best, w.b * hit / tot + (1 - w.b) * hit / pt); });
+      const bh = [...new Set(qt)].filter((t) => d.bag.has(t)).reduce((a, t) => a + idf(t), 0) / tot; return { x: d.x, score: w.a * best + (1 - w.a) * bh }; }).sort((a, b) => b.score - a.score);
   }
+  // ---------- daily practice: the engines re-test themselves on everything they know, once a day, on the phone ----------
+  // 1) every phrasing of the 100 questions is hidden in turn and must still find its own question (leave-one-out);
+  // 2) the how-to engine must find each how-to from its other phrasings; 3) a few blends are tried and the best one is kept.
+  function chatPractice(force) {
+    const day = new Date().toISOString().slice(0, 10); let st = {}; try { st = JSON.parse(localStorage.getItem("kw-chat-practice") || "{}"); } catch { st = {}; }
+    if (!force && st.day === day) return st;
+    const { docs } = c100Index(), tests = []; for (const d of docs) for (const p of d.phr.slice(1)) tests.push([p, d.x.n]);
+    const W0 = c100W(), k0 = (st.k || 0) % 6;
+    const cand = [W0, ...[[0.5, 0.7], [0.62, 0.8], [0.75, 0.7], [0.62, 0.6], [0.7, 0.75], [0.55, 0.65]].map(([a, b]) => ({ a, b })).slice(k0, k0 + 2)];
+    const score = (W) => tests.reduce((r, [p, n]) => r + (c100Match(p, p, W)[0].x.n === n ? 1 : 0), 0);
+    let best = W0, bestR = score(W0); for (const W of cand.slice(1)) { const r = score(W); if (r > bestR) { bestR = r; best = W; } }
+    if (best !== W0) { try { localStorage.setItem("kw-c100-w", JSON.stringify(best)); } catch { /* fine */ } }
+    const H = HELP(); let hr = 0, hn = 0; for (const f of H) for (const p of f.alt || []) { hn++; const r = KelsonFAQ.answer(p, H, [], {}); if (r.kind === "faq" && r.faq === f) hr++; }
+    const hist = (st.hist || []).filter((x) => x.day !== day); hist.push({ day, c: Math.round((bestR / Math.max(1, tests.length)) * 100), cn: tests.length, h: Math.round((hr / Math.max(1, hn)) * 100), hn, learned: c100Learned().length });
+    st = { day, k: (k0 + 2) % 6, hist: hist.slice(-30), w: best }; try { localStorage.setItem("kw-chat-practice", JSON.stringify(st)); } catch { /* fine */ } return st;
+  }
+  function practiceLine() { let st = null; try { st = JSON.parse(localStorage.getItem("kw-chat-practice") || "null"); } catch { st = null; } const h = st?.hist || []; if (!h.length) return null;
+    const t = h[h.length - 1], y = h[h.length - 2], up = y ? t.c - y.c : 0;
+    return L(`Nag-practice ako ngayong araw: ${t.c}% tama sa ${t.cn} paraan ng pagtatanong ng 100 tanong, at ${t.h}% sa mga tanong tungkol sa app${t.learned ? `; ${t.learned} bagong salita ang natutunan ko mula sa'yo` : ""}.${up > 0 ? ` Tumaas ng ${up}% mula kahapon!` : ""} ${h.length} araw na akong nagpa-practice.`,
+      `I practised today: ${t.c}% right on ${t.cn} ways of asking the 100 questions, and ${t.h}% on how-to questions${t.learned ? `; I've learned ${t.learned} new phrasing${t.learned === 1 ? "" : "s"} from you` : ""}.${up > 0 ? ` Up ${up}% from yesterday!` : ""} ${h.length} day${h.length === 1 ? "" : "s"} of practice so far.`); }
   function c100Words(x, howMany) { let rot = {}; try { rot = JSON.parse(localStorage.getItem("kw-c100-rot") || "{}"); } catch { rot = {}; }
     const at = rot[x.n] || 0, out = []; for (let k = 0; k < howMany; k++) out.push(x.v[(at + k) % x.v.length]);
     rot[x.n] = (at + howMany) % x.v.length; try { localStorage.setItem("kw-c100-rot", JSON.stringify(rot)); } catch { /* fine */ } return out; }
@@ -5975,12 +6004,12 @@ ${catalog}`;
     function showChips(list) {
       const items = (list || []).slice(0, 3).map((c) => GO[c] ? h("button", { class: "zchip", onclick: GO[c][1] }, GO[c][0])
         : typeof c === "object" && c.more ? h("button", { class: "zchip", onclick: () => ask(c.label) }, c.label)
-        : typeof c === "object" && c.c100 ? h("button", { class: "zchip", onclick: () => ask(c.label) }, c.label)
+        : typeof c === "object" && c.c100 ? h("button", { class: "zchip", onclick: () => { if (ctx.pendingQ) { c100Learn(ctx.pendingQ, c.c100); ctx.pendingQ = null; } ask(c.label); } }, c.label)
         : typeof c === "object" ? h("button", { class: "zchip", onclick: () => ask(c.label, c.id) }, c.label)
         : INT_LABEL[c] ? h("button", { class: "zchip", onclick: () => ask(INT_LABEL[c], c) }, INT_LABEL[c]) : h("button", { class: "zchip", onclick: () => ask(c) }, c));
       chipsBox.replaceChildren(...items);
     }
-    const el = z[3], OPEN_OF = () => ({ fire: [L("Sige!", "Alright!"), L("Tara!", "Let's go!"), ""], earth: [L("Okay,", "Okay,"), L("Heto,", "Here it is:"), ""], air: [L("Uy,", "Ooh,"), L("Heto ang nakita ko:", "Here's what I found:"), ""], water: [L("Siyempre,", "Of course,"), L("Heto, para sa'yo:", "Here you go:"), ""] }[el] || [""]);
+    const el = z[3], OPEN_OF = () => ctx.mood && ctx.mood !== "casual" && ctx.mood !== "exploring" ? [""] : ({ fire: [L("Sige!", "Alright!"), L("Tara!", "Let's go!"), ""], earth: [L("Okay,", "Okay,"), L("Heto,", "Here it is:"), ""], air: [L("Uy,", "Ooh,"), L("Heto ang nakita ko:", "Here's what I found:"), ""], water: [L("Siyempre,", "Of course,"), L("Heto, para sa'yo:", "Here you go:"), ""] }[el] || [""]);
     const isFollow = (q) => /^(e |eh |at |and |how about|what about|paano naman|kumusta naman|e ang|eh ang|sa |for )|^(kahapon|ngayon|today|yesterday|this week|last week|this month|last month|ngayong linggo|nakaraang linggo|ngayong buwan|nakaraang buwan|kemarin|hari ini|minggu ini|bulan ini)\??$/i.test(q.trim());
     function smalltalk(q) {
       const t = q.toLowerCase().replace(/[!?.,]/g, " ").replace(/\s+/g, " ").trim();
@@ -6011,8 +6040,74 @@ ${catalog}`;
       return withLang(lq, () => xs.length ? L(`Benta kahapon: ${peso(t)} (${xs.length} benta).`, `Sales yesterday: ${peso(t)} (${xs.length} sale${xs.length === 1 ? "" : "s"}).`) : L("Walang naitalang benta kahapon.", "No sales were recorded yesterday."));
     }
     const generic = (a) => !a || ["none", "offtopic", "smalltalk", "faq", "kb", "human"].includes(a.kind);
+    // ---------- reading the room: frustrated, serious, sad, casual or exploring; remembered for a couple of turns ----------
+    function zMood(q) { const t = q.toLowerCase();
+      if (/(hindi gumagana|di gumagana|ayaw gumana|ayaw mag|ayaw lumabas|sira|error|bug|nakakainis|nakakabwisit|bwisit|naiinis|galit|not working|doesn'?t work|won'?t|broken|stuck|annoying|frustrat|wrong again|mali na naman|!!+|tidak bisa|error terus)/.test(t)) return "frustrated";
+      if (/(lungkot|malungkot|matumal|nalulugi|lugi|walang bumibili|pagod|stress|sad|tired|depress|hopeless|capek|sedih)/.test(t)) return "sad";
+      if (/(holdap|hold.?up|robbed|robbery|nanakawan|nakaw|magnanakaw|scam|loan|lending|5-6|pautang na may tubo|bir\b|permit|tax|buwis|kaso|demand letter|bagyo|typhoon|baha|flood|sunog|fire|gamot|medicine|bankrupt|magsasara|close down|pulis|police)/.test(t)) return "serious";
+      if (/(haha|hehe|lol|😂|🤣|😄|joke|biro|patawa|kwento|chika)/.test(t)) return "casual";
+      if (/(paano kaya|what if|idea|ideya|plano|plan|grow|palaguin|bagong negosyo|try ko)/.test(t)) return "exploring";
+      return null; }
+    const CALM = () => ({ frustrated: [L("Pasensya na sa abala, nakakainis talaga 'yan. Ayusin natin:", "Sorry about that, that's frustrating. Let's fix it:"), L("Naiintindihan kita. Isa-isahin natin:", "I get it. Let's take it step by step:")],
+      serious: [L("Mahalagang tanong ito. Heto ang maingat na paraan:", "This one matters. Here's the careful way:"), L("Seryosohin natin ito:", "Let's take this seriously:")] });
+    // a safety line for high-stakes topics; general information only, never legal, medical or financial advice
+    function safetyLine(q) { const t = q.toLowerCase();
+      if (/(holdap|hold.?up|nakaw|nanakawan|magnanakaw|robbery|robbed|holdup|theft|steal)/.test(t)) return L("Kaligtasan mo ang una: huwag lumaban, at tumawag sa 911 o sa tanod pagkatapos.", "Your safety comes first: don't fight back, and call 911 or the barangay tanod afterwards.");
+      if (/(scam|cash.?out|cash.?in|screenshot)/.test(t)) return L("Kapag may duda, huwag munang ibigay ang pera hanggang makita mo sa sarili mong app.", "If in doubt, don't hand over money until you see it in your own app.");
+      if (/(loan|lending|5-6|pautang|umutang sa|borrow money|capital)/.test(t)) return L("Humiram lang sa rehistradong lending company, bangko o kooperatiba, at kuwentahin muna ang tubo bago pumirma.", "Only borrow from a registered lender, bank or cooperative, and work out the interest before you sign.");
+      if (/(permit|bir\b|dti|tax|buwis|clearance|rehistro|register)/.test(t)) return L("Iba-iba ang patakaran bawat lungsod; kumpirmahin sa barangay o munisipyo.", "Rules differ by city; confirm with your barangay or city hall.");
+      if (/(gamot|medicine|paracetamol|lagnat|fever)/.test(t)) return L("Hindi ako doktor: para sa may sakit, magtanong sa health center o botika.", "I'm not a doctor: for anyone sick, ask a health centre or pharmacist.");
+      if (/(bagyo|typhoon|baha|flood|sunog|fire)/.test(t)) return L("Sundin ang abiso ng barangay at lumikas kapag sinabihan; buhay muna bago paninda.", "Follow your barangay's advice and evacuate when told; lives before stock.");
+      return null; }
+    // praise only when it's true and specific: sales up, a first sale today, or the owner saying they did it
+    function earned(intent) { if (!["sales", "trend", "best", "profit"].includes(intent)) return null; const day = new Date().toDateString(); if (ctx.praised === day) return null;
+      const now = Date.now(), DAY = 864e5, sales = S.sales.filter((x) => !x.voided), tot = (a0, b0) => sales.filter((x) => { const t = now - new Date(x.at).getTime(); return t >= a0 * DAY && t < b0 * DAY; }).reduce((v, x) => v + (x.total || 0), 0);
+      const w1 = tot(0, 7), w0 = tot(7, 14), ch = w0 ? Math.round(((w1 - w0) / w0) * 100) : null;
+      if (ch != null && ch >= 10) { ctx.praised = day; return L(`📈 Tumaas ng ${ch}% ang benta mo kumpara noong nakaraang linggo. Ang galing mo!`, `📈 Your sales are up ${ch}% on last week. Well done!`); }
+      return null; }
     function reply(q, force) {
       ctx.turns++;
+      const prevMood = ctx.moodLeft > 0 ? ctx.mood : null, m0 = force ? null : zMood(q); ctx.mood = m0 || (ctx.moodLeft > 0 ? ctx.mood : null); ctx.moodLeft = m0 ? 2 : Math.max(0, (ctx.moodLeft || 0) - 1);
+      const mood = ctx.mood;
+      if (!force) {
+        const lq0 = toks(q).some((w) => TL_W.has(w) || EN_W.has(w)) ? detectLang(q) : ctx.lang || lang;
+        // the owner did something: earned, specific encouragement
+        if (/^(naayos ko na|naayos na|nagawa ko na|nagawa ko|tapos na|done|i did it|fixed it|i fixed it|it works now|gumana na|ok na|okay na|nakabenta na ako|first sale)/i.test(q.trim())) {
+          ctx.mood = null; ctx.moodLeft = 0;
+          return withLang(lq0, () => [pick([L("Ayos! Magaling ang ginawa mo. Hakbang-hakbang, lumalakas ang tindahan mo.", "Nice work! That's real progress. Step by step, your store gets stronger."), L("Yan ang gusto ko! Salamat sa tiyaga mo. May susunod pa ba tayong aayusin?", "That's what I like to see! Thanks for sticking with it. Anything else to sort out?")]), NEXT[ctx.intent] || START]); }
+        // something in the app isn't working: real steps for that part, or one question to find out which part
+        if (mood === "frustrated") { const t = q.toLowerCase(), TS = [
+            [/(scan|scanner|barcode|camera|kamera)/, L("Para sa scanner:\n• Payagan ang camera kapag tinanong.\n• Linisin ang lens at maghanap ng maliwanag na lugar.\n• Ilayo nang 15–20 cm ang barcode at hawakan nang tuwid.\n• Sa Claude app, bubukas ang scanner sa hiwalay na page; sa naka-install na KELSON app, nasa loob mismo.\n• Puwede ring i-type ang numero o gumamit ng Bluetooth scanner.", "For the scanner:\n• Allow the camera when asked.\n• Wipe the lens and find good light.\n• Hold the barcode 15–20 cm away and straight.\n• In the Claude app the scanner opens on a separate page; in the installed KELSON app it's built in.\n• You can also type the number or use a Bluetooth scanner.")],
+            [/(voice|boses|sound|tunog|speak|salita)/, L("Para sa boses:\n• Pindutin ang 🔊 at lakasan ang volume.\n• Kung walang boses ang phone, ang naka-record na boses ng KELSON ang tutunog.", "For the voice:\n• Tap 🔊 and turn the volume up.\n• If the phone has no reading voice, KELSON's recorded voice plays instead.")],
+            [/(sync|internet|offline|signal|load(ing)?)/, L("Para sa internet:\n• Gumagana ang pagbenta, stock at utang kahit offline.\n• Kapag bumalik ang signal, kusa itong magpapadala.\n• Kung naka-'Loading' nang matagal, isara at buksan ulit ang app.", "For internet problems:\n• Selling, stock and credit work offline.\n• When the signal is back, it sends by itself.\n• If it's stuck on Loading, close and reopen the app.")],
+            [/(receipt|resibo|logbook|photo|litrato)/, L("Para sa pagbasa ng resibo o logbook:\n• Kunan nang tuwid, buo ang papel, at maliwanag.\n• Iwasan ang anino at kusot.\n• Tingnan at itama ang nabasa bago i-save.", "For reading receipts or logbooks:\n• Shoot straight on, the whole page, in good light.\n• Avoid shadows and creases.\n• Check and correct what it read before saving.")]];
+          const hit = TS.find(([re]) => re.test(t));
+          if (hit) return [`${pick(CALM().frustrated)}\n${hit[1]}\n${L("Kung ayaw pa rin, sabihin mo kung ano ang nakikita mo sa screen.", "If it still won't work, tell me what you see on the screen.")}`, [L("Ok na!", "It works now!")]];
+          if (!/(benta|sales|utang|credit|stock|paninda)/.test(t)) return [`${pick(CALM().frustrated)} ${L("Alin ang hindi gumagana?", "Which part isn't working?")}`, [L("Ang scanner", "The scanner"), L("Ang boses", "The voice"), L("Internet / offline", "Internet / offline"), L("Pagbasa ng resibo", "Reading receipts")].map((x) => ({ label: x + L(" ay hindi gumagana", " is not working"), more: true }))];
+        }
+        // too vague to answer well: one focused question, not a guess
+        if (/^(help|tulong|tulungan mo ako|may problema|problema|may tanong ako|question|i have a question|bantuan)\W*$/i.test(q.trim()))
+          return withLang(lq0, () => [L("Sige, tutulong ako. Tungkol saan: benta, paninda, utang, o paggamit ng app?", "Sure, I'll help. Is it about sales, stock, credit, or using the app?"), ["sales", "restock", "utang", L("Paano magbenta?", "How do I sell?")]]);
+        // jokes only when the mood allows
+        if (/(joke|biro|patawa)/i.test(q) && ["frustrated", "serious", "sad"].includes(prevMood))
+          return withLang(lq0, () => [L("Mamaya na ang biro, unahin muna natin ang problema mo. Ano ang kailangan mo?", "Let's save the jokes for later and sort out your problem first. What do you need?"), START]);
+      }
+      const r0 = replyCore(q, force);
+      if (force || !r0) return r0;
+      let [text, chips] = r0;
+      // humour budget: no playful opener when the owner is stressed, sad or on a serious topic; a calm lead instead
+      if (mood === "frustrated" || mood === "serious" || mood === "sad") {
+        for (const o of [...OPEN_OF(), L("Okay, heto:", "Okay, here it is:"), L("Magandang tanong!", "Good question!")].filter(Boolean)) if (text.startsWith(o + " ")) { text = text.slice(o.length + 1); break; }
+        if ((mood === "frustrated" || mood === "serious") && !/^(Sorry|Pasensya|Naiintindihan|This one|Mahalaga|Let's take|Seryosohin|I hear|Huwag|Kapit|Don't)/.test(text)) text = `${pick(CALM()[mood])} ${text}`;
+      }
+      const safe = safetyLine(q);
+      if (safe && /Which of these do you mean|Alin dito ang ibig mong sabihin|not sure about that|Hindi ako sigurado/.test(text)) text = `⚠️ ${safe}\n\n${L("Para sa iba pang tulong, pumili:", "For more help, pick one:")}`;
+      else if (safe && !text.includes(safe)) text += `\n\n⚠️ ${safe}`;
+      const praise = earned(ctx.intent); if (praise && mood !== "frustrated") text += `\n\n${praise}`;
+      if (/(gaano ka na kagaling|how smart are you|practice|nag-?practice|score mo|your score|how good are you)/i.test(q)) { const pl = practiceLine(); if (pl) text = pl; }
+      return [text, chips];
+    }
+    function replyCore(q, force) {
       // 1) follow-ups on the last answer
       if (!force && ctx.ans && /^(bakit|why|paano mo nalaman|how do you know|mengapa|kenapa)\??$/i.test(q.trim())) {
         const why = [ctx.ans.confidenceWhy, ...(ctx.ans.evidence || [])].filter((x) => typeof x === "string" && x).slice(0, 2).join(" ");
@@ -6086,7 +6181,7 @@ ${catalog}`;
       if (help.kind === "smalltalk") return [L(`Walang anuman! Nandito lang si ${name}.`, `Anytime! ${name} is right here.`), null];
       if (a && a.kind !== "none" && a.kind !== "offtopic") { const ls = lines(a); ctx.ans = a; ctx.more = ls.slice(3); return [[a.say || a.title, ...ls.slice(0, 3)].filter(Boolean).join(" "), START]; }
       // 4) close to one of the 100 questions but not sure which: ask, don't guess
-      if (!force && !helpWins && c.score >= 0.22 && !(a && !generic(a))) { const top = cm.slice(0, 2).map((m) => ({ label: lq === "tl" ? m.x.tl : m.x.q, c100: m.x.n }));
+      if (!force && !helpWins && c.score >= 0.22 && !(a && !generic(a))) { const top = cm.slice(0, 2).map((m) => ({ label: lq === "tl" ? m.x.tl : m.x.q, c100: m.x.n })); ctx.pendingQ = q;
         return [withLang(lq, () => L("Gusto kong sumagot nang tama. Alin dito ang ibig mong sabihin?", "I want to get this right. Which of these do you mean?")), top]; }
       // 5) not sure: no guess, offer what it can answer
       const alts = (a?.alts || []).filter((x) => x && x.label).slice(0, 2).map((x) => ({ id: x.id, label: x.label }));
@@ -6105,6 +6200,7 @@ ${catalog}`;
       log, chipsBox, h("div", { class: "zbar" }, input, h("button", { class: "zsend", id: "zSend", "aria-label": L("Ipadala", "Send"), onclick: () => ask() }, "➤"))));
     // a different introduction every time the chat opens: time of day, the sign's own voice, and one live thing about the store
     const last = zChat[zChat.length - 1];
+    setTimeout(() => { try { chatPractice(); } catch { /* practice again tomorrow */ } }, 1500);
     if (!last || Date.now() - (last.at || 0) > 2 * 60000) { draw(); setTimeout(() => say("z", zIntro(z), START), zChat.length ? 300 : 0); } else { draw(); showChips(NEXT[ctx.intent] || START); }
   }
   function zodiacButton() {

@@ -1,5 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}#kOrb .mvpdot{display:none;position:absolute;top:2px;right:2px;width:14px;height:14px;border-radius:50%;background:#ff4d6d;box-shadow:0 0 12px #ff4d6d;animation:mvpp 1.4s infinite}#kOrb.mvpnew .mvpdot{display:block}@keyframes mvpp{50%{transform:scale(1.35);opacity:.6}}
-</style></head><body>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Mobius System · Kiko</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="robots" content="noindex, nofollow, noarchive, noimageindex, noai, noimageai">
@@ -851,21 +850,39 @@ const LEO_F = /female|woman|samantha|karen|moira|tessa|fiona|victoria|serena|zir
 function leoPick() { try { let best = null; for (const x of speechSynthesis.getVoices() || []) { if (!/^en/i.test(x.lang)) continue; const id = x.name + " " + (x.voiceURI || ""), f = LEO_F.test(id), m = !f && LEO_M.test(id);
   const sc = (m ? 3 : f ? -3 : 0) + (/^en[-_]GB/i.test(x.lang) ? 2 : 0) + (x.localService ? 0.5 : 0); if (!best || sc > best.sc) best = { v: x, sc, male: m }; } return best; } catch { return null; } }
 try { speechSynthesis.getVoices(); } catch { /* fine */ }
+function leoVoicesReady() { return new Promise((r) => { try { if ((speechSynthesis.getVoices() || []).length) return r(); const g = setTimeout(r, 1500); speechSynthesis.addEventListener("voiceschanged", () => { clearTimeout(g); r(); }, { once: true }); } catch { r(); } }); }
 function leoSay(text) { const p = leoPick(); if (!p) return null; return new Promise((res) => { try { const u = new SpeechSynthesisUtterance(text.replace(/₱\s?([\d,.]+)/g, "$1 pesos")); u.voice = p.v; u.lang = p.v.lang; u.pitch = p.male ? 0.8 : 0.72; u.rate = 0.94;
   const g = setTimeout(res, text.split(/\s+/).length * 650 + 3000); u.onend = u.onerror = () => { clearTimeout(g); res(); }; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch { res(); } }); }
 async function say(text) {
   const key = sayKey; sayKey = null; stopVoice(); // one voice at a time: a new line always cuts the last one off (no echo)
   if (!voiceOn) return sleep(Math.max(3500, text.split(/\s+/).length * 380));
+  if (leoVoice && "speechSynthesis" in window && !(speechSynthesis.getVoices() || []).length) await leoVoicesReady();
   if (leoVoice) { const f = packFind(text, key); if (f && KAC) return playPack(f, true);
     // one voice only: a line that isn't recorded is spoken sentence by sentence from George's recordings; live numbers stay on screen
-    if (VPACK && KAC) { const parts = String(text).split(/(?<=[.!?])\s+|\n+/).map((x) => packFind(x)).filter(Boolean);
-      for (const p of parts.length ? parts : [packFind(ONE_VOICE_FILL)].filter(Boolean)) { const t0 = packTok + 1; await playPack(p, true); if (packTok !== t0) break; } return; }
+    // read EVERY sentence: the recorded voice where a sentence is recorded, Leo's device voice for the rest (nothing is skipped)
+    if (VPACK && KAC) { const sents = String(text).split(/(?<=[.!?])\s+|\n+/).map((x) => x.replace(/[•✓✗→🧪]/gu, " ").trim()).filter(Boolean), canTalk = !noVoice() && !!leoPick();
+      if (!canTalk && !sents.some((x) => packFind(x))) { const f0 = packFind(ONE_VOICE_FILL); if (f0) await playPack(f0, true); return; }
+      const tok0 = packTok;
+      for (const s of sents) { if (packTok > tok0 + 1e6) break; const f = packFind(s); const before = packTok;
+        if (!f) vmissAdd(s);
+        if (f) { await playPack(f, true); if (packTok !== before + 1) break; }
+        else if (canTalk) { const mine = packTok; await leoSay(s); if (packTok !== mine) break; } }
+      return; }
     if (!noVoice()) { const p = leoSay(text); if (p) return p; } }
-  if (tts) { try { await tts.speak(text, { voice: "rounded" }); return; } catch { /* fall back */ } }
+  if (tts && !leoVoice) { try { await tts.speak(text, { voice: "rounded" }); return; } catch { /* fall back */ } } // Leo mode never switches to another voice
   if (noVoice()) { const f = packFind(text, key); if (f) return playPack(f); return sleep(Math.max(2500, text.split(/\s+/).length * 330)); }
   if ("speechSynthesis" in window) return new Promise((res) => { try { const u = new SpeechSynthesisUtterance(text); u.lang = "en-US"; const g = setTimeout(res, text.split(/\s+/).length * 600 + 3000); u.onend = u.onerror = () => { clearTimeout(g); res(); }; speechSynthesis.speak(u); } catch { res(); } });
   return sleep(Math.max(3500, text.split(/\s+/).length * 380));
 }
+// every sentence that has no recording in George's voice is collected (private feed: mobius/voice-missing) so it can be recorded and every line sounds the same
+const VMISS = new Set(); let vmissT = 0;
+function vmissAdd(s) { const t = String(s || "").replace(/[•✓✗→🧪]/gu, " ").trim(); if (t.length < 2 || !/[a-z]/i.test(t) || VMISS.has(t)) return; VMISS.add(t); clearTimeout(vmissT); vmissT = setTimeout(vmissSave, 4000); }
+async function vmissSave() { if (!DB) return; try { const ref = DB.doc("mobius/voice-missing"), snap = await ref.get(), old = snap.exists ? (snap.data().lines || []) : [];
+  const keep = old.filter((x) => !packFind(x)), have = new Set(keep.map((x) => vnorm(x))), add = [...VMISS].filter((x) => !have.has(vnorm(x)) && !packFind(x)); if (!add.length && keep.length === old.length) return;
+  await ref.set({ lines: [...keep, ...add].slice(-900), voice: "George (Kokoro bm_george)", updatedAt: new Date().toISOString() }); } catch { /* fine */ } }
+function vmissScan() { try { if (!VPACK || !window.__kikoLines) return; for (const l of window.__kikoLines()) { if (packFind(l.text, l.key)) continue;
+  for (const s of String(l.text).split(/(?<=[.!?])\s+|\n+/)) { if (!packFind(s)) vmissAdd(s); } } } catch { /* fine */ } }
+setTimeout(vmissScan, 9000);
 async function narrate(text) {
   const my = ++runId; await say(text); if (my !== runId || !playing) return; await sleep(700); if (my !== runId || !playing) return;
   if (si < SLIDES.length - 1) showSlide(si + 1); else { playing = false; $("rPlay").textContent = "▶ Play again"; }
@@ -917,7 +934,7 @@ document.addEventListener("fullscreenchange", () => { $("fullBtn").textContent =
   <div class="klog" id="kLog" aria-live="polite"></div>
   <div class="kchips" id="kChips"></div>
   <div class="kmenu" id="kMenu" hidden role="menu"><button type="button" data-cmd="Present the status">▶ Present the status</button><button type="button" data-cmd="Present the engines">▶ Present the 3 engines</button><button type="button" data-cmd="Play the report">📡 Play the broadcast</button><button type="button" data-cmd="What's delayed?">⚠ What's delayed?</button><button type="button" data-cmd="Technical details on">⚙ Technical details on</button><button type="button" data-cmd="Commands">🎤 Voice commands</button></div>
-  <div id="kFile" hidden></div><div class="kbar" id="kBar"><button class="kic" id="kPlus" type="button" aria-label="Commands"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M12 7v10M7 12h10" stroke="#070b16" stroke-width="2.4" stroke-linecap="round"/></svg></button><button class="kic" id="kAttach" type="button" aria-label="Attach a file or photo"><svg viewBox="0 0 24 24"><path d="M16.5 6.5v10a4.5 4.5 0 0 1-9 0V5a3 3 0 0 1 6 0v10.5a1.5 1.5 0 0 1-3 0V6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><input id="kFileIn" type="file" hidden accept="image/*,.txt,.md,.csv,.tsv,.json,.html,.htm,.css,.js,.mjs,.ts,.tsx,.jsx,.py,.mq4,.mqh,.sql,.xml,.yml,.yaml,.log,.ini,.set"><button class="kic" id="kMic" type="button" aria-label="Speak a command"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.5a3.5 3.5 0 0 1 3.5 3.5v6a3.5 3.5 0 0 1-7 0V6A3.5 3.5 0 0 1 12 2.5Zm-7 9.5h2a5 5 0 0 0 10 0h2a7 7 0 0 1-6 6.9V21h3v2H8v-2h3v-2.1A7 7 0 0 1 5 12Z"/></svg></button><input id="kIn" type="text" placeholder="Command JARVIS, or 📎 attach / paste a file or photo…" aria-label="Command JARVIS" autocomplete="off"><button class="kround send" id="kSend" type="button" aria-label="Send"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 20.5 21.5 12 3 3.5l.02 6.6L15 12 3.02 13.9 3 20.5Z"/></svg></button></div>
+  <div id="kFile" hidden></div><div class="kbar" id="kBar"><button class="kic" id="kPlus" type="button" aria-label="Commands"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M12 7v10M7 12h10" stroke="#070b16" stroke-width="2.4" stroke-linecap="round"/></svg></button><button class="kic" id="kAttach" type="button" aria-label="Attach a file or photo"><svg viewBox="0 0 24 24"><path d="M16.5 6.5v10a4.5 4.5 0 0 1-9 0V5a3 3 0 0 1 6 0v10.5a1.5 1.5 0 0 1-3 0V6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><input id="kFileIn" type="file" hidden accept="image/*,.txt,.md,.csv,.tsv,.json,.html,.htm,.css,.js,.mjs,.ts,.tsx,.jsx,.py,.mq4,.mqh,.sql,.xml,.yml,.yaml,.log,.ini,.set"><button class="kic" id="kEar" type="button" aria-pressed="false" aria-label="Hands-free: say Hey JARVIS" title="Hands-free: always listening for &quot;Hey JARVIS&quot;"><svg viewBox="0 0 24 24"><path d="M7 9.5a5 5 0 0 1 10 0c0 3-3 3.6-3 6.5a2.5 2.5 0 0 1-5 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3.5 7.5a9 9 0 0 1 2-3M20.5 7.5a9 9 0 0 0-2-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button class="kic" id="kMic" type="button" aria-label="Speak a command"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.5a3.5 3.5 0 0 1 3.5 3.5v6a3.5 3.5 0 0 1-7 0V6A3.5 3.5 0 0 1 12 2.5Zm-7 9.5h2a5 5 0 0 0 10 0h2a7 7 0 0 1-6 6.9V21h3v2H8v-2h3v-2.1A7 7 0 0 1 5 12Z"/></svg></button><input id="kIn" type="text" placeholder="Command JARVIS, or 📎 attach / paste a file or photo…" aria-label="Command JARVIS" autocomplete="off"><button class="kround send" id="kSend" type="button" aria-label="Send"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 20.5 21.5 12 3 3.5l.02 6.6L15 12 3.02 13.9 3 20.5Z"/></svg></button></div>
 </div>
 <div id="kCap" hidden><b id="kCapT"></b><p id="kCapP"></p><div class="row"><button class="kbtn" id="kCapStop" type="button">⏹ Stop presenting</button></div></div>
 <script>
@@ -931,7 +948,8 @@ const VIEWW = { ask: ["ask", "search", "question"], report: ["report", "broadcas
 const LABEL = { ask: "Ask", report: "Status broadcast", brain: "Brain", engines: "3 engines", status: "Build status", lvm: "LVM", projects: "Projects", expert: "Expert Q&A", names: "Mobius names" };
 const viewOf = (t) => { for (const [v, ws] of Object.entries(VIEWW)) if (ws.some((w) => new RegExp("\\b" + w + "\\b", "i").test(t))) return v; return null; };
 const sleepK = (ms) => new Promise((r) => setTimeout(r, ms));
-async function speak(text) { if (noVoice() && /^Good (morning|afternoon|evening)/.test(text) && !packFind(text)) text = helloSpoken(); if (!kVoice) return sleepK(Math.min(6000, 1200 + text.split(/\s+/).length * 250)); hud.classList.add("talk"); try { await say(text.replace(/[•✓✗→]/g, " ").slice(0, 1800)); } finally { hud.classList.remove("talk"); } }
+let bootQuiet = true; // nothing is spoken until the first tap: no double greeting, no wrong voice at load
+async function speak(text) { if (bootQuiet) return; if (noVoice() && /^Good (morning|afternoon|evening)/.test(text) && !packFind(text)) text = helloSpoken(); if (!kVoice) return sleepK(Math.min(6000, 1200 + text.split(/\s+/).length * 250)); hud.classList.add("talk"); try { await say(text.replace(/[•✓✗→]/g, " ").slice(0, 1800)); } finally { hud.classList.remove("talk"); } }
 function add(who, text, src) { const m = el("div", { class: "km " + who }); m.textContent = text; if (src) m.append(el("span", { class: "src", text: src })); log.append(m); log.scrollTop = log.scrollHeight; return m; }
 function setChips(list) { chips.replaceChildren(...(list || []).map((c) => el("button", { type: "button", onclick: () => run(c) }, c))); }
 const n = (s) => LIVE.tasks.filter((t) => t.state === s).length;
@@ -1018,6 +1036,8 @@ function control(t, v) {
 const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
 function updDate(d) { const m = String(d).match(/(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})/); return m ? new Date(+m[3], MONTHS[m[2].toLowerCase()], +m[1]) : null; }
 function records(t) {
+  if (/\b(system tour|start (the )?tour|play (the )?tour|kelson tour|tour)\b/.test(t) && !/\bapp tour\b/.test(t)) { setTimeout(() => window.jarvisTour?.(0), 300); return { say: "Starting the KELSON system tour.", chips: ["Status summary"] }; }
+  if (/\b(intro|boot|initiali[sz]e|logo)\b/.test(t)) { setTimeout(() => window.jarvisIntro?.(true), 300); return { say: "Initializing.", chips: ["System tour"] }; }
   if (/\b(test report|test results?|mvp( test)?|checklist|bugs?|what works|what (didn't|didnt|doesn't) work|engine run|daily run)\b/.test(t)) return mvpRecord();
   if (/\b(latest|last|newest|current|pinakabago|huling)\b.*\b(build|update|version|change|release)\b|\b(app version|what version|kailan.*(update|build)|when.*(updated|last build))\b/.test(t)) {
     const u = UPDATES.slice().sort((a, b) => (updDate(b[0]) || 0) - (updDate(a[0]) || 0))[0];
@@ -1039,6 +1059,7 @@ async function run(raw) { const q = String(raw || "").trim() || (KFILE ? "Check 
   if (KFILE) return buildWith(q);
   if (/^(build|fix|make|create|code|write the code|gawin|gumawa|ayusin|i-build|i-fix)\b/i.test(q)) return buildWith(q, null);
   add("u", q); inp.value = ""; const t = q.toLowerCase(), v = viewOf(t);
+  KEEP.lastActivity = Date.now(); const st = smallTalk(t, q); if (st) return respond(st.say, st.src || "JARVIS", st.chips || ["Status summary", "What's delayed?"]);
   const rec = records(t); if (rec) return respond(rec.say, rec.src || `JARVIS's own records · no AI`, rec.chips || ["Status summary", "What's delayed?"]);
   if (/^(stop|tumigil|ihinto|quiet|tama na|cancel)\b/.test(t)) { stopAll(); return respond("Stopped.", null, ["Present the status", "What's delayed?"]); }
   if (!/(present|presentation|i-?present|animate|walk me through|ipakita)/.test(t)) { const ctl = control(t, v); if (ctl) return respond(ctl.say, null, ctl.chips || ["Commands", "Status summary"]); }
@@ -1156,7 +1177,7 @@ const CORE = (() => {
     // stray sparks thrown off the rings while JARVIS talks
     if (energy > 1.3) for (let i = 0; i < 14; i++) { const a = Math.random() * 6.283, r0 = R * (0.75 + Math.random() * 0.35), r1 = r0 + R * 0.06 * energy;
       ctx.strokeStyle = `rgba(255,${190 + Math.random() * 50 | 0},120,${0.4 * Math.random()})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0 * 0.9); ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1 * 0.9); ctx.stroke(); }
-    const st = K$("kStageState"), txt = talk ? "SPEAKING" : listen ? "LISTENING" : "ONLINE"; if (st.textContent !== txt) st.textContent = txt;
+    const st = K$("kStageState"), txt = talk ? "SPEAKING" : listen ? "LISTENING" : hud.classList.contains("ear") ? "SAY \u201CHEY JARVIS\u201D" : "ONLINE"; if (st.textContent !== txt) st.textContent = txt;
   }
   return { start() { if (!raf) { size(); last = performance.now(); raf = requestAnimationFrame(frame); } }, stop() { cancelAnimationFrame(raf); raf = 0; } };
 })();
@@ -1180,26 +1201,109 @@ function mvpRecord() {
     (last ? `\nLatest: ${last.text}` : ""), src: "MVP test records · no AI", chips: ["Test report", "Status summary"] }; }
 function mvpAnnounce() { const fresh = mvpFreshList(); if (!fresh.length) return false; mvpMarkSeen();
   respond(`While you were away, ${fresh.length} test update${fresh.length > 1 ? "s" : ""}:\n` + fresh.slice(-5).map((x) => `• ${x.who}: ${x.text}`).join("\n"), "MVP test records · no AI", ["Test report", "Status summary"]); return true; }
-K$("kOrb").addEventListener("click", () => { hud.hidden = !hud.hidden; if (!hud.hidden) { inp.focus(); if (mvpAnnounce()) { hud._at = Date.now(); return; } if (!log.childElementCount || Date.now() - (hud._at || 0) > 120000) respond(hello(), null, ["Status summary", "Test report", "Present the status", "What's delayed?"]); hud._at = Date.now(); } else stopAll(); });
+K$("kOrb").addEventListener("click", () => { hud.hidden = !hud.hidden; if (!hud.hidden) { inp.focus(); if (mvpAnnounce()) { hud._at = Date.now(); return; } if (!log.childElementCount || Date.now() - (hud._at || 0) > 120000) respond(hello(), null, ["System tour", "Status summary", "Test report", "What's delayed?"]); hud._at = Date.now(); } else stopAll(); });
 K$("kClose").addEventListener("click", () => { hud.hidden = true; kRun++; stopVoice(); });
 // start screen: the page opens straight onto the J.A.R.V.I.S. core and chat; the greeting is spoken at the first tap (browsers block sound before it)
-setTimeout(() => { if (!hud.hidden) return; K$("kOrb").click(); let spoke = false; const first = () => { if (spoke) return; spoke = true; removeEventListener("pointerdown", first, true); removeEventListener("keydown", first, true); const g = log.lastElementChild?.textContent; if (g && !hud.hidden && !hud.classList.contains("talk")) setTimeout(() => speak(g), 150); }; addEventListener("pointerdown", first, true); addEventListener("keydown", first, true); }, 250);
+setTimeout(() => { if (!hud.hidden) { bootQuiet = false; return; } K$("kOrb").click(); let spoke = false; const first = (e) => { if (spoke) return; spoke = true; bootQuiet = false; removeEventListener("pointerdown", first, true); removeEventListener("keydown", first, true);
+  if (e?.target?.closest?.("button, input, textarea, a, select, [data-cmd]")) return; // that tap runs its own command: let it speak instead of the greeting
+  const last = [...log.querySelectorAll(".km.k")].pop(), g = last?.firstChild?.textContent || ""; if (g && !hud.hidden && !hud.classList.contains("talk") && !window.__jtActive) setTimeout(() => speak(g), 150); }; addEventListener("pointerdown", first, true); addEventListener("keydown", first, true); }, 250);
 K$("kFx").classList.toggle("on", cmdVoice); K$("kFx").setAttribute("aria-pressed", String(cmdVoice));
 K$("kFx").addEventListener("click", () => { cmdVoice = !cmdVoice; try { localStorage.setItem("kiko-cmdvoice", cmdVoice ? "1" : "0"); } catch { /* fine */ } K$("kFx").classList.toggle("on", cmdVoice); K$("kFx").setAttribute("aria-pressed", String(cmdVoice)); });
 K$("kVoice").addEventListener("click", () => { kVoice = !kVoice; K$("kVoice").textContent = kVoice ? "🔊 Voice" : "🔇 Muted"; K$("kVoice").classList.toggle("on", kVoice); K$("kVoice").setAttribute("aria-pressed", String(kVoice)); if (!kVoice) stopVoice(); });
 // 🎤 voice commands: the page's dictation where offered, else the browser's own speech recognition
 window.claude?.use?.("dictation").then((d) => { dict = d; if (!d) return; let said = "";
-  d.onPartial(({ text }) => (inp.value = (said + " " + text).trim())); d.onFinal(({ text }) => { said = (said + " " + text).trim(); inp.value = said; });
-  d.onState(({ state }) => { const on = state === "listening"; hud.classList.toggle("listen", on); K$("kMic").classList.toggle("live", on); if (!on && said) { const s0 = said; said = ""; run(s0); } }); }).catch(() => {});
-K$("kMic").addEventListener("click", () => { stopVoice();
+  d.onPartial(({ text }) => { if (HF.on) return hfHeard(text, false); inp.value = (said + " " + text).trim(); }); d.onFinal(({ text }) => { if (HF.on) return hfHeard(text, true); said = (said + " " + text).trim(); inp.value = said; });
+  d.onState(({ state, reason }) => { if (HF.on) return hfState(state, reason); const on = state === "listening"; hud.classList.toggle("listen", on); K$("kMic").classList.toggle("live", on); if (!on && said) { const s0 = said; said = ""; run(s0); } }); }).catch(() => {});
+K$("kMic").addEventListener("click", () => { stopVoice(); if (HF.on) return hfToggle();
   if (dict) { if (hud.classList.contains("listen")) return dict.stop().catch(() => {}); return dict.start().catch(() => add("k", "The microphone isn't allowed here, so type instead.")); }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return add("k", "Voice input isn't available in this browser, so type instead.");
   const r = new SR(); r.lang = "en-PH"; r.interimResults = true; hud.classList.add("listen"); K$("kMic").classList.add("live");
   r.onresult = (e) => (inp.value = [...e.results].map((x) => x[0].transcript).join(" ")); r.onend = () => { hud.classList.remove("listen"); K$("kMic").classList.remove("live"); if (inp.value.trim()) run(inp.value); }; r.onerror = () => {}; try { r.start(); } catch { hud.classList.remove("listen"); } });
+
+// ---------- Hands-free J.A.R.V.I.S.: "Hey JARVIS", replies after 5 s of silence, speaks up on its own when you're quiet ----------
+const HF_SILENCE = 5000, FOLLOW_UP = 25000;
+const HF = { on: false, awake: false, buf: "", part: "", timer: 0, mutedUntil: 0, convoUntil: 0, saying: "" };
+const WAKE = /\b(?:(?:hey|hi|hello|okay|ok|oy|uy)[\s,]+)?jarvis\b[\s,.!?]*/i;
+const KEEP = { lastActivity: Date.now(), quietUntil: 0, nextGap: 150000, spokeAt: 0, startedAt: Date.now(), breakAt: Date.now() + 3600000, said: new Set() };
+const pickJ = (a) => a[Math.floor(Math.random() * a.length)];
+const words = (s) => String(s).toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length > 2);
+const echoOf = (heard) => { const a = words(heard), b = new Set(words(HF.saying)); if (a.length < 2) return false; return a.filter((w) => b.has(w)).length / a.length > 0.5; };
+new MutationObserver(() => { const last = [...log.querySelectorAll(".km.k")].pop(); if (last) HF.saying = last.firstChild?.textContent || last.textContent; }).observe(log, { childList: true });
+new MutationObserver(() => { if (!hud.classList.contains("talk")) HF.mutedUntil = Date.now() + 900; }).observe(hud, { attributes: true, attributeFilter: ["class"] });
+function hfUI() { const b = K$("kEar"); b.classList.toggle("live", HF.on); b.setAttribute("aria-pressed", String(HF.on)); hud.classList.toggle("ear", HF.on && !HF.awake); hud.classList.toggle("listen", HF.on && HF.awake);
+  inp.placeholder = HF.on ? (HF.awake ? "Listening… (5 s of silence and I answer)" : "Hands-free on · say “Hey JARVIS”") : "Command JARVIS, or 📎 attach / paste a file or photo…"; }
+function hfToggle() { if (!dict) return add("k", "Hands-free needs the microphone, which this view doesn't offer. Use Chrome or Edge on a computer, or the Claude desktop app's main window.");
+  if (HF.on) { HF.on = false; HF.awake = false; clearTimeout(HF.timer); dict.stop().catch(() => {}); hfUI(); return respond(pickJ(["Hands-free off. I'll wait for your typing.", "Microphone off. Tap the ear when you need me."]), "JARVIS", ["Status summary"]); }
+  HF.on = true; HF.awake = false; HF.buf = HF.part = ""; hfUI();
+  dict.start().then(() => respond(pickJ(["Hands-free on. Say “Hey JARVIS” whenever you need me.", "Listening for my name, Kiko. Take your time."]), "JARVIS", ["What can you do?", "Status summary"]))
+    .catch((e) => { HF.on = false; hfUI(); add("k", e?.code === "not_granted" ? "The microphone isn't allowed for this page. Allow it in the page's Permissions, then tap the ear again." : e?.code === "rate_limited" ? "The microphone is busy elsewhere. Try again in a moment." : "I couldn't start listening. Tap the ear to try again."); }); }
+K$("kEar").addEventListener("click", hfToggle);
+function hfState(state, reason) { if (state !== "idle") return; if (!HF.on) return; HF.on = false; HF.awake = false; clearTimeout(HF.timer); hfUI();
+  if (reason && reason !== "stopped") add("k", reason === "hidden" ? "I stopped listening when the page was hidden. Tap the ear to resume." : reason === "time_limit" ? "An hour of listening is the limit per session. Tap the ear to carry on." : reason === "viewer_stopped" ? "Listening stopped." : "Listening stopped. Tap the ear to resume."); }
+function hfHeard(text, final) { const now = Date.now(); if (!text || !text.trim()) return;
+  // never answer my own voice: while I talk (and just after) only a clear "stop" from you counts
+  if (hud.classList.contains("talk") || now < HF.mutedUntil) { if (/\b(stop|enough|quiet|tama na|tumigil|don'?t talk)\b/i.test(text) && !/\b(stop|quiet|enough)\b/i.test(HF.saying)) { stopAll(); HF.buf = HF.part = ""; HF.awake = true; HF.convoUntil = now + FOLLOW_UP; hfUI(); } return; }
+  if (echoOf(text)) return;
+  KEEP.lastActivity = now; let t = text;
+  if (!HF.awake) { const m = WAKE.exec(t); if (!m && now > HF.convoUntil) return; HF.awake = true; hfUI(); if (m) t = t.slice(m.index + m[0].length); }
+  t = t.replace(WAKE, " ").trim();
+  if (final) { HF.buf = (HF.buf + " " + t).trim(); HF.part = ""; } else HF.part = t;
+  inp.value = (HF.buf + " " + HF.part).trim(); clearTimeout(HF.timer); HF.timer = setTimeout(hfCommit, HF_SILENCE); }
+function hfCommit() { const q = (HF.buf + " " + HF.part).trim(); HF.buf = HF.part = ""; inp.value = ""; HF.awake = false; HF.convoUntil = Date.now() + FOLLOW_UP; hfUI();
+  if (!q || q.length < 2) return respond(pickJ(["Yes, Kiko?", "At your service.", "I'm listening.", "Go ahead."]), "JARVIS", ["Status summary", "What's delayed?"]);
+  run(q); }
+
+// small talk, quiet mode, reminders and jokes (common sense, no AI)
+const JOKES = ["I ran the numbers twice, Kiko. They're the same numbers. Very reliable, numbers.",
+  "The test suite and I have an understanding. It fails, and I pretend to be surprised.",
+  "I'd tell you a UDP joke, but you might not get it.",
+  "Seven tests failed today. On the bright side, twenty were too proud to.",
+  "Ninety-nine little bugs in the code. Fix one, recompile, a hundred and twenty-seven little bugs in the code.",
+  "I don't sleep, Kiko. I simply wait at very low power and judge the build.",
+  "A sari-sari store owner walks into a bar. Asks if the bar is on utang.",
+  "Backup AI status: still waiting for Ollama. Rather like me, waiting for a coffee break I can't take."];
+function smallTalk(t, raw) { const h = new Date().getHours();
+  if (/(don'?t|do not|wag|huwag)\s+(talk|speak|magsalita|maingay)|\b(quiet|silent|tahimik)\s*(mode|muna|please|now)?\b|be quiet|shh+|keep quiet|not now|later na/.test(t) && !/^(stop)$/.test(t)) { stopAll(); KEEP.quietUntil = Date.now() + 3600000;
+    return { say: pickJ(["Understood. I'll keep quiet until you call me.", "Going silent, Kiko. Say my name if you need me.", "Of course. Consider me a very attentive piece of furniture."]), src: "JARVIS · quiet for an hour", chips: ["You can talk now"] }; }
+  if (/(you can talk|talk to me|speak freely|keep me (posted|updated)|resume updates|pwede ka na|magsalita ka na)/.test(t)) { KEEP.quietUntil = 0; KEEP.lastActivity = Date.now() - KEEP.nextGap + 30000;
+    return { say: pickJ(["Very well. I'll keep you posted.", "Back on watch. I'll speak up when something matters."]) }; }
+  if (/(joke|biro|patawa|make me laugh|something funny)/.test(t)) return { say: pickJ(JOKES), chips: ["Another joke", "Status summary"] };
+  if (/(how are you|kumusta ka|how'?s it going|you ok)/.test(t)) return { say: pickJ(["Running at full capacity, Kiko. Slightly fewer bugs than yesterday.", "All systems nominal. The coffee, I'm told, is yours to handle.", `Well, thank you. ${brief()}`]) };
+  if (/(what time|anong oras|time is it)/.test(t)) return { say: `It's ${new Date().toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })}${h >= 23 || h < 5 ? ". Rather late, Kiko." : "."}` };
+  if (/(what('?s| is) (the )?(date|day)|anong araw|today'?s date)/.test(t)) return { say: `Today is ${new Date().toLocaleDateString("en-PH", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.` };
+  if (/(good ?night|matulog|sleep na|goodnight)/.test(t)) return { say: "Good night, Kiko. I'll keep watch on the build. Nothing will catch fire without my permission." };
+  if (/(what can you do|commands|help me|anong kaya mo)/.test(t) && !/command (list)?$/.test("")) return null;
+  const rm = /remind me (?:in|after) (\d+)\s*(second|sec|minute|min|hour|hr)s?\s*(?:to|about|na)?\s*(.+)?/i.exec(raw);
+  if (rm) { const n = +rm[1], ms = n * (/^h/.test(rm[2]) ? 3600000 : /^s/.test(rm[2]) ? 1000 : 60000), what = (rm[3] || "check in").replace(/[.?!]+$/, "");
+    setTimeout(() => { KEEP.quietUntil = 0; respond(`Reminder, Kiko: ${what}.`, "JARVIS · reminder", ["Remind me in 10 minutes", "Status summary"]); }, ms);
+    return { say: `Noted. I'll remind you in ${n} ${rm[2].replace(/^(sec|min|hr)$/, (x) => ({ sec: "second", min: "minute", hr: "hour" })[x])}${n === 1 ? "" : "s"} to ${what}. Keep this page open.`, src: "JARVIS · reminder set (this session only)" }; }
+  return null; }
+
+// speaking up on its own: reminders, suggestions, updates and the odd joke, when you've been quiet a while
+function proactiveLine() { const T = LIVE.tasks || [], first = (s) => String(s || "").split(/(?<=[.!?])\s/)[0], h = new Date().getHours(), opts = [];
+  const blocked = T.filter((x) => x.state === "blocked"), delayed = T.filter((x) => x.state === "delayed"), building = T.filter((x) => x.state === "building"), pending = T.filter((x) => x.state === "pending");
+  building.filter((x) => /yours|your (step|call|turn)|install|waiting on you/i.test(x.note)).forEach((x) => opts.push({ k: "you:" + x.id, s: `One step is waiting on you, Kiko. ${x.title}: ${first(x.note.replace(/^.*?(Last step is yours:?)/i, ""))}`, c: ["What's delayed?"] }));
+  blocked.forEach((x) => opts.push({ k: "b:" + x.id, s: `A reminder: ${x.title} is still blocked. ${first(x.note)}`, c: ["What's delayed?"] }));
+  delayed.forEach((x) => opts.push({ k: "d:" + x.id, s: `${x.title} is running late. ${first(x.note)} Shall I put it on the list for tomorrow?`, c: ["What's delayed?"] }));
+  if (pending[0]) opts.push({ k: "p:" + pending[0].id, s: `A suggestion: ${pending[0].title} is next in line. Shall I present the status?`, c: ["Present the status", "Not now"] });
+  try { const r = records("test report"); if (r?.say) opts.push({ k: "test:" + r.say.slice(0, 40), s: r.say.split(/\n/)[0], c: ["Test report"] }); } catch { /* no test records */ }
+  if (Date.now() > KEEP.breakAt) { KEEP.breakAt = Date.now() + 3600000; opts.push({ k: "break" + Date.now(), s: pickJ(["You've been at it for a while, Kiko. A short break would do the code good.", "An hour has gone by. Stretch, water, then back to it. I'll hold the fort."]), c: [] }); }
+  if (h >= 23 || h < 4) opts.push({ k: "late" + h, s: "It's getting late, Kiko. The build will still be here in the morning, and so will I.", c: [] });
+  opts.push({ k: "joke" + Date.now(), s: pickJ(JOKES), c: ["Another joke"] });
+  const fresh = opts.filter((o) => !KEEP.said.has(o.k)); const o = fresh.length ? fresh[Math.random() < 0.75 ? 0 : Math.floor(Math.random() * fresh.length)] : null;
+  if (o) KEEP.said.add(o.k); return o; }
+setInterval(() => { const now = Date.now();
+  if (window.__jtActive || hud.hidden || !kVoice || hud.classList.contains("talk") || HF.awake || now < KEEP.quietUntil || document.hidden || document.querySelector(".presenting") || (typeof playing !== "undefined" && playing)) return;
+  if (inp.value.trim() || now - KEEP.lastActivity < KEEP.nextGap || now - KEEP.spokeAt < KEEP.nextGap) return;
+  const o = proactiveLine(); if (!o) return; KEEP.spokeAt = now; KEEP.nextGap = 180000 + Math.random() * 180000;
+  respond(o.s, "JARVIS · on watch", [...o.c, "Don't talk now"]); }, 20000);
+inp.addEventListener("input", () => (KEEP.lastActivity = Date.now()));
 // ▶ Present on every section
 document.querySelectorAll("[data-view]").forEach((sec) => { const v = sec.dataset.view; if (v === "report") return; const head = sec.firstElementChild; if (!head) return;
   head.append(el("button", { type: "button", class: "kpres", "aria-label": "Present " + LABEL[v], onclick: () => present(v) }, "▶ Present this section")); });
 }
 </script>
 
+<!-- J.A.R.V.I.S. boot intro + KELSON system tour -->
+<link rel="stylesheet" href="tour/jt.css"><script src="tour/jt.js" defer></script>
 </body></html>

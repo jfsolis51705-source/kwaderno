@@ -64,6 +64,23 @@ Server: sync_operations row per operationId → domain service with idempotencyK
         → applied | conflict (needs a person: retry/discard) | failed (auto-retry)
 ```
 
+What works with no signal (once the page was opened online at least once):
+| Feature | How |
+|---|---|
+| Sell (cash/GCash/utang) | IndexedDB queue → `sale.create` |
+| Stock adjustment, utang payment | queue → `inventory.adjust`, `customer.payment` |
+| Stock-in (delivery) | queue → `inventory.stock_in` |
+| Product search & barcode lookup | on-phone catalog copy (`src/lib/offline-catalog.ts`, IndexedDB), refreshed each time Sell loads online |
+| "Type the order" (`2 coke, isang lucky me`) | rule parser + catalog matcher in the browser (`src/lib/offline-ai/parse-order.ts`); optional on-device model below |
+
+Needs internet: login/registration, adding products or customers, receipt AI (Gemini worker), reports, Super-Admin.
+
+### On-device AI ("smart mode", optional)
+Same idea as running a ~1 GB model in airplane mode: WebLLM (`@mlc-ai/web-llm@0.2.89`, loaded at runtime from jsDelivr and cached by `public/sw.js`, so it is not an npm dependency) runs `Llama-3.2-1B-Instruct-q4f16_1-MLC`
+in the browser on WebGPU (`src/lib/offline-ai/local-llm.ts`). The merchant turns it on once (Wi-Fi, ~1 GB); the browser
+caches it and it then works offline. It only turns messy order text into `{name, qty}` items, which are re-matched to the
+catalog by the same code as the rules. No WebGPU, failed download or bad answer → the rules are used. Selling never depends on it.
+
 ## Implementation order
 | Stage | Scope | Status |
 |---|---|---|

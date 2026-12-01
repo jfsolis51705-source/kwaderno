@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { api } from "@/lib/api-client";
+import { api, ApiError } from "@/lib/api-client";
+import { searchCatalog, toPicked } from "@/lib/offline-catalog";
 import { formatPeso, formatQty } from "@/lib/money";
 
 export interface PickedProduct {
@@ -29,13 +30,17 @@ export function ProductPicker({ storeId, onPick, placeholder = "Search product t
     const t = setTimeout(async () => {
       setLoading(true);
       try {
-        const r = await api<{ items: PickedProduct[] }>(`/api/v1/stores/${storeId}/products?limit=8&q=${encodeURIComponent(q.trim())}`);
+        // Offline: search the copy of the catalog saved on this phone.
+        const r = navigator.onLine
+          ? await api<{ items: PickedProduct[] }>(`/api/v1/stores/${storeId}/products?limit=8&q=${encodeURIComponent(q.trim())}`)
+          : { items: (await searchCatalog(storeId, q)).map(toPicked) };
         if (n === seq.current) {
           setItems(r.items);
           setActive(0);
         }
-      } catch {
-        if (n === seq.current) setItems([]);
+      } catch (e) {
+        const local = e instanceof ApiError && e.status === 0 ? (await searchCatalog(storeId, q)).map(toPicked) : [];
+        if (n === seq.current) setItems(local);
       } finally {
         if (n === seq.current) setLoading(false);
       }

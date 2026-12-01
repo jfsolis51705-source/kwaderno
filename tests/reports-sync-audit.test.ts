@@ -122,6 +122,18 @@ describe("offline sync", () => {
     expect(Number(rows[0].balance_centavos)).toBe(800);
   });
 
+  it("applies a delivery (stock-in) recorded offline exactly once", async () => {
+    const m = await newMerchant();
+    const a = await product(m, "Kopiko", 1000, 10, 800);
+    const op = { operationId: randomUUID(), opType: "inventory.stock_in", payload: { supplierName: "Suy Sing", lines: [{ productId: a, quantity: 24, unitCostCentavos: 750 }] } };
+    for (let i = 0; i < 2; i++) {
+      const r = await call(sync, { ...P(m), body: { deviceId: "device-test-4", operations: [op] } });
+      expect(r.json.data.results[0]).toMatchObject({ status: "applied", result: { totalCentavos: 18000 } });
+    }
+    const stock = (await call(getProduct, { cookie: m.cookie, params: { storeId: m.storeId, productId: a } })).json.data.quantity;
+    expect(Number(stock)).toBe(34);
+  });
+
   it("rejects unknown operation types and cross-store products", async () => {
     const a = await newMerchant();
     const b = await newMerchant();

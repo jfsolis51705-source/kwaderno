@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { listOps, queueVersion, subscribeQueue, type QueuedOp } from "@/lib/offline-queue";
 import { discardOp, retryOp, syncNow } from "@/lib/sync-client";
 
-const LABEL: Record<QueuedOp["opType"], string> = { "sale.create": "Sale", "inventory.adjust": "Stock adjustment", "customer.payment": "Utang payment" };
+const LABEL: Record<QueuedOp["opType"], string> = { "sale.create": "Sale", "inventory.adjust": "Stock adjustment", "inventory.stock_in": "Stock-in (delivery)", "customer.payment": "Utang payment" };
 const fmt = new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 /** Operations saved on THIS device. Conflicts wait for a person: retry (e.g. after stock-in) or discard. */

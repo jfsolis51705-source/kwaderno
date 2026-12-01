@@ -13,7 +13,9 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { api } from "@/lib/api-client";
+import { api, ApiError } from "@/lib/api-client";
+import { findByBarcode, toPicked } from "@/lib/offline-catalog";
+import { submitOrQueue } from "@/lib/submit-or-queue";
 import { newIdempotencyKey } from "@/lib/idempotency";
 import { formatPeso, formatQty } from "@/lib/money";
 
@@ -42,6 +44,15 @@ export function StockInForm({ storeId, suppliers }: { storeId: string; suppliers
   const update = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
 
   async function onScan(r: ScanResult) {
+    const offlineHit = async () => {
+      const p = await findByBarcode(storeId, r.code);
+      if (p) {
+        add(toPicked(p));
+        setUnknown(null);
+        toast.success(`+1 ${p.name}`);
+      } else setUnknown(r.code);
+    };
+    if (!navigator.onLine) return offlineHit();
     try {
       const res = await api<{ found: boolean; product: PickedProduct | null }>(`/api/v1/stores/${storeId}/barcodes/${encodeURIComponent(r.code)}`);
       if (res.found && res.product) {
@@ -50,7 +61,8 @@ export function StockInForm({ storeId, suppliers }: { storeId: string; suppliers
         toast.success(`+1 ${res.product.name}`);
       } else setUnknown(r.code);
     } catch (e) {
-      toast.error((e as Error).message);
+      if (e instanceof ApiError && e.status === 0) await offlineHit();
+      else toast.error((e as Error).message);
     }
   }
 
@@ -64,18 +76,23 @@ export function StockInForm({ storeId, suppliers }: { storeId: string; suppliers
     setBusy(true);
     setError(null);
     try {
-      await api(`/api/v1/stores/${storeId}/inventory/stock-in`, {
-        method: "POST",
-        json: {
-          supplierName: String(fd.get("supplierName") || "") || null,
+      const supplierName = String(fd.get("supplierName") || "") || null;
+      const r = await submitOrQueue({
+        storeId,
+        url: `/api/v1/stores/${storeId}/inventory/stock-in`,
+        opType: "inventory.stock_in",
+        payload: {
+          supplierName,
           referenceNo: String(fd.get("referenceNo") || "") || null,
           purchaseDate: String(fd.get("purchaseDate") || "") || undefined,
           idempotencyKey: key.current,
           lines: lines.map((l) => ({ productId: l.product.id, quantity: Number(l.quantity), unitCostCentavos: l.unitCostCentavos })),
         },
+        summary: `${lines.length} item(s) · ${formatPeso(total)}${supplierName ? ` · ${supplierName}` : ""}`,
       });
       key.current = newIdempotencyKey();
-      toast.success(`Stock-in saved: ${lines.length} item(s)`);
+      if (r.queued) toast.success(`Saved on this phone: ${lines.length} item(s). It will sync when you're back online.`);
+      else toast.success(`Stock-in saved: ${lines.length} item(s)`);
       setLines([]);
       (e.target as HTMLFormElement).reset();
       router.refresh();

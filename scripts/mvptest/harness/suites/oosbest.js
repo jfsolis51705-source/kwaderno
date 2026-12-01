@@ -1,0 +1,23 @@
+const { chromium, devices } = require('playwright'); const SP = process.argv[2];
+(async () => { const b = await chromium.launch(); const errors = [];
+  const d = await (await b.newContext({ viewport: { width: 1366, height: 900 } })).newPage(); d.on('pageerror', (e) => errors.push(e.message));
+  await d.goto('file://' + SP + '/phone-test.html#admin-oos'); await d.waitForSelector('text=Out of stock — all stores'); await d.waitForTimeout(800);
+  console.log('oos kpis', (await d.locator('.kpi .value').allTextContents()).join(' | '));
+  console.log('first rows', (await d.locator('tbody tr').allInnerTexts()).slice(0, 3).map((t) => t.replace(/\s+/g, ' ').slice(0, 150)).join(' // '));
+  await d.screenshot({ path: SP + '/oos-admin.png' });
+  await d.selectOption('select[aria-label="All sources"]', 'photo'); await d.waitForTimeout(100); console.log('photo-source rows', await d.locator('tbody tr').count(), '|', (await d.locator('tbody tr').first().innerText()).replace(/\s+/g, ' ').slice(0, 160));
+  await d.selectOption('select[aria-label="All sources"]', ''); await d.click('text=Include low stock'); await d.waitForTimeout(100); console.log('with low', await d.locator('.pills button.primary').textContent());
+  await d.click('button:has-text("By store")'); console.log('by store rows', await d.locator('tbody tr').count());
+  await d.click('button:has-text("By product")'); await d.locator('tbody tr').first().click(); await d.waitForSelector('dialog[open]'); console.log('product dialog items', await d.locator('dialog li').count()); await d.keyboard.press('Escape');
+  await d.click('text=Download CSV'); await d.waitForTimeout(300); console.log('csv', await d.evaluate(() => (window.__saved?.filename || '') + ' ' + String(window.__saved?.data || '').split('\n').length + ' lines | ' + String(window.__saved?.data || '').split('\n')[0].slice(0, 90)));
+  await d.goto('file://' + SP + '/phone-test.html#admin-best'); await d.waitForSelector('text=Best sellers — all stores'); await d.waitForTimeout(500);
+  console.log('best kpis', (await d.locator('.kpi .value').allTextContents()).join(' | '));
+  console.log('top row', (await d.locator('tbody tr').first().innerText()).replace(/\s+/g, ' ').slice(0, 220));
+  await d.screenshot({ path: SP + '/best-admin.png' });
+  await d.locator('tbody tr').first().click(); await d.waitForSelector('dialog[open] table'); console.log('where-it-sells rows', await d.locator('dialog tbody tr').count(), '|', (await d.locator('dialog tbody tr').first().innerText()).replace(/\s+/g, ' '));
+  await d.locator('dialog tbody tr').first().click(); await d.waitForTimeout(200); console.log('opened store page', d.url().split('#')[1]);
+  await d.goto('file://' + SP + '/phone-test.html#admin-best'); await d.click('button:has-text("Best sellers per store")'); console.log('per store first', (await d.locator('tbody tr').first().innerText()).replace(/\s+/g, ' ').slice(0, 200));
+  await d.selectOption('select[aria-label="Period"]', 's7'); console.log('7d kpi', await d.locator('.kpi .value').first().textContent());
+  const p = await (await b.newContext(devices['Pixel 7'])).newPage(); p.on('pageerror', (e) => errors.push(e.message));
+  for (const t of ['oos', 'best']) { await p.goto('file://' + SP + '/phone-test.html#admin-' + t); await p.waitForTimeout(600); console.log('phone', t, 'overflow', await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)); await p.screenshot({ path: SP + `/phone-${t}.png` }); }
+  console.log('errors', errors.length ? errors : 'none'); await b.close(); })().catch((e) => { console.error(e.message.split('\n').slice(0, 5).join('\n')); process.exit(1); });

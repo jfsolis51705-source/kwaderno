@@ -1,0 +1,25 @@
+const { chromium } = require('playwright');
+(async () => { const S = process.argv[2]; let fails = 0; const errors = [];
+  const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
+  const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${S}/cam.mjpeg`] });
+  const ctx = await b.newContext({ viewport: { width: 412, height: 860 }, permissions: ['camera'] });
+  await ctx.addInitScript(() => {
+    if (location.port !== '8765') return;
+    localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'phone'); localStorage.setItem('kw-scanner-url', 'http://localhost:8766/');
+    Object.defineProperty(document, 'permissionsPolicy', { value: { allowsFeature: () => false } }); Object.defineProperty(document, 'featurePolicy', { value: { allowsFeature: () => false } });
+    window.__toasts = []; new MutationObserver(() => { const t = document.getElementById('toast'); if (t && !t.hidden && t.textContent && window.__toasts.at(-1) !== t.textContent) window.__toasts.push(t.textContent); }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  });
+  const d = await ctx.newPage(); d.on('pageerror', (e) => errors.push(e.message)); d.setDefaultTimeout(15000);
+  await d.goto('http://localhost:8765/lock-test.html#home'); await d.waitForSelector('nav.bottom a.nav-scan');
+  const name = await d.evaluate(async () => { const db = await window.claude.use('db'); const [k, v] = [...window.__store.entries()].find(([k, v]) => /^products\/[^/]+$/.test(k) && /555 Spanish/.test(v.name)); await db.doc(k).set({ ...v, barcodes: ['4800016644290'] }); return v.name; });
+  const mid = await d.evaluate(() => { const a = document.querySelector('nav.bottom a.nav-scan'), all = [...a.parentElement.querySelectorAll(':scope > a')]; return { label: a.textContent.trim(), idx: all.indexOf(a), n: all.length, mid: a.classList.contains('mid') }; });
+  check(`the big middle button is now "Scan" (${mid.idx + 1} of ${mid.n})`, mid.label === 'Scan' && mid.mid && mid.idx === Math.floor(mid.n / 2), JSON.stringify(mid));
+  await d.screenshot({ path: S + '/nav-scan.png' });
+  const [pop] = await Promise.all([ctx.waitForEvent('page', { timeout: 8000 }).catch(() => null), d.click('nav.bottom a.nav-scan')]);
+  check('one tap: goes to Sell and opens the scanner', !!pop && (await d.evaluate(() => location.hash)) === '#sell');
+  await d.waitForFunction((n) => window.__toasts.some((t) => t.startsWith('+1 ' + n)), name, { timeout: 20000 }).catch(() => {});
+  check('the scanned can lands in the sale', (await d.evaluate(() => window.__toasts)).some((t) => t === `+1 ${name} · 1 in the sale`), JSON.stringify(await d.evaluate(() => window.__toasts)));
+  if (pop) await pop.close();
+  await d.goto('http://localhost:8765/lock-test.html#home'); await d.waitForSelector('.home');
+  check('Kwaderno logbook still on Home ("Logbook photo")', (await d.getByText('Logbook photo').count()) >= 1);
+  console.log(`\n${fails ? fails + ' FAILED' : 'ALL PASSED'} · errors: ${errors.length ? [...new Set(errors)].join('; ') : 'none'}`); await b.close(); })();

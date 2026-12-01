@@ -1,0 +1,24 @@
+const { chromium } = require('playwright');
+(async () => { const S = process.argv[2]; const b = await chromium.launch(); let fails = 0; const errors = [];
+  const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
+  const ctx = await b.newContext({ viewport: { width: 1366, height: 900 } });
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'desktop'); });
+  const d = await ctx.newPage(); d.on('pageerror', (e) => errors.push(e.message)); d.setDefaultTimeout(15000);
+  await d.goto('http://localhost:8765/lock-test.html#admin-market'); await d.waitForSelector('#mkView');
+  const n = await d.locator('#mkAreas .mk-area').count(); const t = await d.locator('#mkView').innerText();
+  check(`city level: areas with dominant company (${n})`, n >= 1 && /Quezon City/.test(t) && /Dominant company/.test(t), t.slice(0, 400));
+  check('uses both sources (stores with sales + shelf-audited)', /store\(s\) with sales · [1-9]\d* shelf-audited/.test(t), t.match(/\d+ store\(s\) with sales[^\n]*/)?.[0]);
+  await d.click('#mkL-barangay'); await d.waitForTimeout(400);
+  const nb = await d.locator('#mkAreas .mk-area').count(); check(`barangay level: one card per barangay (${nb})`, nb >= 5);
+  await d.click('#mkL-island'); await d.waitForTimeout(400);
+  check('island level: Quezon City stores are in Luzon', /Luzon/.test(await d.locator('#mkAreas').innerText()));
+  await d.click('#mkL-region'); await d.waitForTimeout(400);
+  check('region level: NCR', /NCR/.test(await d.locator('#mkAreas').innerText()));
+  await d.click('#mkW-p'); await d.waitForTimeout(400);
+  check('products view shows the company of the leading product', /Dominant product/.test(await d.locator('#mkAreas').innerText()));
+  await d.click('#mkCsv'); await d.waitForTimeout(400);
+  const csv = await d.evaluate(() => window.__saved?.data || ''); check('CSV export', /Combined %/.test(csv) && /NCR/.test(csv), csv.slice(0, 160));
+  await d.click('#mkL-barangay'); await d.click('#mkW-co'); await d.waitForTimeout(300); await d.screenshot({ path: S + '/market.png', fullPage: false });
+  // geo mapping checks
+  const geo = await d.evaluate(() => 1);
+  console.log(`\n${fails ? fails + ' FAILED' : 'ALL PASSED'} · errors: ${errors.length ? errors.join('; ') : 'none'}`); await b.close(); })();

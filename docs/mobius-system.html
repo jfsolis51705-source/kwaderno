@@ -1,5 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}#kFile{display:flex;align-items:center;gap:8px;margin:0 12px 6px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;font:500 12.5px var(--mono);color:var(--signal);background:var(--void)}#kFile[hidden]{display:none}#kFile button{margin-left:auto;padding:2px 8px;border-radius:8px}
-#kFile img{width:34px;height:34px;object-fit:cover;border-radius:6px}.kres{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 8px}.kres small{color:var(--dim);font-size:11.5px;width:100%}
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}#kOrb .mvpdot{display:none;position:absolute;top:2px;right:2px;width:14px;height:14px;border-radius:50%;background:#ff4d6d;box-shadow:0 0 12px #ff4d6d;animation:mvpp 1.4s infinite}#kOrb.mvpnew .mvpdot{display:block}@keyframes mvpp{50%{transform:scale(1.35);opacity:.6}}
 </style></head><body>
 <title>Mobius System · Kiko</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -217,6 +216,17 @@ p { max-width: 90ch } .card p, .panel p, .answer p, .answer .body { max-width: n
 :root.kdock body { padding-right: min(400px, 42vw) } :root.kdock #kOrb { display: none } :root.kdock #kCap { left: calc(50% - min(200px, 21vw)) }
 @media (max-width: 760px) { :root.kdock #kHud { top: auto; left: 0; width: 100vw; height: 52svh; border-width: 1px 0 0; border-radius: 18px 18px 0 0 } :root.kdock body { padding-right: 0; padding-bottom: 52svh } :root.kdock #kCap { left: 50%; bottom: calc(52svh + 12px) } }
 .kvhint { font: 500 11px var(--mono); color: var(--dim); padding: 0 14px 6px; letter-spacing: .02em }
+
+/* Core view: a big animated core of fiery rings fills the screen, the chat docks on the right (bottom half on phones) */
+#kStage { display: none; position: fixed; z-index: 59; top: 0; left: 0; bottom: 0; right: 0; background: radial-gradient(ellipse 60% 55% at 50% 50%, #2a1206 0%, #120806 45%, #05070d 100%) }
+:root.kcore #kStage { display: block }
+:root.kcore.kdock #kStage { right: min(400px, 42vw) }
+#kStage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block }
+.kslabel { position: absolute; left: max(20px, env(safe-area-inset-left, 0px)); bottom: max(18px, env(safe-area-inset-bottom, 0px)); display: grid; gap: 2px; font: 500 11px var(--mono); letter-spacing: .14em; color: #ffb36b; text-shadow: 0 0 12px #ff7a1a }
+.kslabel b { font: 700 18px var(--display); letter-spacing: .08em; color: #ffe2c2 }
+:root.kcore body { overflow: hidden }
+@media (max-width: 760px) { :root.kcore.kdock #kStage { right: 0; bottom: 52svh } .kslabel { bottom: 10px } }
+
 </style>
 
 <header class="bar"><div class="in">
@@ -873,12 +883,14 @@ $("rVoice").addEventListener("click", () => { voiceOn = !voiceOn; $("rVoice").te
   draw(); })();
 
 /* ---------------- connect the live feed and the voice ---------------- */
-let DB = null;
+let DB = null, MVP = null;
 (async () => {
   try { tts = await window.claude?.use?.("tts"); } catch { tts = null; }
   try { DB = await window.claude?.use?.("db"); } catch { DB = null; }
   if (!DB) return;
   const t = setTimeout(() => {}, 10000);
+  // MVP test results: the same report the engines post to Super Admin (copied here by the daily run)
+  DB.collection("mobius").doc("mvptest").onSnapshot((snap) => { MVP = snap?.exists ? snap.data() : null; window.__mvpFresh?.(); }, () => {});
   DB.collection("mobius").doc("status").onSnapshot((snap) => { clearTimeout(t); const d = snap?.exists ? snap.data() : null; if (!d) return;
     LIVE = { ...SNAP, ...d, tasks: d.tasks || SNAP.tasks, engines: d.engines || SNAP.engines, capacity: d.capacity || SNAP.capacity };
     liveOn = true; $("live").classList.add("on"); $("liveTxt").textContent = "Live feed · " + when(LIVE.updatedAt); renderAll(); }, () => {});
@@ -893,10 +905,11 @@ document.addEventListener("fullscreenchange", () => { $("fullBtn").textContent =
 </script>
 
 <!-- ---------- JARVIS: talk to the Mobius system, by voice or text; it opens, explains and presents any section ---------- -->
-<button id="kOrb" type="button" aria-label="Open J.A.R.V.I.S."><span>JARVIS</span></button>
+<button id="kOrb" type="button" aria-label="Open J.A.R.V.I.S."><span>JARVIS</span><i class="mvpdot" aria-hidden="true"></i></button>
 <div id="kScan" aria-hidden="true"></div>
+<div id="kStage" aria-hidden="true"><canvas id="kCoreCv"></canvas><div class="kslabel"><b>J.A.R.V.I.S.</b><span id="kStageState">ONLINE</span></div></div>
 <div id="kHud" hidden role="dialog" aria-label="JARVIS">
-  <div class="khead"><span class="kcore" aria-hidden="true"></span><div><b>J.A.R.V.I.S.</b><small id="kStat">● ONLINE · RUNNING ON THIS DEVICE</small></div><button class="kbtn on" id="kVoice" type="button" aria-pressed="true">🔊 Voice</button><button class="kbtn on" id="kFx" type="button" aria-pressed="true" title="Command voice: our own futuristic AI sound">🤖</button><button class="kbtn on" id="kLeo" type="button" aria-pressed="true" title="Leo voice: the same male voice and calm British delivery as Leo in the KELSON app">Leo</button><button class="kbtn on" id="kDock" type="button" aria-pressed="true" title="Dock on the side or float">⇥</button><button class="kbtn" id="kClose" type="button" aria-label="Close">✕</button></div>
+  <div class="khead"><span class="kcore" aria-hidden="true"></span><div><b>J.A.R.V.I.S.</b><small id="kStat">● ONLINE · RUNNING ON THIS DEVICE</small></div><button class="kbtn on" id="kVoice" type="button" aria-pressed="true">🔊 Voice</button><button class="kbtn on" id="kFx" type="button" aria-pressed="true" title="Command voice: our own futuristic AI sound">🤖</button><button class="kbtn on" id="kLeo" type="button" aria-pressed="true" title="Leo voice: the same male voice and calm British delivery as Leo in the KELSON app">Leo</button><button class="kbtn on" id="kDock" type="button" aria-pressed="true" title="Dock on the side or float">⇥</button><button class="kbtn on" id="kCoreBtn" type="button" aria-pressed="true" title="Core view: the big animated core beside the chat">◉</button><button class="kbtn" id="kClose" type="button" aria-label="Close">✕</button></div>
   <div class="kwave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div class="kvhint" id="kHint">🎤 Say: "open engines" · "technical on" · "latest build" · "updates on 30 Nov" · "commands" · AI only for "build …"</div>
   <div class="klog" id="kLog" aria-live="polite"></div>
@@ -1003,6 +1016,7 @@ function control(t, v) {
 const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
 function updDate(d) { const m = String(d).match(/(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})/); return m ? new Date(+m[3], MONTHS[m[2].toLowerCase()], +m[1]) : null; }
 function records(t) {
+  if (/\b(test report|test results?|mvp( test)?|checklist|bugs?|what works|what (didn't|didnt|doesn't) work|engine run|daily run)\b/.test(t)) return mvpRecord();
   if (/\b(latest|last|newest|current|pinakabago|huling)\b.*\b(build|update|version|change|release)\b|\b(app version|what version|kailan.*(update|build)|when.*(updated|last build))\b/.test(t)) {
     const u = UPDATES.slice().sort((a, b) => (updDate(b[0]) || 0) - (updDate(a[0]) || 0))[0];
     return { say: `Latest build: app version ${LIVE.appVersion}, ${LIVE.commits} saved changes, ${LIVE.tests} test suites passing. Feed updated ${when(LIVE.updatedAt)}.${u ? `\nNewest change (${u[0]}): ${u[1].slice(0, 300)}${u[1].length > 300 ? "…" : ""}` : ""}`, src: `${liveOn ? "Live feed" : "Built-in snapshot"} · no AI`, chips: ["Updates log", "What's delayed?"] }; }
@@ -1085,8 +1099,89 @@ let kDock = true; try { kDock = localStorage.getItem("kiko-dock") !== "0"; } cat
 const applyDock = () => { document.documentElement.classList.toggle("kdock", kDock && !hud.hidden); const b = K$("kDock"); b.classList.toggle("on", kDock); b.setAttribute("aria-pressed", String(kDock)); b.textContent = kDock ? "⇥" : "⧉"; b.title = kDock ? "Docked on the side (tap to float)" : "Floating (tap to dock on the side)"; };
 new MutationObserver(applyDock).observe(hud, { attributes: true, attributeFilter: ["hidden"] });
 K$("kDock").addEventListener("click", () => { kDock = !kDock; try { localStorage.setItem("kiko-dock", kDock ? "1" : "0"); } catch { /* fine */ } applyDock(); }); applyDock();
-K$("kOrb").addEventListener("click", () => { hud.hidden = !hud.hidden; if (!hud.hidden) { inp.focus(); if (!log.childElementCount || Date.now() - (hud._at || 0) > 120000) respond(hello(), null, ["Status summary", "Present the status", "Present the engines", "What's delayed?"]); hud._at = Date.now(); } else stopAll(); });
+// ---------- Core view: big animated core of fiery rings beside the chat ----------
+let kCoreOn = true; try { kCoreOn = localStorage.getItem("kiko-core") !== "0"; } catch { /* default on */ }
+const CORE = (() => {
+  const cv = K$("kCoreCv"), ctx = cv.getContext("2d"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let W = 0, H = 0, dpr = 1, raf = 0, t0 = performance.now(), last = t0, energy = 1;
+  const small = () => Math.min(W, H) < 520;
+  // rings: radius (share of the core size), fixed tilt, spin speed and how ragged the band is
+  const RINGS = [
+    { r: 1.00, ax: 0.22, ay: 0.18, sp: 0.16, rag: 0.08, w: 1.5, pr: 0.06 },
+    { r: 0.96, ax: 1.42, ay: 0.00, sp: -0.24, rag: 0.035, w: 1.3, pr: 0.0 },
+    { r: 0.80, ax: 0.95, ay: 1.10, sp: 0.34, rag: 0.035, w: 1.1, pr: 0.11 },
+    { r: 0.64, ax: 1.20, ay: -0.90, sp: -0.48, rag: 0.03, w: 1.0, pr: -0.14 },
+  ];
+  const N = 220, seeds = RINGS.map(() => Array.from({ length: N }, () => [Math.random(), Math.random(), Math.random()])), PH = RINGS.map(() => [Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28]);
+  const band = (ri, th, t) => { const p = PH[ri]; return (Math.sin(th * 5 + p[0] + t * 0.7) + 0.6 * Math.sin(th * 11 + p[1] - t * 1.1) + 0.3 * Math.sin(th * 23 + p[2] + t * 1.9)) / 1.9; };
+  const CN = 360, core = Array.from({ length: CN }, (_, i) => { const y = 1 - (i / (CN - 1)) * 2, rr = Math.sqrt(1 - y * y), th = i * 2.399963; return [Math.cos(th) * rr, y, Math.sin(th) * rr, Math.random() * 6.28]; });
+  const rot = (p, ax, ay, az) => { let [x, y, z] = p, c, s;
+    c = Math.cos(az); s = Math.sin(az); [x, y] = [x * c - y * s, x * s + y * c];
+    c = Math.cos(ax); s = Math.sin(ax); [y, z] = [y * c - z * s, y * s + z * c];
+    c = Math.cos(ay); s = Math.sin(ay); [x, z] = [x * c + z * s, -x * s + z * c]; return [x, y, z]; };
+  function size() { dpr = Math.min(2, devicePixelRatio || 1); const r = cv.getBoundingClientRect(); W = r.width; H = r.height; cv.width = Math.max(1, W * dpr); cv.height = Math.max(1, H * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = "#05070d"; ctx.fillRect(0, 0, W, H); }
+  new ResizeObserver(size).observe(cv);
+  function frame(now) {
+    raf = requestAnimationFrame(frame); if (document.hidden || !W) return;
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const talk = hud.classList.contains("talk"), listen = hud.classList.contains("listen");
+    const want = talk ? 2.1 : listen ? 1.5 : 1; energy += (want - energy) * Math.min(1, dt * 3);
+    const t = (now - t0) / 1000 * (still ? 0.25 : 1), spin = t * energy;
+    const R = Math.min(W, H) * 0.36 * (1 + (listen ? 0.04 * Math.sin(t * 6) : 0)), cx = W / 2, cy = H / 2, f = R * 3.2;
+    const P = (q) => { const k = f / (f + q[2] * R); return [cx + q[0] * R * k, cy + q[1] * R * k, q[2]]; };
+    // fade the last frame: the trails give the burning, smeared look
+    ctx.globalCompositeOperation = "source-over"; ctx.fillStyle = `rgba(5,6,12,${still ? 0.5 : 0.24})`; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = "lighter";
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 1.25); g.addColorStop(0, `rgba(255,120,30,${0.08 * energy})`); g.addColorStop(1, "rgba(255,90,10,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R * 1.25, 0, 6.283); ctx.fill();
+    // the core: a ball of tangled sparks, swirling
+    const cs = small() ? 2 : 1;
+    for (let i = 0; i < CN; i += cs) { const c = core[i], a = c[3] + t * 1.7 * energy;
+      const p1 = rot([c[0] * 0.5, c[1] * 0.5, c[2] * 0.5], 0.4, spin * 0.35, 0), p2 = rot([c[0] * 0.5 + Math.cos(a) * 0.1, c[1] * 0.5 + Math.sin(a) * 0.1, c[2] * 0.5], 0.4, spin * 0.35 + 0.05, 0);
+      const A = P(p1), B = P(p2), d = 0.55 + 0.45 * -p1[2];
+      ctx.strokeStyle = `rgba(255,${150 + Math.random() * 60 | 0},${60 + Math.random() * 50 | 0},${0.38 * d * Math.min(1.5, energy)})`; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); }
+    // the rings: ragged bands of sparks, each on its own axis
+    RINGS.forEach((ring, ri) => { const sd = seeds[ri], step = small() ? 2 : 1, wob = 0.15 * Math.sin(t * 0.3 + ri);
+      for (let pass = 0; pass < 5; pass++) { let prev = null;
+        for (let i = 0; i <= N; i += step) { const k = i % N, s3 = sd[k], th = (i / N) * 6.283 + spin * ring.sp * 2;
+          const lane = (pass - 2) * ring.rag * 0.45, jit = band(ri, th + pass * 0.45, t) * ring.rag + lane + (Math.random() - 0.5) * ring.rag * 0.35, rr = ring.r + jit;
+          const q = rot([Math.cos(th) * rr, Math.sin(th) * rr, (s3[1] - 0.5) * ring.rag], ring.ax + wob, ring.ay + spin * ring.pr, 0), p = P(q);
+          if (prev && Math.random() > 0.1) { const d = 0.45 + 0.55 * -q[2], hot = s3[2] > 0.94, k = [0.42, 0.5, 0.55, 0.45, 0.36][pass] * d * Math.min(1.5, energy);
+            ctx.strokeStyle = hot ? `rgba(255,225,180,${k * 1.1})` : `rgba(255,${115 + s3[2] * 70 | 0},${25 + s3[1] * 35 | 0},${k})`;
+            ctx.lineWidth = ring.w * [0.7, 0.9, 1.1, 0.9, 0.7][pass] * (0.6 + d * 0.5); ctx.beginPath(); ctx.moveTo(prev[0], prev[1]); ctx.lineTo(p[0], p[1]); ctx.stroke(); }
+          prev = p; } } });
+    // stray sparks thrown off the rings while JARVIS talks
+    if (energy > 1.3) for (let i = 0; i < 14; i++) { const a = Math.random() * 6.283, r0 = R * (0.75 + Math.random() * 0.35), r1 = r0 + R * 0.06 * energy;
+      ctx.strokeStyle = `rgba(255,${190 + Math.random() * 50 | 0},120,${0.4 * Math.random()})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0 * 0.9); ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1 * 0.9); ctx.stroke(); }
+    const st = K$("kStageState"), txt = talk ? "SPEAKING" : listen ? "LISTENING" : "ONLINE"; if (st.textContent !== txt) st.textContent = txt;
+  }
+  return { start() { if (!raf) { size(); last = performance.now(); raf = requestAnimationFrame(frame); } }, stop() { cancelAnimationFrame(raf); raf = 0; } };
+})();
+const applyCore = () => { const on = kCoreOn && !hud.hidden; document.documentElement.classList.toggle("kcore", on); const b = K$("kCoreBtn"); b.classList.toggle("on", kCoreOn); b.setAttribute("aria-pressed", String(kCoreOn)); b.title = kCoreOn ? "Core view on (tap to show the Mobius pages)" : "Core view off (tap for the big animated core)"; on ? CORE.start() : CORE.stop(); };
+new MutationObserver(applyCore).observe(hud, { attributes: true, attributeFilter: ["hidden"] });
+K$("kCoreBtn").addEventListener("click", () => { kCoreOn = !kCoreOn; try { localStorage.setItem("kiko-core", kCoreOn ? "1" : "0"); } catch { /* fine */ } applyCore(); }); applyCore();
+// ---------- MVP test: what works and what doesn't. Read from the records (no AI); new results wait here until you open JARVIS ----------
+const mvpSeenAt = () => { try { return localStorage.getItem("mobius-mvp-seen") || ""; } catch { return ""; } };
+const mvpFreshList = () => (MVP?.log || []).filter((x) => x.at > mvpSeenAt());
+function mvpMarkSeen() { const l = MVP?.log || []; try { localStorage.setItem("mobius-mvp-seen", l.length ? l[l.length - 1].at : ""); } catch { /* fine */ } K$("kOrb").classList.remove("mvpnew"); }
+window.__mvpFresh = () => { if (!hud.hidden && mvpFreshList().length) { mvpAnnounce(); return; } const n = mvpFreshList().length; K$("kOrb").classList.toggle("mvpnew", n > 0); K$("kOrb").title = n ? `${n} new test update${n > 1 ? "s" : ""}` : ""; };
+function mvpRecord() {
+  if (!MVP) return { say: "No test results yet. The checklist is in KELSON Super Admin under 🧪 MVP test; the engines post here after their daily run.", chips: ["Status summary"] };
+  const hu = MVP.human || {}, en = MVP.engine?.results || {}, ids = Object.keys({ ...hu, ...en });
+  const c = (m, k) => Object.values(m).filter((x) => x.s === k).length, items = MVP.items || {};
+  const name = (id) => items[id] || id, fails = Object.entries(en).filter(([, x]) => x.s === "fail").map(([id]) => name(id)), bugs = Object.entries(hu).filter(([, x]) => x.s === "bug").map(([id]) => name(id));
+  const last = (MVP.log || []).slice(-1)[0];
+  return { say: `Test report. You marked ${c(hu, "works")} working, ${c(hu, "bug")} bugs and ${c(hu, "problem")} problems.` +
+    (MVP.engine ? ` The engines' last run (${when(MVP.engine.runAt)}): ${c(en, "pass")} pass, ${c(en, "fail")} fail.` : " The engines have not run yet.") +
+    (fails.length ? `\nEngine failures: ${fails.join(", ")}.` : "") + (bugs.length ? `\nYour bugs: ${bugs.join(", ")}.` : "") +
+    (last ? `\nLatest: ${last.text}` : ""), src: "MVP test records · no AI", chips: ["Test report", "Status summary"] }; }
+function mvpAnnounce() { const fresh = mvpFreshList(); if (!fresh.length) return false; mvpMarkSeen();
+  respond(`While you were away, ${fresh.length} test update${fresh.length > 1 ? "s" : ""}:\n` + fresh.slice(-5).map((x) => `• ${x.who}: ${x.text}`).join("\n"), "MVP test records · no AI", ["Test report", "Status summary"]); return true; }
+K$("kOrb").addEventListener("click", () => { hud.hidden = !hud.hidden; if (!hud.hidden) { inp.focus(); if (mvpAnnounce()) { hud._at = Date.now(); return; } if (!log.childElementCount || Date.now() - (hud._at || 0) > 120000) respond(hello(), null, ["Status summary", "Test report", "Present the status", "What's delayed?"]); hud._at = Date.now(); } else stopAll(); });
 K$("kClose").addEventListener("click", () => { hud.hidden = true; kRun++; stopVoice(); });
+// start screen: the page opens straight onto the J.A.R.V.I.S. core and chat; the greeting is spoken at the first tap (browsers block sound before it)
+setTimeout(() => { if (!hud.hidden) return; K$("kOrb").click(); let spoke = false; const first = () => { if (spoke) return; spoke = true; removeEventListener("pointerdown", first, true); removeEventListener("keydown", first, true); const g = log.lastElementChild?.textContent; if (g && !hud.hidden && !hud.classList.contains("talk")) setTimeout(() => speak(g), 150); }; addEventListener("pointerdown", first, true); addEventListener("keydown", first, true); }, 250);
 K$("kFx").classList.toggle("on", cmdVoice); K$("kFx").setAttribute("aria-pressed", String(cmdVoice));
 K$("kFx").addEventListener("click", () => { cmdVoice = !cmdVoice; try { localStorage.setItem("kiko-cmdvoice", cmdVoice ? "1" : "0"); } catch { /* fine */ } K$("kFx").classList.toggle("on", cmdVoice); K$("kFx").setAttribute("aria-pressed", String(cmdVoice)); });
 K$("kVoice").addEventListener("click", () => { kVoice = !kVoice; K$("kVoice").textContent = kVoice ? "🔊 Voice" : "🔇 Muted"; K$("kVoice").classList.toggle("on", kVoice); K$("kVoice").setAttribute("aria-pressed", String(kVoice)); if (!kVoice) stopVoice(); });

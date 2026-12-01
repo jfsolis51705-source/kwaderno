@@ -1,0 +1,13 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark' });
+  await ctx.addInitScript(() => { if (!sessionStorage.getItem('init')) { sessionStorage.setItem('init', '1'); localStorage.setItem('kw-layout', 'phone'); localStorage.setItem('kw-autospeak', '0'); localStorage.setItem('kw-lang', 'en'); localStorage.removeItem('kw-country'); } window.__kwCloudStoreForTests = true; });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto('http://localhost:8765/merchant-test.html'); await p.waitForSelector('#su-name');
+  const st = () => p.evaluate(() => ({ h1: document.querySelector('h1').textContent, labels: [...document.querySelectorAll('form label.f')].map(l => l.firstChild.textContent.trim()), btn: document.querySelector('button[type=submit]').textContent, lang: localStorage.getItem('kw-lang') }));
+  console.log('PH', JSON.stringify(await st()));
+  await p.click('#opt-ID'); await p.waitForTimeout(400); console.log('ID', JSON.stringify(await st()));
+  await p.screenshot({ path: 'idsetup.png', fullPage: true });
+  await p.fill('#su-name', 'Warung Bu Sri'); await p.selectOption('#su-prov', 'Jawa Barat'); await p.fill('#su-city', 'Kota Bandung'); await p.fill('#su-kec', 'Coblong'); await p.fill('#su-brgy', 'Dago'); await p.check('#su-consent'); await p.selectOption('#bdMonth', '03').catch(() => {}); await p.selectOption('#bdDay', '21').catch(() => {}); await p.click('button[type=submit]'); await p.waitForTimeout(1500);
+  console.log('saved', JSON.stringify(await p.evaluate(() => { const v = window.__store.get('store/profile'); return v && { country: v.country, province: v.province, district: v.district, city: v.city, barangay: v.barangay }; })), await p.evaluate(() => document.querySelector('.hero')?.innerText.slice(0, 80)));
+  await p.goto('http://localhost:8765/merchant-test.html#home-settings'); await p.waitForTimeout(800); await p.click('#opt-PH'); await p.waitForTimeout(400); console.log('back PH lang', await p.evaluate(() => localStorage.getItem('kw-lang')));
+  console.log('errors', errs); await b.close(); })();

@@ -1,11 +1,12 @@
 "use client";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { CloudOff, History, Loader2, Printer, ScanLine, Search, Share2, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 import { CustomerPicker, type PickedCustomer } from "@/components/customers/customer-picker";
 import { BarcodeScanner, type ScanResult } from "@/components/inventory/barcode-scanner";
 import { MoneyInput } from "@/components/products/money-input";
+import { QuickOrder } from "@/components/sales/quick-order";
 import { PaymentMethodSelector, type PaymentMethod } from "@/components/sales/payment-method-selector";
 import { ReceiptView, receiptText } from "@/components/sales/receipt-view";
 import { SalesCart, type CartLine } from "@/components/sales/sales-cart";
@@ -17,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { api, ApiError } from "@/lib/api-client";
 import { enqueue } from "@/lib/offline-queue";
+import { findByBarcode, saveCatalog } from "@/lib/offline-catalog";
 import { syncNow } from "@/lib/sync-client";
 import { newIdempotencyKey } from "@/lib/idempotency";
 import { formatPeso, formatQty } from "@/lib/money";
@@ -28,6 +30,7 @@ export interface SellProduct {
   name: string;
   unit: string;
   priceCentavos: number;
+  costCentavos: number;
   stock: number;
   category: string | null;
   barcodes: string[];
@@ -52,15 +55,21 @@ export function SellWorkspace({ storeId, products, canDiscount }: { storeId: str
   const key = useRef(newIdempotencyKey());
   const [stockOverride, setStockOverride] = useState<Record<string, number>>({});
 
+  // Keep a copy of the catalog on this phone so search, scanning and "type the order" work offline.
+  useEffect(() => {
+    if (navigator.onLine && products.length) void saveCatalog(storeId, products);
+  }, [storeId, products]);
+
   const stockOf = (p: SellProduct) => stockOverride[p.id] ?? p.stock;
-  const add = (p: SellProduct) => {
+  const addQty = (p: SellProduct, qty: number) => {
     setError(null);
     setCart((c) => {
       const i = c.findIndex((l) => l.productId === p.id);
-      if (i >= 0) return c.map((l, j) => (j === i ? { ...l, quantity: String((Number(l.quantity) || 0) + 1) } : l));
-      return [...c, { productId: p.id, name: p.name, unit: p.unit, priceCentavos: p.priceCentavos, stock: stockOf(p), quantity: "1" }];
+      if (i >= 0) return c.map((l, j) => (j === i ? { ...l, quantity: String(Math.round(((Number(l.quantity) || 0) + qty) * 1000) / 1000) } : l));
+      return [...c, { productId: p.id, name: p.name, unit: p.unit, priceCentavos: p.priceCentavos, stock: stockOf(p), quantity: String(qty) }];
     });
   };
+  const add = (p: SellProduct) => addQty(p, 1);
 
   const shown = useMemo(() => {
     const f = filter.trim().toLowerCase();
@@ -83,7 +92,13 @@ export function SellWorkspace({ storeId, products, canDiscount }: { storeId: str
       return;
     }
     if (!navigator.onLine) {
-      setUnknown(r.code);
+      const cached = await findByBarcode(storeId, r.code);
+      const p = cached && products.find((x) => x.id === cached.id);
+      if (p) {
+        add(p);
+        setUnknown(null);
+        toast.success(`+1 ${p.name}`, { duration: 1200 });
+      } else setUnknown(r.code);
       return;
     }
     try {
@@ -235,6 +250,15 @@ export function SellWorkspace({ storeId, products, canDiscount }: { storeId: str
           </Button>
           <Button asChild variant="outline" className="h-11" aria-label="Sales history"><Link href="/sales"><History /></Link></Button>
         </div>
+        {products.length > 0 && (
+          <QuickOrder
+            products={products}
+            onAdd={(ls) => {
+              for (const l of ls) addQty(l.product, l.qty);
+              toast.success(`Added ${ls.length} item(s)`, { duration: 1200 });
+            }}
+          />
+        )}
         {scanning && <BarcodeScanner onScan={onScan} cooldownMs={1200} />}
         {unknown && (
           <Alert variant="warning">

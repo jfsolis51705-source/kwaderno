@@ -6,7 +6,7 @@ import { openDB, type IDBPDatabase } from "idb";
  * Each operation has a client-generated UUID that the server uses as its
  * idempotency key, so re-sending is always safe.
  */
-export type OpType = "sale.create" | "inventory.adjust" | "customer.payment";
+export type OpType = "sale.create" | "inventory.adjust" | "inventory.stock_in" | "customer.payment";
 export type OpStatus = "pending" | "syncing" | "conflict" | "failed" | "synced";
 export interface QueuedOp {
   operationId: string;

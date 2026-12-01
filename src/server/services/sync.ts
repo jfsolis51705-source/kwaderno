@@ -3,13 +3,13 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { devices, syncOperations } from "@/db/schema";
 import { AppError } from "@/server/errors";
-import { recordAdjustment } from "./inventory";
+import { recordAdjustment, recordStockIn } from "./inventory";
 import { recordCustomerPayment } from "./customers";
 import { createSale } from "./sales";
 import type { StoreContext } from "./stores";
 
 /** Operation types a device may queue while offline. */
-export const SYNC_OP_TYPES = ["sale.create", "inventory.adjust", "customer.payment"] as const;
+export const SYNC_OP_TYPES = ["sale.create", "inventory.adjust", "inventory.stock_in", "customer.payment"] as const;
 
 const opSchema = z.object({
   operationId: z.uuid(),
@@ -68,6 +68,9 @@ export async function applySync(ctx: StoreContext, input: unknown, userAgent?: s
       } else if (op.opType === "inventory.adjust") {
         const r = await recordAdjustment(ctx, payload);
         result = { transactionId: r.transaction.id };
+      } else if (op.opType === "inventory.stock_in") {
+        const r = await recordStockIn(ctx, payload);
+        result = { purchaseId: r.purchase.id, totalCentavos: r.purchase.totalCentavos };
       } else {
         const customerId = String(op.payload.customerId ?? "");
         const r = await recordCustomerPayment(ctx, customerId, payload);

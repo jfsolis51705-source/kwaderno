@@ -94,7 +94,7 @@ Statuses: `uploaded → queued → processing → pending_review → confirmed` 
 | Method | Path | Role | Notes |
 |---|---|---|---|
 | GET | /stores/:id/reports/:type?from=&to=[&format=csv] | staff | `daily_sales`, `sales_by_product`, `sales_by_payment`, `inventory`, `low_stock`, `purchases`, `utang`, `movements`. CSV: UTF-8 BOM, pesos as decimals, formula-injection safe |
-| POST | /stores/:id/sync | staff | `{deviceId, operations:[{operationId (uuid), opType: sale.create\|inventory.adjust\|customer.payment, payload, clientCreatedAt?}]}` → per-op `applied`/`conflict`/`failed`. Idempotent per `operationId`. 120/min per user |
+| POST | /stores/:id/sync | staff | `{deviceId, operations:[{operationId (uuid), opType: sale.create\|inventory.adjust\|inventory.stock_in\|customer.payment, payload, clientCreatedAt?}]}` → per-op `applied`/`conflict`/`failed`. Idempotent per `operationId`. 120/min per user |
 | GET | /stores/:id/sync | staff | Server log of received offline operations |
 | GET | /stores/:id/audit?action=&from=&to= | manager | Audit trail with before/after |
 | GET | /api/health | public | `{ok, db, ai}` — no data |

@@ -94,7 +94,7 @@
     const toks = raw.replace(/^[^A-Za-z0-9₱]+/, "").replace(/[,;:=]/g, " ").replace(/^(\d{1,2})([A-Za-z]{2,})/, "$1 $2").replace(/([A-Za-z]{3,})(\d+)\b/g, "$1 $2").split(/\s+/).filter(Boolean);
     const brands = new Set(products().flatMap((p) => fold(p.name).split(" ").filter((w) => /^\d+$/.test(w))));
     const nums = [], words = [];
-    toks.forEach((t, i) => { const n = asNumber(t); const brand = n != null && brands.has(fold(t)) && i + 1 < toks.length && asNumber(toks[i + 1]) == null; if (n != null && !brand) nums.push({ n, i }); else words.push(t); });
+    toks.forEach((t, i) => { const n = asNumber(t); const brand = n != null && i + 1 < toks.length && asNumber(toks[i + 1]) == null && (brands.has(fold(t)) || (i === 0 && /^\d{3,}$/.test(t))); if (n != null && !brand) nums.push({ n, i }); else words.push(t); });
     const name = words.join(" ");
     let qty = null, amount = null;
     if (nums.length >= 2) { const a = nums[0].n; if (Number.isInteger(a) && a > 0 && a < 100) qty = a; amount = nums[nums.length - 1].n; }
@@ -296,7 +296,7 @@
     const pg = page;
     pg.readP = (async () => {
       await new Promise((r) => setTimeout(r, 30));
-      const { bw, gray } = cleanPage(img); const w = await reader();
+      const { bw, gray } = cleanPage(img); pg.bw = bw; const w = await reader();
       const readAs = async (cv, psm) => {
         await w.setParameters({ tessedit_pageseg_mode: psm });
         const { data } = await limit(w.recognize(cv, {}, { text: true, blocks: true }), 120000, "slow");
@@ -352,6 +352,7 @@
     if (MONEY.has(kind) && page.total != null) fixByTotal(page.rows, page.total);
     page.printed = null;
     if (kind === "bill") { const pb = printedBill(groups); if (pb) { page.printed = pb; page.total = null; page.rows = [{ raw: `${pb.name || "Bill"} · amount due ${pb.amount.toFixed(2)}${pb.due ? " · due " + pb.due : ""}`, desc: pb.name || "Bill", amount: pb.amount, cat: pb.cat, due: pb.due || page.date, conf: 90 }]; } }
+    try { page.fromMem = fromMemory(); } catch { page.fromMem = 0; }
     if (!page.rows.length) page.rows.push(blankRow());
   }
   /** A printed bill (Meralco, water, phone/internet…): one bill — the biller, the amount due and the due date — instead of every line on it. */
@@ -438,7 +439,7 @@
           extra = r.note === "mismatch" ? el("div", { class: "small warn", text: "Qty × price doesn't match the amount — check it" }) : r.note === "fromAmount" ? el("div", { class: "small muted", text: "Qty worked out from amount ÷ price" })
             : r.note === "qtyFixed" ? el("div", { class: "small warn", text: "Qty corrected from amount ÷ price — check it" }) : null;
         }
-        return el("li", { class: "lb-row " + (r.fixed ? "warn" : st) }, r.raw ? el("div", { class: "lb-raw", text: `“${r.raw}”` }) : null, line, extra,
+        return el("li", { class: "lb-row " + (r.fixed ? "warn" : st) }, r.raw ? el("div", { class: "lb-raw", text: (r.hw ? `✍ ${r.hw}% like your “` : r.typed ? "⌨ “" : "“") + r.raw + "”" + (r.hw ? " — check the numbers" : "") }) : null, line, extra,
           r.fixed ? el("div", { class: "small warn", text: "Amount corrected so the lines match the page total — check it" }) : null);
       };
       const label = { sale: "sales", stock: "stock-in", bill: "bills", expense: "expenses", credit: "credit (utang)" }[kind];
@@ -451,7 +452,9 @@
         page.printed ? el("p", { class: "lb-ok", id: "lbPrinted", text: `Read as a printed bill${page.printed.name ? " (" + page.printed.name + ")" : ""}: the amount due${page.printed.due ? " and due date" : ""} were taken from it. Check them before sending.` }) : null,
         totalNote ? el("p", { class: totalNote.startsWith("⚠") ? "warn" : "lb-ok", id: "lbTotal", text: totalNote }) : null,
         el("p", { class: "muted small", style: "margin:0", text: `${ok} line(s) ready${open ? ` · ${open} need ${money ? (kind === "credit" ? "a customer and amount" : "a name and amount") : "a product"} (or ✕ to skip)` : ""}.` + (money ? "" : " KELSON learns from your fixes.") }),
+        page.fromMem ? el("p", { class: "lb-ok", id: "lbFromMem", text: `✍ ${page.fromMem} line(s) filled from your handwriting memory — check them` }) : null,
         el("ul", { class: "lb-rows", id: "lbRows" }, page.rows.map(rowEl)),
+        backupPanel(draw, !page.rows.some((r) => !r.skip && (r.pid || r.cid || (r.name || r.desc || "").trim().length >= 3))),
         el("button", { type: "button", class: "btn", onclick: () => { page.rows.push(blankRow()); draw(); } }, "+ Add a line"),
         el("button", { type: "button", class: "btn primary big", id: "lbSend", disabled: !ok, onclick: send }, `Send ${ok} line(s) to KELSON as ${label}`),
         el("button", { type: "button", class: "btn", onclick: () => { sheet.hidden = true; } }, "Retake the photo")].filter(Boolean));
@@ -460,6 +463,80 @@
     sheet.hidden = false;
     sheet.replaceChildren(el("header", { class: "bar" }, el("button", { class: "icon", type: "button", "aria-label": "Back", onclick: () => { sheet.hidden = true; }, text: "←" }), el("b", { id: "lbTitle", text: "Check the lines" }), el("span")), body);
     draw();
+  }
+
+
+  // ---------- phone backup: say it or type it, and a handwriting memory that learns from you ----------
+  // Every line you type for a photo is saved on this phone with a small picture of how you wrote it.
+  // Next time a line looks like one you've taught (same shape), KELSON fills it in — no internet, no AI.
+  const HW_KEY = "kwscan-hw", HW_MAX = 400, TW = 96, TH = 24;
+  const hwAll = () => store.get(HW_KEY, []);
+  /** Lines of ink on the cleaned page: rows with ink, split by empty gaps; each gets its ink box. */
+  function inkBands(bw) {
+    if (!bw) return []; const W = bw.width, H = bw.height, d = bw.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+    const ink = (x, y) => d[(y * W + x) * 4] < 128, rows = new Uint32Array(H);
+    for (let y = 0; y < H; y++) { let n = 0; for (let x = 0; x < W; x++) if (ink(x, y)) n++; rows[y] = n; }
+    const minRow = Math.max(3, W * 0.004), bands = []; let y0 = -1, gap = 0;
+    for (let y = 0; y <= H; y++) { const on = y < H && rows[y] >= minRow;
+      if (on) { if (y0 < 0) y0 = y; gap = 0; } else if (y0 >= 0 && ++gap > Math.max(4, H * 0.006)) { bands.push([y0, y - gap]); y0 = -1; gap = 0; } }
+    // page edges, shadows and fingers sit at the borders: skip bands touching the top/bottom, and keep only the
+    // main cluster of ink across each band (stray marks far to the side don't stretch the line)
+    const edge = H * 0.02;
+    return bands.filter(([a, b]) => b - a >= H * 0.012 && a > edge && b < H - edge).map(([a, b]) => {
+      const col = new Uint32Array(W); for (let y = a; y <= b; y++) for (let x = 0; x < W; x++) if (ink(x, y)) col[x]++;
+      const runs = []; let r = null; const gapMax = W * 0.05; let gap = 0;
+      for (let x = Math.round(W * 0.02); x < W - W * 0.02; x++) { if (col[x]) { if (!r) { r = { x0: x, x1: x, n: 0 }; runs.push(r); } r.x1 = x; r.n += col[x]; gap = 0; } else if (r && ++gap > gapMax) r = null; }
+      const best = runs.sort((p, q) => q.n - p.n)[0]; if (!best) return null;
+      // tighten the rows to the cluster
+      let y0 = b, y1 = a; for (let y = a; y <= b; y++) for (let x = best.x0; x <= best.x1; x++) if (ink(x, y)) { if (y < y0) y0 = y; if (y > y1) y1 = y; break; }
+      return { y0, y1, x0: best.x0, x1: best.x1, n: best.n }; }).filter((b) => b && b.n > 40 && b.x1 - b.x0 > W * 0.04 && b.y1 - b.y0 >= 4);
+  }
+  /** A line as a tiny 96×24 ink picture (bits), so two writings of the same words can be compared. */
+  function bandTpl(bw, b) {
+    const c = document.createElement("canvas"); c.width = TW; c.height = TH; const x = c.getContext("2d", { willReadFrequently: true });
+    x.fillStyle = "#fff"; x.fillRect(0, 0, TW, TH); x.drawImage(bw, b.x0, b.y0, Math.max(1, b.x1 - b.x0 + 1), Math.max(1, b.y1 - b.y0 + 1), 0, 0, TW, TH);
+    const d = x.getImageData(0, 0, TW, TH).data; let s = ""; for (let i = 0; i < TW * TH; i++) s += d[i * 4] < 200 ? "1" : "0"; return s;
+  }
+  /** Shape match 0–1: ink overlap, allowing each stroke to sit one pixel off. */
+  function tplSim(a, b) {
+    const on = (t, i) => t.charCodeAt(i) === 49, near = (t, i) => { const x = i % TW, y = (i / TW) | 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < TW && yy < TH && on(t, yy * TW + xx)) return true; } return false; };
+    let na = 0, nb = 0, ha = 0, hb = 0; for (let i = 0; i < TW * TH; i++) { if (on(a, i)) { na++; if (near(b, i)) ha++; } if (on(b, i)) { nb++; if (near(a, i)) hb++; } }
+    return na && nb ? Math.min(ha / na, hb / nb) : 0;
+  }
+  /** Fill lines the reader missed from your handwriting memory. */
+  function fromMemory() {
+    const mem = hwAll(); page.bands = inkBands(page.bw).map((b) => ({ ...b, tpl: bandTpl(page.bw, b) }));
+    if (!mem.length || !page.bands.length) return 0; let added = 0;
+    for (const b of page.bands) { let best = null; for (const m of mem) { const s = tplSim(b.tpl, m.tpl); if (!best || s > best.s) best = { s, m }; }
+      if (!best || best.s < 0.72) continue; const r = parseLine(best.m.line, 90); r.raw = best.m.line; r.hw = Math.round(best.s * 100); r.band = b;
+      const same = page.rows.findIndex((x) => x.band === b || (x.pid && x.pid === r.pid) || (fold(x.name) && fold(x.name) === fold(r.name)));
+      if (same >= 0) continue; const empty = page.rows.findIndex((x) => !x.pid && !(x.name || "").trim() && !x.typed); if (empty >= 0) page.rows.splice(empty, 1, r); else page.rows.push(r); added++; }
+    return added;
+  }
+  /** Save what you typed against how you wrote it (top-to-bottom order of the lines on the page). */
+  function learnHandwriting(lines) {
+    const bands = page.bands || []; if (!bands.length || !lines.length) return 0; const mem = hwAll(); let n = 0;
+    const pairs = bands.length === lines.length ? bands.map((b, i) => [b, lines[i]]) : lines.length === 1 ? [[bands.reduce((a, b) => (b.n > a.n ? b : a)), lines[0]]] : [];
+    for (const [b, line] of pairs) { const t = String(line).trim(); if (!t) continue; const i = mem.findIndex((m) => m.line === t && tplSim(m.tpl, b.tpl) > 0.9); if (i >= 0) continue; mem.push({ tpl: b.tpl, line: t.slice(0, 80), at: Date.now() }); n++; }
+    store.set(HW_KEY, mem.slice(-HW_MAX)); return n;
+  }
+  window.__kwHw = { inkBands, bandTpl, tplSim, cleanPage }; // for tests
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  /** The backup panel: say the lines or type them, one per line ("555 tuna 36"). */
+  function backupPanel(redraw, weak) {
+    const ta = el("textarea", { id: "lbType", rows: 3, placeholder: "One line each, like you wrote it:\n555 tuna 36\n2 coke mismo 40", "aria-label": "Type or say the lines" });
+    const mic = SR ? el("button", { type: "button", class: "btn sm", id: "lbSay", onclick: () => {
+      try { const r = new SR(); r.lang = /ID/.test(page.country || "") ? "id-ID" : "fil-PH"; r.interimResults = false; r.continuous = false; mic.textContent = "🎙 Listening… say one line";
+        r.onresult = (e) => { const t = [...e.results].map((x) => x[0].transcript).join(" ").trim(); if (t) ta.value = (ta.value.trim() ? ta.value.trim() + "\n" : "") + t; };
+        r.onend = () => { mic.textContent = "🎤 Say a line"; }; r.onerror = () => { mic.textContent = "🎤 Say a line"; toast("Voice isn't available here — type the line instead"); }; r.start(); } catch { toast("Voice isn't available here — type the line instead"); } } }, "🎤 Say a line") : null;
+    const use = el("button", { type: "button", class: "btn primary sm", id: "lbUseTyped", onclick: () => {
+      const lines = ta.value.split(/\n+/).map((x) => x.trim()).filter(Boolean); if (!lines.length) return toast("Type or say a line first");
+      const rows = lines.map((t) => { const r = MONEY.has(page.kind) ? parseMoney(t, 95, page.kind) : parseLine(t, 95); r.raw = t; r.typed = true; return r; });
+      page.rows = page.rows.filter((x) => x.pid || x.cid || (x.name || x.desc || "").trim().length >= 3 || x.typed).concat(rows);
+      const learned = learnHandwriting(lines); toast(learned ? `Added ${rows.length} line(s) · KELSON learned your handwriting for ${learned} of them` : `Added ${rows.length} line(s)`); redraw(); } }, "Use these lines");
+    return el("div", { class: "lb-backup" + (weak ? " weak" : ""), id: "lbBackup" },
+      el("b", { text: weak ? "✍ The reader couldn't read this handwriting. Say it or type it — KELSON learns your writing for next time." : "✍ Missing a line? Say it or type it" }),
+      ta, el("div", { class: "row", style: "gap:6px;flex-wrap:wrap;margin-top:6px" }, mic, use));
   }
 
   // ---------- sending to KELSON ----------

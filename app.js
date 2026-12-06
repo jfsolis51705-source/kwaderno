@@ -381,21 +381,18 @@
       const name = [String(p.brands || "").split(",")[0], p.product_name, p.quantity].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
       if (name) names.set(code, name);
       const img = p.image_front_url || p.image_front_small_url;
-      const learn = (photo) => window.KwBarcodeBrain?.learn(code, { name, brand: String(p.brands || "").split(",")[0], source: "online", ...(photo ? { photo } : {}) });
-      learn(null);
+
       if (img && /^https:\/\//.test(img)) {
         try { const blob = await squareJpeg(await getBlob(img), 640); photos.set(code, URL.createObjectURL(blob));
-          try { const sm = await squareJpeg(blob, 160); learn(await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(sm); })); } catch { /* name only */ }
           if (KW && opener) { try { opener.postMessage({ type: "kw-scan-photo", code, name, blob, source: label, link: `${host}/product/${code}` }, "*"); } catch { /* KELSON closed */ } }
         } catch { /* name only */ }
       }
-      renderHud(); if ($("popCode").textContent === code) { showPopInfo(code); $("popSrc").textContent = "Found online · saved for offline"; }
+      renderHud(); if ($("popCode").textContent === code) showPopInfo(code);
       return;
     }
-    if ($("popCode").textContent === code && !names.get(code)) { $("popSrc").textContent = "Not found online — name it once"; $("popNew").hidden = false; popPinned = true; clearTimeout(popT); }
   }
   function showPopInfo(code) {
-    if (names.get(code)) { $("popName").textContent = names.get(code); $("gcard")?.classList.remove("is-new"); if (!$("popNew").hidden && $("popCode").textContent === code) { $("popNew").hidden = true; popPinned = false; clearTimeout(popT); popT = setTimeout(closePop, 1800); } }
+    if (names.get(code) && $("popCode").textContent === code) $("popName").textContent = names.get(code);
     const im = $("popImg"); if (!im) return; const u = photos.get(code); im.hidden = !u; if (u) im.src = u; $("popInit").hidden = !!u;
   }
   let logbook = false; // Logbook mode: photo of a handwritten page (logbook.js); barcode reading pauses
@@ -428,39 +425,28 @@
     try { await track.applyConstraints({ advanced: [{ torch: true }] }); setTimeout(() => { track?.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {}); }, 150); } catch { /* no flashlight here */ }
   }
   let popT = 0, popPinned = false;
-  const prices = new Map(); // code → price (₱) when known: your store's price or the one you typed
   const peso = (n) => "₱" + (Number(n) || 0).toFixed(2);
-  /** Grocery-style result: photo, name, price, ×qty, subtotal and the running total — from the brain (offline first). */
+  /** Your store's price for a barcode (when KELSON opened the scanner and sent its products). Display only. */
+  function storePrice(code) { try { const c = store.get("kwscan-catalog", null); const p = (c?.products || []).find((x) => (x.codes || []).includes(code)); return p && p.price ? { price: p.price / 100, name: p.name } : null; } catch { return null; } }
   function groceryHit(item) {
-    chirp(); torchFlash();
-    const code = item.value, brain = window.KwBarcodeBrain, info = brain ? brain.lookup(code) : { name: "", tier: "new", label: "" };
-    if (info.name && !names.get(code)) names.set(code, info.name);
-    if (info.price != null) prices.set(code, info.price);
-    if (info.photo && !photos.has(code)) photos.set(code, info.photo);
-    // Tier 3: online lookup only for a new code, only online, only within 5% of scans — and what it finds is learned
-    if (info.tier === "new" && !names.has(code) && brain?.gateOpen() && /^\d{8,14}$/.test(code)) { brain.usedOnline(); lookupName(code); info.label = "Looking it up online…"; }
-    drawPop(item, info);
+    chirp(); torchFlash(); lookupName(item.value); // same scan and lookup as before
+    drawPop(item);
   }
-  function drawPop(item, info) {
+  /** Grocery-style result card: photo, name, price, ×qty, subtotal and the running total. */
+  function drawPop(item) {
     const code = item.value, total = batchCodes.length, same = batchCodes.filter((x) => x.value === code).length;
-    const name = names.get(code) || "", price = prices.get(code);
+    const sp = storePrice(code), name = names.get(code) || sp?.name || "", price = sp?.price;
     const p = $("pop"), card = $("gcard");
-    $("popName").textContent = name || (info.guess ? `${info.guess} product` : "New item");
-    $("popCode").textContent = code; $("popSrc").textContent = info.label || "";
+    $("popName").textContent = name || item.format || "Item"; $("popCode").textContent = code; $("popSrc").textContent = sp ? "In your store" : "";
     $("popQty").textContent = "×" + same; $("popQty").classList.remove("bump"); void $("popQty").offsetWidth; $("popQty").classList.add("bump");
-    $("popPrice").textContent = price != null ? peso(price) : "No price yet";
+    $("popPrice").textContent = price != null ? peso(price) : ""; $("popPrice").hidden = price == null;
     $("popSub").textContent = price != null && same > 1 ? `${same} × ${peso(price)} = ${peso(price * same)}` : "";
-    const sum = batchCodes.reduce((a, x) => a + (prices.get(x.value) || 0), 0), unpriced = batchCodes.filter((x) => !prices.has(x.value)).length;
-    $("popTotal").textContent = `${total} item${total === 1 ? "" : "s"} · TOTAL ${peso(sum)}${unpriced ? ` · ${unpriced} without price` : ""}`;
+    const sum = batchCodes.reduce((a, x) => a + (storePrice(x.value)?.price || 0), 0);
+    $("popTotal").textContent = `${total} item${total === 1 ? "" : "s"}` + (sum ? ` · TOTAL ${peso(sum)}` : "");
     $("popInit").textContent = (name || code).replace(/[^A-Za-z0-9 ]/g, "").split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
     showPopInfo(code);
-    card.classList.toggle("is-new", !name);
-    // a new item: ask its name and price once (stays open until saved or tapped away)
-    const ask = !name && info.label !== "Looking it up online…";
-    $("popNew").hidden = !ask; if (ask) { $("popNewName").value = info.guess ? info.guess + " " : ""; $("popNewPrice").value = ""; }
     p.hidden = false; card.classList.remove("show"); void card.offsetWidth; card.classList.add("show");
-    clearTimeout(popT); popPinned = ask;
-    if (!ask) popT = setTimeout(() => { if (!popPinned) p.hidden = true; }, 1800);
+    clearTimeout(popT); popPinned = false; popT = setTimeout(() => { if (!popPinned) p.hidden = true; }, 1800);
     renderHud(code);
   }
   function closePop() { popPinned = false; $("pop").hidden = true; }
@@ -676,13 +662,8 @@
 
   window.__kwscanApi = { get video() { return video; }, get track() { return track; }, get caps() { return caps; }, KW, KW_MODE, RETURN, get opener() { return opener; }, toast, store, beep, chirp, setMode };
   window.__kwscan = { history, startCamera, stopCamera, found, get detector() { return !!detector; } }; // for tests
-  // grocery pop-up: save a new item's name + price (learned on this phone); tap the card's top bar to close
-  $("popNew").addEventListener("submit", (e) => { e.preventDefault(); const code = $("popCode").textContent, nm = $("popNewName").value.trim(), pr = parseFloat($("popNewPrice").value);
-    if (!nm) { $("popNewName").focus(); return; }
-    names.set(code, nm); if (pr > 0) prices.set(code, pr);
-    window.KwBarcodeBrain?.learn(code, { name: nm, ...(pr > 0 ? { price: pr } : {}), source: "you" });
-    $("popNewName").blur(); $("popSrc").textContent = "Saved — known offline from now on"; drawPop({ value: code }, { label: "Saved — known offline from now on" }); toast(`Saved: ${nm}`); });
-  $("gcard").addEventListener("click", (e) => { if (e.target.closest("form")) return; if (popPinned || e.target.closest(".gbar")) closePop(); else { popPinned = true; clearTimeout(popT); } });
+  // grocery pop-up: tap the card to keep it open, tap again (or its top bar) to close
+  $("gcard").addEventListener("click", (e) => { if (popPinned || e.target.closest(".gbar")) closePop(); else { popPinned = true; clearTimeout(popT); } });
   renderBatch();
   startCamera();
 })();

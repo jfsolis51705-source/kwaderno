@@ -31,7 +31,7 @@
     window.addEventListener("message", (e) => {
       if (e.source !== opener || !e.data || e.data.type !== "kw-catalog" || !Array.isArray(e.data.products)) return;
       openerOrigin = e.origin;
-      catalog = { products: e.data.products.slice(0, 5000).map((p) => ({ id: String(p.id), name: String(p.name || "").slice(0, 120), price: Number(p.price) || 0, cost: Number(p.cost) || 0, sold: Number(p.sold) || 0 })),
+      catalog = { products: e.data.products.slice(0, 5000).map((p) => ({ id: String(p.id), name: String(p.name || "").slice(0, 120), price: Number(p.price) || 0, cost: Number(p.cost) || 0, sold: Number(p.sold) || 0, codes: Array.isArray(p.codes) ? p.codes.map(String).slice(0, 10) : [] })),
         learned: (e.data.learned || []).slice(-300), dict: (e.data.dict || []).slice(0, 500), at: Date.now(),
         customers: (e.data.customers || []).slice(0, 3000).map((c) => ({ id: String(c.id), name: String(c.name || "").slice(0, 80) })) };
       store.set(CAT_KEY, catalog); renderCam();

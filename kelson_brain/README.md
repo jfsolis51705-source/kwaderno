@@ -55,3 +55,12 @@ The core never imports `plugins/`, and a test checks this. No AGPL code is used.
 - Tier 3 in the simulation is a stand-in. It is mostly right, and sometimes wrong or malformed on purpose. No real online model was called.
 - Real-life numbers will depend on real questions. The simulation shows that the rules hold: the 5% cap, retries, promotion and continuity after the plugins are removed.
 - The embedding plugin did not run here because the model download is blocked in this environment. It skips itself with a clear message and the native scorer works alone.
+
+## In the app and in Mobius (browser edition)
+`web/kelson-brain.js` is the same design in plain JavaScript (rules → TF-IDF memory → online AI ≤5% → "did you mean"),
+with `web/howto-kb.json`: 43 how-to topics made from the KELSON App Tour (scanner, adding stock, utang, receipts, logbook,
+branches, shop link, Super Admin…), each with English/Tagalog/Indonesian questions, the steps, the app screen and the tour step.
+- **KELSON app → Mobius guide** (round "M" button, bottom left): answers offline; online KELSON AI only on a miss, within 5%;
+  "Open it in KELSON" goes to the screen; tapping a "did you mean" choice teaches it (memory stays on the phone).
+- **Mobius (J.A.R.V.I.S.)**: how-to questions answered by the same brain, offline only (Mobius uses AI only for build
+  instructions); "Show me" plays that step of the animated system tour.

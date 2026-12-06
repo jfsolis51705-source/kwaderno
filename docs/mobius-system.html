@@ -226,6 +226,8 @@ p { max-width: 90ch } .card p, .panel p, .answer p, .answer .body { max-width: n
 .kslabel { position: absolute; left: max(20px, env(safe-area-inset-left, 0px)); bottom: max(18px, env(safe-area-inset-bottom, 0px)); display: grid; gap: 2px; font: 500 11px var(--mono); letter-spacing: .14em; color: #ffb36b; text-shadow: 0 0 12px #ff7a1a }
 .kslabel b { font: 700 18px var(--display); letter-spacing: .08em; color: #ffe2c2 }
 :root.kcore body { overflow: hidden }
+:root.kdock, :root.kdock body { overflow-x: clip }
+:root.kcore.kdock #kStage { right: min(400px, 42vw) }
 @media (max-width: 760px) { :root.kcore.kdock #kStage { right: 0; bottom: 52svh } .kslabel { bottom: 10px } }
 
 </style>
@@ -1051,6 +1053,7 @@ function records(t) {
     return { say: hits.length ? `${hits.length} update${hits.length > 1 ? "s" : ""} on ${label}:\n` + hits.map(([, x]) => "• " + x.slice(0, 220) + (x.length > 220 ? "…" : "")).join("\n") : `Nothing in the updates log for ${label}.`, chips: ["Latest build", "Updates log"] }; }
   if (/\b(updates log|history|past updates|what changed|changelog|kasaysayan)\b/.test(t)) { location.hash = "status"; setTimeout(() => K$("updLog")?.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
     return { say: `${UPDATES.length} updates saved. Newest: ${UPDATES[0][0]}, oldest: ${UPDATES[UPDATES.length - 1][0]}. Showing the log.`, chips: ["Latest build", "Updates on 30 Nov"] }; }
+  { const hw = window.__kHowto?.(t); if (hw) return hw; } // how-to questions: the JARVIS brain (offline)
   return null; }
 // ---------- commands and questions ----------
 async function run(raw) { const q = String(raw || "").trim() || (KFILE ? "Check this and tell me what needs fixing." : ""); if (!q) return;
@@ -1118,7 +1121,7 @@ K$("kSend").addEventListener("click", () => run(inp.value));
 K$("kPlus").addEventListener("click", () => { K$("kMenu").hidden = !K$("kMenu").hidden; });
 K$("kMenu").addEventListener("click", (e) => { const b = e.target.closest("[data-cmd]"); if (!b) return; K$("kMenu").hidden = true; run(b.dataset.cmd); });
 inp.addEventListener("input", () => { K$("kBar").classList.toggle("typing", !!inp.value.trim()); if (inp.value) stopVoice(); }); /* barge-in: typing stops JARVIS talking */ inp.addEventListener("keydown", (e) => { if (e.key === "Enter") run(inp.value); });
-let kDock = true; try { kDock = localStorage.getItem("kiko-dock") !== "0"; } catch { /* default docked */ }
+let kDock = true; // always opens docked: every screen (core, pages, broadcast, presentations, tour) shows to the left of the chat; ⇥ still floats it for this visit
 const applyDock = () => { document.documentElement.classList.toggle("kdock", kDock && !hud.hidden); const b = K$("kDock"); b.classList.toggle("on", kDock); b.setAttribute("aria-pressed", String(kDock)); b.textContent = kDock ? "⇥" : "⧉"; b.title = kDock ? "Docked on the side (tap to float)" : "Floating (tap to dock on the side)"; };
 new MutationObserver(applyDock).observe(hud, { attributes: true, attributeFilter: ["hidden"] });
 K$("kDock").addEventListener("click", () => { kDock = !kDock; try { localStorage.setItem("kiko-dock", kDock ? "1" : "0"); } catch { /* fine */ } applyDock(); }); applyDock();
@@ -1150,7 +1153,10 @@ const CORE = (() => {
     const talk = hud.classList.contains("talk"), listen = hud.classList.contains("listen");
     const want = talk ? 2.1 : listen ? 1.5 : 1; energy += (want - energy) * Math.min(1, dt * 3);
     const t = (now - t0) / 1000 * (still ? 0.25 : 1), spin = t * energy;
-    const R = Math.min(W, H) * 0.36 * (1 + (listen ? 0.04 * Math.sin(t * 6) : 0)), cx = W / 2, cy = H / 2, f = R * 3.2;
+    // centre the core in the visible area beside (or above) the chat
+    const hr = hud.hidden ? null : hud.getBoundingClientRect(), sr = cv.getBoundingClientRect(); let aw = W, ah = H;
+    if (hr && hr.left > sr.left + W * 0.4 && hr.left < sr.left + W) aw = hr.left - sr.left; else if (hr && hr.width > W * 0.8 && hr.top > sr.top + H * 0.3 && hr.top < sr.top + H) ah = hr.top - sr.top;
+    const R = Math.min(aw, ah) * 0.36 * (1 + (listen ? 0.04 * Math.sin(t * 6) : 0)), cx = aw / 2, cy = ah / 2, f = R * 3.2;
     const P = (q) => { const k = f / (f + q[2] * R); return [cx + q[0] * R * k, cy + q[1] * R * k, q[2]]; };
     // fade the last frame: the trails give the burning, smeared look
     ctx.globalCompositeOperation = "source-over"; ctx.fillStyle = `rgba(5,6,12,${still ? 0.5 : 0.24})`; ctx.fillRect(0, 0, W, H);
@@ -1201,7 +1207,7 @@ function mvpRecord() {
     (last ? `\nLatest: ${last.text}` : ""), src: "MVP test records · no AI", chips: ["Test report", "Status summary"] }; }
 function mvpAnnounce() { const fresh = mvpFreshList(); if (!fresh.length) return false; mvpMarkSeen();
   respond(`While you were away, ${fresh.length} test update${fresh.length > 1 ? "s" : ""}:\n` + fresh.slice(-5).map((x) => `• ${x.who}: ${x.text}`).join("\n"), "MVP test records · no AI", ["Test report", "Status summary"]); return true; }
-K$("kOrb").addEventListener("click", () => { hud.hidden = !hud.hidden; if (!hud.hidden) { inp.focus(); if (mvpAnnounce()) { hud._at = Date.now(); return; } if (!log.childElementCount || Date.now() - (hud._at || 0) > 120000) respond(hello(), null, ["System tour", "Status summary", "Test report", "What's delayed?"]); hud._at = Date.now(); } else stopAll(); });
+K$("kOrb").addEventListener("click", () => { hud.hidden = !hud.hidden; if (!hud.hidden) { inp.focus(); if (mvpAnnounce()) { hud._at = Date.now(); return; } if (!log.childElementCount || Date.now() - (hud._at || 0) > 120000) respond(hello(), null, ["System tour", "How does the scanner work?", "Status summary", "Test report"]); hud._at = Date.now(); } else stopAll(); });
 K$("kClose").addEventListener("click", () => { hud.hidden = true; kRun++; stopVoice(); });
 // start screen: the page opens straight onto the J.A.R.V.I.S. core and chat; the greeting is spoken at the first tap (browsers block sound before it)
 setTimeout(() => { if (!hud.hidden) { bootQuiet = false; return; } K$("kOrb").click(); let spoke = false; const first = (e) => { if (spoke) return; spoke = true; bootQuiet = false; removeEventListener("pointerdown", first, true); removeEventListener("keydown", first, true);
@@ -1305,5 +1311,5 @@ document.querySelectorAll("[data-view]").forEach((sec) => { const v = sec.datase
 </script>
 
 <!-- J.A.R.V.I.S. boot intro + KELSON system tour -->
-<link rel="stylesheet" href="tour/jt.css"><script src="tour/jt.js" defer></script>
+<link rel="stylesheet" href="tour/jt.css"><script src="tour/jt.js" defer></script><script src="tour/kbrain.js" defer></script>
 </body></html>

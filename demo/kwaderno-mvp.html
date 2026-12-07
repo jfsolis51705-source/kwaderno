@@ -3491,6 +3491,17 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
         : h("div", { class: "empty", text: L("Wala pang sulat-kamay.", "No handwriting yet.") }),
       h("button", { class: "btn" + (ws.length ? "" : " primary"), id: "handAdd", onclick: () => handDialog(ws.length ? {} : { first: true }) }, ws.length ? L("+ Magdagdag ng staff o pamilya", "+ Add a staff or family member") : L("✍️ Idagdag ang sulat-kamay ko", "✍️ Add my handwriting")));
   }
+  /** The store's product names travel inside the scanner link (after the #, which is never sent to any server),
+   *  so the scanner's Logbook knows the store's stock even when the phone opens it in another browser.
+   *  Product names, prices and barcodes only — never customers or sales. */
+  function lbCatHash() {
+    try {
+      const ps = activeProducts().slice(0, 600).map((p) => [p.id, String(p.name || "").slice(0, 60), p.price || 0, (p.barcodes || [])[0] || ""]);
+      const learned = (S.ocrLearn?.pairs || []).slice(-80).map((x) => [x.raw, x.to]);
+      const json = JSON.stringify({ c: storeCountry(), p: ps, l: learned });
+      return "#cat=" + btoa(unescape(encodeURIComponent(json))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    } catch { return ""; }
+  }
   const lb = { mode: "sale", date: "", stage: "start", progress: 0, status: "", preview: "", rows: [], err: "", writer: undefined };
   async function readLogbook(file) {
     if (!file) return;
@@ -3659,7 +3670,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
           h("option", { value: "", text: L("— hindi sigurado —", "— not sure —"), selected: !handPick() }), handWriters().map((w) => h("option", { value: w.id, text: w.name, selected: w.id === handPick()?.id }))))
           : h("button", { class: "btn", id: "lbHandAdd", onclick: () => handDialog({ first: true }) }, L("✍️ Turuan ang KELSON ng sulat-kamay mo (1 minuto)", "✍️ Teach KELSON your handwriting (1 minute)")),
         h("div", { class: "small muted", text: ocrReady ? L("✅ Handa na ang pambasa", "✅ Reader ready") : L("⏳ Inihahanda ang pambasa (unang beses lang, ~7 MB). Puwede nang kumuha ng litrato.", "⏳ Getting the reader ready (first time only, ~7 MB). You can take the photo now.") }),
-        h("a", { class: "btn primary big", id: "lbScanner", href: SCANNER_URL() + "?kw=1&mode=logbook&lbmode=" + (lb.mode === "stockin" ? "stockin" : "sale") + (handPick() ? "&hw=" + encodeURIComponent(handPick().id) : "") + "&return=" + encodeURIComponent(APP_URL + "#scan-stock-"), target: "kwscanner", rel: "opener" },
+        h("a", { class: "btn primary big", id: "lbScanner", href: SCANNER_URL() + "?kw=1&mode=logbook&lbmode=" + (lb.mode === "stockin" ? "stockin" : "sale") + (handPick() ? "&hw=" + encodeURIComponent(handPick().id) : "") + "&return=" + encodeURIComponent(APP_URL + "#scan-stock-") + lbCatHash(), target: "kwscanner", rel: "opener" },
           svgIcon(IC.logbook), L("I-scan ang pahina (gumagana kahit offline)", "Scan the page (works offline)")),
         h("p", { class: "muted small", style: "margin:0", text: L("Bubukas ang KWADERNO Scan → Logbook: kunan ang pahina, suriin ang mga linya, at babalik dito bilang benta o stock-in.", "Opens KWADERNO Scan → Logbook: photograph the page, check the lines, and they come back here as sales or stock-in.") }),
         h("details", {}, h("summary", { class: "small", text: L("O basahin dito sa app", "Or read it here in the app") }), h("div", { class: "grid", style: "margin-top:8px" }, pick(true), pick(false))),

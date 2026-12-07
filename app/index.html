@@ -2203,7 +2203,74 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     if (!sample) throw { code: "unavailable" };
     return sample.json(prompt, { images, modelTier: "default" });
   }
-  const claudeError = (e) => ({ not_granted: "You didn't allow KELSON AI for this page.", rate_limited: "Too many requests right now — try again in a minute.", image_rejected: "That photo couldn't be read. Try a clearer one.", invalid_json: "The KELSON AI answer couldn't be read. Try again.", unavailable: "KELSON AI isn't available here.", images_unavailable: "Photo reading isn't available here." })[e?.code] || "Something went wrong. Try again.";
+  // ---------- KELSON AI scan study (for now): KELSON AI reads receipts and logbook pages first, the phone's own reader runs beside it.
+  // Each scan keeps a private study note (owner only, no photo): what KELSON AI read, what the phone read, what the person confirmed,
+  // and KELSON AI's reading ideas, so the offline reader can learn to read like it. Off, offline or not allowed: the phone reader alone.
+  const scanAiPref = () => { try { return localStorage.getItem("kw-scanai") || "on"; } catch { return "on"; } };
+  const scanAiOn = () => !!window.claude?.use && scanAiPref() === "on" && navigator.onLine !== false;
+  const SCAN_RULES = `Rules for 100% reliable reading:
+- Read every line exactly as written or printed. Never invent a line, product, quantity or price; use null when unreadable.
+- Handwriting: look at each character on its own (1 vs 7, 4 vs 9, 5 vs S, 0 vs O, 2 vs Z, 6 vs b), and check it against the rest of the line (a quantity is a small whole number, a price has pesos and maybe centavos).
+- "sure": true only when every character of the line is clear; false when you had to guess any part, so the person checks it.
+- "ideas": 2 to 5 short, concrete notes on HOW you read this page that a non-AI offline reader could copy (e.g. "quantities are always in the right column after an x", "this writer's 7 has a crossbar", "ignore the ruled lines", "the price column is right-aligned"). No personal names.`;
+  async function scanStudyAdd(e) { try { const ref = rootRef("store/scanstudy"), snap = await ref.get(), old = snap.exists ? (snap.data().entries || []) : [];
+    await ref.set({ entries: [...old.filter((x) => x.id !== e.id), e].slice(-120), updatedAt: new Date().toISOString() }); } catch { /* kept for next time */ } }
+  async function scanStudyFinal(id, finalPids) { if (!id) return; try { const ref = rootRef("store/scanstudy"), snap = await ref.get(); if (!snap.exists) return;
+    const entries = (snap.data().entries || []).map((x) => { if (x.id !== id) return x; const F = finalPids.filter(Boolean), hit = (A) => (F.length ? Math.round((F.filter((q) => (A || []).includes(q)).length / F.length) * 100) : null);
+      return { ...x, final: F, aiScore: hit(x.aiPids), offScore: hit(x.offPids) }; });
+    await ref.set({ entries, updatedAt: new Date().toISOString() }); } catch { /* fine */ } }
+  const studyLine = (t) => redact(String(t || "")).replace(/\s+/g, " ").trim().slice(0, 90);
+  // one-time notice before the first online read (Data Privacy Act RA 10173 / UU PDP): what goes online and how to turn it off
+  function scanAiAsk() { try { if (localStorage.getItem("kw-scanai-ok")) return Promise.resolve(true); } catch { return Promise.resolve(true); }
+    return new Promise((res) => { let done = false; const fin = (v) => { if (done) return; done = true; try { localStorage.setItem("kw-scanai-ok", "1"); if (!v) localStorage.setItem("kw-scanai", "off"); } catch { /* fine */ } dlg.close(); res(v); };
+      openDialog(L("KELSON AI ang babasa ng litrato", "KELSON AI reads the photo"), h("div", { class: "grid" },
+        h("p", { style: "margin:0", text: L("Para mas tama ang basa, ipapadala ang litratong ito online sa KELSON AI. Babasahin din ito ng phone mo (offline) para maikumpara. Ikaw pa rin ang magsusuri bago ma-save.", "To read it more accurately, this photo is sent online to KELSON AI. Your phone reads it too (offline) so the two can be compared. You still check everything before it is saved.") }),
+        h("p", { class: "muted small", style: "margin:0", text: L("Huwag kunan ang ID, pangalan ng customer o utang. Ang litrato ay hindi itinatago; ang basa lang at mga tip ang naiipon, para sa iyo lang. Mapapatay ito sa Settings → Pag-aaral ng scan.", "Don't photograph IDs, customer names or credit pages. The photo is not kept; only the reading and tips are saved, for you only. Turn it off in Settings → Scan study.") }),
+        h("button", { class: "btn primary big", id: "scanAiYes", onclick: () => fin(true) }, L("Sige, gamitin ang KELSON AI", "OK, use KELSON AI")),
+        h("button", { class: "btn", id: "scanAiNo", onclick: () => fin(false) }, L("Phone lang (offline)", "Phone only (offline)"))));
+      dlg.addEventListener("close", () => fin(false), { once: true }); }); }
+  function scanStudyCard() {
+    if (!window.claude?.use) return null;
+    const box = h("div", { class: "grid", id: "scanStudyBody" }, h("div", { class: "muted small", text: L("Kinukuha…", "Loading…") }));
+    rootRef("store/scanstudy").get().then((snap) => { const E = snap.exists ? (snap.data().entries || []) : [], done = E.filter((x) => x.aiScore != null || x.offScore != null);
+      const avg = (k) => { const v = done.map((x) => x[k]).filter((n) => n != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) + "%" : "—"; };
+      const ideas = [...new Set(E.slice().reverse().flatMap((x) => x.ideas || []))].slice(0, 8);
+      box.replaceChildren(
+        h("div", { class: "small", id: "scanStudyStats", text: L(`${E.length} scan · ${done.length} nasuri mo · tama ang KELSON AI: ${avg("aiScore")} · tama ang phone (offline): ${avg("offScore")}`, `${E.length} scans · ${done.length} checked by you · KELSON AI right: ${avg("aiScore")} · phone reader (offline) right: ${avg("offScore")}`) }),
+        ideas.length ? h("div", {}, h("b", { class: "small", text: L("Mga tip ng KELSON AI sa pagbasa:", "KELSON AI's reading ideas:") }), h("ul", { class: "small", id: "scanStudyIdeas", style: "margin:4px 0 0;padding-left:18px" }, ideas.map((t) => h("li", { text: t })))) : h("div", { class: "muted small", text: L("Wala pang tip. Mag-scan ng resibo o logbook.", "No ideas yet. Scan a receipt or logbook page.") }),
+        E.length ? h("button", { class: "btn sm", id: "scanStudyExport", onclick: async () => { const body = JSON.stringify(E, null, 1); try { const dl = await window.claude?.use?.("downloads"); if (!dl) throw new Error("none"); await dl.save({ filename: "kelson-scan-study.json", data: body }); } catch { toast(L("Hindi ma-download dito", "Can't download here")); } } }, L("I-download ang pag-aaral (JSON)", "Download the study (JSON)")) : null);
+    }).catch(() => box.replaceChildren(h("div", { class: "muted small", text: L("Hindi makuha ngayon.", "Can't load right now.") })));
+    return h("div", { class: "card grid", id: "scanStudyCard" }, h("h2", { text: L("🔬 Pag-aaral ng scan (KELSON AI)", "🔬 Scan study (KELSON AI)") }),
+      h("div", { class: "muted small", text: L("Sa ngayon, KELSON AI muna ang bumabasa ng resibo at logbook; binabasa rin ng phone mo para maikumpara. Pagkatapos mong suriin, makikita kung alin ang mas tama, at naiipon ang mga tip para matuto ang offline na pambasa.", "For now KELSON AI reads receipts and logbook pages first; your phone reads them too so the two can be compared. After you check a scan, this shows which one was right, and KELSON AI's tips are kept so the offline reader can learn.") }),
+      h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "scanAiOn", checked: scanAiPref() === "on", onchange: (e) => { try { localStorage.setItem("kw-scanai", e.target.checked ? "on" : "off"); } catch { /* fine */ } render(); } }), L("Gamitin ang KELSON AI sa pagbasa ng scan (online)", "Use KELSON AI to read scans (online)")),
+      box);
+  }
+  // KELSON AI online reading on the phone app (offline edition / APK only): off until the owner saves their own key.
+  // The key is kept in the phone's app storage by shim.js; this card can save, test or remove it, never read it back.
+  function onlineKeyCard() {
+    const K = window.kwOnlineKey; if (!K) return null;
+    const msg = h("div", { class: "small", id: "okMsg", role: "status" }), body = h("div", { class: "grid", id: "okBody" });
+    const say = (t, bad) => { msg.textContent = t; msg.style.color = bad ? "var(--bad, #b3261e)" : ""; };
+    const draw = async () => { const has = await K.has().catch(() => false);
+      body.replaceChildren(has
+        ? h("div", { class: "grid" }, h("div", { class: "small", id: "okState", text: L("✅ Naka-on: KELSON AI ang babasa ng resibo at logbook kapag may internet. Wala o mahina ang signal: ang phone mo ang babasa.", "✅ On: KELSON AI reads receipts and logbook pages when there's internet. No signal: your phone reads them.") }),
+            h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
+              h("button", { class: "btn sm", id: "okTest", onclick: async () => { say(L("Sinusubukan…", "Testing…")); try { await K.test(); say(L("Gumagana ✅", "Works ✅")); } catch (e) { say(claudeError(e), true); } } }, L("Subukan", "Test")),
+              h("button", { class: "btn sm", id: "okRemove", onclick: async () => { await K.remove(); say(L("Tinanggal ang key. Phone na lang ang babasa.", "Key removed. Your phone reads on its own now.")); draw(); } }, L("Tanggalin ang key", "Remove key"))))
+        : h("div", { class: "grid" },
+            h("input", { type: "password", id: "okKey", autocomplete: "off", spellcheck: "false", placeholder: L("I-paste ang key dito", "Paste the key here"), "aria-label": L("Key", "Key") }),
+            h("details", { class: "small" }, h("summary", { text: L("Iba pang setting", "More settings") }),
+              h("label", { class: "small" }, L("Pangalan ng reader (model)", "Reader name (model)"), h("input", { id: "okModel", value: K.model(), onchange: (e) => { e.target.value = K.model(e.target.value.trim()); } }))),
+            h("button", { class: "btn sm primary", id: "okSave", onclick: async () => { const el = document.getElementById("okKey"), v = el.value; el.value = ""; say(L("Sinusuri ang key…", "Checking the key…"));
+              try { await K.set(v); try { localStorage.setItem("kw-scanai", "on"); } catch { /* fine */ } say(L("Na-save ✅", "Saved ✅")); draw(); } catch (e) { say(claudeError(e), true); } } }, L("I-save at subukan", "Save and test"))));
+    };
+    draw();
+    return h("div", { class: "card grid", id: "onlineKeyCard" }, h("h2", { text: L("🌐 KELSON AI online na pagbasa", "🌐 KELSON AI online reading") }),
+      h("div", { class: "muted small", text: L("Opsyonal. Kapag may key, ipinapadala online ang litrato ng resibo o logbook para mabasa, at sinusuri mo pa rin bago i-save. Walang litratong itinatago ang KELSON. Ang key ay nasa phone na ito lang.", "Optional. With a key, receipt and logbook photos are sent online to be read, and you still check them before saving. KELSON keeps no photo. The key stays on this phone only.") }),
+      h("div", { class: "small", id: "okWarn", style: "border-left:3px solid #e0a000;padding-left:8px", text: L("⚠️ Libreng key: puwedeng gamitin ng reading service ang mga ipinadala para pagbutihin ang serbisyo nila. Pang-test na litrato lang. Para sa totoong tindahan at pangalan ng suki, gumamit ng bayad na key.", "⚠️ Free key: the reading service may use what you send to improve its services. Test photos only. For a real store and customers' names, use a paid key.") }),
+      body, msg);
+  }
+  const claudeError = (e) => ({ not_granted: "You didn't allow KELSON AI for this page.", rate_limited: "Too many requests right now — try again in a minute.", image_rejected: "That photo couldn't be read. Try a clearer one.", invalid_json: "The KELSON AI answer couldn't be read. Try again.", unavailable: "KELSON AI isn't available here.", images_unavailable: "Photo reading isn't available here.", bad_key: "That key didn't work. Check it and try again.", bad_model: "That reader name wasn't found. Clear it in More settings.", timeout: "It took too long. Check the signal and try again.", refused: "That photo couldn't be read. Try another one." })[e?.code] || "Something went wrong. Try again.";
 
   // ---------- HOME ----------
   // ---------- SMART TIPS: what other stores' combined sales say about this store ----------
@@ -3568,9 +3635,30 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   const lbCatalog = () => ({ country: storeCountry(), at: Date.now(),
     products: activeProducts().map((p) => ({ id: p.id, name: p.name, price: p.price || 0, cost: p.cost || 0, sold: (typeof D !== "undefined" && D.sold?.get(p.id)) || 0, codes: (p.barcodes || []).slice(0, 10) })),
     learned: (S.ocrLearn?.pairs || []).slice(-300), hand: handWriters().map((w) => ({ id: w.id, name: w.name, g: w.g })) });
+  // for now: KELSON AI reads the logbook page (study mode); the phone's own reader still runs, for the comparison and as the backup
+  async function readLogbookAI(file) {
+    const kind = lb.mode === "stockin" ? "stock-in (deliveries received)" : "sales";
+    const catalog = lbCatalog ? activeProducts().map((p) => `${p.id}\t${p.name}`).join("\n").slice(0, 60000) : "";
+    const prompt = `The photo is a page of a Philippine sari-sari store's logbook (${kind}), handwritten or printed, in English, Tagalog or Taglish.
+Read every item line. Return ONLY JSON: {"lines": [{"text": string, "qty": number|null, "amount": number|null, "productId": string|null, "sure": boolean}], "ideas": [string]}
+- text: the line exactly as written. qty: how many (default null if not written). amount: the peso amount written on the line, or null.
+- Skip the date, page headings, totals and any customer names (never copy a person's name).
+- productId: the id from the catalog below ONLY when you are confident it is the same product; otherwise null.
+${SCAN_RULES}
+Catalog (id<TAB>name):
+${catalog}`;
+    const r = await askClaudeJson(prompt, [file]);
+    const lines = (Array.isArray(r?.lines) ? r.lines : []).filter((l) => l && String(l.text || "").trim());
+    const rows = lines.map((l) => { const base = parseLogLine(String(l.text), l.sure === false ? 55 : 92), p = l.productId && productById(String(l.productId));
+      const row = { ...base, ai: true, unsure: l.sure === false };
+      if (p && !p.archived) { row.pid = p.id; row.auto = p.id; row.name = row.name || p.name; }
+      if (Number(l.qty) > 0) row.qty = Number(l.qty); if (Number(l.amount) >= 0 && l.amount != null) row.amount = Number(l.amount);
+      return row; });
+    return { rows, ideas: (Array.isArray(r?.ideas) ? r.ideas : []).map((x) => studyLine(x)).filter(Boolean).slice(0, 5) };
+  }
   async function readLogbook(file) {
     if (!file) return;
-    Object.assign(lb, { stage: "reading", progress: 0, status: "", err: "", errDetail: "", rows: [] }); render();
+    Object.assign(lb, { stage: "reading", progress: 0, status: "", err: "", errDetail: "", rows: [], studyId: null }); render();
     try {
       const canvas = await prepImage(file, true), gray = await prepImage(file, false);
       if (lb.stage !== "reading") return; // cancelled
@@ -3580,6 +3668,20 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       ocrLog = (m) => { lb.progress = Math.round((m.progress || 0) * 100);
         prog(m.status === "recognizing text" ? `${L("Binabasa ang sulat", "Reading the writing")}${lb.pass > 1 ? L(" (ikalawang basa)", " (second pass)") : ""} · ${lb.progress}%` : `${L("Nilo-load ang pambasa (unang beses lang)", "Loading the reader (first time only)")} · ${lb.progress}%`); };
       if (!ocrReady) prog(L("Nilo-load ang pambasa (unang beses lang)…", "Loading the reader (first time only)…"));
+      if (scanAiOn() && (await scanAiAsk())) { // KELSON AI first; the phone reader below runs too, for the study and as the backup
+        const t0 = Date.now(), id = uid(); lb.studyId = null; prog(L("Binabasa ng KELSON AI…", "KELSON AI is reading…"));
+        const offP = (async () => { const eng0 = window.kwLogbookEngine; if (!eng0) return []; await loadOcr(); return eng0.read(await createImageBitmap(file), { kind: lb.mode === "stockin" ? "stock" : "sale", catalog: lbCatalog() }); })().catch(() => []);
+        try { const A = await readLogbookAI(file);
+          if (lb.stage !== "reading") return;
+          if (A.rows.length) { lb.rows = A.rows; lb.stage = "review"; lb.studyId = id;
+            const unsure = A.rows.filter((r) => r.unsure).length;
+            lb.status = L(`Binasa ng KELSON AI: ${A.rows.length} linya${unsure ? `, ${unsure} hindi sigurado (tingnan)` : ""}. Suriin bago i-save.`, `Read by KELSON AI: ${A.rows.length} line(s)${unsure ? `, ${unsure} unsure (check them)` : ""}. Check before saving.`);
+            render();
+            offP.then((off) => scanStudyAdd({ id, at: new Date().toISOString(), kind: "logbook-" + lb.mode, ms: Date.now() - t0, ai: A.rows.map((r) => studyLine(r.raw || r.name)), aiPids: A.rows.map((r) => r.pid).filter(Boolean),
+              off: (off || []).map((r) => studyLine(r.raw || r.name)), offPids: (off || []).map((r) => r.pid).filter(Boolean), unsure, ideas: A.ideas }));
+            return; }
+        } catch (e) { lb.status = claudeError(e); }
+      }
       const w = await loadOcr();
       const eng = window.kwLogbookEngine;
       if (eng) { // the full reading steps (same as the scanner); the simple reading below is only a fallback
@@ -3628,7 +3730,8 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     if (!rows.length) return toast(L("Pumili ng produkto sa kahit isang linya", "Pick a product on at least one line"));
     if (btn) btn.disabled = true;
     const at = new Date((lb.date || todayKey()) + "T12:00:00").toISOString();
-    try { window.kwLogbookEngine?.learnDigits(lb.rows); } catch { /* digits are learned next time */ } // a fixed quantity teaches this writer's digits
+    try { window.kwLogbookEngine?.learnDigits(lb.rows); } catch { /* digits are learned next time */ }
+    if (lb.studyId) { scanStudyFinal(lb.studyId, rows.map((r) => r.pid)); lb.studyId = null; } // a fixed quantity teaches this writer's digits
     try {
       if (lb.mode === "sale") {
         const lines = rows.map((r) => { const p = productById(r.pid); return { productId: p.id, name: p.name, qty: Number(r.qty), price: p.price, cost: p.cost || 0 }; });
@@ -3729,6 +3832,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
           h("span", { class: "num", style: "width:90px;text-align:right;font-weight:600;padding-bottom:10px", text: p ? peso(Math.round(Number(r.qty || 0) * p.price)) : "—" }));
       };
       return h("div", { class: "view" }, head,
+        lb.status && !lb.err ? h("div", { class: "muted small", id: "lbAiNote", text: lb.status }) : null,
         lb.err ? h("div", { class: "note" }, lb.err, lb.errDetail ? h("div", { class: "small", style: "opacity:.75;margin-top:4px", text: L("Detalye: ", "Detail: ") + lb.errDetail }) : null) : null,
         lb.preview ? h("details", { class: "card", open: true }, h("summary", { style: "cursor:pointer;font-weight:600", text: L("Litrato", "Photo") }), h("img", { src: lb.preview, alt: L("Litrato ng kwaderno", "Logbook photo"), style: "width:100%;margin-top:8px;border-radius:10px;border:1px solid var(--line)" })) : null,
         h("div", { class: "card grid" },
@@ -4024,7 +4128,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
         h("div", { class: "muted small", text: L("Birthday (buwan at araw) — nasa phone lang, hindi ipinapadala:", "Birthday (month and day) — kept on this phone, never sent:") }), bp.el,
         h("button", { class: "btn", id: "zBdSave", onclick: async () => { const md = bp.value(); if (!zodiacOf(md)) return toast(L("Piliin ang buwan at araw", "Pick the month and day")); try { await write("store/profile", { ...S.store, birthMD: md }); S.store = { ...S.store, birthMD: md }; zChat.length = 0; toast(L(`Ang helper mo ay si ${zodiacOf(md)[0]}`, `Your helper is ${zodiacOf(md)[0]}`)); lastRoute = ""; render(); } catch { toast(L("Hindi na-save", "Could not save")); } } }, L("I-save ang birthday", "Save birthday"))); })(),
       handCard(),
-      phoneAiCard(), bubbleCard(),
+      phoneAiCard(), onlineKeyCard(), scanStudyCard(), bubbleCard(),
       h("div", { class: "card grid", id: "boostCard" }, h("h2", { text: L("Teknolohiya ng phone na ito · Mobius Boost", "This phone's technology · Mobius Boost") }),
         h("div", { class: "pills" }, h("b", { class: "pill", text: { high: L("Advanced na teknolohiya", "Advanced technology"), mid: L("Standard na teknolohiya", "Standard technology"), light: L("Basic na teknolohiya", "Basic technology") }[DEV.tier] }),
           h("span", { class: "muted small", text: `${DEV.cores} ${L("core", "cores")} · ${DEV.mem >= 8 ? "8+" : DEV.mem} GB · ${DEV.gl ? L("may graphics chip", "graphics chip on") : L("walang graphics chip", "no graphics chip")}${DEV.saver ? L(" · data saver", " · data saver") : ""}` })),
@@ -5510,10 +5614,47 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     if (!r.items.length || DEV.twoPass) { const g = await read(await prepImage(file, false)); if (g.items.length > r.items.length) r = g; } // strong phones always read twice
     return r;
   }
+  const receiptPrompt = (study) => { const catalog = activeProducts().map((p) => `${p.id}\t${p.name}`).join("\n").slice(0, 60000);
+    return `The photo is a supplier receipt or delivery invoice from a Philippine wholesaler for a sari-sari store.
+Read every purchased product line exactly as printed. Return ONLY JSON:
+{"supplier": string|null, "ref": string|null, "date": "YYYY-MM-DD"|null, "lines": [{"description": string, "qty": number|null, "unitCost": number|null, "productId": string|null}]}
+- unitCost is the price per unit in pesos (if only the line total is printed, divide by qty).
+- Skip subtotal, VAT, discount and change lines. Never invent lines or numbers; use null when unreadable.
+- productId: the id from this store's catalog below ONLY when you are confident it is the same product (same brand, variant and size); otherwise null.
+Catalog (id<TAB>name):
+${catalog}` + (study ? `\n\nAlso add to the JSON: "sure": boolean on each line, and "ideas": [string].\n${SCAN_RULES}` : ""); };
+  // KELSON AI reads the receipt first; the phone's reader runs beside it for the study. Returns false when KELSON AI gave nothing (the phone reader takes over).
+  async function readReceiptAI(file) {
+    const t0 = Date.now(), offP = readReceiptOffline(file).catch(() => null);
+    let r; try { r = await askClaudeJson(receiptPrompt(true), [file]); } catch (e) { si.note = claudeError(e); return false; }
+    const lines = Array.isArray(r?.lines) ? r.lines.filter((l) => l && (l.description || l.productId)) : [];
+    if (!lines.length) return false;
+    if (r?.supplier && !si.supplier) si.supplier = String(r.supplier).slice(0, 120);
+    if (r?.ref && !si.ref) si.ref = String(r.ref).slice(0, 60);
+    let matched = 0, unsure = 0; const aiPids = [];
+    for (const l of lines) {
+      const qty = Number(l?.qty) > 0 ? Number(l.qty) : 1, cost = Number(l?.unitCost) >= 0 ? Number(l.unitCost) : null;
+      const p = (l?.productId && productById(String(l.productId))) || (l?.description && ocrMatch(String(l.description)).p) || null;
+      if (l?.sure === false) unsure++;
+      if (p && !p.archived) { aiPids.push(p.id); const ex = stockLines.find((x) => x.productId === p.id);
+        if (ex) ex.qty = String((Number(ex.qty) || 0) + qty); else stockLines.push({ productId: p.id, qty: String(qty), cost: cost != null ? cost.toFixed(2) : (p.cost / 100).toFixed(2), fromReceipt: String(l.description || ""), unsure: l?.sure === false });
+        matched++; }
+      else if (l?.description) si.unmatched.push({ key: uid(), description: String(l.description).slice(0, 160), qty, cost });
+    }
+    si.note = L(`Binasa ng KELSON AI: ${lines.length} linya, ${matched} tugma sa mga produkto mo${si.unmatched.length ? `, ${si.unmatched.length} kailangan ng desisyon mo` : ""}${unsure ? `, ${unsure} hindi sigurado (tingnan)` : ""}. Suriin ang dami at puhunan bago kumpirmahin.`,
+      `Read by KELSON AI: ${lines.length} line(s), ${matched} matched to your products${si.unmatched.length ? `, ${si.unmatched.length} need your decision` : ""}${unsure ? `, ${unsure} unsure (check them)` : ""}. Check quantities and costs before confirming.`);
+    const id = uid(); si.studyId = id;
+    offP.then((off) => scanStudyAdd({ id, at: new Date().toISOString(), kind: "receipt", ms: Date.now() - t0, ai: lines.map((l) => studyLine(l.description)), aiPids,
+      off: (off?.items || []).map((l) => studyLine(l.description)), offPids: (off?.items || []).map((l) => ocrMatch(l.description).p?.id).filter(Boolean),
+      unsure, ideas: (Array.isArray(r?.ideas) ? r.ideas : []).map((x) => studyLine(x)).filter(Boolean).slice(0, 5) }));
+    return true;
+  }
   async function readReceipt() {
     const file = await pickPhoto(true);
     if (!file) return;
     si.reading = true; si.note = ""; render();
+    // 0) for now: KELSON AI reads first (study mode), when it is on, online and allowed
+    if (scanAiOn() && (await scanAiAsk())) { si.reading = true; render(); if (await readReceiptAI(file)) { si.reading = false; render(); return; } }
     // 1) on the phone, offline: no AI, nothing leaves the phone
     let off = null;
     try { off = await readReceiptOffline(file); } catch { off = null; }
@@ -5534,16 +5675,8 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       si.reading = false; render(); return;
     }
     // 2) nothing readable on the phone: KELSON AI is the last option (Super Admin / owner), if it is available here
-    if (!window.claude?.use) { si.note = L("Walang nabasang linya. Kunan muli nang malapit, maliwanag at diretso, o idagdag ang mga produkto sa ibaba.", "No lines could be read. Try again closer, in good light, straight on, or add the products below."); si.reading = false; render(); return; }
-    const catalog = activeProducts().map((p) => `${p.id}\t${p.name}`).join("\n").slice(0, 60000);
-    const prompt = `The photo is a supplier receipt or delivery invoice from a Philippine wholesaler for a sari-sari store.
-Read every purchased product line exactly as printed. Return ONLY JSON:
-{"supplier": string|null, "ref": string|null, "date": "YYYY-MM-DD"|null, "lines": [{"description": string, "qty": number|null, "unitCost": number|null, "productId": string|null}]}
-- unitCost is the price per unit in pesos (if only the line total is printed, divide by qty).
-- Skip subtotal, VAT, discount and change lines. Never invent lines or numbers; use null when unreadable.
-- productId: the id from this store's catalog below ONLY when you are confident it is the same product (same brand, variant and size); otherwise null.
-Catalog (id<TAB>name):
-${catalog}`;
+    if (!window.claude?.use || scanAiPref() === "off") { si.note = L("Walang nabasang linya. Kunan muli nang malapit, maliwanag at diretso, o idagdag ang mga produkto sa ibaba.", "No lines could be read. Try again closer, in good light, straight on, or add the products below."); si.reading = false; render(); return; }
+    const prompt = receiptPrompt();
     try {
       const r = await askClaudeJson(prompt, [file]);
       const lines = Array.isArray(r?.lines) ? r.lines : [];
@@ -5665,6 +5798,7 @@ ${catalog}`;
             if (Object.keys(restockDoc.checked || {}).length) { for (const l of stockLines) { delete restockDoc.checked[l.productId]; delete restockDoc.qty[l.productId]; } await saveRestock(); }
             if (si.orderId) { const o = S.porders.find((x) => x.id === si.orderId); if (o) await write("porders/" + o.id, { ...strip(o), status: "received", receivedAt: at, received: stockLines.map((l) => ({ productId: l.productId, qty: Number(l.qty), cost: toCentavos(l.cost) })) }); }
             if (si.orderId && supOrders.has(si.orderId)) { const o = S.porders.find((x) => x.id === si.orderId); if (o) pushSupplyOrder({ ...o, sentAt: supOrders.get(o.id).sentAt }, "received"); }
+            if (si.studyId) { scanStudyFinal(si.studyId, stockLines.map((l) => l.productId)); si.studyId = null; }
             const wasOrder = si.orderId;
             toast(wasOrder ? L("Natanggap ang order — nadagdag ang stock", "Order received — stock added") : `Stock-in saved: ${stockLines.length} item(s)`); stockLines.length = 0; Object.assign(si, { supplier: "", ref: "", unmatched: [], note: "", orderId: null }); go("products", wasOrder ? "orders" : null);
           } catch (err) { e.target.disabled = false; toast("Could not save: " + (err?.code || "try again")); }
@@ -5690,7 +5824,7 @@ ${catalog}`;
     const n = stockLines.length;
     openDialog(L("Kanselahin ang stock-in?", "Cancel this stock-in?"), h("div", { class: "grid" },
       h("p", { style: "margin:0", text: L(`Mabubura ang ${n} linya sa listahang ito. Walang stock na nagalaw — hindi pa ito na-save.`, `The ${n} line(s) on this list are cleared. No stock changes — nothing was saved yet.`) }),
-      h("button", { class: "btn danger big", id: "siCancelYes", onclick: () => { const wasOrder = si.orderId; stockLines.length = 0; Object.assign(si, { supplier: "", ref: "", unmatched: [], note: "", orderId: null }); dlg.close(); toast(L("Kinansela ang stock-in", "Stock-in cancelled")); go("products", wasOrder ? "orders" : null); } }, L("Oo, kanselahin", "Yes, cancel it")),
+      h("button", { class: "btn danger big", id: "siCancelYes", onclick: () => { const wasOrder = si.orderId; stockLines.length = 0; si.studyId = null; Object.assign(si, { supplier: "", ref: "", unmatched: [], note: "", orderId: null }); dlg.close(); toast(L("Kinansela ang stock-in", "Stock-in cancelled")); go("products", wasOrder ? "orders" : null); } }, L("Oo, kanselahin", "Yes, cancel it")),
       h("button", { class: "btn", onclick: () => dlg.close() }, L("Bumalik", "Go back"))));
   }
 

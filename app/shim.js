@@ -199,8 +199,49 @@
   const assets = { upload: async (blob) => ({ id: "local-" + Date.now(), url: await new Promise((r, j) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.onerror = j; fr.readAsDataURL(blob); }), sizeBytes: blob.size, contentType: blob.type }),
     list: async () => ({ assets: [], usage: {} }), delete: async () => {} };
   const downloads = { save: async ({ filename, data }) => { const b = data instanceof Blob ? data : new Blob([data]); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = filename || "kelson.csv"; document.body.append(a); a.click(); a.remove(); } };
+  // KELSON AI online reading (opt-in, owner's own key): off until the owner saves a key in Settings. The key stays in this
+  // phone's app storage (never synced, never in the app's code). Each read sends only that request's text and photos.
+  const AIK = "online:key", AIM = "kelson-online-model", AIHOST = "https://generativelanguage.googleapis.com/v1beta/models/";
+  const aiModel = () => ls.get(AIM, "") || "gemini-2.5-flash";
+  const aiErr = (code, message) => Object.assign(new Error(message || code), { code, message: message || code });
+  const shrink = async (blob, max = 1600) => { // a phone photo is 3–12 MB: send a ~1600 px JPEG instead
+    try { const bm = await createImageBitmap(blob), k = Math.min(1, max / Math.max(bm.width, bm.height)), c = document.createElement("canvas");
+      c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext("2d").drawImage(bm, 0, 0, c.width, c.height); bm.close?.();
+      const out = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85)); if (out) blob = out; } catch { /* send as it is */ }
+    return { mime_type: blob.type || "image/jpeg", data: b64(new Uint8Array(await blob.arrayBuffer())) }; };
+  async function aiCall(input, opts = {}, json = false, keyOverride) {
+    const key = keyOverride || (await keyStore("get", AIK)); if (!key) throw aiErr("unavailable");
+    if (navigator.onLine === false) throw aiErr("unavailable", "offline");
+    const msgs = typeof input === "string" ? [{ role: "user", content: input }] : Array.isArray(input) ? input : [];
+    if (!msgs.length || msgs[msgs.length - 1].role !== "user") throw aiErr("invalid_input");
+    const contents = msgs.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: String(m.content ?? "") }] }));
+    for (const img of opts.images || []) contents[contents.length - 1].parts.push({ inline_data: await shrink(img) });
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), 90000); opts.signal?.addEventListener?.("abort", () => ac.abort());
+    let r; try { r = await fetch(AIHOST + encodeURIComponent(aiModel()) + ":generateContent", { method: "POST", signal: ac.signal,
+        headers: { "content-type": "application/json", "x-goog-api-key": key }, credentials: "omit", referrerPolicy: "no-referrer",
+        body: JSON.stringify({ contents, generationConfig: { temperature: 0, ...(json ? { responseMimeType: "application/json" } : {}) } }) }); }
+    catch { throw aiErr(ac.signal.aborted ? "timeout" : "unavailable", "network"); } finally { clearTimeout(t); }
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) { const m = String(body?.error?.message || r.status);
+      throw aiErr(r.status === 429 ? "rate_limited" : r.status === 400 && /key/i.test(m) ? "bad_key" : r.status === 401 || r.status === 403 ? "bad_key" : r.status === 404 ? "bad_model" : r.status === 400 && /image|inline/i.test(m) ? "image_rejected" : "error", m.slice(0, 200)); }
+    const cand = body?.candidates?.[0], text = (cand?.content?.parts || []).map((p) => p.text || "").join("");
+    if (!text && body?.promptFeedback?.blockReason) throw aiErr("refused", body.promptFeedback.blockReason);
+    try { opts.onText?.({ text, delta: text }); } catch { /* page */ }
+    return { text, truncated: cand?.finishReason === "MAX_TOKENS" };
+  }
+  const sample = Object.assign((input, opts) => aiCall(input, opts), {
+    json: async (prompt, opts = {}) => { const { text } = await aiCall(prompt, opts, true);
+      const t = text.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
+      try { return JSON.parse(t); } catch { throw aiErr("invalid_json"); } },
+    limits: async () => ({ images: true }) });
+  window.kwOnlineKey = { // for the Settings card only: the page can save, test or remove the key, never read it back
+    has: async () => !!(await keyStore("get", AIK)),
+    set: async (k) => { k = String(k || "").trim(); if (!/^[\w-]{20,200}$/.test(k)) throw aiErr("bad_key"); await aiCall("Reply with the word OK.", {}, false, k); await keyStore("put", AIK, k); return true; },
+    test: async () => (await aiCall("Reply with the word OK.")).text.trim().length > 0,
+    remove: async () => { await keyStore("del", AIK); return true; },
+    model: (m) => { if (m !== undefined) ls.set(AIM, /^[\w.-]{3,60}$/.test(String(m)) ? String(m) : null); return aiModel(); } };
   const caps = { db: { doc, collection }, user, assets, downloads };
-  window.claude = { use: async (name) => caps[name] || null };
+  window.claude = { use: async (name) => (name === "sample" ? ((await keyStore("get", AIK)) ? sample : null) : caps[name] || null) };
   window.__KELSON_OFFLINE_EDITION = true;
   window.__OCR_CDN = new URL("cdn", location.href).href; // the reader's language data is kept with this edition
   if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));

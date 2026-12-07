@@ -4751,9 +4751,21 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   }
   function cashMoveDialog(kind) {
     const amt = h("input", { type: "text", inputmode: "decimal", id: "cmAmt", placeholder: "0.00" });
-    const note = h("input", { type: "text", id: "cmNote", maxlength: 120, placeholder: kind === "cash_in" ? "e.g. Panimula sa umaga, dagdag puhunan" : "e.g. Kinuha ng may-ari, deposito sa bangko" });
+    const note = h("input", { type: "text", id: "cmNote", "aria-label": "Note", maxlength: 120, placeholder: kind === "cash_in" ? "e.g. Panimula sa umaga, dagdag puhunan" : "e.g. Kinuha ng may-ari, deposito sa bangko" });
     let opening = false;
-    const open = kind === "cash_in" ? h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", onchange: (e) => { opening = e.target.checked; } }), "This is today's opening cash (panimula)") : null;
+    const openBox = h("input", { type: "checkbox", id: "cmOpen", onchange: (e) => { opening = e.target.checked; } });
+    const open = kind === "cash_in" ? h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, openBox, "This is today's opening cash (panimula)") : null;
+    // one tap fills the note; panukli (change fund) first: the most common cash in
+    const picks = kind === "cash_in"
+      ? [[L("Panukli", "Panukli (change)"), "Panukli"], [L("Panimula", "Panimula (opening cash)"), "Panimula", true], [L("Dagdag puhunan", "Dagdag puhunan (extra capital)"), "Dagdag puhunan"], [L("Iba pa", "Other"), ""]]
+      : [[L("Kinuha ng may-ari", "Owner took it"), "Kinuha ng may-ari"], [L("Deposito sa bangko", "Bank deposit"), "Deposito sa bangko"], [L("Panukli sa labas", "Change for outside"), "Panukli sa labas"], [L("Iba pa", "Other"), ""]];
+    const chips = h("div", { class: "cats", role: "radiogroup", id: "cmPicks", "aria-label": "Note", style: "flex-wrap:wrap" }, picks.map(([label, text, isOpen]) =>
+      h("button", { type: "button", role: "radio", "aria-checked": "false", "aria-pressed": "false", onclick: (e) => {
+        for (const b of chips.children) { b.setAttribute("aria-checked", "false"); b.setAttribute("aria-pressed", "false"); }
+        e.currentTarget.setAttribute("aria-checked", "true"); e.currentTarget.setAttribute("aria-pressed", "true");
+        note.value = text; if (!text) note.focus();
+        if (kind === "cash_in") { opening = !!isOpen; openBox.checked = opening; }
+      } }, label)));
     const btn = h("button", { class: "btn primary big", onclick: async () => {
       const a = toCentavos(amt.value); if (!a) return toast("Enter the amount");
       btn.disabled = true;
@@ -4762,7 +4774,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     } }, kind === "cash_in" ? "Save cash in" : "Save cash out");
     openDialog(kind === "cash_in" ? "Cash in" : "Cash out", h("div", { class: "grid" },
       h("p", { class: "muted small", text: kind === "cash_in" ? "Money put into the drawer that is not a sale — opening cash, extra capital, change fund." : "Money taken out that is not a store expense — owner withdrawal, bank deposit." }),
-      h("label", { class: "f" }, "Amount ₱", amt), h("label", { class: "f" }, "Note", note), open, btn));
+      h("label", { class: "f" }, "Amount ₱", amt), h("div", { class: "grid", style: "gap:6px" }, h("div", { class: "small", style: "font-weight:600", text: "Note" }), chips, note), open, btn));
     setTimeout(() => amt.focus(), 50);
   }
   function viewCash() {

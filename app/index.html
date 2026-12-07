@@ -1789,6 +1789,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     code = String(code || "").trim().slice(0, 128); if (!code) return;
     if (scanWait) return scanWait.resolve(code);
     const hit = byBarcode(code);
+    if (mode !== "sell" && view === "products" && sub === "stockin") return stockAddCodes([code]);
     if ((mode || (view === "sell" ? "sell" : "")) === "sell") {
       if (view !== "sell") go("sell");
       if (hit) { scanBeep(true); addToCart(hit); scanPop(hit); render(); } else unknownBarcode(code, (np) => { addToCart(np); scanPop(np); });
@@ -1959,7 +1960,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   }
   const scanPhotoBits = (info) => [h("img", { src: info.url, alt: "", style: "width:84px;height:84px;object-fit:cover;border-radius:10px;background:#fff" }),
     h("div", { class: "grid", style: "gap:2px" }, h("b", { text: info.name || L("Nahanap ang larawan", "Photo found") }), h("span", { class: "muted small", text: L(`Totoong larawan mula sa barcode · ${info.source}`, `Real photo from the barcode · ${info.source}`) }))];
-  function unknownBarcode(code, then) {
+  function unknownBarcode(code, then, opts = {}) {
     setTimeout(() => scanBeep(false), 180);
     const qr = !/^\d+$/.test(code), near = nearBarcode(code);
     const list = h("div", { class: "grid", style: "gap:6px;max-height:40vh;overflow:auto" });
@@ -1981,7 +1982,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
         h("span", { class: "small", text: L(`Naka-save dito ang ${old} — isang numero lang ang iba. Malamang mali ang pagka-type.`, `It was saved with ${old} — only one digit different, probably a typing slip.`) }),
         h("button", { class: "btn primary", id: "ubFix", onclick: () => pick(p, old) }, L("Oo — ayusin ang barcode", "Yes — fix its barcode")))),
       h("b", { class: "small", text: L("Idagdag sa paninda na nasa listahan mo:", "Add it to a product you already have:") }), q, list,
-      h("button", { class: near.length ? "btn" : "btn primary", onclick: () => { pendingBarcode = code; dlg.close(); go("products", "new"); } }, L("+ Gawing bagong paninda", "+ Add as a new product")),
+      h("button", { class: near.length ? "btn" : "btn primary", onclick: () => { pendingBarcode = code; if (opts.stockIn) newToStockIn = true; dlg.close(); go("products", "new"); } }, L("+ Gawing bagong paninda", "+ Add as a new product")),
       h("button", { class: "btn", onclick: () => dlg.close() }, L("Kanselahin", "Cancel"))));
     if (!qr && !si) gs1Lookup(code).then((info) => { const box = $("#ubPhoto"); if (!info || !box || box.dataset.code !== normCode(code)) return;
       box.replaceChildren(h("div", { class: "grid", style: "gap:2px", id: "ubGs1" }, h("b", { text: info.full }), h("span", { class: "muted small", text: L("Nasa listahan ng produkto ng KELSON (offline) · Open Food Facts", "Found in KELSON's product list (offline) · Open Food Facts") }))); }).catch(() => {});
@@ -5276,8 +5277,17 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
         : h("div", { class: "empty", text: S.products.length ? "No matching products." : "No products yet. Add your first product." }));
   }
   // A new product is added through Stock in: the form opens from Stock in (or the Add product icon) and the product lands on the delivery list.
-  let newToStockIn = false;
-  function newProductToStockIn() { newToStockIn = true; go("products", "new"); }
+  let newToStockIn = false, stockNewQty = 1; // stockNewQty: how many times an unknown barcode was scanned for this delivery
+  function newProductToStockIn() { newToStockIn = true; stockNewQty = 1; go("products", "new"); }
+  /** "How many" with − / + (pcs): type 10, or tap + ten times. */
+  function qtyField(label, val) {
+    const inp = h("input", { type: "text", inputmode: "decimal", id: "pf-open", value: val, style: "text-align:center;font-weight:700;font-size:1.15rem", onfocus: (e) => e.target.select() });
+    const step = (d) => { const q = Math.max(0, (Number(inp.value) || 0) + d); inp.value = String(Math.round(q * 1000) / 1000); };
+    return h("label", { class: "f" }, label, h("div", { style: "display:flex;gap:6px;align-items:stretch" },
+      h("button", { class: "btn", type: "button", id: "pf-open-m", "aria-label": L("Bawasan ng 1", "One less"), style: "min-width:48px;font-size:1.3rem", onclick: () => step(-1) }, "−"), inp,
+      h("button", { class: "btn", type: "button", id: "pf-open-p", "aria-label": L("Dagdagan ng 1", "One more"), style: "min-width:48px;font-size:1.3rem", onclick: () => step(1) }, "+"),
+      h("button", { class: "btn", type: "button", id: "pf-open-10", style: "min-width:56px", onclick: () => step(10) }, "+10")));
+  }
   function productForm(p) {
     const scanned = !p && pendingBarcode ? scanInfo.get(normCode(pendingBarcode)) : null; // real name + photo found from the scanned barcode
     const v = p || { name: draft?.name || scanned?.name || (pendingBarcode ? gs1Hits.get(normCode(pendingBarcode))?.full : "") || "", unit: "pc", price: draft?.price || 0, cost: 0, reorder: 5, category: draft?.cat || "", barcodes: [] };
@@ -5335,6 +5345,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
         i("pf-name", "Product name", v.name, { placeholder: "e.g. Lucky Me Pancit Canton 60g", required: true }),
         i("pf-cat", "Category (optional)", v.category, { placeholder: "e.g. Noodles" }),
         i("pf-unit", "Counted in", v.unit, { placeholder: "pc, pack, sachet, can, kg" }),
+        p ? null : qtyField(newToStockIn ? L("Ilan ang dumating? (hal. 10 pcs)", "How many came in? (e.g. 10 pcs)") : L("Ilan ang meron ka ngayon? (hal. 10 pcs)", "How many do you have now? (e.g. 10 pcs)"), newToStockIn ? String(stockNewQty || 1) : "0"),
         i("pf-price", "Selling price (₱)", (v.price / 100).toFixed(2), { inputmode: "decimal" }),
         i("pf-cost", "Cost / puhunan (₱)", (v.cost / 100).toFixed(2), { inputmode: "decimal" }),
         i("pf-reorder", "Low-stock alert at", v.reorder, { inputmode: "decimal" }),
@@ -5342,7 +5353,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
           h("input", { type: "text", id: "pf-code", value: (v.barcodes || [])[0] || (p ? "" : pendingBarcode), inputmode: "numeric", oninput: (e) => { const w = document.getElementById("pf-code-warn"); if (w) w.textContent = codeIssue(e.target.value); } }),
           h("button", { class: "btn", type: "button", "aria-label": "Scan barcode", onclick: async () => { const code = await scanBarcode({ ask: true }); if (code) { $("#pf-code").value = code; const w = document.getElementById("pf-code-warn"); if (w) w.textContent = ""; } } }, camIcon())),
           h("div", { class: "small", id: "pf-code-warn", role: "status", style: "color:var(--bad)", text: codeIssue((v.barcodes || [])[0] || "") })),
-        p ? null : newToStockIn ? i("pf-open", L("Dami sa delivery na ito", "Quantity in this delivery"), "1", { inputmode: "decimal" }) : i("pf-open", "Stock on hand now", "0", { inputmode: "decimal" })),
+        ),
       h("div", { class: "pills" }, h("button", { class: "btn primary", type: "submit" }, p ? "Save changes" : newToStockIn ? L("Idagdag sa stock-in", "Add to stock-in") : "Add product"), h("button", { class: "btn", type: "button", onclick: () => { const back = !p && newToStockIn; newToStockIn = false; back ? go("products", "stockin") : go("products", p ? "p-" + p.id : null); } }, "Cancel")));
     return h("div", { class: "view" }, !p && newToStockIn ? h("button", { class: "btn sm", style: "justify-self:start", onclick: () => { newToStockIn = false; go("products", "stockin"); } }, "‹ Stock in") : null,
       h("h1", { text: p ? "Edit product" : newToStockIn ? L("Bagong produkto sa stock-in", "New product for this stock-in") : "Add product" }),
@@ -5525,6 +5536,38 @@ ${catalog}`;
     } }, "Add product and include it");
     openDialog("New product from receipt", h("div", { class: "grid" }, h("div", { class: "muted small", text: `Receipt says: ${u.description}` }), h("label", { class: "f" }, "Product name", name), h("label", { class: "f" }, "Counted in", unit), h("label", { class: "f" }, "Selling price ₱", price), btn));
   }
+  /** Stock-in by barcode: each scan of a product is +1 pc on its delivery line (10 scans = 10 pcs). An unknown code asks
+   *  which product it is, or opens a new product that lands on this delivery with the scanned count. */
+  function stockAddProduct(p, n = 1) {
+    const ex = stockLines.find((l) => l.productId === p.id);
+    if (ex) ex.qty = String((Number(ex.qty) || 0) + n); else stockLines.push({ productId: p.id, qty: String(n), cost: ((p.cost || 0) / 100).toFixed(2) });
+    return ex ? Number(ex.qty) : n;
+  }
+  async function stockAddCodes(codes) {
+    const counts = new Map();
+    for (const c of codes) { const k = String(c || "").trim().slice(0, 128); if (k) counts.set(k, (counts.get(k) || 0) + 1); }
+    let known = 0, last = null;
+    for (const [c, n] of counts) { const p = byBarcode(c); if (p) { known += n; last = { p, q: stockAddProduct(p, n) }; } }
+    if (known) { scanBeep(true); toast(counts.size === 1 && last ? `+${known} ${last.p.name} · ${qtyFmt(last.q)} ${L("sa delivery", "in this delivery")}` : L(`${known} na-scan · nasa delivery na`, `${known} scanned · added to this delivery`)); render(); }
+    for (const [c, n] of counts) {
+      if (byBarcode(c)) continue;
+      if (view !== "products" || sub !== "stockin") break; // they went on to fill in a new product: the rest can be scanned after
+      await new Promise((r) => { stockNewQty = n; unknownBarcode(c, (np) => { stockAddProduct(np, n); render(); }, { stockIn: true }); dlg.addEventListener("close", r, { once: true }); });
+    }
+  }
+  async function stockScan() {
+    const title = L("I-scan ang delivery", "Scan the delivery");
+    const code = liveCameraAllowed() ? await liveScan(title, { batch: true }) : await externalScan(title);
+    if (code === "__type__" || code === "__photo__") { const c = await scanBarcode({ ask: true, title, note: code === "__photo__" ? pickerStuckMsg(true) : "" }); if (c) stockAddCodes([c]); return; }
+    if (Array.isArray(code)) return stockAddCodes(code);
+    if (code) stockAddCodes([code]);
+  }
+  function stockTyped(inp) {
+    const v = inp.value.replace(/\s+/g, "");
+    if (!v) { inp.focus(); return toast(L("I-type ang numero sa ilalim ng barcode", "Type the number under the barcode")); }
+    const bad = codeIssue(v); if (bad) { scanBeep(false); return toast(bad); }
+    inp.value = ""; stockAddCodes([v]);
+  }
   function stockIn() {
     const prods = activeProducts();
     const pick = h("select", { id: "siPick", onchange: (e) => { const p = productById(e.target.value); if (p && !stockLines.find((l) => l.productId === p.id)) stockLines.push({ productId: p.id, qty: "1", cost: (p.cost / 100).toFixed(2) }); e.target.value = ""; render(); } },
@@ -5544,12 +5587,21 @@ ${catalog}`;
           h("span", { class: "grow", text: `${u.description} · ${qtyFmt(u.qty)}${u.cost != null ? " × ₱" + u.cost.toFixed(2) : ""}` }),
           h("button", { class: "btn sm", onclick: () => addUnmatched(u) }, "Add product"),
           h("button", { class: "btn sm", onclick: () => { si.unmatched = si.unmatched.filter((x) => x.key !== u.key); render(); } }, "Skip")))) : null,
+        h("button", { class: "btn primary", id: "siScan", type: "button", onclick: stockScan }, svgIcon(IC.scan), L("I-scan ang barcode — bawat scan +1 pc", "Scan barcodes — each scan +1 pc")),
+        h("div", { style: "display:flex;gap:8px" }, h("input", { type: "text", inputmode: "numeric", autocomplete: "off", id: "siCode", maxlength: 48, style: "flex:1;min-width:0", placeholder: L("O i-type ang barcode", "Or type the barcode"), "aria-label": L("I-type ang barcode", "Type the barcode"), onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); stockTyped(e.target); } } }),
+          h("button", { class: "btn", id: "siCodeAdd", type: "button", onclick: () => stockTyped(document.getElementById("siCode")) }, L("+ Idagdag", "+ Add"))),
         h("div", { style: "display:flex;gap:8px" }, h("div", { style: "flex:1;min-width:0;display:grid" }, pick), newBtn),
         stockLines.length ? h("ul", { class: "list" }, stockLines.map((l) => { const p = productById(l.productId); return h("li", { style: "flex-wrap:wrap" },
-          h("span", { class: "grow trunc", style: "font-weight:600" }, p?.name || "?", l.fromChecklist ? h("span", { class: "muted small", style: "display:block;font-weight:400", text: L("Mula sa listahan ng bibilhin", "From the restock checklist") }) : null, l.fromReceipt ? h("span", { class: "muted small", style: "display:block;font-weight:400", text: "Receipt: " + l.fromReceipt }) : null),
-          h("label", { class: "f", style: "width:96px" }, "Qty", h("input", { type: "text", inputmode: "decimal", id: "siq-" + l.productId, value: l.qty, oninput: (e) => { l.qty = e.target.value; render(); } })),
+          h("span", { class: "grow", style: "font-weight:600;flex-basis:100%;overflow-wrap:anywhere" }, p?.name || "?", l.fromChecklist ? h("span", { class: "muted small", style: "display:block;font-weight:400", text: L("Mula sa listahan ng bibilhin", "From the restock checklist") }) : null, l.fromReceipt ? h("span", { class: "muted small", style: "display:block;font-weight:400", text: "Receipt: " + l.fromReceipt }) : null),
+          h("div", { style: "display:flex;gap:4px;align-items:flex-end" },
+            h("button", { class: "btn sm", type: "button", id: "sim-" + l.productId, "aria-label": L("Bawasan ng 1", "One less"), onclick: () => { const q = (Number(l.qty) || 0) - 1; if (q > 0) l.qty = String(q); else stockLines.splice(stockLines.indexOf(l), 1); render(); } }, "−"),
+            h("label", { class: "f", style: "width:72px" }, L("Pcs", "Pcs"), h("input", { type: "text", inputmode: "decimal", id: "siq-" + l.productId, value: l.qty, oninput: (e) => { l.qty = e.target.value; render(); } })),
+            h("button", { class: "btn sm", type: "button", id: "sip-" + l.productId, "aria-label": L("Dagdagan ng 1", "One more"), onclick: () => { l.qty = String((Number(l.qty) || 0) + 1); render(); } }, "+"),
+            h("button", { class: "btn sm", type: "button", id: "sit-" + l.productId, onclick: () => { l.qty = String((Number(l.qty) || 0) + 10); render(); } }, "+10")),
           h("label", { class: "f", style: "width:110px" }, "Unit cost ₱", h("input", { type: "text", inputmode: "decimal", id: "sic-" + l.productId, value: l.cost, oninput: (e) => { l.cost = e.target.value; render(); } })),
-          h("button", { class: "btn sm danger", "aria-label": "Remove", onclick: () => { stockLines.splice(stockLines.indexOf(l), 1); render(); } }, "×")); })) : h("div", { class: "empty", text: "Add the products in this delivery." }),
+          h("div", { style: "display:flex;gap:6px;align-items:flex-end" },
+            h("button", { class: "btn sm", type: "button", id: "sie-" + l.productId, onclick: () => stockEditLine(l) }, L("✎ Ayusin", "✎ Edit")),
+            h("button", { class: "btn sm danger", type: "button", id: "sid-" + l.productId, "aria-label": L("Burahin", "Delete") + " " + (p?.name || ""), onclick: () => { stockLines.splice(stockLines.indexOf(l), 1); toast(L(`Binura: ${p?.name || "?"}`, `Deleted: ${p?.name || "?"}`)); render(); } }, L("🗑 Burahin", "🗑 Delete")))); })) : h("div", { class: "empty", text: L("Mag-scan o pumili ng produkto para sa delivery na ito.", "Scan or pick the products in this delivery.") }),
         h("div", { class: "total" }, h("span", { class: "muted", text: "Total cost" }), h("span", { class: "v num", style: "font-size:1.4rem", text: peso(total) })),
         h("div", { class: "grid", style: "gap:6px" }, h("div", { class: "small", style: "font-weight:600", text: "Paid with · Pinambayad" }),
           h("div", { class: "cats", role: "radiogroup", "aria-label": "Paid with", style: "flex-wrap:wrap" }, [["cash", "Cash from drawer"], ["gcash", "E-wallet"], ["later", "Pay later (supplier credit)"], ["none", "Personal money / not tracked"]].map(([k, l]) =>
@@ -5573,7 +5625,30 @@ ${catalog}`;
             const wasOrder = si.orderId;
             toast(wasOrder ? L("Natanggap ang order — nadagdag ang stock", "Order received — stock added") : `Stock-in saved: ${stockLines.length} item(s)`); stockLines.length = 0; Object.assign(si, { supplier: "", ref: "", unmatched: [], note: "", orderId: null }); go("products", wasOrder ? "orders" : null);
           } catch (err) { e.target.disabled = false; toast("Could not save: " + (err?.code || "try again")); }
-        } }, "Confirm stock-in")));
+        } }, "Confirm stock-in"),
+        stockLines.length || si.supplier || si.ref || si.unmatched.length ? h("button", { class: "btn", id: "siCancel", type: "button", onclick: stockCancel }, L("Kanselahin ang stock-in", "Cancel stock-in")) : null));
+  }
+  /** Edit one delivery line: pcs and unit cost (nothing is saved until Confirm). */
+  function stockEditLine(l) {
+    const p = productById(l.productId);
+    const q = h("input", { type: "text", inputmode: "decimal", id: "seQty", value: l.qty }), c = h("input", { type: "text", inputmode: "decimal", id: "seCost", value: l.cost });
+    const save = () => { if (!(Number(q.value) > 0)) return toast(L("Ilagay ang dami (higit sa 0)", "Enter how many (more than 0)")); if (toCentavos(c.value) == null) return toast(L("Ilagay ang puhunan bawat isa", "Enter the cost per piece"));
+      l.qty = q.value.trim(); l.cost = c.value.trim(); dlg.close(); render(); };
+    q.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); }); c.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); });
+    openDialog(L("Ayusin: ", "Edit: ") + (p?.name || "?"), h("div", { class: "grid" },
+      h("label", { class: "f" }, L("Dami (pcs)", "How many (pcs)"), q), h("label", { class: "f" }, L("Puhunan bawat isa ₱", "Cost per piece ₱"), c),
+      h("button", { class: "btn primary big", id: "seSave", onclick: save }, L("I-save", "Save")),
+      h("button", { class: "btn danger", id: "seDel", onclick: () => { stockLines.splice(stockLines.indexOf(l), 1); dlg.close(); render(); } }, L("🗑 Burahin sa delivery", "🗑 Delete from this delivery")),
+      h("button", { class: "btn", onclick: () => dlg.close() }, L("Kanselahin", "Cancel"))));
+    setTimeout(() => q.select(), 50);
+  }
+  /** Cancel the whole stock-in: nothing was saved yet, so this only clears the list (after a check). */
+  function stockCancel() {
+    const n = stockLines.length;
+    openDialog(L("Kanselahin ang stock-in?", "Cancel this stock-in?"), h("div", { class: "grid" },
+      h("p", { style: "margin:0", text: L(`Mabubura ang ${n} linya sa listahang ito. Walang stock na nagalaw — hindi pa ito na-save.`, `The ${n} line(s) on this list are cleared. No stock changes — nothing was saved yet.`) }),
+      h("button", { class: "btn danger big", id: "siCancelYes", onclick: () => { const wasOrder = si.orderId; stockLines.length = 0; Object.assign(si, { supplier: "", ref: "", unmatched: [], note: "", orderId: null }); dlg.close(); toast(L("Kinansela ang stock-in", "Stock-in cancelled")); go("products", wasOrder ? "orders" : null); } }, L("Oo, kanselahin", "Yes, cancel it")),
+      h("button", { class: "btn", onclick: () => dlg.close() }, L("Bumalik", "Go back"))));
   }
 
 

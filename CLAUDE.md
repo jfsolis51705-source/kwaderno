@@ -1,0 +1,69 @@
+@AGENTS.md
+
+# KELSON / KWADERNO: working rules
+
+## What is where
+
+- `src/`, `drizzle/`, `backend/`: the Next.js merchant app with a Postgres backend (see README). Follow AGENTS.md.
+- `demo/kwaderno-mvp.html`: the **single-file KELSON app** (store app, chat, reports, scanner engines). It is the
+  master copy of the scanner engines:
+  - `<script id="kwLogbook">`: logbook reading engine;
+  - `<script id="kwPen">`: KELSON Pen.
+- **gh-pages branch** = the scanner site and the offline app:
+  - `index.html`, `app.js`: scanner screens and barcode;
+  - `logbook.js`, `pen.js`: copies of the two engines;
+  - `sw.js`: offline cache;
+  - `vendor/tesseract/`, `vendor/hw/`: reader files;
+  - `app/`: offline app build.
+- `scripts/offline-edition/`: builds `app/` (`build.py`), plus `shim.js` (phone bridges, e.g. native text-to-speech).
+- `android-app/`: the APK wrapper (`build.sh`, `MainActivity.java`).
+- `scripts/scanner/`: scanner tools (`sync.py`, `make-sheets.py`, `sheettest.js`, `pagetest.js`).
+- `scripts/mvptest/harness/`: daily headless test suites for the app.
+- `.claude/skills/kelson-scanner/SKILL.md`: **read it before touching the scanner.** It has the full pipeline,
+  the thresholds and how to debug.
+
+## Product rules (always)
+
+- The repo is **public**: no real store names, owners, phone numbers, GPS, survey photos, or photos of people's
+  handwriting. No secrets or API keys anywhere. Keep personal emails out of code.
+- Owner and personal data are owner-only. Customer names are never shared.
+- Follow Philippine and Indonesian law (data privacy, consumer and lending rules).
+- User-visible text: say "KELSON" / "KELSON AI". Don't name the AI vendor behind it, and no fintech brand names.
+  No brand impersonation.
+- Free tools only, no AGPL. Pin exact versions and keep each LICENSE beside vendored files.
+- Don't overclaim: anything not built yet is labelled "Next".
+- Don't commit build artifacts to the main branch. The gh-pages branch *is* the build output, and only ships what
+  the site needs.
+
+## Scanner rules (logbook and handwriting)
+
+- **Offline and on-device only.** No online AI, OCR or vision API in the reading pipeline. Network use is limited to
+  one-time downloads of pinned reader files (Tesseract from the site; TrOCR library from the site and model from
+  huggingface.co at the pinned `HW_REV`). After that it must work in airplane mode.
+- **Keep the stages separate.** One concern per function; pass data forward and don't reach back:
+  1. image cleanup (`cleanPage`): pictures only, no OCR;
+  2. text reading (`reader`/`readGroups` Tesseract, `hwReader`/`hwLines` TrOCR): candidate lines only;
+  3. KELSON Pen (`kwPen.*`): letter and digit shapes from the writer's own sample;
+  4. parsing and product matching (`parseLine`, `match`, `assignPage`, `gs1*`): picks products, never reads pixels;
+  5. review UI (`textStep` = "Check the words", `review` = "Check the lines"): the person decides.
+- A reader **adds candidate lines** (e.g. `hw2: true`). It never overwrites another reader's text or the
+  person's edits.
+- **Nothing is saved without the person's check.** Both review steps stay, and sample sheets are saved only after
+  a confirm.
+- The handwriting reader is opt-in (≈90 MB, button on the scanner camera screen), skipped for printed pages and in
+  the headless app engine.
+- **Edit the engines only in `demo/kwaderno-mvp.html`**, then run `python3 scripts/scanner/sync.py <gh-pages dir>`,
+  then bump `CACHE` in gh-pages `sw.js`. Never hand-edit `logbook.js`/`pen.js`: they would drift apart.
+- Change a confidence threshold only with a before/after test run, and report the numbers.
+- Speed matters on cheap phones: say how long a change makes a page read (e.g. TrOCR ≈27 s vs ≈12 s per page).
+
+## Testing
+
+- Scanner (after `sync.py`; set `PW_CHROMIUM` if the repo's Playwright can't find its browser):
+  - `python3 scripts/scanner/make-sheets.py /tmp/sheets`
+  - `node scripts/scanner/sheettest.js <site> /tmp/sheets/syn_pairs.jpg=52 /tmp/sheets/syn_lower.jpg=26`
+  - `HW_MODELS=<local model dir> node scripts/scanner/pagetest.js <site> on|off <photo>`: compare `on` and `off`.
+- App: `scripts/mvptest/harness/run.sh` (one line per suite: pass, fail, error or timeout). Next.js:
+  `npm test`, `npm run lint`, `npm run typecheck`.
+- Real photos used for testing stay in a private folder outside the repo.
+- Report results as they are: say which tests ran, what failed, and what wasn't run.

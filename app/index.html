@@ -6179,7 +6179,15 @@ ${catalog}`;
   // a phone voice for each language: its own first; for Tagalog and Indonesian a Spanish voice reads the spelling far better than an English one
   const VOICE_CHAIN = { tl: [/^(fil|tl)/i, /^id/i, /^ms/i, /^es/i, /^en/i], id: [/^id/i, /^ms/i, /^es/i, /^en/i], en: [/^en/i] };
   // split a reply into clause-sized pieces (≤ ~110 letters) so speaking starts fast and stops cleanly between clauses
-  function zClauses(t) { const out = []; for (const sen of String(t).split(/(?<=[.!?…])\s+|\n+/)) { let cur = ""; for (const c of sen.split(/(?<=[,;:])\s+/)) { if (cur && (cur + " " + c).length > 110) { out.push(cur); cur = c; } else cur = cur ? cur + " " + c : c; } if (cur.trim()) out.push(cur.trim()); } return out.filter((x) => /[\p{L}\p{N}]/u.test(x)); }
+  // Speech pieces. The phone's own voice (Android app) reads the whole reply in one go, so it flows naturally.
+  // A browser voice can stop after ~15 s, so it gets whole sentences joined up to ~220 characters; only a very long
+  // sentence is split, at a comma.
+  function zClauses(t) { const txt = String(t).replace(/\s+/g, " ").trim(); if (!txt) return [];
+    if (window.KelsonTTS) return [txt];
+    const out = []; let cur = "";
+    const add = (x) => { if (cur && (cur + " " + x).length > 220) { out.push(cur); cur = x; } else cur = cur ? cur + " " + x : x; };
+    for (const sen of txt.split(/(?<=[.!?…])\s+/)) { if (sen.length <= 220) { add(sen); continue; } for (const c of sen.split(/(?<=[,;:])\s+/)) add(c); }
+    if (cur) out.push(cur); return out.filter((x) => /[\p{L}\p{N}]/u.test(x)); }
   // barge-in: the moment the owner types or taps the mic, the helper stops talking
   function bargeIn() { ttsTok++; try { stopClip(); } catch { /* fine */ } try { if ("speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending)) (ttsTok++, speechSynthesis.cancel()); } catch { /* fine */ } }
   // Tagalog/Indonesian text → its English twin, piece by piece (longest first). null if a part has no twin.

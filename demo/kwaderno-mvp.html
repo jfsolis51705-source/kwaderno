@@ -79,6 +79,7 @@ html.admin-mode .mb-orb { display: none }
 :root.tech .btn.primary{box-shadow:0 0 14px #19f0ff66;text-shadow:none}
 :root.tech nav#bottom{background:#06101af2;border-top:1px solid #19f0ff33}
 :root.tech h1,:root.tech h2{text-shadow:0 0 18px #19f0ff33}
+.kgflash{position:fixed;inset:0;z-index:69;background:#fff;pointer-events:none;animation:kgFlash .35s ease-out forwards}@keyframes kgFlash{from{opacity:.75}to{opacity:0}}
 .kgpop{position:fixed;inset:auto 0 calc(118px + env(safe-area-inset-bottom,0px));z-index:70;display:grid;justify-items:center;padding:0 12px;pointer-events:none}
 .kgcard{pointer-events:auto;width:min(420px,100%);background:#fff;color:#142;border-radius:18px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.5),0 0 0 3px #19c37d;animation:kgIn .32s cubic-bezier(.2,.9,.25,1.15) both;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 @keyframes kgIn{from{transform:translateY(40px) scale(.96);opacity:0}}
@@ -1761,17 +1762,20 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       let done = false; const finish = (v) => { if (done) return; done = true; scanWait = null; if (dlg.open && dlg.contains(box)) dlg.close(); resolve(v); };
       const mode = view === "sell" ? "sell" : "stock";
       const url = SCANNER_URL() + "?kw=1&return=" + encodeURIComponent(APP_URL + "#scan-" + mode + "-");
-      const open = () => { try { window.open(url, "kwscanner"); } catch { /* blocked: the button below opens it */ } };
       const typed = h("input", { type: "text", inputmode: "numeric", autocomplete: "off", id: "xsTyped", placeholder: L("hal. 4800016644290", "e.g. 4800016644290"), maxlength: 48 });
       const msg = h("div", { class: "small", role: "status" });
       const use = () => { const v = typed.value.replace(/\s+/g, ""); if (!v) return; const bad = codeIssue(v); if (bad) { scanBeep(false); msg.style.color = "var(--bad)"; msg.textContent = bad; return; } scanBeep(true); finish(v); };
       typed.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); use(); } });
       let handing = false;
-      // one button: the live scanner (auto-capture, beep, grocery pop-up); the code comes back here by itself
-      const scanBtn = h("a", { class: "btn primary big", id: "xsOpen", href: url, target: "kwscanner", rel: "opener" }, svgIcon(IC.scan), L("I-SCAN ANG BARCODE", "TAKE A SCAN OF THE BARCODE"));
+      // one button, inside KELSON (no other page): the phone camera takes the barcode, KELSON reads it here and shows the pop-up
+      const shot = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true, id: "xsShot", onchange: async () => {
+        const f = shot.files?.[0]; shot.value = ""; if (!f) return; handing = true;
+        await new Promise((r) => { if (!dlg.open) return r(); dlg.addEventListener("close", () => setTimeout(r, 0), { once: true }); dlg.close(); }); handing = false;
+        const c = await scanBarcode({ file: f, title }); finish(c || null); } });
+      const scanBtn = h("button", { type: "button", class: "btn primary big", id: "xsScan", onclick: () => shot.click() }, svgIcon(IC.scan), L("I-SCAN ANG BARCODE", "TAKE A SCAN OF THE BARCODE"));
       const box = h("div", { class: "grid", id: "xsWait" },
-        h("p", { style: "margin:0", text: L("Pindutin at itapat ang camera sa barcode — kusa itong babasa at babalik dito ang numero.", "Tap and point the camera at the barcode — it reads by itself and the number comes back here.") }),
-        scanBtn,
+        h("p", { style: "margin:0", text: L("Pindutin, itapat ang camera sa barcode at pindutin ulit — dito mismo sa KELSON ito binabasa.", "Tap, point the camera at the barcode and tap again — KELSON reads it right here.") }),
+        scanBtn, shot,
         h("label", { class: "f" }, L("O i-type ang numero", "Or type the number"), typed), h("button", { class: "btn", onclick: use }, L("Gamitin ang numerong ito", "Use this number")), msg,
         h("p", { class: "muted small", style: "margin:0", text: L("Gumagana rin ang Bluetooth/USB scanner — i-scan lang.", "A Bluetooth/USB barcode scanner works too — just scan.") }),
         h("button", { class: "btn", onclick: () => finish(null) }, L("Kanselahin", "Cancel")));
@@ -4794,7 +4798,10 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   // ---------- SELL ----------
   const inSale = (p) => Number(cart.lines.find((l) => l.productId === p.id)?.qty || 0); // how many of this product are in the open sale
   // ---------- grocery-style pop-up for every scan into a sale: photo, name, price, ×qty, subtotal, sale total ----------
-  let scanPopT = 0;
+  let scanPopT = 0, popAC = null, goCheckout = null; // goCheckout: set by the Sell screen
+  /** The clean beep of a modern checkout scanner. */
+  function scanChime() { popAC = popAC || new (window.AudioContext || window.webkitAudioContext)(); if (popAC.state === "suspended") popAC.resume(); const t = popAC.currentTime;
+    for (const [f, v] of [[2730, 0.5], [5460, 0.1]]) { const o = popAC.createOscillator(), g = popAC.createGain(); o.type = "sine"; o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.004); g.gain.setValueAtTime(v, t + 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12); o.connect(g).connect(popAC.destination); o.start(t); o.stop(t + 0.13); } }
   function scanPop(p) {
     const qty = inSale(p), price = (Number(p.price) || 0) / 100, money = (n) => "₱" + n.toFixed(2);
     const total = cart.lines.reduce((a, l) => { const q = Number(l.qty) || 0, pr = activeProducts().find((x) => x.id === l.productId); return a + q * ((Number(pr?.price) || 0) / 100); }, 0);
@@ -4806,10 +4813,13 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       h("div", { class: "kgrow" }, h("div", { class: "kgimg" }, photoUrlOk(u) ? h("img", { src: u, alt: "" }) : h("span", { text: ini })),
         h("div", {}, h("div", { class: "kgname", text: p.name }), h("div", { class: "kgcode", text: (p.barcodes || [])[0] || "" })), h("div", { class: "kgqty", text: "×" + qty })),
       h("div", { class: "kgprice" }, h("span", { text: money(price) }), h("small", { text: qty > 1 ? `${qty} × ${money(price)} = ${money(qty * price)}` : "" })),
-      h("div", { class: "kgrcpt", text: `${items} item${items === 1 ? "" : "s"} · TOTAL ${money(total)}` }));
+      h("div", { class: "kgrcpt", text: `${items} item${items === 1 ? "" : "s"} · TOTAL ${money(total)} · ${L("pupunta sa bayaran…", "going to checkout…")}` }));
     const wrap = h("div", { class: "kgpop", id: "kwPop" }, card); document.body.append(wrap);
-    try { navigator.vibrate?.(60); } catch { /* no vibration */ }
-    clearTimeout(scanPopT); scanPopT = setTimeout(() => wrap.remove(), 1800);
+    try { navigator.vibrate?.([70, 40, 50]); } catch { /* no vibration */ }
+    try { scanChime(); } catch { /* no sound */ }
+    { const fl = h("div", { class: "kgflash" }); document.body.append(fl); setTimeout(() => fl.remove(), 400); }
+    // then straight to the checkout with the scanned item(s)
+    clearTimeout(scanPopT); scanPopT = setTimeout(() => { wrap.remove(); if (view === "sell" && !dlg.open && cart.lines.length && goCheckout) { try { goCheckout(); } catch { /* stay on Sell */ } } }, 1800);
   }
   function addToCart(p) {
     const i = cart.lines.findIndex((l) => l.productId === p.id);
@@ -4923,7 +4933,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       h("button", { class: "btn" + (storeCfg().tabs ? " primary" : ""), onclick: tabsDialog }, "🧾 " + L(`Bills (${openTabs().length})`, `Bills (${openTabs().length})`)),
       h("button", { class: "btn", onclick: () => go("products", "new") }, svgIcon(IC.add), "Product")];
     const onScan = (code) => { const hit = byBarcode(code); if (hit) { addToCart(hit); scanPop(hit); render(); } else unknownBarcode(code, (np) => { addToCart(np); scanPop(np); }); };
-    const openCart = () => openDialog("Current sale", checkoutDialog());
+    const openCart = () => openDialog("Current sale", checkoutDialog()); goCheckout = openCart;
     const searchBox = () => h("input", { type: "search", id: "sellSearch", placeholder: L("Hanapin o i-type ang barcode", "Search product or type barcode"), value: search, "aria-label": "Search products",
       oninput: (e) => { search = e.target.value; render(); }, onkeydown: sellSearchKey });
     function sellSearchKey(e) { if (e.key === "Enter") { e.preventDefault(); /* a scanner's Enter must not also press a button in the dialog it opens */ const code = search.trim(); const hit = byBarcode(code) || (shown.length === 1 ? shown[0] : null); if (hit) { scanBeep(true); addToCart(hit); search = ""; scanPop(hit); render(); } else if (code && /^\d{6,}$/.test(code)) { search = ""; unknownBarcode(code, (np) => { addToCart(np); scanPop(np); }); } else if (code) toast("No product with that name"); } }

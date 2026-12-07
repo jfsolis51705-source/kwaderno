@@ -48,7 +48,11 @@
   Rules: a one-time notice before the first online read; a Settings switch (`kw-scanai`) that stops every online read;
   no photo kept; the study note (`store/scanstudy`, owner only) keeps both readings, the confirmed products, each
   reader's score and KELSON AI's reading ideas, so the offline reader can learn to match it. Both review steps stay.
-  The APK, the offline edition and the scanner site stay fully offline.
+  The scanner site stays fully offline. The APK and the offline edition stay fully offline **unless the owner saves their
+  own online reading key** in Settings ("KELSON AI online reading", `onlineKeyCard`; owner's decision): then `shim.js`
+  offers `sample` through that key (key kept in the phone's IndexedDB `keys` store, never synced or in code; photos
+  shrunk to ~1600 px; no photo kept). Off by default; removing the key turns it off. The card warns that a free key's
+  uploads may be used by the service, so real stores need a paid key. Test: `scripts/offline-edition/onlinetest.js`.
 - **Keep the stages separate.** One concern per function; pass data forward and don't reach back:
   1. image cleanup (`cleanPage`): pictures only, no OCR;
   2. text reading (`reader`/`readGroups` Tesseract, `hwReader`/`hwLines` TrOCR, `aiRead`/`aiPlace` KELSON AI on the

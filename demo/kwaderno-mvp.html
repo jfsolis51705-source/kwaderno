@@ -2245,7 +2245,32 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "scanAiOn", checked: scanAiPref() === "on", onchange: (e) => { try { localStorage.setItem("kw-scanai", e.target.checked ? "on" : "off"); } catch { /* fine */ } render(); } }), L("Gamitin ang KELSON AI sa pagbasa ng scan (online)", "Use KELSON AI to read scans (online)")),
       box);
   }
-  const claudeError = (e) => ({ not_granted: "You didn't allow KELSON AI for this page.", rate_limited: "Too many requests right now — try again in a minute.", image_rejected: "That photo couldn't be read. Try a clearer one.", invalid_json: "The KELSON AI answer couldn't be read. Try again.", unavailable: "KELSON AI isn't available here.", images_unavailable: "Photo reading isn't available here." })[e?.code] || "Something went wrong. Try again.";
+  // KELSON AI online reading on the phone app (offline edition / APK only): off until the owner saves their own key.
+  // The key is kept in the phone's app storage by shim.js; this card can save, test or remove it, never read it back.
+  function onlineKeyCard() {
+    const K = window.kwOnlineKey; if (!K) return null;
+    const msg = h("div", { class: "small", id: "okMsg", role: "status" }), body = h("div", { class: "grid", id: "okBody" });
+    const say = (t, bad) => { msg.textContent = t; msg.style.color = bad ? "var(--bad, #b3261e)" : ""; };
+    const draw = async () => { const has = await K.has().catch(() => false);
+      body.replaceChildren(has
+        ? h("div", { class: "grid" }, h("div", { class: "small", id: "okState", text: L("✅ Naka-on: KELSON AI ang babasa ng resibo at logbook kapag may internet. Wala o mahina ang signal: ang phone mo ang babasa.", "✅ On: KELSON AI reads receipts and logbook pages when there's internet. No signal: your phone reads them.") }),
+            h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
+              h("button", { class: "btn sm", id: "okTest", onclick: async () => { say(L("Sinusubukan…", "Testing…")); try { await K.test(); say(L("Gumagana ✅", "Works ✅")); } catch (e) { say(claudeError(e), true); } } }, L("Subukan", "Test")),
+              h("button", { class: "btn sm", id: "okRemove", onclick: async () => { await K.remove(); say(L("Tinanggal ang key. Phone na lang ang babasa.", "Key removed. Your phone reads on its own now.")); draw(); } }, L("Tanggalin ang key", "Remove key"))))
+        : h("div", { class: "grid" },
+            h("input", { type: "password", id: "okKey", autocomplete: "off", spellcheck: "false", placeholder: L("I-paste ang key dito", "Paste the key here"), "aria-label": L("Key", "Key") }),
+            h("details", { class: "small" }, h("summary", { text: L("Iba pang setting", "More settings") }),
+              h("label", { class: "small" }, L("Pangalan ng reader (model)", "Reader name (model)"), h("input", { id: "okModel", value: K.model(), onchange: (e) => { e.target.value = K.model(e.target.value.trim()); } }))),
+            h("button", { class: "btn sm primary", id: "okSave", onclick: async () => { const el = document.getElementById("okKey"), v = el.value; el.value = ""; say(L("Sinusuri ang key…", "Checking the key…"));
+              try { await K.set(v); try { localStorage.setItem("kw-scanai", "on"); } catch { /* fine */ } say(L("Na-save ✅", "Saved ✅")); draw(); } catch (e) { say(claudeError(e), true); } } }, L("I-save at subukan", "Save and test"))));
+    };
+    draw();
+    return h("div", { class: "card grid", id: "onlineKeyCard" }, h("h2", { text: L("🌐 KELSON AI online na pagbasa", "🌐 KELSON AI online reading") }),
+      h("div", { class: "muted small", text: L("Opsyonal. Kapag may key, ipinapadala online ang litrato ng resibo o logbook para mabasa, at sinusuri mo pa rin bago i-save. Walang litratong itinatago ang KELSON. Ang key ay nasa phone na ito lang.", "Optional. With a key, receipt and logbook photos are sent online to be read, and you still check them before saving. KELSON keeps no photo. The key stays on this phone only.") }),
+      h("div", { class: "small", id: "okWarn", style: "border-left:3px solid #e0a000;padding-left:8px", text: L("⚠️ Libreng key: puwedeng gamitin ng reading service ang mga ipinadala para pagbutihin ang serbisyo nila. Pang-test na litrato lang. Para sa totoong tindahan at pangalan ng suki, gumamit ng bayad na key.", "⚠️ Free key: the reading service may use what you send to improve its services. Test photos only. For a real store and customers' names, use a paid key.") }),
+      body, msg);
+  }
+  const claudeError = (e) => ({ not_granted: "You didn't allow KELSON AI for this page.", rate_limited: "Too many requests right now — try again in a minute.", image_rejected: "That photo couldn't be read. Try a clearer one.", invalid_json: "The KELSON AI answer couldn't be read. Try again.", unavailable: "KELSON AI isn't available here.", images_unavailable: "Photo reading isn't available here.", bad_key: "That key didn't work. Check it and try again.", bad_model: "That reader name wasn't found. Clear it in More settings.", timeout: "It took too long. Check the signal and try again.", refused: "That photo couldn't be read. Try another one." })[e?.code] || "Something went wrong. Try again.";
 
   // ---------- HOME ----------
   // ---------- SMART TIPS: what other stores' combined sales say about this store ----------
@@ -4103,7 +4128,7 @@ ${catalog}`;
         h("div", { class: "muted small", text: L("Birthday (buwan at araw) — nasa phone lang, hindi ipinapadala:", "Birthday (month and day) — kept on this phone, never sent:") }), bp.el,
         h("button", { class: "btn", id: "zBdSave", onclick: async () => { const md = bp.value(); if (!zodiacOf(md)) return toast(L("Piliin ang buwan at araw", "Pick the month and day")); try { await write("store/profile", { ...S.store, birthMD: md }); S.store = { ...S.store, birthMD: md }; zChat.length = 0; toast(L(`Ang helper mo ay si ${zodiacOf(md)[0]}`, `Your helper is ${zodiacOf(md)[0]}`)); lastRoute = ""; render(); } catch { toast(L("Hindi na-save", "Could not save")); } } }, L("I-save ang birthday", "Save birthday"))); })(),
       handCard(),
-      phoneAiCard(), scanStudyCard(), bubbleCard(),
+      phoneAiCard(), onlineKeyCard(), scanStudyCard(), bubbleCard(),
       h("div", { class: "card grid", id: "boostCard" }, h("h2", { text: L("Teknolohiya ng phone na ito · Mobius Boost", "This phone's technology · Mobius Boost") }),
         h("div", { class: "pills" }, h("b", { class: "pill", text: { high: L("Advanced na teknolohiya", "Advanced technology"), mid: L("Standard na teknolohiya", "Standard technology"), light: L("Basic na teknolohiya", "Basic technology") }[DEV.tier] }),
           h("span", { class: "muted small", text: `${DEV.cores} ${L("core", "cores")} · ${DEV.mem >= 8 ? "8+" : DEV.mem} GB · ${DEV.gl ? L("may graphics chip", "graphics chip on") : L("walang graphics chip", "no graphics chip")}${DEV.saver ? L(" · data saver", " · data saver") : ""}` })),

@@ -4201,28 +4201,58 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
 
 
   // ---------- BRANCHES: one owner, several stores; switch between them and see them all together ----------
-  function switchBranch(id, ok) {
+  function switchBranch(id, ok, dest) {
     const key = lockKey(id);
-    if (!ok && lockOf(key) && !isUnlocked(key)) return askUnlock([key, "owner"], L(`PIN ng ${branchName(id)}`, `PIN for ${branchName(id)}`), () => switchBranch(id, true));
+    if (!ok && lockOf(key) && !isUnlocked(key)) return askUnlock([key, "owner"], L(`PIN ng ${branchName(id)}`, `PIN for ${branchName(id)}`), () => switchBranch(id, true, dest));
     S.branch = id || ""; try { localStorage.setItem("kw-branch:" + (S.me || "owner"), S.branch); } catch { /* ignore */ }
     Object.assign(cart, { lines: [], tabId: "", tabLabel: "", disc: { type: "none" } }); askState.res = null;
-    subscribeStore(); go("home");
+    subscribeStore(); go(dest || "home");
     toast(L(`Lumipat sa ${branchName(S.branch)}`, `Switched to ${branchName(S.branch)}`));
   }
   const branchName = (id) => (!id ? S.branchSum?.main?.name || L("Pangunahing tindahan", "Main store") : S.branches.find((x) => x.id === id)?.name || id);
+  /** Why a new PIN can't be used, or "" when it's fine. */
+  function pinProblem(a, b) {
+    if (!/^\d{4,6}$/.test(a)) return L("4–6 na numero ang PIN", "The PIN must be 4–6 digits");
+    if (a !== b) return L("Hindi magkapareho ang PIN", "The PINs don't match");
+    if (/^(\d)\1+$/.test(a) || "0123456789".includes(a) || "9876543210".includes(a)) return L("Masyadong madaling hulaan ang PIN", "That PIN is too easy to guess");
+    return "";
+  }
+  /** + Branch = a branch account under this owner: its own products, sales, stock and staff, locked with its own PIN
+   *  (and fingerprint on this phone if wanted). Only the owner PIN opens every branch and the all-branch reports. */
   function branchForm() {
+    const pinIn = (id) => h("input", { type: "password", inputmode: "numeric", maxlength: 6, autocomplete: "new-password", class: "pinin", id });
     const name = h("input", { type: "text", id: "brName", maxlength: 60, placeholder: L("hal. Aling Nena — Brgy. San Roque", "e.g. Aling Nena — Brgy. San Roque") }), addr = h("input", { type: "text", id: "brAddr", maxlength: 120 });
-    const btn = h("button", { class: "btn primary big", onclick: async () => {
-      if (!name.value.trim()) return toast(L("Ilagay ang pangalan ng branch", "Enter the branch name"));
+    const bp = pinIn("brPin"), bp2 = pinIn("brPin2"), needOwner = !lockOf("owner"), op = pinIn("brOwnerPin"), op2 = pinIn("brOwnerPin2");
+    const fp = h("input", { type: "checkbox", id: "brFinger" }), fpRow = h("label", { class: "small", hidden: true, style: "display:flex;gap:8px;align-items:center" }, fp, L("Gamitin din ang fingerprint / mukha ng phone na ito para sa branch na ito", "Also unlock this branch with this phone's fingerprint / face"));
+    bioAvailable().then((ok) => { fpRow.hidden = !ok; });
+    const msg = h("div", { class: "small", role: "alert", style: "min-height:1.2em;color:var(--bad)" });
+    const btn = h("button", { class: "btn primary big", id: "brSave", onclick: async () => {
+      msg.textContent = "";
+      if (!name.value.trim()) return (msg.textContent = L("Ilagay ang pangalan ng branch", "Enter the branch name"));
+      const e1 = pinProblem(bp.value, bp2.value); if (e1) return (msg.textContent = L("PIN ng branch: ", "Branch PIN: ") + e1);
+      if (needOwner) { const e2 = pinProblem(op.value, op2.value); if (e2) return (msg.textContent = "Owner PIN: " + e2); if (op.value === bp.value) return (msg.textContent = L("Dapat iba ang owner PIN sa PIN ng branch", "The owner PIN must be different from the branch PIN")); }
+      else if (await matchPin(["owner"], bp.value)) return (msg.textContent = L("Dapat iba ang PIN ng branch sa owner PIN", "The branch PIN must be different from the owner PIN"));
+      const wantFinger = fp.checked && !fpRow.hidden;
       btn.disabled = true; const id = "b" + uid().replace(/-/g, "").slice(0, 8), now = new Date().toISOString();
       try {
-        await saveBranchDoc({ list: [...(S.branches || []), { id, name: name.value.trim(), address: addr.value.trim() || null, createdAt: now }] });
+        if (needOwner) { await setLock("owner", await makeLock(op.value)); markUnlocked("owner"); }
+        await saveBranchDoc({ list: [...(S.branches || []), { id, name: name.value.trim(), address: addr.value.trim() || null, createdAt: now, lock: await makeLock(bp.value) }] });
         await storeDb("branches").doc(S.rootBase + `branches/${id}/store/profile`).set({ name: name.value.trim(), address: addr.value.trim() || null, bizType: S.store.bizType || "retail", vatReg: !!S.store.vatReg, createdAt: now, branchOf: S.me || null });
-        dlg.close(); toast(L("Naidagdag ang branch", "Branch added"));
-      } catch (e) { btn.disabled = false; toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || "")); }
-    } }, L("Idagdag ang branch", "Add branch"));
-    openDialog(L("Bagong branch", "New branch"), h("div", { class: "grid" }, h("label", { class: "f" }, L("Pangalan", "Name"), name), h("label", { class: "f" }, L("Address (opsyonal)", "Address (optional)"), addr), btn,
-      h("p", { class: "muted small", style: "margin:0", text: L("Hiwalay ang paninda, benta, stock, tauhan at attendance ng bawat branch. Ikaw lang ang may access sa lahat.", "Each branch has its own products, sales, stock, staff and attendance. Only you can see all of them.") })));
+        dlg.close(); toast(L("Nagawa ang branch account — may sariling PIN", "Branch account created — locked with its own PIN"));
+        if (wantFinger) { try { await bioRegister(id); toast(L("Naka-on ang fingerprint para sa branch na ito", "Fingerprint is on for this branch")); } catch (e) { toast(bioErr(e) + " " + L("Maaaring i-on mamaya sa Seguridad.", "You can turn it on later in Security.")); } }
+        render();
+      } catch (e) { btn.disabled = false; msg.textContent = L("Hindi na-save: ", "Could not save: ") + (e?.code || ""); }
+    } }, L("Gawin ang branch account", "Create branch account"));
+    openDialog(L("Bagong branch account", "New branch account"), h("div", { class: "grid" },
+      h("label", { class: "f" }, L("Pangalan ng branch", "Branch name"), name), h("label", { class: "f" }, L("Address (opsyonal)", "Address (optional)"), addr),
+      h("div", { class: "note", style: "display:grid;gap:8px;margin:0" }, h("b", { text: L("🔒 PIN ng branch (kailangan)", "🔒 Branch PIN (required)") }),
+        h("span", { class: "small", text: L("Ibigay ito sa tao sa branch. Ang branch lang nila ang makikita nila — hindi ang ibang branch o ang report mo.", "Give this to the people at the branch. They see only their branch — not other branches or your reports.") }),
+        h("label", { class: "f" }, L("PIN (4–6 na numero)", "PIN (4–6 digits)"), bp), h("label", { class: "f" }, L("Ulitin ang PIN", "Repeat the PIN"), bp2), fpRow),
+      needOwner ? h("div", { class: "note", style: "display:grid;gap:8px;margin:0" }, h("b", { text: L("👑 Owner PIN (para sa iyo lang)", "👑 Owner PIN (for you only)") }),
+        h("span", { class: "small", text: L("Bubuksan nito ang lahat ng branch, ang listahang ito at ang report ng lahat. Huwag ibigay sa tauhan.", "It opens every branch, this list and the all-branch reports. Don't give it to staff.") }),
+        h("label", { class: "f" }, "Owner PIN", op), h("label", { class: "f" }, L("Ulitin ang owner PIN", "Repeat the owner PIN"), op2)) : null,
+      msg, btn,
+      h("p", { class: "muted small", style: "margin:0", text: L("Hiwalay ang paninda, benta, stock, tauhan at attendance ng bawat branch. Kasama ang benta nila sa report mo bilang may-ari.", "Each branch has its own products, sales, stock, staff and attendance. Their sales are counted in your owner reports.") })));
     setTimeout(() => name.focus(), 50);
   }
   function viewBranches() {
@@ -4243,13 +4273,16 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
         h("div", { class: "card kpi" }, h("div", { class: "label", text: L("Credit · lahat", "Credit · all") }), h("div", { class: "value num", text: peso(tot("utang")) }))),
       h("div", { class: "card" }, h("div", { class: "table-wrap" }, h("table", {},
         h("thead", {}, h("tr", {}, [L("Branch", "Branch"), L("Ngayon", "Today"), L("7 araw", "7 days"), L("30 araw", "30 days"), L("Paubos", "Low stock"), L("Huling galaw", "Last active"), ""].map((t, i) => h("th", { class: i && i < 5 ? "r" : null, text: t })))),
-        h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, h("div", { style: "font-weight:600", text: r.name }), r.address ? h("div", { class: "muted small", text: r.address }) : null, (S.branch || "") === r.id ? h("span", { class: "chip ok", text: L("bukas ngayon", "open now") }) : null),
+        h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, h("div", { style: "font-weight:600", text: r.name }), r.address ? h("div", { class: "muted small", text: r.address }) : null, (S.branch || "") === r.id ? h("span", { class: "chip ok", text: L("bukas ngayon", "open now") }) : null,
+            h("div", { class: "small", style: "margin-top:4px", "data-lock": r.id || "main" }, lockOf(lockKey(r.id)) ? h("span", { class: "chip ok", text: "🔒 PIN" + (bioId(lockKey(r.id)) ? " · 👆" : "") }) : h("span", { class: "chip low", text: L("⚠ Walang PIN", "⚠ No PIN") }))),
           h("td", { class: "r num", text: r.s ? peso(r.s.today) : "—" }), h("td", { class: "r num", text: r.s ? peso(r.s.d7) : "—" }), h("td", { class: "r num", text: r.s ? peso(r.s.d30) : "—" }), h("td", { class: "r num", text: r.s ? String(r.s.lowStock || 0) : "—" }),
           h("td", { class: "small", text: r.s?.lastActiveAt ? relTime(r.s.lastActiveAt) : L("buksan para ma-update", "open to update") }),
           h("td", {}, h("div", { class: "pills", style: "flex-wrap:nowrap" }, (S.branch || "") === r.id ? null : h("button", { class: "btn sm", onclick: () => switchBranch(r.id) }, (lockOf(lockKey(r.id)) ? "🔒 " : "") + L("Lumipat", "Switch")),
+            h("button", { class: "btn sm", "data-products": r.id || "main", onclick: () => ((S.branch || "") === r.id ? go("products") : switchBranch(r.id, false, "products")) }, L("Paninda", "Products")),
             h("button", { class: "btn sm", "aria-label": L(`PIN ng ${r.name}`, `PIN for ${r.name}`), disabled: lockOf("owner") ? null : true, title: lockOf("owner") ? null : L("Mag-set muna ng owner PIN", "Set the owner PIN first"), onclick: () => pinForm(lockKey(r.id), r.name) }, lockOf(lockKey(r.id)) ? L("Palitan ang PIN", "Change PIN") : L("Lagyan ng PIN", "Add PIN"))))))),
         h("tfoot", {}, h("tr", {}, h("td", { text: L("Kabuuan", "Total") }), h("td", { class: "r num", text: peso(tot("today")) }), h("td", { class: "r num", text: peso(tot("d7")) }), h("td", { class: "r num", text: peso(tot("d30")) }), h("td", { class: "r num", text: String(tot("lowStock")) }), h("td", {}), h("td", {})))))),
       h("p", { class: "muted small", text: L("Naa-update ang bilang ng isang branch tuwing bubuksan ito sa app.", "A branch's figures update whenever that branch is open in the app.") }),
+      S.branches.length && !lockOf("owner") ? h("div", { class: "banner", id: "brNoOwner", style: "border-color:var(--bad)" }, L("⚠ Walang owner PIN: kahit sino sa phone na ito ay makakakita ng lahat ng branch. Mag-set ng owner PIN sa ibaba.", "⚠ No owner PIN: anyone on this phone can see every branch. Set the owner PIN below.")) : null,
       securityCard());
   }
 
@@ -6004,6 +6037,24 @@ ${catalog}`;
       pinPad(["owner"], () => { dlg.close(); repOkUntil = Date.now() + 600000; onOk(); }),
       h("button", { class: "btn", onclick: () => { dlg.close(); forgotPin(); } }, L("Nakalimutan ang PIN?", "Forgot PIN?"))));
   }
+  /** Owner reports include every branch (main store only, behind the owner PIN). A branch never sees the others. */
+  function allBranchCard() {
+    if (S.branch || !(S.branches || []).length) return null;
+    if (!repOpen()) return h("button", { class: "card", id: "repAllLocked", style: "text-align:left;display:grid;gap:4px", onclick: () => ownerGate(() => render()) },
+      h("b", { text: L(`🔒 Lahat ng branch (${S.branches.length + 1})`, `🔒 All branches (${S.branches.length + 1})`) }), h("span", { class: "muted small", text: L("Para sa may-ari lang — ilagay ang owner PIN.", "Owner only — enter the owner PIN.") }));
+    const k = range === 1 ? "today" : range === 7 ? "d7" : "d30", lbl = range === 1 ? L("Ngayon", "Today") : range === 7 ? L("7 araw", "7 days") : L("30 araw", "30 days");
+    const rows = [{ id: "main", name: branchName("") }, ...S.branches.map((x) => ({ id: x.id, name: x.name }))].map((r) => ({ ...r, s: S.branchSum?.[r.id] || null }));
+    const t = (f) => rows.reduce((a, r) => a + (r.s?.[f] || 0), 0);
+    return h("div", { class: "card", id: "repAll" }, h("div", { class: "toolbar", style: "margin-bottom:6px" }, h("h2", { text: L("Lahat ng branch", "All branches") + " · " + lbl, style: "margin-right:auto" }), h("button", { class: "btn sm", onclick: () => go("home", "branches") }, L("Buksan", "Open"))),
+      h("div", { class: "grid kpis" },
+        h("div", { class: "card kpi" }, h("div", { class: "label", text: L("Benta · lahat", "Sales · all") }), h("div", { class: "value num", id: "repAllSales", text: peso(t(k)) })),
+        h("div", { class: "card kpi" }, h("div", { class: "label", text: L("Credit · lahat", "Credit · all") }), h("div", { class: "value num", text: peso(t("utang")) })),
+        h("div", { class: "card kpi" }, h("div", { class: "label", text: L("Paubos · lahat", "Low stock · all") }), h("div", { class: "value num", text: String(t("lowStock")) }))),
+      h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, [L("Branch", "Branch"), lbl, "Credit", L("Paubos", "Low stock")].map((x, i) => h("th", { class: i ? "r" : "", text: x })))),
+        h("tbody", {}, rows.map((r) => h("tr", {}, h("td", { text: r.name }), h("td", { class: "r num", text: r.s ? peso(r.s[k] || 0) : "—" }), h("td", { class: "r num", text: r.s ? peso(r.s.utang || 0) : "—" }), h("td", { class: "r num", text: r.s ? String(r.s.lowStock || 0) : "—" })))),
+        h("tfoot", {}, h("tr", {}, h("td", { text: L("Kabuuan", "Total") }), h("td", { class: "r num", text: peso(t(k)) }), h("td", { class: "r num", text: peso(t("utang")) }), h("td", { class: "r num", text: String(t("lowStock")) }))))),
+      h("p", { class: "muted small", style: "margin:6px 0 0", text: L("Naa-update ang bawat branch tuwing bukas ito sa app.", "Each branch updates whenever it is open in the app.") }));
+  }
   function plCard() {
     const now = new Date(), t = todayKey();
     const startOf = { day: t, week: (() => { const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return dayKey(d.toISOString()); })(), month: t.slice(0, 8) + "01", year: t.slice(0, 5) + "01-01" };
@@ -6076,6 +6127,7 @@ ${catalog}`;
         h("div", { class: "card kpi" }, h("div", { class: "label", text: "Credit given" }), h("div", { class: "value num", text: peso(tot.credit) })),
         h("div", { class: "card kpi" }, h("div", { class: "label", text: "Stock value now" }), h("div", { class: "value num", text: peso(inv.reduce((a, x) => a + Math.max(0, x.q) * (x.p.cost || 0), 0)) }))),
       plCard(),
+      allBranchCard(),
       h("div", { class: "card" }, h("h2", { text: "Daily sales", style: "margin-bottom:6px" }), h("div", { class: "table-wrap" }, h("table", {},
         h("thead", {}, h("tr", {}, ["Date", "Sales", "Cash", "E-wallet", "Credit", "Total", "Profit"].map((x, i) => h("th", { class: i ? "r" : "", text: x })))),
         h("tbody", {}, dayRows.map(([d, r]) => h("tr", {}, h("td", { text: new Date(d + "T00:00").toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" }) }), h("td", { class: "r num", text: r.n }), [r.cash, r.gcash, r.credit, r.total, r.profit].map((v) => h("td", { class: "r num", text: peso(v) }))))),
@@ -6212,7 +6264,7 @@ ${catalog}`;
     { q: "How do I see my profit?", alt: ["kita", "tubo", "report", "laporan"], a: L3("Pindutin ang Reports: benta, kita, gastos at halaga ng stock.", "Tap Reports: sales, gross and net profit, expenses and stock value for today, 7 or 30 days.", "Ketuk Laporan: penjualan, laba kotor dan bersih, pengeluaran dan nilai stok untuk hari ini, 7 atau 30 hari.") },
     { q: "What is running low?", alt: ["paubos", "low stock", "restock", "ano ang bibilhin"], a: L3("Pindutin ang Low stock para sa listahan ng bibilhin at tantiyang gastos.", "Tap Low stock for the restock checklist and the estimated cost.", "Ketuk Stok menipis untuk daftar belanja ulang dan perkiraan biayanya.") },
     { q: "How do I add a bill?", alt: ["bills", "kuryente", "bayarin", "tagihan", "bayar listrik"], a: L3("Pindutin ang Bills at + Add bill. Paaalalahanan ka bago mag-due.", "Tap Bills, then + Add bill. KELSON reminds you before it's due.", "Ketuk Tagihan, lalu + Tambah tagihan. KELSON mengingatkan Anda sebelum jatuh tempo.") },
-    { q: "How do I add a branch?", alt: ["branch", "sangay", "cabang"], a: L3("Pindutin ang Branches at + Branch, ilagay ang pangalan at address.", "Tap Branches, then + Branch, and type the name and address.", "Ketuk Cabang, lalu + Cabang, dan ketik nama serta alamatnya.") },
+    { q: "How do I add a branch?", alt: ["branch", "sangay", "cabang"], a: L3("Pindutin ang Branch at + Branch. Ilagay ang pangalan, address at sariling PIN ng branch (pwede ring fingerprint). Sa unang branch, gagawa ka rin ng owner PIN — ikaw lang ang makakakita ng lahat ng branch at ng report nila.", "Tap Branch, then + Branch. Type the name, the address and the branch's own PIN (fingerprint too, if you like). For the first branch you also set an owner PIN — only you can see every branch and their reports.", "Ketuk Cabang, lalu + Cabang. Ketik nama, alamat dan PIN cabang itu sendiri (bisa juga sidik jari). Untuk cabang pertama, buat juga PIN pemilik — hanya Anda yang bisa melihat semua cabang dan laporannya.") },
     { q: "How do staff clock in?", alt: ["attendance", "fingerprint", "staff", "absen"], a: L3("Sa Attendance, + Staff, tapos fingerprint o mukha, PIN bilang backup. Nasa phone lang ang selfie.", "In Attendance add + Staff; they clock in with fingerprint or face, PIN as backup. Selfies stay on this phone.", "Di Absensi tambah + Staf; mereka absen dengan sidik jari atau wajah, PIN sebagai cadangan. Swafoto tetap di HP ini.") },
     { q: "How do I read my notebook?", alt: ["logbook", "kwaderno", "handwriting", "buku catatan"], a: L3("Pindutin ang Logbook photo at kunan ang pahina. Binabasa ito ng phone mo kahit walang internet.", "Tap Logbook photo and photograph the page. Your phone reads it, even offline. Fix any line, then save.", "Ketuk Foto buku catatan dan foto halamannya. HP Anda membacanya, bahkan tanpa internet. Perbaiki baris yang salah, lalu simpan.") },
     { q: "How do I check my shelf?", alt: ["shelf", "estante", "rak", "lvm"], a: L3("Pindutin ang Shelf photo. Makikita mo ang dapat i-restock, kahit offline.", "Tap Shelf photo and photograph the shelf. You'll see what to restock, even offline.", "Ketuk Foto rak dan foto raknya. Anda akan melihat apa yang perlu diisi ulang, bahkan tanpa internet.") },

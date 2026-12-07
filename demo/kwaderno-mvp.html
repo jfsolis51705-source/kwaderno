@@ -10282,10 +10282,12 @@ Return ONLY JSON: {"to": "the correct word(s) in lowercase, or null if unsure", 
       const sx0 = b.x0 + Math.floor((tx * bw) / tw), sx1 = Math.max(sx0 + 1, b.x0 + Math.floor(((tx + 1) * bw) / tw));
       const sy0 = b.y0 + Math.floor((ty * bh) / th), sy1 = Math.max(sy0 + 1, b.y0 + Math.floor(((ty + 1) * bh) / th));
       let a = 0, n = 0; for (let y = sy0; y < sy1 && y < m.h; y++) for (let x = sx0; x < sx1 && x < m.w; x++) { a += m.ink[y * m.w + x]; n++; }
-      raw[(oy + ty) * G + ox + tx] = n ? a / n : 0;
+      raw[(oy + ty) * G + ox + tx] = n && a / n > 0.08 ? 1 : 0; // ink or not: a thin pen and a thick one look the same
     }
-    const v = new Uint8Array(G * G); // soften by one pixel so a slightly different stroke still matches
-    for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) { let a = 0, n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy, xx = x + dx; if (yy >= 0 && yy < G && xx >= 0 && xx < G) { a += raw[yy * G + xx] * (dx || dy ? 1 : 2); n += dx || dy ? 1 : 2; } } v[y * G + x] = Math.min(15, Math.round((a / n) * 15 * 1.6)); }
+    // soften twice, so the same letter written a little differently still overlaps
+    const blur = (src) => { const o = new Float32Array(G * G); for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) { let a = 0, n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy, xx = x + dx; if (yy >= 0 && yy < G && xx >= 0 && xx < G) { const k = dx || dy ? 1 : 2; a += src[yy * G + xx] * k; n += k; } } o[y * G + x] = a / n; } return o; };
+    const sm = blur(blur(raw)), v = new Uint8Array(G * G);
+    for (let i = 0; i < v.length; i++) v[i] = Math.min(15, Math.round(sm[i] * 15 * 1.6));
     return { v, ar: Math.round((bw / Math.max(1, bh)) * 100) / 100 };
   }
   const hex = (v) => Array.from(v, (x) => x.toString(16)).join("");
@@ -10369,7 +10371,21 @@ Return ONLY JSON: {"to": "the correct word(s) in lowercase, or null if unsure", 
     });
   }
 
-  const api = { SEQ, LAYOUTS, learnSheet, pack, fixLines, thumb, classify, _vec: vec, _ink: inkOf, _letters: letters };
+  /** A short handwritten number (a quantity cell): its digit pictures, read with the writer's own digits when there are any. */
+  function readNumber(src, writer) {
+    const m = inkOf(src), ms = marks(m).filter((c) => c.n >= 12);
+    if (!ms.length) return null;
+    const H = Math.max(...ms.map((c) => c.y1 - c.y0)), parts = ms.filter((c) => c.y1 - c.y0 >= H * 0.35).sort((a, b) => a.x0 - b.x0);
+    const ds = []; for (const c of parts) { const l = ds.at(-1); if (l && xOver(l, c) > 0.5) ds[ds.length - 1] = join(l, c); else ds.push(c); }
+    if (!ds.length || ds.length > 3) return null;
+    const pics = ds.map((b) => vec(m, b));
+    if (!writer?.g || !Object.keys(writer.g).some((k) => DIG.test(k))) return { text: null, score: 0, parts: pics };
+    let text = "", score = 1;
+    for (const { v, ar } of pics) { const c = classify(v, ar, writer, DIG); if (!c) return { text: null, score: 0, parts: pics }; text += c.ch; score = Math.min(score, c.score); }
+    return { text, score, parts: pics };
+  }
+
+  const api = { SEQ, LAYOUTS, learnSheet, readNumber, pack, fixLines, thumb, classify, _vec: vec, _ink: inkOf, _letters: letters };
   if (typeof window !== "undefined") window.kwPen = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

@@ -16,7 +16,8 @@
   - `vendor/tesseract/`, `vendor/hw/`: reader files;
   - `app/`: offline app build.
 - `scripts/offline-edition/`: builds `app/` (`build.py`), plus `shim.js` (phone bridges, e.g. native text-to-speech).
-- `android-app/`: the APK wrapper (`build.sh`, `MainActivity.java`, `KelsonAI.java`); `android-app/ai/`: KELSON AI,
+- `android-app/`: the APK wrapper (`build.sh`, `MainActivity.java`, `KelsonAI.java`, `BubbleService.java` = the helper
+  over other apps, fed by `window.KelsonBubble`: item names and counts only); `android-app/ai/`: KELSON AI,
   the optional on-phone model reader (llama.cpp + Gemma 4 E2B, see its README).
 - `scripts/scanner/`: scanner tools (`sync.py`, `make-sheets.py`, `sheettest.js`, `pagetest.js`, `aipagetest.js`).
 - `scripts/mvptest/harness/`: daily headless test suites for the app.

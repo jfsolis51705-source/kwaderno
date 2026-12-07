@@ -69,6 +69,21 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void stop() { if (tts != null) tts.stop(); }
         @JavascriptInterface public boolean speaking() { return tts != null && tts.isSpeaking(); }
     }
+    /** The helper on the phone screen (over other apps): the page turns it on, asks for the permission, and sends it the list. */
+    class Bubble {
+        @JavascriptInterface public boolean canDraw() { return BubbleService.canDraw(MainActivity.this); }
+        @JavascriptInterface public boolean enabled() { return BubbleService.enabled(MainActivity.this); }
+        @JavascriptInterface public void setEnabled(boolean on) { BubbleService.prefs(MainActivity.this).edit().putBoolean("on", on).apply();
+            if (on) { askNotify(); BubbleService.start(MainActivity.this); BubbleService.setAppVisible(true); } else BubbleService.stop(MainActivity.this); }
+        @JavascriptInterface public void askPermission() { askNotify();
+            try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); }
+            catch (Exception e) { try { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (Exception x) { /* no settings app */ } } }
+        @JavascriptInterface public void update(String json, boolean fresh) { if (json != null && json.length() < 20000) BubbleService.update(MainActivity.this, json, fresh); }
+    }
+    void askNotify() { if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[] { "android.permission.POST_NOTIFICATIONS" }, 11); }
+    /** Only the app's own screens: #home, #products-checklist … */
+    static String route(Intent i) { String r = i == null ? null : i.getStringExtra("route"); return r != null && r.matches("[a-z0-9-]{1,40}") ? r : null; }
+
     void ev(final String type, final String id) { if (web == null) return; final String js = "window.__kwTTSev&&window.__kwTTSev(" + JSONObject.quote(type) + "," + JSONObject.quote(id == null ? "" : id) + ")";
         web.post(new Runnable() { public void run() { web.evaluateJavascript(js, null); } }); }
 
@@ -92,6 +107,7 @@ public class MainActivity extends Activity {
             ev("ready", ""); } });
         web.addJavascriptInterface(new Speech(), "KelsonTTS"); // the page only ever comes from this app's own files (see serve)
         ai = new KelsonAI(this, web); web.addJavascriptInterface(ai, "KelsonAI"); // on-phone reader and helper (optional download)
+        web.addJavascriptInterface(new Bubble(), "KelsonBubble"); // the helper on the phone screen
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return serve(r.getUrl()); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -128,7 +144,8 @@ public class MainActivity extends Activity {
             }
         });
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[] { Manifest.permission.CAMERA }, 8);
-        if (b != null) web.restoreState(b); else web.loadUrl(START);
+        String r0 = route(getIntent());
+        if (b != null) web.restoreState(b); else web.loadUrl(START + (r0 != null ? "#" + r0 : ""));
         new Thread(new Runnable() { public void run() { try { Thread.sleep(8000); checkUpdate(); } catch (Throwable e) { /* offline or no update: try next start */ } } }).start();
     }
 
@@ -160,6 +177,11 @@ public class MainActivity extends Activity {
         pending.onReceiveValue(out); pending = null;
     }
     @Override protected void onStop() { super.onStop(); if (tts != null) tts.stop(); } // no talking from the pocket
+    @Override protected void onResume() { super.onResume(); BubbleService.setAppVisible(true); BubbleService.start(this);
+        if (web != null) web.evaluateJavascript("window.__kwBubbleBack&&window.__kwBubbleBack()", null); }
+    @Override protected void onPause() { BubbleService.setAppVisible(false); super.onPause(); }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); final String r = route(i);
+        if (r != null && web != null) web.evaluateJavascript("location.hash=" + JSONObject.quote("#" + r), null); }
     @Override protected void onDestroy() { if (tts != null) tts.shutdown(); if (ai != null) ai.release(); super.onDestroy(); }
     @Override public void onTrimMemory(int level) { super.onTrimMemory(level); if (ai != null && (level >= TRIM_MEMORY_COMPLETE || level == TRIM_MEMORY_RUNNING_CRITICAL)) ai.release(); }
     @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }

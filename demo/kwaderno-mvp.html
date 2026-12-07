@@ -17,6 +17,21 @@ img, video { -webkit-user-drag: none; user-drag: none; pointer-events: auto; }
 
 .zbtn { position: fixed; right: max(14px, env(safe-area-inset-right, 0px)); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); z-index: 40; border: 0; padding: 0; background: none; border-radius: 50%; box-shadow: 0 6px 18px rgba(0,0,0,.28); cursor: pointer }
 .admin-mode .zbtn { display: none }
+/* the helper: a glowing orb with a turning ring; drag it anywhere, it snaps to the nearest side */
+.zbtn { touch-action: none; box-shadow: none; -webkit-tap-highlight-color: transparent; transition: left .18s ease, top .18s ease }
+.zbtn.drag { transition: none; transform: scale(1.08) }
+.zorb { --zc: #2dd4bf; position: relative; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; color: #e8feff; font-size: 27px; line-height: 1;
+  background: radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--zc) 55%, #0b2230), #050b12 72%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--zc) 60%, transparent), 0 0 22px color-mix(in srgb, var(--zc) 55%, transparent), 0 8px 22px rgba(0,0,0,.45), inset 0 0 14px rgba(125,249,255,.22);
+  text-shadow: 0 0 10px var(--zc), 0 0 2px #fff; font-family: "Segoe UI Symbol", "Noto Sans Symbols", system-ui, sans-serif }
+.zorb::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; background: conic-gradient(from 0deg, #22d3ee, #a78bfa 30%, transparent 45%, #34d399 70%, #22d3ee);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); animation: zspin 5s linear infinite }
+.zorb::after { content: ""; position: absolute; inset: 7px; border-radius: 50%; border: 1px dashed color-mix(in srgb, var(--zc) 55%, transparent); animation: zspin 14s linear infinite reverse }
+.zorb .zdot { position: absolute; right: 2px; bottom: 3px; width: 11px; height: 11px; border-radius: 50%; background: #34d399; box-shadow: 0 0 8px #34d399; border: 2px solid #050b12 }
+.zorb .zbdg { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #ef4444; color: #fff; font: 700 11px/20px system-ui, sans-serif; text-shadow: none; box-shadow: 0 0 10px rgba(239,68,68,.8); animation: zpulse 1.6s ease-in-out infinite }
+@keyframes zspin { to { transform: rotate(360deg) } }
+@keyframes zpulse { 50% { transform: scale(1.15) } }
+@media (prefers-reduced-motion: reduce) { .zorb::before, .zorb::after, .zorb .zbdg { animation: none } }
 .zlogo { display: inline-grid; place-items: center; border-radius: 50%; color: #fff; font-weight: 700; line-height: 1; flex: none; font-family: "Segoe UI Symbol", "Noto Sans Symbols", system-ui, sans-serif }
 .zlog { max-height: 38vh; overflow: auto; gap: 6px }
 .zmsg { padding: 8px 12px; border-radius: 18px; max-width: 78%; font-size: 14.5px; line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere }
@@ -2282,19 +2297,6 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   const isExpense = (e) => !e.deleted && (!e.kind || e.kind === "expense");
   const expensesOn = (from, to = "9999") => S.expenses.filter((e) => isExpense(e) && e.date >= from && e.date <= to);
   const billsDue = (days = 3) => { const lim = new Date(); lim.setDate(lim.getDate() + days); const k = dayKey(lim.toISOString()); return S.expenses.filter((b) => b.kind === "bill" && !b.deleted && !b.paid && b.due <= k); };
-  function quickSheet() {
-    const run = (fn) => () => { dlg.close(); fn(); };
-    openDialog("Quick add", h("div", { class: "sheet" },
-      appTile("New sale", IC.sell, "var(--accent)", run(() => go("sell"))),
-      appTile("Stock-in / receipt", IC.stockin, "var(--s1)", run(() => go("products", "stockin"))),
-      appTile("Add product", IC.add, "var(--s3)", run(() => newProductToStockIn())),
-      appTile("Add expense", IC.expense, "var(--s2)", run(() => go("home", "expenses"))),
-      appTile("Logbook photo", IC.logbook, "var(--s1)", run(() => go("home", "logbook"))),
-      appTile("Cash in / out", IC.cash, "var(--good)", run(() => go("home", "cash"))),
-      appTile("Add bill", IC.bill, "var(--s1)", run(() => go("home", "bills"))),
-      appTile("Credit / payment", IC.utang, "var(--bad)", run(() => go("utang"))),
-      S.owner ? appTile("Expiry date", IC.expiry, "var(--warn)", run(() => go("products", "expiry"))) : appTile("Shelf photo", IC.photo, "var(--warn)", run(() => go("home", "shelf")))));
-  }
   // ---------- ASK KWADERNO: a rule-based analyst. No AI and no network: it reasons over the store's own records ----------
   // Steps: (1) read the question: intent, product and period; (2) compute the answer from the records;
   // (3) judge how much data backs it (confidence); (4) state the assumptions; (5) give one concrete action.
@@ -3283,33 +3285,26 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
           stat("Sales", String(today.length), () => go("home", "history")),
           stat("Gastos · Spent", money(spentToday), () => go("home", "expenses"))),
         h("div", { class: "small", style: "opacity:.85", text: hideMoney ? "Amounts hidden" : `Cash ${peso(by("cash"))} · E-wallet ${peso(by("gcash"))} · Credit ${peso(by("credit"))}` }),
-        h("div", { class: "acts" },
-          h("button", { onclick: () => go("sell") }, svgIcon(IC.sell), "Magbenta · Sell"),
-          h("button", { onclick: () => go("products", "stockin") }, svgIcon(IC.stockin), "Stock-in"))),
+        ),
       expired || soon ? h("button", { class: "note" + (expired ? " err" : ""), style: "text-align:left;border:0", onclick: () => go("products", "expiry") }, expired ? `${expired} batch(es) expired` + (soon ? `, ${soon} more expire this week` : "") + " — check the expiry list" : `${soon} batch(es) expire within 7 days — check the expiry list`) : null,
       billsDue().length ? h("button", { class: "note", style: "text-align:left;border:0", onclick: () => go("home", "bills") }, `${billsDue().length} bill(s) due soon or overdue — ${billsDue().map((b) => b.name).slice(0, 3).join(", ")}`) : null,
       h("div", { class: "apps-block grid", style: "gap:12px" },
       h("div", { class: "sec-title" }, h("h2", { text: "Kwaderno" }), h("span", { class: "muted small", text: "Your store ledger" })),
       h("nav", { class: "apps", "aria-label": "Store tools" },
-        appTile("Sell (POS)", IC.sell, "var(--accent)", () => go("sell")),
+        // most-used first. Sell, Stock (products, add product), Credit, Reports and Branch are on the bottom bar, so they're not repeated here
         appTile("Stock-in", IC.stockin, "var(--s1)", () => go("products", "stockin")),
-        appTile("Logbook photo", IC.logbook, "var(--s2)", () => go("home", "logbook")),
-        appTile("Products", IC.products, "var(--s3)", () => { productFilter = "all"; go("products"); }),
         appTile("Low stock", IC.low, "var(--bad)", () => go("products", "checklist"), low.length),
-        appTile(L("Mga order", "Orders"), "M3 4h2l2.4 11h10.2L20 7H6.2M9 20a1 1 0 1 0 0 .1M17 20a1 1 0 1 0 0 .1M12 9v4M10 11h4", "var(--s2)", () => go("products", "orders"), openOrders().length),
-        appTile("Credit", IC.utang, "var(--bad)", () => go("utang"), owed.length),
+        appTile("Logbook photo", IC.logbook, "var(--s2)", () => go("home", "logbook")),
         appTile("Cash ledger", IC.cash, "var(--good)", () => go("home", "cash")),
         appTile("Expenses", IC.expense, "var(--warn)", () => go("home", "expenses")),
         appTile("Bills", IC.bill, "var(--s2)", () => go("home", "bills"), billsDue().length),
+        appTile(L("Mga order", "Orders"), "M3 4h2l2.4 11h10.2L20 7H6.2M9 20a1 1 0 1 0 0 .1M17 20a1 1 0 1 0 0 .1M12 9v4M10 11h4", "var(--s2)", () => go("products", "orders"), openOrders().length),
         appTile("Sales history", IC.history, "var(--s1)", () => go("home", "history")),
-        appTile(L("Mga branch", "Branches"), "M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6", "var(--s1)", () => go("home", "branches")),
-        appTile(L("Attendance", "Attendance"), "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0M17 3l1.5 1.5L21 2", "var(--s3)", () => go("home", "attendance")),
-        appTile("Reports", IC.reports, "var(--good)", () => go("reports")),
         appTile("Expiry", IC.expiry, "var(--warn)", () => go("products", "expiry"), expired + soon),
         appTile("Smart tips", IC.tips, "var(--accent)", () => go("home", "tips"), T?.count || 0),
-        !S.owner && storeCfg().lvm ? appTile("Shelf photo", IC.photo, "var(--s2)", () => go("home", "shelf")) : null,
+        appTile(L("Attendance", "Attendance"), "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0M17 3l1.5 1.5L21 2", "var(--s3)", () => go("home", "attendance")),
         appTile(L("Online shop at chat", "Online shop & chat"), "M4 7h16l-1.5 11a2 2 0 0 1-2 1.7H7.5a2 2 0 0 1-2-1.7L4 7zM9 7V5a3 3 0 0 1 6 0v2M8 12h8", "var(--accent)", () => go("home", "shop"), (S.store?.shop?.inbox || []).filter((x) => x.status === "open").length),
-        appTile("Add product", IC.add, "var(--s3)", () => newProductToStockIn()),
+        !S.owner && storeCfg().lvm ? appTile("Shelf photo", IC.photo, "var(--s2)", () => go("home", "shelf")) : null,
         appTile(L("Setting ng tindahan", "Store settings"), "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z", "var(--muted)", () => go("home", "settings")))),
       aiCard(), tipsCard(), storeCfg().lvm ? shelfCard() : null,
       h("div", { class: "grid two" },
@@ -3321,7 +3316,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
             : h("div", { class: "empty", text: "No sales yet. Tap “Sell”." })),
         h("div", { class: "card" }, h("h2", { text: "Low stock" }),
           low.length ? h("ul", { class: "list" }, low.slice(0, 6).map((p) => h("li", {}, h("span", { class: "thumb" }, productImage(p)), h("span", { class: "grow trunc", text: p.name }), stockChip(p)))) : h("div", { class: "empty", text: prods.length ? "Everything is above its reorder level." : "Add products to start tracking stock." }))),
-      h("button", { class: "fab", "aria-label": "Quick add", onclick: quickSheet }, svgIcon(IC.add)));
+    );
   }
 
 
@@ -4027,7 +4022,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
         h("div", { class: "muted small", text: L("Birthday (buwan at araw) — nasa phone lang, hindi ipinapadala:", "Birthday (month and day) — kept on this phone, never sent:") }), bp.el,
         h("button", { class: "btn", id: "zBdSave", onclick: async () => { const md = bp.value(); if (!zodiacOf(md)) return toast(L("Piliin ang buwan at araw", "Pick the month and day")); try { await write("store/profile", { ...S.store, birthMD: md }); S.store = { ...S.store, birthMD: md }; zChat.length = 0; toast(L(`Ang helper mo ay si ${zodiacOf(md)[0]}`, `Your helper is ${zodiacOf(md)[0]}`)); lastRoute = ""; render(); } catch { toast(L("Hindi na-save", "Could not save")); } } }, L("I-save ang birthday", "Save birthday"))); })(),
       handCard(),
-      phoneAiCard(),
+      phoneAiCard(), bubbleCard(),
       h("div", { class: "card grid", id: "boostCard" }, h("h2", { text: L("Teknolohiya ng phone na ito · Mobius Boost", "This phone's technology · Mobius Boost") }),
         h("div", { class: "pills" }, h("b", { class: "pill", text: { high: L("Advanced na teknolohiya", "Advanced technology"), mid: L("Standard na teknolohiya", "Standard technology"), light: L("Basic na teknolohiya", "Basic technology") }[DEV.tier] }),
           h("span", { class: "muted small", text: `${DEV.cores} ${L("core", "cores")} · ${DEV.mem >= 8 ? "8+" : DEV.mem} GB · ${DEV.gl ? L("may graphics chip", "graphics chip on") : L("walang graphics chip", "no graphics chip")}${DEV.saver ? L(" · data saver", " · data saver") : ""}` })),
@@ -4512,6 +4507,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     if (SA.known === null) { SA.known = ids; startDemo(); return; }
     const fresh = low.filter((p) => !SA.known.has(p.id));
     SA.known = ids;
+    if (fresh.length && why !== "demo") bubbleSync(true);
     if (fresh.length || why === "demo") showStockAlert(why === "demo" ? low : [...fresh, ...low.filter((p) => !fresh.includes(p))], why);
   }
   function startDemo() {
@@ -6256,7 +6252,7 @@ ${catalog}`;
   // help answers the helper knows (how to use KELSON); the 3 engines pick the closest, offline
   const HELP = () => [
     { q: "How do I sell?", alt: ["paano magbenta", "make a sale", "pos", "cara jual", "cara berjualan", "jualan", "berjualan"], a: L3("Pindutin ang Sell (Magbenta), piliin ang produkto o i-scan ang barcode, tapos piliin ang cash, e-wallet o utang.", "Tap Sell, tap a product or scan its barcode, then choose cash, e-wallet or credit. The stock goes down by itself.", "Ketuk Jual, pilih produk atau pindai barcode-nya, lalu pilih tunai, dompet digital atau kasbon. Stok berkurang sendiri.") },
-    { q: "How do I add a product?", alt: ["paano magdagdag ng produkto", "new product", "tambah produk", "produk baru"], a: L3("Sa Home, pindutin ang Add product. Bahagi ito ng Stock-in: litrato, pangalan, presyo, puhunan, barcode at dami.", "On Home tap Add product. It opens as part of Stock in: photo, name, price, cost, barcode and the quantity in this delivery.", "Di Beranda ketuk Tambah produk. Ini bagian dari Stok masuk: foto, nama, harga jual, modal, barcode dan jumlah barang.") },
+    { q: "How do I add a product?", alt: ["paano magdagdag ng produkto", "new product", "tambah produk", "produk baru"], a: L3("Pindutin ang Stock sa ibaba, tapos + Add product. Sa Stock-in, pindutin ang + Bagong produkto o i-scan ang bagong barcode: litrato, pangalan, presyo, puhunan, barcode at ilan.", "Tap Stock at the bottom, then + Add product. In Stock in, tap + New product or scan a new barcode: photo, name, price, cost, barcode and how many.", "Ketuk Stok di bawah, lalu + Tambah produk. Di Stok masuk, ketuk + Produk baru atau pindai barcode baru: foto, nama, harga, modal, barcode dan jumlahnya.") },
     { q: "How do I record a delivery?", alt: ["stock in", "dumating na paninda", "receipt", "resibo", "nota"], a: L3("Pindutin ang Stock-in. Puwede mong kunan ang resibo: babasahin ito ng phone mo kahit walang internet.", "Tap Stock in. You can photograph the supplier's receipt: your phone reads it, even without internet. Check and confirm.", "Ketuk Stok masuk. Foto nota dari pemasok: HP Anda membacanya, bahkan tanpa internet. Periksa lalu konfirmasi.") },
     { q: "How do I scan a barcode?", alt: ["scan", "barcode", "i-scan"], a: L3("Pindutin ang bilog na Scan sa ibaba at itutok sa barcode. Beep at vibrate kapag nabasa.", "Tap the round Scan button at the bottom and point at the barcode. It beeps and vibrates when read.", "Ketuk tombol bulat Pindai di bawah dan arahkan ke barcode. Ada bunyi bip dan getar saat terbaca.") },
     { q: "How do I record credit?", alt: ["utang", "kasbon", "listahan ng utang", "customer owes"], a: L3("Sa Sell, piliin ang Utang at ang customer. Makikita lahat sa Credit, kasama ang paalala.", "In Sell choose Credit and the customer. Everything is in the Credit tab, with polite reminders.", "Di Jual pilih Kasbon dan pelanggannya. Semua ada di tab Kasbon, lengkap dengan pengingat yang sopan.") },
@@ -6969,13 +6965,76 @@ ${catalog}`;
     if (!last || Date.now() - (last.at || 0) > 2 * 60000) { draw(); setTimeout(() => say("z", zIntro(z), START), zChat.length ? 300 : 0); } else { draw(); showChips(NEXT[ctx.intent] || START); }
   }
 
+  // The helper orb: tap to chat; drag it anywhere (it snaps to the nearest side and stays there on this phone).
+  const ZPOS = "kw-zpos";
   function zodiacButton() {
     if (document.getElementById("zodiacBtn")) return;
-    const b = h("button", { id: "zodiacBtn", class: "zbtn", "aria-label": L("Chat helper", "Chat helper"), onclick: () => zodiacChat() });
-    document.body.append(b); zodiacButtonDraw();
+    const b = h("button", { id: "zodiacBtn", class: "zbtn", "aria-label": L("Chat helper", "Chat helper") });
+    let st = null, moved = false;
+    const place = (x, y) => { const r = b.getBoundingClientRect(), w = r.width || 58, hh = r.height || 58;
+      b.style.left = Math.max(6, Math.min(innerWidth - w - 6, x)) + "px"; b.style.top = Math.max(60, Math.min(innerHeight - hh - 70, y)) + "px"; b.style.right = "auto"; b.style.bottom = "auto"; };
+    const restore = () => { try { const p = JSON.parse(localStorage.getItem(ZPOS) || "null"); if (p) place(p.side === "l" ? 6 : innerWidth, p.y * innerHeight); } catch { /* default corner */ } };
+    b.addEventListener("pointerdown", (e) => { st = { x: e.clientX, y: e.clientY, r: b.getBoundingClientRect() }; moved = false; try { b.setPointerCapture(e.pointerId); } catch { /* old browser */ } });
+    b.addEventListener("pointermove", (e) => { if (!st) return; const dx = e.clientX - st.x, dy = e.clientY - st.y;
+      if (!moved && Math.hypot(dx, dy) < 8) return; moved = true; b.classList.add("drag"); place(st.r.left + dx, st.r.top + dy); });
+    b.addEventListener("pointerup", () => { if (!st) return; const was = moved; st = null; b.classList.remove("drag");
+      if (!was) return zodiacChat();
+      const r = b.getBoundingClientRect(), side = r.left + r.width / 2 < innerWidth / 2 ? "l" : "r"; place(side === "l" ? 6 : innerWidth, r.top);
+      try { localStorage.setItem(ZPOS, JSON.stringify({ side, y: r.top / innerHeight })); } catch { /* fine */ } });
+    b.addEventListener("pointercancel", () => { st = null; b.classList.remove("drag"); });
+    b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); zodiacChat(); } });
+    addEventListener("resize", restore);
+    document.body.append(b); zodiacButtonDraw(); restore();
   }
   function zodiacButtonDraw() { const b = document.getElementById("zodiacBtn"); if (!b) return; b.hidden = !(S.owner || S.hasProfile) || view === "admin"; const z = zodiacMine();
-    b.replaceChildren(z ? zLogo(z, 44) : h("span", { class: "zlogo", style: "width:44px;height:44px;font-size:22px;background:var(--accent)", text: "💬" })); b.title = z ? z[0] : L("Chat helper", "Chat helper"); }
+    let n = 0; try { n = S.ready ? lowCount() : 0; } catch { n = 0; }
+    b.replaceChildren(h("span", { class: "zorb", style: z ? `--zc:${ELEMENT_COLOR[z[3]]}` : "" }, z ? z[1] : "✦", h("span", { class: "zdot" }), n ? h("span", { class: "zbdg", text: n > 99 ? "99+" : String(n), "aria-label": L(`${n} paubos`, `${n} low on stock`) }) : null));
+    b.title = z ? z[0] : L("Chat helper", "Chat helper"); clearTimeout(bubbleT); bubbleT = setTimeout(() => bubbleSync(false), 1200); }
+  // ---------- the helper on the phone screen (Android app only): over other apps, like a chat head ----------
+  // It gets item names and counts only — never money, customers or credit. It pops up half-screen when something new is low.
+  const bubble = () => window.KelsonBubble || null;
+  var bubbleT = null, bubbleLast = ""; // var: the orb may draw before this line has run
+  function bubbleSync(fresh) {
+    const B = bubble(); if (!B || !S.ready || view === "admin") return;
+    let lows = [], exps = [], bills = [];
+    try { lows = lowNow(); exps = expiringNow(); bills = billsDue(); } catch { return; }
+    const z = zodiacMine(), lines = [];
+    for (const p of lows.slice(0, 8)) { const n = effStock(p.id); lines.push(n <= 0 ? L(`${p.name} — UBOS NA`, `${p.name} — OUT`) : L(`${p.name} — ${qtyWord(p, n)} na lang`, `${p.name} — ${qtyWord(p, n)} left`)); }
+    if (lows.length > 8) lines.push(L(`+ ${lows.length - 8} pa`, `+ ${lows.length - 8} more`));
+    if (exps.length) lines.push(L(`⏰ ${exps.length} batch ang malapit mag-expire`, `⏰ ${exps.length} batch(es) expiring soon`));
+    if (bills.length) lines.push(L(`🧾 ${bills.length} bayarin ang malapit na`, `🧾 ${bills.length} bill(s) due soon`));
+    const st = { name: S.store?.helperName || (z ? z[0] : "KELSON"), glyph: z ? z[1] : "✦", color: z ? ELEMENT_COLOR[z[3]] : "#2dd4bf", count: lows.length,
+      title: lows.length ? L(`⚠️ ${lows.length} paninda ang paubos`, `⚠️ ${lows.length} item(s) running low`) : L("KELSON · ayos ang lahat", "KELSON · all good"), lines,
+      route: lows.length ? "products-checklist" : "home", open: L("Buksan ang KELSON", "Open KELSON"), close: L("Isara", "Close"),
+      hide: L("Itago ang helper hanggang buksan ko ang KELSON", "Hide the helper until I open KELSON"), empty: L("Walang kailangang gawin ngayon.", "Nothing needs you right now."),
+      note: L("Nasa screen ang helper mo", "Your helper is on the screen") };
+    const js = JSON.stringify(st); if (!fresh && js === bubbleLast) return; bubbleLast = js;
+    try { B.update(js, !!fresh); } catch { /* old app */ }
+    bubbleOffer(B);
+  }
+  // once: offer the phone-screen helper (it needs the owner to allow "Display over other apps")
+  function bubbleOffer(B) {
+    let asked = true; try { asked = !!localStorage.getItem("kw-bubble-asked"); } catch { /* private */ }
+    if (asked || dlg.open || view !== "home" || document.getElementById("lock") || B.canDraw()) return;
+    try { localStorage.setItem("kw-bubble-asked", "1"); } catch { /* fine */ }
+    openDialog(L("Ilagay ang helper sa screen ng phone?", "Put your helper on the phone screen?"), h("div", { class: "grid", id: "bubbleOffer" },
+      h("p", { style: "margin:0", text: L("Lulutang ito kahit nakasara ang KELSON, at lalabas ang listahan kapag may paubos — gaya ng chat head. Pindutin ang Payagan, tapos i-on ang KELSON sa susunod na screen.", "It floats even when KELSON is closed and pops up a list when something runs low — like a chat head. Tap Allow, then switch KELSON on in the next screen.") }),
+      h("button", { class: "btn primary big", onclick: () => { dlg.close(); B.askPermission(); } }, L("Payagan", "Allow")),
+      h("button", { class: "btn", onclick: () => dlg.close() }, L("Mamaya (nasa Settings)", "Later (it's in Settings)"))));
+  }
+  window.__kwBubbleBack = () => { if (sub === "settings") render(); bubbleSync(false); }; // back from the phone's permission screen
+  function bubbleCard() {
+    const B = bubble(); if (!B) return null;
+    let can = false, on = false; try { can = B.canDraw(); on = B.enabled(); } catch { return null; }
+    return h("div", { class: "card grid", id: "bubbleCard" }, h("h2", { text: L("📱 Helper sa screen ng phone", "📱 Helper on the phone screen") }),
+      h("div", { class: "muted small", text: L("Lumulutang ang helper mo sa screen kahit nakasara ang KELSON, gaya ng chat head. Ilipat ito kahit saan. Kapag may paubos, lalabas ang kalahating screen na listahan.", "Your helper floats on the phone screen even when KELSON is closed, like a chat head. Drag it anywhere. When something runs low, a half-screen list pops up.") }),
+      h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "bubbleOn", checked: on && can, onchange: (e) => {
+        if (e.target.checked && !B.canDraw()) { e.target.checked = false; B.askPermission(); return; }
+        B.setEnabled(e.target.checked); if (e.target.checked) bubbleSync(false); render(); } }), L("Ipakita ang helper sa screen ng phone", "Show the helper on the phone screen")),
+      can ? h("div", { class: "muted small", text: on ? L("✓ Naka-on. Nakatago habang bukas ang KELSON.", "✓ On. Hidden while KELSON is open.") : L("Naka-off.", "Off.") })
+        : h("button", { class: "btn primary", id: "bubbleAllow", onclick: () => B.askPermission() }, L("Payagan: \"Ipakita sa ibabaw ng ibang app\"", "Allow \"Display over other apps\"")),
+      h("div", { class: "muted small", text: L("Pangalan lang ng paninda at bilang ang nakikita dito — walang pera, customer o utang.", "It only shows item names and counts — no money, customers or credit.") }));
+  }
   // ---------- new merchant: set up the store ----------
   // ---------- PRIVACY (Data Privacy Act of 2012, RA 10173): notice, consent, the owner's rights ----------
   // Draft for legal review. Bump PRIVACY_VERSION whenever the notice changes: every store is asked to review it again.

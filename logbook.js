@@ -292,6 +292,47 @@
       g.lines.push({ text: full, conf: 45, y: l.y, h: l.h, x1: l.x1, words: [], hw2: true });
     }
   }
+  /** KELSON AI on this phone (the Android app's on-device model), or null: the browser, the scanner site and tests have none. */
+  const aiReader = () => { try { return window.kwAI?.ready?.() ? window.kwAI : null; } catch { return null; } };
+  const AI_PAGE = "This is a photo of a page from a store's notebook. If there are handwritten lines listing products, copy each one exactly as written, one per output line, in the form: <product as written> | <quantity or amount, or - if none>. Do not add anything that is not written. If there is no handwritten list, answer only: NONE";
+  /** KELSON AI reads the whole page photo: [{ text, name, qty }] in page order, or [] when it sees no written list. */
+  async function aiRead(ai, img) {
+    const c = document.createElement("canvas"), k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const out = await ai.ask({ user: AI_PAGE, image: c.toDataURL("image/jpeg", 0.9), max: 400, timeout: 240000 });
+    if (!out || /^\s*NONE\b/i.test(out)) return [];
+    return out.split("\n").map((t) => t.replace(/^\s*[-*•]\s+/, "").trim()).filter((t) => /[a-z]{2}/i.test(t)).slice(0, 60).map((t) => {
+      const [name, q] = t.split("|").map((x) => x.trim()), qty = q && /^\d{1,3}$/.test(q) ? Number(q) : null;
+      return { name, qty, text: q && q !== "-" && /\d/.test(q) ? `${name}   ${q}` : name }; });
+  }
+  /** ADD KELSON AI's lines as candidates to the text reader's line groups, in page order: a line goes to the group
+   *  whose number-column quantity is the same and whose words read alike (best monotonic pairing); a line the text
+   *  reader missed becomes a new group between its neighbours. Nothing the text reader read is changed. */
+  function aiPlace(lines, groups) {
+    const bi = (t) => { const s0 = " " + String(t).toLowerCase().replace(/[^a-z0-9ñ]+/g, " ").trim() + " ", m = new Map(); for (let i = 0; i < s0.length - 1; i++) { const b = s0.slice(i, i + 2); m.set(b, (m.get(b) || 0) + 1); } return m; };
+    const dice = (a, b) => { let x = 0, na = 0, nb = 0; for (const v of a.values()) na += v; for (const v of b.values()) nb += v; for (const [k2, v] of a) x += Math.min(v, b.get(k2) || 0); return na + nb ? (2 * x) / (na + nb) : 0; };
+    const A = lines.map((l) => ({ ...l, b: bi(l.name) })), G = groups, n = A.length, m = G.length;
+    const sc = (i, j) => { const g = G[j]; return Math.max(0, ...g.lines.map((l) => dice(A[i].b, bi(String(l.text).replace(/\s+\S{1,4}$/, ""))))) + (g.qcell ? 0.25 : 0) + (A[i].qty != null && g.qcell?.n === A[i].qty ? 0.6 : 0) - 0.5; };
+    // best order-keeping pairing (each pair must score above 0.5)
+    const D = Array.from({ length: n + 1 }, () => new Float64Array(m + 1)), P = Array.from({ length: n + 1 }, () => new Int8Array(m + 1));
+    for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) { const s2 = sc(i - 1, j - 1), opts = [D[i - 1][j], D[i][j - 1], s2 > 0 ? D[i - 1][j - 1] + s2 : -1];
+      const k2 = opts.indexOf(Math.max(...opts)); D[i][j] = opts[k2]; P[i][j] = k2; }
+    const pair = new Array(n).fill(-1); for (let i = n, j = m; i > 0 && j > 0;) { if (P[i][j] === 2) { pair[i - 1] = j - 1; i--; j--; } else if (P[i][j] === 0) i--; else j--; }
+    const ys = pair.filter((j) => j >= 0).map((j) => G[j].y), step = ys.length >= 2 ? (ys.at(-1) - ys[0]) / (ys.length - 1) : (G.map((g) => g.lines[0]?.h || 30).sort((a, b) => a - b)[Math.floor(m / 2)] || 30) * 1.5;
+    const hOf = (g) => g?.lines[0]?.h || step / 1.5, add = [];
+    A.forEach((a, i) => { const line = { text: a.text, conf: 75, words: [], ai: true };
+      if (pair[i] >= 0) { const g = G[pair[i]]; g.lines.push({ ...line, y: g.y, h: hOf(g), x1: g.lines[0]?.x1 }); return; }
+      let pi = i - 1; while (pi >= 0 && pair[pi] < 0) pi--; let ni = i + 1; while (ni < n && pair[ni] < 0) ni++;
+      const y0 = pi >= 0 ? G[pair[pi]].y : null, y1 = ni < n ? G[pair[ni]].y : null;
+      const y = y0 != null && y1 != null ? y0 + ((y1 - y0) * (i - pi)) / (ni - pi) : y0 != null ? y0 + step * (i - pi) : y1 != null ? y1 - step * (ni - i) : 100 + step * i;
+      // the text reader's line sitting right where this line should be (between the same neighbours) is the same line, misread
+      const used = new Set(pair.filter((j) => j >= 0)), near = G.map((g, j) => ({ g, j, d: Math.abs(g.y - y) }))
+        .filter(({ g, j, d }) => !used.has(j) && !g.lines.some((l) => l.ai) && d < step * 0.6 && (y0 == null || g.y > y0) && (y1 == null || g.y < y1)).sort((a, b) => a.d - b.d)[0];
+      if (near) { near.g.lines.push({ ...line, y: near.g.y, h: hOf(near.g), x1: near.g.lines[0]?.x1 }); return; }
+      add.push({ y, lines: [{ ...line, y, h: step / 1.5 }] }); });
+    for (const g of add) groups.push(g); groups.sort((a, b) => a.y - b.y);
+    return pair.filter((j) => j >= 0).length;
+  }
   /** Keep the reader's files on this phone so the Logbook works without internet next time. */
   async function keepOffline() {
     if (!("caches" in window)) return;
@@ -560,14 +601,22 @@
       readPass = ""; let all = await readAs(bw, "6");
       // printed text (bills, receipts) reads well the first time: many clear lines → done; handwriting gets all three looks
       const printed = all.length >= 12 && all.reduce((a2, l) => a2 + l.conf, 0) / all.length >= 70;
-      if (!printed) { readPass = " (2nd look)"; all = all.concat(await readAs(gray, "6")); readPass = " (3rd look)"; all = all.concat(await readAs(gray, "4")); }
-      all.sort((a, b) => a.y - b.y);
-      const hMed = all.map((r) => r.h).sort((a, b) => a - b)[Math.floor(all.length / 2)] || 30;
-      const groups = []; for (const r of all) { const g = groups.at(-1); if (g && Math.abs(r.y - g.y) < hMed * 0.55) { g.lines.push(r); g.y = (g.y * (g.lines.length - 1) + r.y) / g.lines.length; } else groups.push({ y: r.y, lines: [r] }); }
-      if (!printed) { const hw = hwReader(false); if (hw) { try { await hwLines(await hw, bw, groups); } catch { /* the text reader's lines are used */ } } }
+      const toGroups = () => { all.sort((a, b) => a.y - b.y);
+        const hMed = all.map((r) => r.h).sort((a, b) => a - b)[Math.floor(all.length / 2)] || 30;
+        const gs = []; for (const r of all) { const g = gs.at(-1); if (g && Math.abs(r.y - g.y) < hMed * 0.55) { g.lines.push(r); g.y = (g.y * (g.lines.length - 1) + r.y) / g.lines.length; } else gs.push({ y: r.y, lines: [r] }); }
+        return gs; };
+      // KELSON AI on this phone (Android app, when installed) reads the whole page; the slower 2nd and 3rd looks are
+      // then skipped. Its lines are added once the number column is known. If it can't read the page, the usual looks run.
+      const ai = printed ? null : aiReader();
+      let aiOut = null;
+      if (ai) { readPass = " (KELSON AI)"; try { aiOut = await aiRead(ai, img); } catch { aiOut = null; } }
+      if (!printed && !aiOut?.length) { readPass = " (2nd look)"; all = all.concat(await readAs(gray, "6")); readPass = " (3rd look)"; all = all.concat(await readAs(gray, "4")); }
+      const groups = toGroups();
+      if (!printed && !aiOut?.length) { const hw = hwReader(false); if (hw) { try { await hwLines(await hw, bw, groups); } catch { /* the text reader's lines are used */ } } }
       pg.groups = groups;
       try { gs1List = await gs1Names(); } catch { /* store products only */ }
       try { readPass = " (numbers)"; await qtyColumn(pg, w, bw); } catch { /* the line text is used */ }
+      if (aiOut?.length) { aiPlace(aiOut, groups); pg.ai = aiOut.length; }
     })().catch((e) => { pg.error = e?.message === "load" ? "The reader couldn't load (slow or no internet). Try again on Wi-Fi once — after that it works offline." : e?.message === "slow" ? "Reading took too long on this phone. Type the lines below, or retake the photo closer (only the part you need)." : "The page couldn't be read. Type the lines below while looking at the photo."; pg.groups = []; });
   }
   /** "What is this page?" — asked right after the photo, while it's being read. */
@@ -630,7 +679,10 @@
   /** Interpret the merged readings for the chosen kind: each line keeps its best reading. */
   function buildRows() {
     const kind = page.kind, groups = page.groups || [];
-    const parse = (l, g) => (MONEY.has(kind) ? parseMoney(l.text, l.conf, kind) : parseLine(l.text, l.conf, kind === "stock" || (g.qcell && g.qcell.n <= 12) ? g.qcell : null));
+    // a KELSON AI line carries its own quantity (read from the whole photo): a sure number-column reading still wins, a soft one doesn't
+    const parse = (l, g) => { if (MONEY.has(kind)) return parseMoney(l.text, l.conf, kind);
+      const r = parseLine(l.text, l.conf, l.ai && g.qcell?.soft ? null : kind === "stock" || (g.qcell && g.qcell.n <= 12) ? g.qcell : null);
+      if (l.ai) { r.ai = true; if (/\s\d{1,3}$/.test(l.text)) r.hasNum = true; } return r; };
     const rank = MONEY.has(kind) ? (r) => (r.amount != null ? 2 : 0) + ((r.desc || "").length >= 3 ? 1 : 0) + (r.cid ? 1 : 0) + r.conf / 200
       : (r) => (r.pid ? 2 + r.score : 0) + (r.amount != null ? 0.3 : 0) + (r.note === "mismatch" ? -0.5 : 0) + r.conf / 200;
     const best = groups.map((g) => { const c = g.lines.map((l) => parse(l, g)), items = c.filter((r) => !r.header), pool = items.length >= c.length / 2 ? items : c; return pool.sort((a, b) => rank(b) - rank(a))[0]; }).filter(Boolean);
@@ -651,6 +703,8 @@
     if (!MONEY.has(kind) && products().length) page.rows = page.rows.filter((r) => r.learned || r.conf >= 30 || (r.score || 0) >= 0.6 || (r.qcell && !r.qsoft && !r.qcell.soft && (r.score || 0) >= 0.5));
     if (!MONEY.has(kind)) gs1Page(page.rows, groups, best);
     if (!MONEY.has(kind)) page.rows = page.rows.filter((r) => r.learned || letters(r.name) >= 4 || (r.pid && r.score >= 0.7)); // "Ce A": a smudge, not an item
+    // KELSON AI read the list: a faint text-reader line it didn't confirm is a smudge or text around the notebook
+    if (!MONEY.has(kind) && page.rows.filter((r) => r.ai).length >= 2) page.rows = page.rows.filter((r) => r.ai || r.learned || r.conf >= 60 || (r.pid && r.score >= 0.7));
     // when most lines found a product, a faint line that fits nothing is a smudge, not a new item
     if (!MONEY.has(kind) && page.rows.filter((r) => r.pid).length >= 3) page.rows = page.rows.filter((r) => r.pid || r.gname || r.learned || r.conf >= 40 || r.gsug?.length);
     if (MONEY.has(kind) && page.total != null) fixByTotal(page.rows, page.total);

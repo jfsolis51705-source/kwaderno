@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0e7c86"><link rel="apple-touch-icon" href="../icons/apple-touch-icon.png"><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}</style><script src="shim.js"></script></head><body><!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body><script>/* tech look: dark + neon (Mobius style); kw-theme=light keeps the old light look */try{if(localStorage.getItem("kw-theme")!=="light"){document.documentElement.classList.add("tech");document.documentElement.dataset.theme="dark";}}catch(e){document.documentElement.classList.add("tech");document.documentElement.dataset.theme="dark";}</script>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0e7c86"><link rel="apple-touch-icon" href="../icons/apple-touch-icon.png"><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}</style><script src="ai-bridge.js"></script><script src="shim.js"></script></head><body><!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body><script>/* tech look: dark + neon (Mobius style); kw-theme=light keeps the old light look */try{if(localStorage.getItem("kw-theme")!=="light"){document.documentElement.classList.add("tech");document.documentElement.dataset.theme="dark";}}catch(e){document.documentElement.classList.add("tech");document.documentElement.dataset.theme="dark";}</script>
 <title>KELSON</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="robots" content="noindex, nofollow, noarchive, noimageindex, noai, noimageai">
@@ -3512,6 +3512,29 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       o.first ? h("button", { class: "btn", id: "hwLater", onclick: () => dlg.close() }, L("Mamaya na (nasa Setting ng tindahan)", "Later (it's in Store settings)")) : null);
     openDialog(old ? L(`Sulat-kamay ni ${old.name}`, `${old.name}'s handwriting`) : L("Sulat-kamay (penmanship)", "Handwriting sample (penmanship)"), box);
   }
+  // ---------- KELSON AI on this phone (Android app): an optional, one-time download that reads handwriting and shelf photos and
+  // answers how-to questions, all on the phone. Missing (no card) in the browser edition. Records are never given to it.
+  function phoneAiCard() {
+    const A = window.kwAI; if (!A) return null;
+    const box = h("div", { class: "card grid", id: "phoneAiCard" });
+    const gb = (n) => (n / 1e9).toFixed(1) + " GB";
+    const draw = () => { const s = A.status(), kids = [h("h2", { text: L3("KELSON AI sa phone na ito", "KELSON AI on this phone", "KELSON AI di ponsel ini") }),
+        h("div", { class: "muted small", text: L3("Mas matalinong pagbasa ng sulat-kamay at litrato ng estante, at mas matalinong chat. Tumatakbo sa phone mo lang: walang litrato o tanong na ipinapadala.", "Smarter reading of handwriting and shelf photos, and a smarter chat. It runs only on your phone: no photo or question is sent anywhere.", "Membaca tulisan tangan dan foto rak lebih pintar, dan chat lebih pintar. Hanya berjalan di ponsel Anda: tidak ada foto atau pertanyaan yang dikirim.") })];
+      if (!s.capable) kids.push(h("div", { class: "muted small", id: "aiWhyNot", text: L3(`Hindi kaya ng phone na ito (kailangan: 64-bit, bagong processor, 6 GB RAM; ito: ${s.ramGB} GB). Gumagana pa rin ang KELSON gaya ng dati.`, `This phone can't run it (needs: 64-bit, a newer processor, 6 GB RAM; this one: ${s.ramGB} GB). KELSON still works as before.`, `Ponsel ini tidak bisa (perlu: 64-bit, prosesor baru, RAM 6 GB; ini: ${s.ramGB} GB). KELSON tetap berjalan seperti biasa.`) }));
+      else if (s.state === "ready") kids.push(h("div", { class: "pills" }, h("b", { class: "pill", text: "✓ " + L3("Naka-install", "Installed", "Terpasang") }), h("span", { class: "muted small", text: gb(s.size) })),
+        h("button", { class: "btn sm", id: "aiRemove", onclick: () => { if (confirm(L3("Burahin ang KELSON AI sa phone? Babalik sa dating pagbasa.", "Remove KELSON AI from this phone? Reading goes back to the usual reader.", "Hapus KELSON AI dari ponsel? Pembacaan kembali ke cara biasa."))) A.remove(); } }, L3("Burahin", "Remove", "Hapus")));
+      else if (s.state === "downloading") kids.push(h("progress", { max: s.total, value: s.got, style: "width:100%" }), h("div", { class: "muted small", text: `${gb(s.got)} / ${gb(s.total)}` }),
+        h("button", { class: "btn sm", onclick: () => A.cancel() }, L3("Itigil (itutuloy mamaya)", "Pause (resumes later)", "Jeda (lanjut nanti)")));
+      else { if (s.err && s.err !== "cancelled") kids.push(h("div", { class: "muted small", text: "⚠ " + s.err }));
+        kids.push(h("button", { class: "btn", id: "aiGet", onclick: () => { let r = A.download(false);
+          if (r === "metered" && confirm(L3(`Hindi Wi-Fi ito. ${gb(s.size)} ang download, gagamit ng data mo. Ituloy?`, `This isn't Wi-Fi. The download is ${gb(s.size)} and uses your mobile data. Continue?`, `Ini bukan Wi-Fi. Unduhan ${gb(s.size)} memakai kuota Anda. Lanjutkan?`))) r = A.download(true);
+          if (r === "no-space") toast(L3(`Kulang ang space (kailangan ${gb(s.size)})`, `Not enough space (needs ${gb(s.size)})`, `Ruang tidak cukup (perlu ${gb(s.size)})`)); draw(); } },
+          L3(`⬇ I-download (${gb(s.size)}, isang beses, mas mabuti sa Wi-Fi)`, `⬇ Download (${gb(s.size)}, one time, Wi-Fi is best)`, `⬇ Unduh (${gb(s.size)}, sekali, sebaiknya Wi-Fi)`)),
+          h("div", { class: "muted small", text: L3("Libreng open model (lisensyang Apache-2.0). Puwedeng burahin kahit kailan.", "Free open model (Apache-2.0 license). You can remove it any time.", "Model terbuka gratis (lisensi Apache-2.0). Bisa dihapus kapan saja.") })); }
+      box.replaceChildren(...kids); };
+    draw(); const off = A.on(() => { if (!document.body.contains(box)) return off(); draw(); });
+    return box;
+  }
   function handCard() {
     const ws = handWriters();
     return h("div", { class: "card grid", id: "handCard" }, h("h2", { text: L("Sulat-kamay (penmanship)", "Handwriting (penmanship)") }),
@@ -4003,6 +4026,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
         h("div", { class: "muted small", text: L("Birthday (buwan at araw) — nasa phone lang, hindi ipinapadala:", "Birthday (month and day) — kept on this phone, never sent:") }), bp.el,
         h("button", { class: "btn", id: "zBdSave", onclick: async () => { const md = bp.value(); if (!zodiacOf(md)) return toast(L("Piliin ang buwan at araw", "Pick the month and day")); try { await write("store/profile", { ...S.store, birthMD: md }); S.store = { ...S.store, birthMD: md }; zChat.length = 0; toast(L(`Ang helper mo ay si ${zodiacOf(md)[0]}`, `Your helper is ${zodiacOf(md)[0]}`)); lastRoute = ""; render(); } catch { toast(L("Hindi na-save", "Could not save")); } } }, L("I-save ang birthday", "Save birthday"))); })(),
       handCard(),
+      phoneAiCard(),
       h("div", { class: "card grid", id: "boostCard" }, h("h2", { text: L("Teknolohiya ng phone na ito · Mobius Boost", "This phone's technology · Mobius Boost") }),
         h("div", { class: "pills" }, h("b", { class: "pill", text: { high: L("Advanced na teknolohiya", "Advanced technology"), mid: L("Standard na teknolohiya", "Standard technology"), light: L("Basic na teknolohiya", "Basic technology") }[DEV.tier] }),
           h("span", { class: "muted small", text: `${DEV.cores} ${L("core", "cores")} · ${DEV.mem >= 8 ? "8+" : DEV.mem} GB · ${DEV.gl ? L("may graphics chip", "graphics chip on") : L("walang graphics chip", "no graphics chip")}${DEV.saver ? L(" · data saver", " · data saver") : ""}` })),
@@ -6663,8 +6687,20 @@ ${catalog}`;
       const item = { name: f.name.slice(0, 80), type: f.type, blob, small };
       if (ctx.report) ctx.report.files.push(item); else (ctx.pendingFiles = ctx.pendingFiles || []).push(item);
       say("me", thumb ? "" : "📄 " + f.name, null, thumb);
-      setTimeout(() => say("z", ctx.report ? L3("Natanggap ko ang file. Ikuwento mo rin ang problema.", "Got the file. Tell me about the problem too.", `File diterima. Ceritakan juga masalahnya.`) : L3("Natanggap ko! Para saan ito: tanong, o problema sa app na gusto mong i-report?", "Got it! What's it for: a question, or a problem with the app you'd like to report?", `Diterima! Ini untuk apa: pertanyaan, atau masalah aplikasi yang ingin dilaporkan?`), ctx.report ? null : [L3("I-report ang problema", "Report a problem", `Laporkan masalah`), L3("May tanong ako", "I have a question", `Saya punya pertanyaan`)]), 500);
+      setTimeout(() => say("z", ctx.report ? L3("Natanggap ko ang file. Ikuwento mo rin ang problema.", "Got the file. Tell me about the problem too.", `File diterima. Ceritakan juga masalahnya.`) : L3("Natanggap ko! Para saan ito: tanong, o problema sa app na gusto mong i-report?", "Got it! What's it for: a question, or a problem with the app you'd like to report?", `Diterima! Ini untuk apa: pertanyaan, atau masalah aplikasi yang ingin dilaporkan?`), ctx.report ? null : [L3("I-report ang problema", "Report a problem", `Laporkan masalah`), L3("May tanong ako", "I have a question", `Saya punya pertanyaan`), ...(blob !== f && window.kwAI?.ready?.() ? ["go:airead"] : [])]), 500);
+      if (blob !== f) GO["go:airead"] = [L3("📖 Basahin ang sulat", "📖 Read the writing", `📖 Baca tulisannya`), () => aiReadPhoto(blob)];
     };
+    // KELSON AI on this phone copies the writing in a chat photo into text. Only shown here: to save lines as sales or
+    // stock, the owner uses 📒 Logbook, where every line is checked first.
+    async function aiReadPhoto(blob) {
+      chipsBox.replaceChildren(); const dots = h("div", { class: "zrow zleft zend ztyprow" }, zLogo(z, 28), h("div", { class: "zmsg zfrom ztyping" }, h("i"), h("i"), h("i"))); log.append(dots); log.scrollTop = log.scrollHeight;
+      try { const url = await new Promise((r, j) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.onerror = j; fr.readAsDataURL(blob); });
+        const t = await window.kwAI.ask({ user: "Copy all the handwritten or printed text in this photo, line by line, exactly as written. Do not add anything. If there is no text, answer only: NONE", image: url, max: 400, timeout: 240000 });
+        dots.remove();
+        if (!t || /^\s*NONE\b/i.test(t)) return say("z", L3("Wala akong mabasang sulat sa litrato. Subukan ang mas malapit at maliwanag na kuha.", "I couldn't find writing in this photo. Try a closer, brighter photo.", `Saya tidak menemukan tulisan di foto ini. Coba foto lebih dekat dan terang.`), START);
+        say("z", `${t}\n\n${L3("Para i-save bilang benta o stock: 📒 Logbook (susuriin mo muna ang bawat linya).", "To save these as sales or stock: 📒 Logbook (you check every line first).", `Untuk menyimpan sebagai penjualan atau stok: 📒 Logbook (Anda cek setiap baris dulu).`)}\n🤖 ${L3("KELSON AI sa phone na ito", "KELSON AI on this phone", "KELSON AI di ponsel ini")}`, START);
+      } catch { dots.remove(); say("z", L3("Hindi nabasa ngayon. Subukan ulit, o gamitin ang 📒 Logbook.", "Couldn't read it this time. Try again, or use 📒 Logbook.", `Belum terbaca. Coba lagi, atau pakai 📒 Logbook.`), START); }
+    }
     const fileIn = h("input", { type: "file", id: "zFile", accept: "image/*,application/pdf,text/plain", hidden: true, onchange: () => takeFile(fileIn) });
     const camIn = h("input", { type: "file", id: "zCam", accept: "image/*", capture: "environment", hidden: true, onchange: () => takeFile(camIn) });
     const galIn = h("input", { type: "file", id: "zGal", accept: "image/*", hidden: true, onchange: () => takeFile(galIn) });
@@ -6768,7 +6804,20 @@ ${catalog}`;
       const rc = recastLine(n, lg); if (rc && !/^(Ah,|Oh,)/.test(text)) text = `${rc} ${text}`; return [text, chips]; }
     const ask = (text, force) => { const q = String(text ?? input.value).trim(); if (!q) return; if (text == null) input.value = ""; say("me", q); chipsBox.replaceChildren(); bargeIn();
       const dots = h("div", { class: "zrow zleft zend ztyprow" }, zLogo(z, 28), h("div", { class: "zmsg zfrom ztyping" }, h("i"), h("i"), h("i"))); log.append(dots); log.scrollTop = log.scrollHeight;
-      clearTimeout(typingT); typingT = setTimeout(() => { dots.remove(); const [t, chips] = talk(q, force); say("z", t, chips); }, Math.min(900, 350 + q.length * 12)); };
+      clearTimeout(typingT); typingT = setTimeout(() => { const [t, chips] = talk(q, force);
+        // KELSON's own brain wasn't sure: KELSON AI on this phone (when installed) answers how-to and advice questions
+        if (!force && UNSURE_RE.test(t) && window.kwAI?.ready?.()) { aiAnswer(q).then((a) => { dots.remove(); say("z", a, START); }).catch(() => { dots.remove(); say("z", t, chips); }); return; }
+        dots.remove(); say("z", t, chips); }, Math.min(900, 350 + q.length * 12)); };
+    const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak yakin soal itu|I only know about your store|Pang-tindahan lang ang alam ko|Saya hanya tahu tentang toko/;
+    // Grounded on KELSON's own answers to the 100 store questions; never given the store's records, so it can't
+    // make up sales, stock or credit numbers. Runs on the phone; nothing is sent.
+    async function aiAnswer(q) {
+      const lq = lang === "id" ? "id" : detectLang(q), notes = c100Match(q).filter((m) => m.score >= 0.2).slice(0, 3).map((m) => "- " + (c100Words(m.x, 1, lq === "id" ? "en" : lq)[0] || "")).filter((x) => x.length > 3).join("\n");
+      const sys = `You are ${name}, the helper inside the KELSON store app for small neighborhood stores (sari-sari stores, warungs). Reply only in ${({ tl: "Tagalog", en: "English", id: "Bahasa Indonesia" })[lq] || "English"}, in at most 4 short sentences, plain text, friendly and practical. Use the NOTES when they fit. You cannot see the store's records: never state sales, stock, credit or money amounts for this store; for those, tell the owner to tap the buttons below. For permits, taxes, loans, police, health or legal matters, give general guidance and tell them to check with the barangay, municipal office or the proper government office. Do not name any company, brand or app other than KELSON. If the question is not about running a store or using KELSON, say kindly that you help with the store.`;
+      const a = await window.kwAI.ask({ system: sys, user: (notes ? `NOTES:\n${notes}\n\n` : "") + `QUESTION: ${q}`, max: 220, timeout: 90000 });
+      if (!a || a.length < 3) throw new Error("empty");
+      return `${a}\n\n🤖 ${withLang(lq, () => L3("KELSON AI sa phone na ito · suriin bago sundin", "KELSON AI on this phone · check before acting on it", "KELSON AI di ponsel ini · periksa sebelum diikuti"))}`;
+    }
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") ask(); });
     const voiceBtn = h("button", { class: "btn sm", id: "zVoice", onclick: () => { zVoiceOn = !zVoiceOn; try { localStorage.setItem("kw-zvoice", zVoiceOn ? "1" : "0"); } catch { /* fine */ } voiceBtn.textContent = zVoiceOn ? L3("🔊 Auto voice", "🔊 Auto voice", `🔊 Suara otomatis`) : L3("🔇 Voice off", "🔇 Voice off", `🔇 Suara mati`); voiceBtn.setAttribute("aria-pressed", String(zVoiceOn)); if (!zVoiceOn) { stopClip(); try { (ttsTok++, speechSynthesis.cancel()); } catch { /* fine */ } } else if (noDeviceVoice()) { const k0 = "z_" + z[0] + "_" + lang; playClip(lang !== "en" && kwClipHas(k0) ? k0 : "z_" + z[0]); } } }, zVoiceOn ? "🔊 Auto voice" : "🔇 Voice off");
     openDialog(name, h("div", { class: "grid", id: "zChat" },
@@ -7926,10 +7975,33 @@ At most 40 items. Skip anything you cannot read clearly; do not guess.`, { image
       const sc = both / Math.max(1, Math.min(want.size, have.size) + 0.5 * Math.abs(want.size - have.size)); if (sc >= 0.5 && (!best || sc > best.sc)) best = { p, sc }; }
     return best?.p || null;
   }
+  // KELSON AI on this phone (Android app, when installed) names the products it can see on a shelf photo. Its names and
+  // rough counts are shown next to the engines' result for the owner to check; they are not saved or used as stock.
+  const AI_SHELF = "This is a photo of a store shelf or fridge. List the products you can clearly see, one per line, in the form: <brand and product name> | <how many packs you can see>. Only list products you can actually read or recognize. If you cannot see any products, answer only: NONE";
+  async function aiShelf(file) {
+    const url = await new Promise((r, j) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.onerror = j; fr.readAsDataURL(file); });
+    const out = await window.kwAI.ask({ user: AI_SHELF, image: url, max: 400, timeout: 240000 });
+    if (!out || /^\s*NONE\b/i.test(out)) return [];
+    return out.split("\n").map((t) => t.replace(/^\s*[-*•]\s+/, "").trim()).filter((t) => /[a-z]{2}/i.test(t)).slice(0, 40).map((t) => {
+      const [name, n] = t.split("|").map((x) => x.trim()), p = shelfMatch(name); return { name, n: Number((n || "").match(/\d+/)?.[0]) || null, p, stock: p ? stockOf(p.id) : null }; });
+  }
+  function aiShelfBox(list) {
+    return h("div", { id: "shelfAI" }, h("h3", { style: "margin:0 0 4px", text: L("🤖 Nakita ng KELSON AI (suriin)", "🤖 KELSON AI saw (please check)") }),
+      list.length ? h("ul", { class: "list" }, list.map((x) => h("li", {}, h("span", { class: "grow" }, h("b", { text: x.name }),
+        h("div", { class: "muted small", text: `${x.n != null ? "≈" + x.n + " " + L("pakete", "pack(s)") : ""}${x.p ? (x.n != null ? " · " : "") + L("sa app: ", "in the app: ") + x.p.name + " (" + qtyFmt(x.stock) + ")" : ""}` })))))
+        : h("p", { class: "muted small", style: "margin:0", text: L("Walang produktong malinaw na nakita.", "No product it could see clearly.") }),
+      h("p", { class: "muted small", style: "margin:4px 0 0", text: L("Tantiya lang ang bilang. Nasa phone mo lang ang larawan.", "Counts are rough. The photo stays on your phone.") }));
+  }
   async function shelfCheck() {
     if (ST.busy) return;
-    if (!S.enginePack?.url) return toast(L("Natututo pa ang mga engine — wala pang ipinadalang shelf pack ang KELSON.", "The engines are still learning — KELSON hasn't sent the shelf pack yet."));
+    const aiOn = !!window.kwAI?.ready?.();
+    if (!S.enginePack?.url && !aiOn) return toast(L("Natututo pa ang mga engine — wala pang ipinadalang shelf pack ang KELSON.", "The engines are still learning — KELSON hasn't sent the shelf pack yet."));
     const file = await pickPhoto(true); if (!file) return;
+    const aiP = aiOn ? aiShelf(file).catch(() => null) : null;
+    if (!S.enginePack?.url) { ST.busy = true; toast(L("Binabasa ng KELSON AI ang estante sa phone mo…", "KELSON AI is reading your shelf on this phone…"));
+      try { const list = await aiP; if (!list) throw new Error(L("hindi nabasa", "not read")); openDialog(L("Resulta ng estante", "Your shelf check"), h("div", { class: "grid", id: "shelfResult", style: "gap:12px" }, aiShelfBox(list))); }
+      catch (e) { toast(L("Hindi nabasa ang estante: ", "Could not read the shelf: ") + (e?.message || "error")); } finally { ST.busy = false; }
+      return; }
     ST.busy = true; toast(L("Binabasa ang estante sa phone mo…", "Reading your shelf on this phone…"));
     let url = null;
     try {
@@ -7950,7 +8022,8 @@ At most 40 items. Skip anything you cannot read clearly; do not guess.`, { image
       const res = { at: new Date().toISOString(), seen: seen.map((x) => ({ name: x.name, facings: x.facings, pid: x.p?.id || null })), restock: restock.map((r) => r.p.id), refill: refill.map((p) => p.id), mismatch: mismatch.map((m) => m.p.id), boxes: hits.length, named, nn: !!nn };
       try { await write("store/shelfcheck", res); } catch { /* the result is shown anyway */ }
       const row = (a, b, c) => h("li", {}, h("span", { class: "grow" }, h("b", { text: a }), b ? h("div", { class: "muted small", text: b }) : null), c || null);
-      openDialog(L("Resulta ng estante", "Your shelf check"), h("div", { class: "grid", id: "shelfResult", style: "gap:12px" },
+      const aiList = aiP ? await aiP : null;
+      openDialog(L("Resulta ng estante", "Your shelf check"), h("div", { class: "grid", id: "shelfResult", style: "gap:12px" }, aiList ? aiShelfBox(aiList) : null,
         h("p", { class: "small", style: "margin:0", text: L(`♍ Virgo: ${hits.length} pakete, ${named} ang nakilala${nn ? " (kasama ang ♒ Aquarius)" : ""}. ♎ Libra: ikinumpara sa stock ng app. Nasa phone mo lang ang larawan.`, `♍ Virgo: ${hits.length} packs, ${named} named${nn ? " (with ♒ Aquarius)" : ""}. ♎ Libra: checked against your app stock. The photo stays on your phone.`) }),
         h("div", {}, h("h3", { style: "margin:0 0 4px", text: L("📦 I-restock", "📦 Restock") }), restock.length ? h("ul", { class: "list", id: "shelfRestock" }, restock.map((r) => row(r.p.name, r.why, h("button", { class: "btn sm", onclick: () => { dlg.close(); go("products", "p-" + r.p.id); } }, L("Buksan", "Open"))))) : h("div", { class: "muted small", text: L("Walang kailangang i-restock ngayon.", "Nothing needs restocking right now.") })),
         refill.length ? h("div", {}, h("h3", { style: "margin:0 0 4px", text: L("🧺 Dagdagan sa estante", "🧺 Refill the shelf") }), h("ul", { class: "list", id: "shelfRefill" }, refill.map((p) => row(p.name, L(`isa lang ang nakadisplay, may ${qtyFmt(stockOf(p.id))} sa app — ilabas mula sa bodega`, `only one showing, ${qtyFmt(stockOf(p.id))} in the app — bring more out from storage`))))) : null,
@@ -7965,7 +8038,8 @@ At most 40 items. Skip anything you cannot read clearly; do not guess.`, { image
       h("h2", { text: L("🔍 Suriin ang estante ko (offline)", "🔍 Check my shelf (offline)") }),
       h("p", { class: "muted small", style: "margin:0", text: L("Kunan ng larawan ang estante: makikita mo ang dapat i-restock at kung tugma ang stock sa app. Ginagawa ito ng tatlong engine sa phone mo — walang AI, walang ipinapadala.", "Take a shelf photo: see what to restock and whether the shelf matches your app stock. The three engines do it on your phone — no AI, nothing is sent.") }),
       S.enginePack ? h("div", { class: "muted small", text: L(`Shelf pack: ${S.enginePack.products} produkto · ${fmtDate(S.enginePack.at)}`, `Shelf pack: ${S.enginePack.products} products · ${fmtDate(S.enginePack.at)}`) }) : h("div", { class: "note small", style: "margin:0", text: L("Natututo pa ang mga engine. Lalabas ito kapag nagpadala na ang KELSON.", "The engines are still learning. This works once KELSON sends the shelf pack.") }),
-      h("button", { class: "btn primary", id: "shelfCheckBtn", disabled: !S.enginePack || null, onclick: shelfCheck }, L("Kunan ang estante", "Photograph my shelf")));
+      window.kwAI?.ready?.() ? h("div", { class: "muted small", text: L("🤖 Tumutulong din ang KELSON AI na naka-install sa phone na ito (offline pa rin, walang ipinapadala).", "🤖 KELSON AI installed on this phone helps too (still offline, nothing is sent).") }) : null,
+      h("button", { class: "btn primary", id: "shelfCheckBtn", disabled: !(S.enginePack || window.kwAI?.ready?.()) || null, onclick: shelfCheck }, L("Kunan ang estante", "Photograph my shelf")));
   }
   /** Honest accuracy: each teacher photo read without its own labels, compared with what the teacher says. */
   async function engineTest() {
@@ -10843,6 +10917,47 @@ Return ONLY JSON: {"to": "the correct word(s) in lowercase, or null if unsure", 
       g.lines.push({ text: full, conf: 45, y: l.y, h: l.h, x1: l.x1, words: [], hw2: true });
     }
   }
+  /** KELSON AI on this phone (the Android app's on-device model), or null: the browser, the scanner site and tests have none. */
+  const aiReader = () => { try { return window.kwAI?.ready?.() ? window.kwAI : null; } catch { return null; } };
+  const AI_PAGE = "This is a photo of a page from a store's notebook. If there are handwritten lines listing products, copy each one exactly as written, one per output line, in the form: <product as written> | <quantity or amount, or - if none>. Do not add anything that is not written. If there is no handwritten list, answer only: NONE";
+  /** KELSON AI reads the whole page photo: [{ text, name, qty }] in page order, or [] when it sees no written list. */
+  async function aiRead(ai, img) {
+    const c = document.createElement("canvas"), k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const out = await ai.ask({ user: AI_PAGE, image: c.toDataURL("image/jpeg", 0.9), max: 400, timeout: 240000 });
+    if (!out || /^\s*NONE\b/i.test(out)) return [];
+    return out.split("\n").map((t) => t.replace(/^\s*[-*•]\s+/, "").trim()).filter((t) => /[a-z]{2}/i.test(t)).slice(0, 60).map((t) => {
+      const [name, q] = t.split("|").map((x) => x.trim()), qty = q && /^\d{1,3}$/.test(q) ? Number(q) : null;
+      return { name, qty, text: q && q !== "-" && /\d/.test(q) ? `${name}   ${q}` : name }; });
+  }
+  /** ADD KELSON AI's lines as candidates to the text reader's line groups, in page order: a line goes to the group
+   *  whose number-column quantity is the same and whose words read alike (best monotonic pairing); a line the text
+   *  reader missed becomes a new group between its neighbours. Nothing the text reader read is changed. */
+  function aiPlace(lines, groups) {
+    const bi = (t) => { const s0 = " " + String(t).toLowerCase().replace(/[^a-z0-9ñ]+/g, " ").trim() + " ", m = new Map(); for (let i = 0; i < s0.length - 1; i++) { const b = s0.slice(i, i + 2); m.set(b, (m.get(b) || 0) + 1); } return m; };
+    const dice = (a, b) => { let x = 0, na = 0, nb = 0; for (const v of a.values()) na += v; for (const v of b.values()) nb += v; for (const [k2, v] of a) x += Math.min(v, b.get(k2) || 0); return na + nb ? (2 * x) / (na + nb) : 0; };
+    const A = lines.map((l) => ({ ...l, b: bi(l.name) })), G = groups, n = A.length, m = G.length;
+    const sc = (i, j) => { const g = G[j]; return Math.max(0, ...g.lines.map((l) => dice(A[i].b, bi(String(l.text).replace(/\s+\S{1,4}$/, ""))))) + (g.qcell ? 0.25 : 0) + (A[i].qty != null && g.qcell?.n === A[i].qty ? 0.6 : 0) - 0.5; };
+    // best order-keeping pairing (each pair must score above 0.5)
+    const D = Array.from({ length: n + 1 }, () => new Float64Array(m + 1)), P = Array.from({ length: n + 1 }, () => new Int8Array(m + 1));
+    for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) { const s2 = sc(i - 1, j - 1), opts = [D[i - 1][j], D[i][j - 1], s2 > 0 ? D[i - 1][j - 1] + s2 : -1];
+      const k2 = opts.indexOf(Math.max(...opts)); D[i][j] = opts[k2]; P[i][j] = k2; }
+    const pair = new Array(n).fill(-1); for (let i = n, j = m; i > 0 && j > 0;) { if (P[i][j] === 2) { pair[i - 1] = j - 1; i--; j--; } else if (P[i][j] === 0) i--; else j--; }
+    const ys = pair.filter((j) => j >= 0).map((j) => G[j].y), step = ys.length >= 2 ? (ys.at(-1) - ys[0]) / (ys.length - 1) : (G.map((g) => g.lines[0]?.h || 30).sort((a, b) => a - b)[Math.floor(m / 2)] || 30) * 1.5;
+    const hOf = (g) => g?.lines[0]?.h || step / 1.5, add = [];
+    A.forEach((a, i) => { const line = { text: a.text, conf: 75, words: [], ai: true };
+      if (pair[i] >= 0) { const g = G[pair[i]]; g.lines.push({ ...line, y: g.y, h: hOf(g), x1: g.lines[0]?.x1 }); return; }
+      let pi = i - 1; while (pi >= 0 && pair[pi] < 0) pi--; let ni = i + 1; while (ni < n && pair[ni] < 0) ni++;
+      const y0 = pi >= 0 ? G[pair[pi]].y : null, y1 = ni < n ? G[pair[ni]].y : null;
+      const y = y0 != null && y1 != null ? y0 + ((y1 - y0) * (i - pi)) / (ni - pi) : y0 != null ? y0 + step * (i - pi) : y1 != null ? y1 - step * (ni - i) : 100 + step * i;
+      // the text reader's line sitting right where this line should be (between the same neighbours) is the same line, misread
+      const used = new Set(pair.filter((j) => j >= 0)), near = G.map((g, j) => ({ g, j, d: Math.abs(g.y - y) }))
+        .filter(({ g, j, d }) => !used.has(j) && !g.lines.some((l) => l.ai) && d < step * 0.6 && (y0 == null || g.y > y0) && (y1 == null || g.y < y1)).sort((a, b) => a.d - b.d)[0];
+      if (near) { near.g.lines.push({ ...line, y: near.g.y, h: hOf(near.g), x1: near.g.lines[0]?.x1 }); return; }
+      add.push({ y, lines: [{ ...line, y, h: step / 1.5 }] }); });
+    for (const g of add) groups.push(g); groups.sort((a, b) => a.y - b.y);
+    return pair.filter((j) => j >= 0).length;
+  }
   /** Keep the reader's files on this phone so the Logbook works without internet next time. */
   async function keepOffline() {
     if (!("caches" in window)) return;
@@ -11111,14 +11226,22 @@ Return ONLY JSON: {"to": "the correct word(s) in lowercase, or null if unsure", 
       readPass = ""; let all = await readAs(bw, "6");
       // printed text (bills, receipts) reads well the first time: many clear lines → done; handwriting gets all three looks
       const printed = all.length >= 12 && all.reduce((a2, l) => a2 + l.conf, 0) / all.length >= 70;
-      if (!printed) { readPass = " (2nd look)"; all = all.concat(await readAs(gray, "6")); readPass = " (3rd look)"; all = all.concat(await readAs(gray, "4")); }
-      all.sort((a, b) => a.y - b.y);
-      const hMed = all.map((r) => r.h).sort((a, b) => a - b)[Math.floor(all.length / 2)] || 30;
-      const groups = []; for (const r of all) { const g = groups.at(-1); if (g && Math.abs(r.y - g.y) < hMed * 0.55) { g.lines.push(r); g.y = (g.y * (g.lines.length - 1) + r.y) / g.lines.length; } else groups.push({ y: r.y, lines: [r] }); }
-      if (!printed) { const hw = hwReader(false); if (hw) { try { await hwLines(await hw, bw, groups); } catch { /* the text reader's lines are used */ } } }
+      const toGroups = () => { all.sort((a, b) => a.y - b.y);
+        const hMed = all.map((r) => r.h).sort((a, b) => a - b)[Math.floor(all.length / 2)] || 30;
+        const gs = []; for (const r of all) { const g = gs.at(-1); if (g && Math.abs(r.y - g.y) < hMed * 0.55) { g.lines.push(r); g.y = (g.y * (g.lines.length - 1) + r.y) / g.lines.length; } else gs.push({ y: r.y, lines: [r] }); }
+        return gs; };
+      // KELSON AI on this phone (Android app, when installed) reads the whole page; the slower 2nd and 3rd looks are
+      // then skipped. Its lines are added once the number column is known. If it can't read the page, the usual looks run.
+      const ai = printed ? null : aiReader();
+      let aiOut = null;
+      if (ai) { readPass = " (KELSON AI)"; try { aiOut = await aiRead(ai, img); } catch { aiOut = null; } }
+      if (!printed && !aiOut?.length) { readPass = " (2nd look)"; all = all.concat(await readAs(gray, "6")); readPass = " (3rd look)"; all = all.concat(await readAs(gray, "4")); }
+      const groups = toGroups();
+      if (!printed && !aiOut?.length) { const hw = hwReader(false); if (hw) { try { await hwLines(await hw, bw, groups); } catch { /* the text reader's lines are used */ } } }
       pg.groups = groups;
       try { gs1List = await gs1Names(); } catch { /* store products only */ }
       try { readPass = " (numbers)"; await qtyColumn(pg, w, bw); } catch { /* the line text is used */ }
+      if (aiOut?.length) { aiPlace(aiOut, groups); pg.ai = aiOut.length; }
     })().catch((e) => { pg.error = e?.message === "load" ? "The reader couldn't load (slow or no internet). Try again on Wi-Fi once — after that it works offline." : e?.message === "slow" ? "Reading took too long on this phone. Type the lines below, or retake the photo closer (only the part you need)." : "The page couldn't be read. Type the lines below while looking at the photo."; pg.groups = []; });
   }
   /** "What is this page?" — asked right after the photo, while it's being read. */
@@ -11181,7 +11304,10 @@ Return ONLY JSON: {"to": "the correct word(s) in lowercase, or null if unsure", 
   /** Interpret the merged readings for the chosen kind: each line keeps its best reading. */
   function buildRows() {
     const kind = page.kind, groups = page.groups || [];
-    const parse = (l, g) => (MONEY.has(kind) ? parseMoney(l.text, l.conf, kind) : parseLine(l.text, l.conf, kind === "stock" || (g.qcell && g.qcell.n <= 12) ? g.qcell : null));
+    // a KELSON AI line carries its own quantity (read from the whole photo): a sure number-column reading still wins, a soft one doesn't
+    const parse = (l, g) => { if (MONEY.has(kind)) return parseMoney(l.text, l.conf, kind);
+      const r = parseLine(l.text, l.conf, l.ai && g.qcell?.soft ? null : kind === "stock" || (g.qcell && g.qcell.n <= 12) ? g.qcell : null);
+      if (l.ai) { r.ai = true; if (/\s\d{1,3}$/.test(l.text)) r.hasNum = true; } return r; };
     const rank = MONEY.has(kind) ? (r) => (r.amount != null ? 2 : 0) + ((r.desc || "").length >= 3 ? 1 : 0) + (r.cid ? 1 : 0) + r.conf / 200
       : (r) => (r.pid ? 2 + r.score : 0) + (r.amount != null ? 0.3 : 0) + (r.note === "mismatch" ? -0.5 : 0) + r.conf / 200;
     const best = groups.map((g) => { const c = g.lines.map((l) => parse(l, g)), items = c.filter((r) => !r.header), pool = items.length >= c.length / 2 ? items : c; return pool.sort((a, b) => rank(b) - rank(a))[0]; }).filter(Boolean);
@@ -11202,6 +11328,8 @@ Return ONLY JSON: {"to": "the correct word(s) in lowercase, or null if unsure", 
     if (!MONEY.has(kind) && products().length) page.rows = page.rows.filter((r) => r.learned || r.conf >= 30 || (r.score || 0) >= 0.6 || (r.qcell && !r.qsoft && !r.qcell.soft && (r.score || 0) >= 0.5));
     if (!MONEY.has(kind)) gs1Page(page.rows, groups, best);
     if (!MONEY.has(kind)) page.rows = page.rows.filter((r) => r.learned || letters(r.name) >= 4 || (r.pid && r.score >= 0.7)); // "Ce A": a smudge, not an item
+    // KELSON AI read the list: a faint text-reader line it didn't confirm is a smudge or text around the notebook
+    if (!MONEY.has(kind) && page.rows.filter((r) => r.ai).length >= 2) page.rows = page.rows.filter((r) => r.ai || r.learned || r.conf >= 60 || (r.pid && r.score >= 0.7));
     // when most lines found a product, a faint line that fits nothing is a smudge, not a new item
     if (!MONEY.has(kind) && page.rows.filter((r) => r.pid).length >= 3) page.rows = page.rows.filter((r) => r.pid || r.gname || r.learned || r.conf >= 40 || r.gsug?.length);
     if (MONEY.has(kind) && page.total != null) fixByTotal(page.rows, page.total);

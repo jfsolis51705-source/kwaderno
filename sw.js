@@ -1,7 +1,7 @@
 // Offline support: keep the app's own files on the device. Scans never go through here.
-const CACHE = "kwscan-v18";
+const CACHE = "kwscan-v19";
 const READER_CACHE = "kwscan-reader-v1"; // the handwriting reader (~7 MB): kept across app updates
-const FILES = ["./", "index.html", "styles.css", "app.js", "manifest.webmanifest", "vendor/zxing-library-0.21.3.min.js", "logbook.js",
+const FILES = ["./", "index.html", "styles.css", "app.js", "manifest.webmanifest", "vendor/zxing-library-0.21.3.min.js", "logbook.js", "pen.js",
   "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });

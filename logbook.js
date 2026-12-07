@@ -33,7 +33,8 @@
       openerOrigin = e.origin;
       catalog = { products: e.data.products.slice(0, 5000).map((p) => ({ id: String(p.id), name: String(p.name || "").slice(0, 120), price: Number(p.price) || 0, cost: Number(p.cost) || 0, sold: Number(p.sold) || 0, codes: Array.isArray(p.codes) ? p.codes.map(String).slice(0, 10) : [] })),
         learned: (e.data.learned || []).slice(-300), dict: (e.data.dict || []).slice(0, 500), at: Date.now(),
-        customers: (e.data.customers || []).slice(0, 3000).map((c) => ({ id: String(c.id), name: String(c.name || "").slice(0, 80) })) };
+        customers: (e.data.customers || []).slice(0, 3000).map((c) => ({ id: String(c.id), name: String(c.name || "").slice(0, 80) })),
+        hand: (e.data.hand || []).slice(0, 12).filter((x) => x && x.id && x.g && typeof x.g === "object").map((x) => ({ id: String(x.id), name: String(x.name || "").slice(0, 40), g: x.g })) }; // handwriting samples: on this phone only
       store.set(CAT_KEY, catalog); renderCam();
     });
   }
@@ -76,6 +77,30 @@
     return out.join(" ");
   }
   const close = (t, w) => t === w || (w.length >= 4 && t.length >= 4 && lev(t, w) <= (w.length >= 7 ? 2 : 1));
+  // handwriting look-alikes: swapping these costs less than other letters (a↔o, n↔u, l↔t, 5↔s…)
+  const LOOK = (() => { const m = new Map(), add = (g, c) => { for (const a of g) for (const b of g) if (a !== b) m.set(a + b, Math.min(m.get(a + b) ?? 1, c)); };
+    ["aoeuqd", "ce", "nuhmr", "mw", "uvw", "litfj1", "tf", "rn", "s5j", "b6h8", "g9qy", "kh", "yv", "z2", "37", "o0", "dcl", "pf", "bd"].forEach((g) => add(g, 0.4)); return m; })();
+  function wdist(a, b) { // edit distance where look-alike swaps are cheap
+    const m = a.length, n = b.length; let prev = Array.from({ length: n + 1 }, (_, j) => j * 0.9);
+    for (let i = 1; i <= m; i++) { const cur = [i * 0.9]; for (let j = 1; j <= n; j++) { const x = a[i - 1], y = b[j - 1]; cur[j] = Math.min(prev[j] + 0.9, cur[j - 1] + 0.9, prev[j - 1] + (x === y ? 0 : LOOK.get(x + y) ?? 1)); } prev = cur; }
+    return prev[n];
+  }
+  const wsim = (t, w) => Math.max(0, 1 - wdist(t, w) / Math.max(t.length, w.length));
+  const SIZE_RE = /^\d+(\.\d+)?(g|gm|ml|l|kg|pc|pcs|s)$/;
+  /** How well messy handwriting fits a product name: each name word against its best look-alike in the line. */
+  function shapeScore(qt, pn) {
+    const pt = pn.split(" ").filter((w) => w.length >= 2 && !SIZE_RE.test(w)); if (!pt.length || !qt.length) return 0;
+    const cand = [...qt, ...qt.slice(1).map((t, i) => qt[i] + t)]; // also two pieces read apart ("afrita da")
+    let a = 0, wt = 0;
+    for (const w of pt) { const num = /^\d+$/.test(w), k = num ? 2 : Math.min(w.length, 8);
+      let best = Math.max(...cand.map((t) => (num && /^\d+$/.test(t) && t !== w ? 0 : wsim(t, w))));
+      if (num && qt[0] && qt[0].length >= 2 && qt[0].length <= 4 && !/^\d+$/.test(qt[0])) best = Math.max(best, 0.55); // "555" written first, read as a scribble ("JI", "STS")
+      a += best * k; wt += k; }
+    // and the other way: the words written on the line should be explained by the name (a short name fits anything)
+    const lw = qt.filter((t) => t.length >= 3 && !/^\d+$/.test(t)); let b = 0, bt = 0;
+    for (const t of lw) { const k = Math.min(t.length, 8); b += Math.max(...pt.map((w) => wsim(t, w))) * k; bt += k; }
+    return bt ? (a / wt) * 0.6 + (b / bt) * 0.4 : a / wt;
+  }
   function match(rawName) {
     const key = fold(rawName), learned = [...(catalog?.learned || [])].reverse().find((x) => x.raw === key);
     if (learned) { const p = products().find((x) => fold(x.name) === fold(learned.to)); if (p) return { p, score: 1, learned: true }; }
@@ -84,13 +109,21 @@
     for (const p of products()) {
       const pn = fold(p.name), pt = pn.split(" ").filter((w) => w.length >= 2); if (!pt.length) continue;
       const m = pt.filter((w) => qt.some((t) => close(t, w))).length, prec = qt.filter((t) => pt.some((w) => close(t, w))).length / qt.length, rec = m / pt.length;
-      const score = Math.max(m ? (2 * rec * prec) / (rec + prec) : 0, dice(n, pn) * 0.9);
+      const score = Math.max(m ? (2 * rec * prec) / (rec + prec) : 0, dice(n, pn) * 0.9, shapeScore(qt, pn) * 0.92);
       if (!best || score > best.score + 1e-9 || (Math.abs(score - best.score) < 1e-9 && p.sold > best.p.sold)) best = { p, score };
     }
     return best && best.score >= 0.4 ? { p: best.p, score: best.score } : { p: null, score: best?.score || 0 };
   }
-  function parseLine(text, conf) {
-    const raw = String(text || "").trim();
+  /** Every product's fit for one line (for the page-wide pass that gives each line its own product). */
+  function scoresFor(rawName) {
+    const n = normalize(rawName); if (!/[a-z]/.test(n)) return [];
+    const qt = n.split(" ");
+    return products().map((p) => { const pn = fold(p.name); return { p, s: Math.max(dice(n, pn) * 0.9, shapeScore(qt, pn) * 0.92) }; }).sort((a, b) => b.s - a.s);
+  }
+  function parseLine(text, conf, cell) {
+    let raw = String(text || "").trim();
+    // a number standing alone at the far right (its own column) is the quantity, read from its own picture
+    if (cell && cell.n != null) raw = raw.replace(/\s{2,}\S{1,3}\s*$/, "").trim();
     const toks = raw.replace(/^[^A-Za-z0-9₱]+/, "").replace(/[,;:=]/g, " ").replace(/^(\d{1,2})([A-Za-z]{2,})/, "$1 $2").replace(/([A-Za-z]{3,})(\d+)\b/g, "$1 $2").split(/\s+/).filter(Boolean);
     const brands = new Set(products().flatMap((p) => fold(p.name).split(" ").filter((w) => /^\d+$/.test(w))));
     const nums = [], words = [];
@@ -101,6 +134,7 @@
     else if (nums.length === 1) { const a = nums[0].n; if (nums[0].i === 0 && Number.isInteger(a) && a > 0 && a < 100) qty = a; else amount = a; }
     const looksTotal = TOTAL_WORDS.test(raw) || words.some((w) => { const f = fold(w); return f.length >= 3 && (lev(f, "total") <= 1 || lev(f, "kabuuan") <= 2); });
     const isTotal = looksTotal && amount != null;
+    if (cell && cell.n != null) { qty = cell.n; amount = null; }
     const isDate = DATE_WORDS.test(raw) && words.length <= 3;
     const header = isTotal || isDate || looksTotal || !toks.length || !/[a-z]/i.test(name) || toks.every((t) => SKIP.has(fold(t)) || asNumber(t) != null);
     const m = header ? { p: null, score: 0 } : match(name);
@@ -114,7 +148,7 @@
       if (n >= 1 && n < 100 && Math.abs(r - n) < 0.12) { if (qty == null) { qty = n; note = "fromAmount"; } else if (qty !== n) { if (LOOKALIKE.has(qty + "-" + n)) { qty = n; note = "qtyFixed"; } else note = "mismatch"; } }
       else if (qty != null && Math.abs(qty * price - amount) > Math.max(1, amount * 0.1)) note = "mismatch";
     }
-    return { raw, name, conf: Math.round(conf ?? 0), qty: qty ?? 1, amount, auto: m.p?.id || "", pid: m.p?.id || "", score: m.score, learned: !!m.learned, note, header, isTotal };
+    return { raw: cell && cell.n != null ? raw + "  · " + cell.n : raw, name, conf: Math.round(conf ?? 0), qty: qty ?? 1, qcell: !!(cell && cell.n != null), hasNum: nums.length > 0 || !!(cell && cell.n != null), qpics: cell?.pics || null, qread: cell?.n ?? null, amount, auto: m.p?.id || "", pid: m.p?.id || "", score: m.score, learned: !!m.learned, note, header, isTotal };
   }
 
   // ---------- photo cleanup ----------
@@ -287,8 +321,73 @@
     return best && best.sc >= 0.6 ? best.c : null;
   }
 
+  /** The quantity column: a short mark far right of the words on a line. Read on its own as a number
+   *  (digits only), and with the writer's own digits when KELSON has their handwriting sample. */
+  async function qtyColumn(pg, w, cv) {
+    const wr = writer(true), items = [];
+    for (const g of pg.groups) {
+      const l = [...g.lines].filter((x) => x.words?.length >= 2).sort((a, b) => b.conf - a.conf)[0]; if (!l) continue;
+      const ws = l.words, last = ws.at(-1), prev = ws.at(-2), ch = Math.max(8, (last.b.y1 - last.b.y0) * 0.6);
+      if (!last.b || !prev.b || String(last.t).length > 3 || last.b.x0 - prev.b.x1 < ch * 4) continue;
+      items.push({ g, b: last.b, t: last.t });
+    }
+    if (items.length < 2) return; // a quantity column has more than one line
+    // the same column on other lines, even when a smudge sits just before the number
+    const colX = items.map((it) => it.b.x0).sort((a, b) => a - b)[Math.floor(items.length / 2)], cw = Math.max(...items.map((it) => it.b.x1 - it.b.x0));
+    const ys = items.map((it) => it.g.y).sort((a, b) => a - b), step = Math.max(...ys.slice(1).map((y, i) => y - ys[i]), 20);
+    for (const g of pg.groups) { if (items.some((it) => it.g === g) || g.y < ys[0] - step * 1.5 || g.y > ys.at(-1) + step * 1.5) continue; // only lines of the same list
+      for (const l of g.lines) { const last = l.words?.at(-1); if (last?.b && String(last.t).length <= 3 && Math.abs(last.b.x0 - colX) < cw * 1.5) { items.push({ g, b: last.b, t: last.t }); break; } } }
+    pg.qcol = items.length;
+    await w.setParameters({ tessedit_char_whitelist: "0123456789", tessedit_pageseg_mode: "8" });
+    try {
+      for (const it of items) {
+        const pad = Math.round((it.b.y1 - it.b.y0) * 0.25), x0 = Math.max(0, it.b.x0 - pad), y0 = Math.max(0, it.b.y0 - pad), cw = Math.min(cv.width - x0, it.b.x1 - it.b.x0 + pad * 2), chh = Math.min(cv.height - y0, it.b.y1 - it.b.y0 + pad * 2);
+        const c = document.createElement("canvas"); c.width = cw * 2 + 40; c.height = chh * 2 + 40; const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(cv, x0, y0, cw, chh, 20, 20, cw * 2, chh * 2);
+        let n = null;
+        let pics = null;
+        if (window.kwPen) { const r = window.kwPen.readNumber(c, wr); pics = r?.parts || null; if (r && r.text && r.score >= 0.55) n = Number(r.text); }
+        if (n == null) { const { data } = await limit(w.recognize(c), 20000, "slow"); const d = String(data.text || "").replace(/\D/g, ""); if (d && d.length <= 3 && data.confidence >= 40) n = Number(d); }
+        if (n == null) { const t = asNumber(it.t); if (t != null && Number.isInteger(t)) n = t; } // what the line reading saw there
+        if (n != null && n > 0 && n < 1000) it.g.qcell = { n, pics };
+      }
+    } finally { await w.setParameters({ tessedit_char_whitelist: "", tessedit_pageseg_mode: "6" }); }
+  }
+  /** Whose handwriting: the person picked in KELSON (in the link), else the only one saved. */
+  function writer(withLearned) {
+    const list = catalog?.hand || [], id = new URLSearchParams(location.search).get("hw");
+    const w = list.find((x) => x.id === id) || (list.length === 1 ? list[0] : null);
+    if (!withLearned) return w;
+    // digits learned from this phone's own corrections are added (also when there is no handwriting sample yet)
+    const L = store.get(HAND_LEARN_KEY, {})[w?.id || "_"] || {};
+    if (!w && !Object.keys(L).length) return null;
+    const g = { ...(w?.g || {}) }; for (const [ch, list2] of Object.entries(L)) g[ch] = [...(g[ch] || []), ...list2];
+    return { id: w?.id || "_", name: w?.name || "", g };
+  }
+  const HAND_LEARN_KEY = "kwscan-hand-learned";
+  /** A quantity fixed on the check screen: its digit pictures are kept as more samples of that writer's digits. */
+  function learnDigits(rows) {
+    const all = store.get(HAND_LEARN_KEY, {}), key = writer()?.id || "_", mine = all[key] || {}; let n = 0;
+    for (const r of rows) {
+      if (!r.qpics || r.skip) continue; const q = String(r.qty ?? "").trim();
+      if (!/^\d{1,3}$/.test(q) || q.length !== r.qpics.length || q === String(r.qread)) continue;
+      const g = window.kwPen?.pack(r.qpics.map((p, i) => ({ ch: q[i], v: p.v, ar: p.ar }))) || {};
+      for (const [ch, list] of Object.entries(g)) { mine[ch] = [...(mine[ch] || []), ...list].slice(-6); n++; }
+    }
+    if (n) { all[key] = mine; store.set(HAND_LEARN_KEY, all); }
+  }
   let page = null; // { kind, date, preview, groups, rows, total }
   async function readPage(img) {
+    // a handwriting sample (A–Z and 0–10) instead of a logbook page: keep it as this writer's letters
+    try {
+      const hs = window.kwPen?.learnSheet(img);
+      if (hs && (hs.ok || (hs.numbers >= 10 && hs.numbers <= 13 && hs.letters >= 24 && hs.letters <= 58)) && confirm(`This looks like a handwriting sample (${hs.letters} letters, ${hs.numbers} numbers found).\n\nSave it so KELSON reads this writing better? It stays on this phone.`)) {
+        const all = store.get(HAND_LEARN_KEY, {}), key = writer()?.id || "_", mine = all[key] || {};
+        for (const [ch, list] of Object.entries(window.kwPen.pack(hs.glyphs))) mine[ch] = [...list, ...(mine[ch] || [])].slice(0, 8);
+        all[key] = mine; store.set(HAND_LEARN_KEY, all); api.beep(true);
+        toast(hs.ok ? "Handwriting saved ✓ — now photograph a logbook page" : "Handwriting saved ✓ (some marks may be off — a clearer photo helps)");
+        return;
+      }
+    } catch { /* read it as a page */ }
     const pre = new URLSearchParams(location.search).get("lbmode");
     page = { kind: null, pre: pre === "stockin" ? "stock" : KINDS.some((k) => k[0] === pre) ? pre : "sale", date: today(), preview: "", groups: null, rows: [], total: null };
     const pv = document.createElement("canvas"), k = Math.min(1, 900 / Math.max(img.width, img.height)); pv.width = Math.round(img.width * k); pv.height = Math.round(img.height * k); pv.getContext("2d").drawImage(img, 0, 0, pv.width, pv.height); page.preview = pv.toDataURL("image/jpeg", 0.7);
@@ -302,7 +401,7 @@
         const { data } = await limit(w.recognize(cv, {}, { text: true, blocks: true }), 120000, "slow");
         const sc = 1000 / cv.height; // same scale for every reading (all copies are the same size)
         return (data.blocks || []).flatMap((b) => (b.paragraphs || []).flatMap((p) => p.lines || [])).filter((l) => String(l.text).trim())
-          .map((l) => ({ text: l.text, conf: l.confidence, y: ((l.bbox.y0 + l.bbox.y1) / 2) * sc, h: (l.bbox.y1 - l.bbox.y0) * sc }));
+          .map((l) => ({ text: l.text, conf: l.confidence, y: ((l.bbox.y0 + l.bbox.y1) / 2) * sc, h: (l.bbox.y1 - l.bbox.y0) * sc, x1: l.bbox.x1, words: (l.words || []).map((wd) => ({ t: wd.text, b: wd.bbox })) }));
       };
       // up to three readings, merged later line by line (by position), so a line one reading misses comes from another.
       readPass = ""; let all = await readAs(bw, "6");
@@ -313,6 +412,7 @@
       const hMed = all.map((r) => r.h).sort((a, b) => a - b)[Math.floor(all.length / 2)] || 30;
       const groups = []; for (const r of all) { const g = groups.at(-1); if (g && Math.abs(r.y - g.y) < hMed * 0.55) { g.lines.push(r); g.y = (g.y * (g.lines.length - 1) + r.y) / g.lines.length; } else groups.push({ y: r.y, lines: [r] }); }
       pg.groups = groups;
+      try { readPass = " (numbers)"; await qtyColumn(pg, w, bw); } catch { /* the line text is used */ }
     })().catch((e) => { pg.error = e?.message === "load" ? "The reader couldn't load (slow or no internet). Try again on Wi-Fi once — after that it works offline." : e?.message === "slow" ? "Reading took too long on this phone. Type the lines below, or retake the photo closer (only the part you need)." : "The page couldn't be read. Type the lines below while looking at the photo."; pg.groups = []; });
     ask();
   }
@@ -340,20 +440,47 @@
   /** Interpret the merged readings for the chosen kind: each line keeps its best reading. */
   function buildRows() {
     const kind = page.kind, groups = page.groups || [];
-    const parse = (l) => (MONEY.has(kind) ? parseMoney(l.text, l.conf, kind) : parseLine(l.text, l.conf));
+    const parse = (l, g) => (MONEY.has(kind) ? parseMoney(l.text, l.conf, kind) : parseLine(l.text, l.conf, kind === "stock" || (g.qcell && g.qcell.n <= 12) ? g.qcell : null));
     const rank = MONEY.has(kind) ? (r) => (r.amount != null ? 2 : 0) + ((r.desc || "").length >= 3 ? 1 : 0) + (r.cid ? 1 : 0) + r.conf / 200
       : (r) => (r.pid ? 2 + r.score : 0) + (r.amount != null ? 0.3 : 0) + (r.note === "mismatch" ? -0.5 : 0) + r.conf / 200;
-    const best = groups.map((g) => { const c = g.lines.map(parse), items = c.filter((r) => !r.header), pool = items.length >= c.length / 2 ? items : c; return pool.sort((a, b) => rank(b) - rank(a))[0]; }).filter(Boolean);
+    const best = groups.map((g) => { const c = g.lines.map((l) => parse(l, g)), items = c.filter((r) => !r.header), pool = items.length >= c.length / 2 ? items : c; return pool.sort((a, b) => rank(b) - rank(a))[0]; }).filter(Boolean);
     page.total = best.filter((r) => r.isTotal).map((r) => r.amount).pop() ?? null;
     const letters = (t) => (String(t || "").match(/[a-z]/gi) || []).length;
     // smudges and stray marks are dropped
     page.rows = MONEY.has(kind) ? best.filter((r) => !r.header && (r.cid || (r.amount != null && letters(r.desc) >= 2) || (letters(r.desc) >= 4 && r.conf >= 45)))
-      : best.filter((r) => !r.header && (r.pid || (letters(r.name) >= 4 && r.conf >= 45)));
+      : best.filter((r) => !r.header && (r.pid || r.qcell || (letters(r.name) >= 4 && r.conf >= 45)));
+    // the written list is one block of lines: smudges, the page's printed logo or things around the notebook,
+    // read far above or below it, are left out
+    const yOf = (r) => groups[best.indexOf(r)]?.y, anchors = page.rows.filter((r) => r.qcell || r.conf >= 40).map(yOf).filter((y) => y != null);
+    if (anchors.length >= 2) { const hMed = 1000 / Math.max(10, groups.length * 3), lo = Math.min(...anchors), hi = Math.max(...anchors), gap = Math.max(40, (hi - lo) / Math.max(1, anchors.length - 1) * 1.6);
+      page.rows = page.rows.filter((r) => { const y = yOf(r); return y == null || (y >= lo - gap && y <= hi + gap); }); void hMed; }
+    // where the item lines carry numbers, a line with no number and only a loose match is a heading or a smudge
+    if (!MONEY.has(kind) && page.rows.filter((r) => r.hasNum).length >= 2) page.rows = page.rows.filter((r) => r.hasNum || r.learned || r.score >= 0.6);
+    if (!MONEY.has(kind)) assignPage(page.rows, groups, best);
     if (MONEY.has(kind) && page.total != null) fixByTotal(page.rows, page.total);
     page.printed = null;
     if (kind === "bill") { const pb = printedBill(groups); if (pb) { page.printed = pb; page.total = null; page.rows = [{ raw: `${pb.name || "Bill"} · amount due ${pb.amount.toFixed(2)}${pb.due ? " · due " + pb.due : ""}`, desc: pb.name || "Bill", amount: pb.amount, cat: pb.cat, due: pb.due || page.date, conf: 90 }]; } }
     try { page.fromMem = fromMemory(); } catch { page.fromMem = 0; }
     if (!page.rows.length) page.rows.push(blankRow());
+  }
+  /** One page usually lists each product once: lines are matched best-first, so two lines that look alike
+   *  ("555 Tuna …") don't both take the same product when another fits the second one nearly as well. */
+  function assignPage(rows, groups, best) {
+    const open = rows.filter((r) => !r.learned && r.score < 0.97);
+    if (open.length < 2 || !products().length) return;
+    const fit = new Map(open.map((r) => { const g = groups[best.indexOf(r)]; const texts = g ? g.lines.map((l) => parseLine(l.text, l.conf, g.qcell).name) : [r.name];
+      const m = new Map(); for (const t of texts) for (const { p, s } of scoresFor(t)) if (!m.has(p.id) || s > m.get(p.id).s) m.set(p.id, { p, s }); return [r, [...m.values()].sort((a, b) => b.s - a.s)]; }));
+    // lines on one page are often the same brand ("555 …"): a close call goes to the brand the other lines have
+    const brand = (p) => fold(p.name).split(" ")[0], seen = new Map();
+    for (const list of fit.values()) if (list[0]) seen.set(brand(list[0].p), (seen.get(brand(list[0].p)) || 0) + 1);
+    for (const list of fit.values()) { for (const x of list) if ((seen.get(brand(x.p)) || 0) >= 2) x.s += 0.03; list.sort((a, b) => b.s - a.s); }
+    const pairs = []; for (const [r, list] of fit) for (const x of list.slice(0, 6)) if (x.s >= 0.4) pairs.push({ r, ...x });
+    pairs.sort((a, b) => b.s - a.s);
+    const usedP = new Set(), doneR = new Set();
+    for (const x of pairs) { if (doneR.has(x.r) || usedP.has(x.p.id)) continue; doneR.add(x.r); usedP.add(x.p.id);
+      if (x.r.pid !== x.p.id) { x.r.pid = x.r.auto = x.p.id; x.r.score = x.s; } }
+    // a line whose products were all taken keeps its own best guess
+    for (const [r, list] of fit) if (!doneR.has(r) && list[0] && list[0].s >= 0.4 && !r.pid) { r.pid = r.auto = list[0].p.id; r.score = list[0].s; }
   }
   /** A printed bill (Meralco, water, phone/internet…): one bill — the biller, the amount due and the due date — instead of every line on it. */
   // [name, category, other ways it's written on the bill]
@@ -554,6 +681,7 @@
   const linkOf = (pl) => APP_BASE + "#logbook-" + b64(JSON.stringify({ v: 2, kind: pl.kind, date: pl.date, rows: pl.rows, miss: pl.miss || [] }));
   function send() {
     const pl = payloadOf(page); if (!pl.rows.length) return;
+    try { learnDigits(page.rows); } catch { /* learning is optional */ }
     let sent = false;
     if (opener && !opener.closed && openerOrigin) { try { opener.postMessage(pl, openerOrigin); sent = true; } catch { sent = false; } }
     if (sent) { api.beep(true); toast(`Sent ${pl.rows.length} line(s) to KELSON ✓`); sheet.hidden = true; return; }

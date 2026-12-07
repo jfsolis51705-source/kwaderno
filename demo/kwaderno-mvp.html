@@ -1407,6 +1407,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   const langBtn = $("#langToggle");
   langBtn.addEventListener("click", () => { const order = ["en", "tl", "id", ...(country() === "PK" ? ["ur"] : [])]; lang = order[(order.indexOf(lang) + 1) % order.length]; try { localStorage.setItem("kw-lang", lang); } catch { /* ignore */ } lastRoute = ""; render(); });
   function render() {
+    if (view !== "reports" && typeof repOkUntil !== "undefined") repOkUntil = 0;
     if (S.ready && S.owner && view !== "admin") setTimeout(() => { ensureDemoCatalog(); }, 0);
     if (pendingScan && S.ready) setTimeout(takePendingScan, 0);
     if (pendingLog && S.ready) { const pl = pendingLog; pendingLog = null; setTimeout(() => importLogbook(pl), 0); }
@@ -5886,8 +5887,23 @@ ${catalog}`;
   }
 
   // ---------- REPORTS ----------
-  let range = 7;
-  let plPeriod = "month";
+  let range = 1;
+  let plPeriod = "day";
+  // Reports are the store's back end: today's report is open to everyone at the counter; weekly, monthly and yearly need the owner PIN.
+  // Super Admin is KELSON's company view and is separate from this. Unlocking lasts 10 minutes and ends when you leave Reports.
+  var repOkUntil = 0;
+  const repOpen = () => Date.now() < repOkUntil;
+  const lockTag = (l) => (repOpen() ? "" : "🔒 ") + tx(l); // translate first: the lock icon would stop the word list from matching
+  function ownerGate(onOk) {
+    if (repOpen()) return onOk();
+    if (!lockOf("owner")) return openDialog(L("Kailangan ng owner PIN", "Owner PIN needed"), h("div", { class: "grid" },
+      h("p", { style: "margin:0", text: L("Ang lingguhan at buwanang report ay para lang sa may-ari. Gumawa muna ng owner PIN (4–6 na numero) at huwag itong ibigay sa tauhan.", "Weekly and monthly reports are for the owner only. Set an owner PIN first (4–6 digits) and don't give it to staff.") }),
+      h("button", { class: "btn primary big", id: "repSetPin", onclick: () => { dlg.close(); pinForm("owner", keyName("owner")); } }, L("Gumawa ng owner PIN", "Set the owner PIN"))));
+    openDialog(L("Owner PIN para sa report", "Owner PIN for reports"), h("div", { class: "grid" },
+      h("p", { class: "muted small", style: "margin:0", text: L("Ang report ngayong araw ay bukas sa lahat. Ang lingguhan at buwanan ay para sa may-ari.", "Today's report is open to everyone. Weekly and monthly are for the owner.") }),
+      pinPad(["owner"], () => { dlg.close(); repOkUntil = Date.now() + 600000; onOk(); }),
+      h("button", { class: "btn", onclick: () => { dlg.close(); forgotPin(); } }, L("Nakalimutan ang PIN?", "Forgot PIN?"))));
+  }
   function plCard() {
     const now = new Date(), t = todayKey();
     const startOf = { day: t, week: (() => { const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return dayKey(d.toISOString()); })(), month: t.slice(0, 8) + "01", year: t.slice(0, 5) + "01-01" };
@@ -5900,7 +5916,7 @@ ${catalog}`;
     const row = (l, v, opts = {}) => h("tr", {}, h("td", { style: opts.indent ? "padding-left:22px" : opts.bold ? "font-weight:700" : null, text: l }), h("td", { class: "r num", style: (opts.bold ? "font-weight:700;" : "") + (opts.color ? `color:var(${opts.color})` : ""), text: (v < 0 ? "−" : "") + peso(Math.abs(v)) }));
     return h("div", { class: "card" },
       h("div", { class: "toolbar", style: "margin-bottom:8px" }, h("h2", { text: "Profit & loss", style: "margin-right:auto" }),
-        h("div", { class: "pills" }, [["day", "Today"], ["week", "This week"], ["month", "This month"], ["year", "This year"]].map(([k, l]) => h("button", { "aria-pressed": String(plPeriod === k), onclick: () => { plPeriod = k; render(); } }, l)))),
+        h("div", { class: "pills" }, [["day", "Today"], ["week", "This week"], ["month", "This month"], ["year", "This year"]].map(([k, l]) => h("button", { "aria-pressed": String(plPeriod === k), onclick: () => (k === "day" ? (plPeriod = k, render()) : ownerGate(() => { plPeriod = k; render(); })) }, k === "day" ? l : lockTag(l))))),
       h("div", { class: "table-wrap" }, h("table", {}, h("tbody", {},
         row("Sales", revenue), discounts ? row("Less discounts", -discounts, { indent: true }) : null, row("Net sales", net, { bold: true }),
         row("Cost of goods sold", -cogs, { indent: true }), row("Gross profit", gross, { bold: true }),
@@ -5921,6 +5937,7 @@ ${catalog}`;
         h("tfoot", {}, h("tr", {}, h("td", { text: L("Kabuuan", "Total"), colspan: 4 }), h("td", { class: "r num", text: peso(rows.reduce((a, x) => a + discOf(x), 0)) }), h("td", { class: "r num", text: peso(rows.reduce((a, x) => a + vatOf(x.discountInfo), 0)) }))))));
   }
   function viewReports() {
+    if (!repOpen()) { range = 1; plPeriod = "day"; } // locked again: back to today's report
     const since = new Date(); since.setHours(0, 0, 0, 0); since.setDate(since.getDate() - (range - 1));
     const sales = S.sales.filter((s) => !s.voided && new Date(s.at) >= since);
     const days = new Map();
@@ -5946,11 +5963,14 @@ ${catalog}`;
     };
     return h("div", { class: "view" },
       h("div", { class: "head" }, h("h1", { text: "Reports" }), h("div", { class: "pills" },
-        [[1, "Today"], [7, "7 days"], [30, "30 days"]].map(([n, l]) => h("button", { "aria-pressed": String(range === n), onclick: () => { range = n; render(); } }, l)),
-        h("button", { class: "btn sm", onclick: () => exportCsv(csv()) }, "Download CSV"))),
+        [[1, "Today"], [7, "7 days"], [30, "30 days"]].map(([n, l]) => h("button", { id: "rep" + n, "aria-pressed": String(range === n), onclick: () => (n === 1 ? (range = 1, render()) : ownerGate(() => { range = n; render(); })) }, n === 1 ? l : lockTag(l))),
+        h("button", { class: "btn sm", onclick: () => exportCsv(csv()) }, "Download CSV"),
+        repOpen() ? h("button", { class: "btn sm", id: "repLock", onclick: () => { repOkUntil = 0; render(); } }, L("🔒 I-lock", "🔒 Lock")) : null)),
+      h("p", { class: "muted small", style: "margin:-4px 0 0", text: repOpen() ? L("Bukas ang report ng may-ari (10 minuto).", "Owner reports are open (10 minutes).") : L("Ang report ngayong araw ay para sa lahat. Ang 7 at 30 araw ay kailangan ng owner PIN.", "Today's report is for everyone. 7 and 30 days need the owner PIN.") }),
       h("div", { class: "grid kpis" },
         h("div", { class: "card kpi" }, h("div", { class: "label", text: "Sales" }), h("div", { class: "value num", text: peso(tot.total) }), h("div", { class: "muted small", text: `${tot.n} sale(s)` })),
         h("div", { class: "card kpi" }, h("div", { class: "label", text: "Gross profit" }), h("div", { class: "value num", style: "color:var(--good)", text: peso(tot.profit) })),
+        range > 1 ? h("div", { class: "card kpi", id: "repAvg" }, h("div", { class: "label", text: L("Average bawat araw", "Average per day") }), h("div", { class: "value num", text: peso(Math.round(tot.total / range)) }), h("div", { class: "muted small", text: L(`${(tot.n / range).toFixed(1)} benta bawat araw`, `${(tot.n / range).toFixed(1)} sales a day`) })) : null,
         (() => { const spent = expensesOn(dayKey(since.toISOString())).reduce((a, e) => a + e.amount, 0); const net = tot.profit - spent;
           return h("button", { class: "card kpi", style: "text-align:left", onclick: () => go("home", "expenses") }, h("div", { class: "label", text: "Net profit (after expenses)" }), h("div", { class: "value num", style: `color:var(${net < 0 ? "--bad" : "--good"})`, text: speso(net) }), h("div", { class: "muted small", text: `Expenses ${peso(spent)}` })); })(),
         h("div", { class: "card kpi" }, h("div", { class: "label", text: "Credit given" }), h("div", { class: "value num", text: peso(tot.credit) })),
@@ -7026,15 +7046,17 @@ ${catalog}`;
   function viewAccountFirst() {
     const off = navigator.onLine === false;
     return h("div", { class: "view", style: "max-width:520px" },
-      h("div", {}, h("div", { class: "muted small", text: L("Maligayang pagdating sa KELSON", "Welcome to KELSON") }), h("h1", { text: L("Gumawa muna ng KELSON account", "First, create your KELSON account") })),
+      h("div", {}, h("div", { class: "muted small", text: L3("Maligayang pagdating sa KELSON", "Welcome to KELSON", "Selamat datang di KELSON") }), h("h1", { text: L3("Gumawa muna ng KELSON account", "First, create your KELSON account", "Pertama, buat akun KELSON Anda") })),
       h("div", { class: "card grid", id: "acctFirst", style: "gap:12px" },
-        h("p", { style: "margin:0", text: L("Sa account, naka-link ang tindahan mo sa KELSON: naka-sync ang buod na pipiliin mong i-share, at may naka-lock na backup kung mawala ang phone.", "An account links your store to KELSON: the summary you choose to share is synced, and a locked backup keeps your store safe if you lose this phone.") }),
-        h("p", { class: "muted small", style: "margin:0", text: L("Ginagamit lang ang email mo para mag-sign in at mag-sync. Ang bawat benta, customer at utang ay nananatili sa phone na ito.", "Your email is used only to sign in and sync. Every sale, customer and credit record stays on this phone.") }),
-        off ? h("div", { class: "note err", text: L("Walang internet ngayon. Kailangan ng internet para gumawa ng account.", "No internet right now. Creating an account needs internet.") }) : null,
-        h("button", { class: "btn primary big", id: "afCreate", onclick: () => hubDialog("signup") }, L("Gumawa ng account", "Create account")),
-        h("button", { class: "btn", id: "afSignIn", onclick: () => hubDialog("signin") }, L("May account na ako — mag-sign in", "I have an account — sign in")),
-        h("button", { class: "btn", id: "afLater", style: "opacity:.8", onclick: () => { try { localStorage.setItem("kw-acct-later", String(Date.now())); } catch { /* fine */ } render(); } }, L("Mamaya na — gamitin offline muna", "Later — use offline for now")),
-        h("p", { class: "muted small", style: "margin:0", text: L("Puwede ring gumawa ng account kahit kailan sa Store settings → KELSON account.", "You can also create one any time in Store settings → KELSON account.") })));
+        h("div", { class: "small muted", text: L3("Wika", "Language", "Bahasa") }),
+        h("div", { class: "methods", role: "radiogroup", id: "afLang", style: "grid-template-columns:repeat(3,1fr)" }, [["en", "English"], ["tl", "Tagalog"], ["id", "Bahasa Indonesia"]].map(([k, l]) => h("button", { type: "button", role: "radio", "aria-checked": String(lang === k), id: "afLang-" + k, onclick: () => setLang(k) }, l))),
+        h("p", { style: "margin:0", text: L3("Sa account, naka-link ang tindahan mo sa KELSON: naka-sync ang buod na pipiliin mong i-share, at may naka-lock na backup kung mawala ang phone.", "An account links your store to KELSON: the summary you choose to share is synced, and a locked backup keeps your store safe if you lose this phone.", "Akun menghubungkan toko Anda ke KELSON: ringkasan yang Anda pilih untuk dibagikan disinkronkan, dan cadangan terkunci menjaga toko Anda jika HP ini hilang.") }),
+        h("p", { class: "muted small", style: "margin:0", text: L3("Ginagamit lang ang email mo para mag-sign in at mag-sync. Ang bawat benta, customer at utang ay nananatili sa phone na ito.", "Your email is used only to sign in and sync. Every sale, customer and credit record stays on this phone.", "Email Anda hanya dipakai untuk masuk dan sinkron. Setiap penjualan, pelanggan dan catatan kasbon tetap di HP ini.") }),
+        off ? h("div", { class: "note err", text: L3("Walang internet ngayon. Kailangan ng internet para gumawa ng account.", "No internet right now. Creating an account needs internet.", "Tidak ada internet sekarang. Membuat akun butuh internet.") }) : null,
+        h("button", { class: "btn primary big", id: "afCreate", onclick: () => hubDialog("signup") }, L3("Gumawa ng account", "Create account", "Buat akun")),
+        h("button", { class: "btn", id: "afSignIn", onclick: () => hubDialog("signin") }, L3("May account na ako — mag-sign in", "I have an account — sign in", "Saya sudah punya akun — masuk")),
+        h("button", { class: "btn", id: "afLater", style: "opacity:.8", onclick: () => { try { localStorage.setItem("kw-acct-later", String(Date.now())); } catch { /* fine */ } render(); } }, L3("Mamaya na — gamitin offline muna", "Later — use offline for now", "Nanti — pakai offline dulu")),
+        h("p", { class: "muted small", style: "margin:0", text: L3("Puwede ring gumawa ng account kahit kailan sa Store settings → KELSON account. Puwede ring palitan ang wika sa Store settings.", "You can also create one any time in Store settings → KELSON account. Language can be changed in Store settings too.", "Anda juga bisa membuat akun kapan saja di Pengaturan toko → Akun KELSON. Bahasa juga bisa diganti di Pengaturan toko.") })));
   }
   function viewSetup() {
     const suBirthday = birthdayPicker();
@@ -7084,7 +7106,7 @@ ${catalog}`;
   function viewAdmin() {
     if (isSA()) { try { processClaims(); } catch { /* later */ } try { watchAdminOrders(); } catch { /* later */ } clearTimeout(SA.ordT); SA.ordT = setTimeout(newOrderCheck, 600); } // new supplier orders pop up here
     if (!isSA()) return h("div", { class: "card" }, h("h2", { text: "Owner and staff only" }), h("p", { class: "muted", text: "The KELSON Super Admin dashboard is visible only to the owner of this app and the staff the owner added." }), h("button", { class: "btn", onclick: () => go("signin") }, "Staff sign-in"));
-    if (sub === "reports") return adminPage("reports", "Problem reports from stores", viewReports());
+    if (sub === "reports") return adminPage("reports", "Problem reports from stores", viewProblemReports());
     if (sub === "accounts") return adminPage("accounts", "Settings — accounts and sharing", viewAccounts());
     if (sub === "visual") return adminPage("visual", "Visual inventory", viewVisual());
     if (sub && sub.startsWith("v-")) { const v = S.visual.find((x) => x.id === sub.slice(2)); if (v) return adminPage("visual", v.name, viewVisualStore(v), true); }
@@ -9547,7 +9569,7 @@ Return ONLY JSON: {"to": "the correct word(s) in lowercase, or null if unsure", 
     h("div", { class: "row", style: "justify-content:space-between;gap:8px;flex-wrap:wrap" }, h("div", {}, h("h2", { style: "margin:0", text: "🛠 Problem reports" }), h("div", { class: "muted small", text: open.length ? `${open.length} not resolved yet — the chat helper tried its fixes first` : "No open reports. The chat helpers are handling things." })),
       h("button", { class: "btn" + (open.length ? " primary" : ""), onclick: () => go("admin", "reports") }, "Open"))); }
   async function setReport(r, patch) { const ref = S.db.doc("reports/" + r.uid); const d = await ref.get(); const items = (d.exists ? d.data().items || [] : []).map((x) => (x.id === r.id ? { ...x, ...patch } : x)); await ref.set({ items, updatedAt: new Date().toISOString() }); }
-  function viewReports() { const all = S.reports || [];
+  function viewProblemReports() { const all = S.reports || [];
     if (!all.length) return h("div", { class: "card" }, h("p", { class: "muted", style: "margin:0", text: "No problem reports yet. When a store's chat helper can't fix something, the report shows up here." }));
     return h("div", { class: "grid" }, all.map((r) => { const reply = h("textarea", { rows: 2, placeholder: "Reply to the store (it shows in their chat)", style: "width:100%" });
       return h("div", { class: "card grid", style: r.status === "open" ? "border-color:var(--warn)" : "opacity:.8" },

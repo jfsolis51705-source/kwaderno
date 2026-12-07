@@ -1767,19 +1767,13 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       const use = () => { const v = typed.value.replace(/\s+/g, ""); if (!v) return; const bad = codeIssue(v); if (bad) { scanBeep(false); msg.style.color = "var(--bad)"; msg.textContent = bad; return; } scanBeep(true); finish(v); };
       typed.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); use(); } });
       let handing = false;
-      const shot = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true, id: "xsShot", onchange: async () => {
-        const f = shot.files?.[0]; shot.value = ""; if (!f) return; handing = true;
-        await new Promise((r) => { if (!dlg.open) return r(); dlg.addEventListener("close", () => setTimeout(r, 0), { once: true }); dlg.close(); }); handing = false;
-        const c = await scanBarcode({ file: f, title }); finish(c || null); } });
-      const photoBtn = h("button", { type: "button", class: "btn primary big", id: "xsPhoto", onclick: () => shot.click() }, svgIcon(IC.scan), L("I-SCAN ANG BARCODE", "TAKE A SCAN OF THE BARCODE"));
-      const link = h("a", { class: "btn", id: "xsOpen", href: url, target: "kwscanner", rel: "opener" }, L("O buksan ang live scanner (hiwalay na page)", "Or open the live scanner (separate page)"));
+      // one button: the live scanner (auto-capture, beep, grocery pop-up); the code comes back here by itself
+      const scanBtn = h("a", { class: "btn primary big", id: "xsOpen", href: url, target: "kwscanner", rel: "opener" }, svgIcon(IC.scan), L("I-SCAN ANG BARCODE", "TAKE A SCAN OF THE BARCODE"));
       const box = h("div", { class: "grid", id: "xsWait" },
-        h("p", { style: "margin:0", text: L("Pindutin, itapat ang camera sa barcode at pindutin ulit — babasahin ito dito mismo sa KELSON, walang ibang page.", "Tap, point the camera at the barcode and tap again — KELSON reads it right here, no other page.") }),
-        photoBtn, shot, link,
+        h("p", { style: "margin:0", text: L("Pindutin at itapat ang camera sa barcode — kusa itong babasa at babalik dito ang numero.", "Tap and point the camera at the barcode — it reads by itself and the number comes back here.") }),
+        scanBtn,
         h("label", { class: "f" }, L("O i-type ang numero", "Or type the number"), typed), h("button", { class: "btn", onclick: use }, L("Gamitin ang numerong ito", "Use this number")), msg,
         h("p", { class: "muted small", style: "margin:0", text: L("Gumagana rin ang Bluetooth/USB scanner — i-scan lang.", "A Bluetooth/USB barcode scanner works too — just scan.") }),
-        h("p", { class: "muted small", style: "margin:0" }, L("Hindi pinapayagan ng app na ito ang camera sa loob ng KELSON, kaya bubukas ang scanner sa hiwalay na page. Para mag-scan sa loob mismo ng KELSON, gamitin ang ", "This app doesn't let KELSON use the camera inside its own page, so the scanner opens on a separate page. To scan right inside KELSON, use the "),
-          h("a", { href: "https://jfsolis51705-source.github.io/kwaderno/app/", target: "_blank", rel: "noopener", text: L("KELSON app na naka-install", "installed KELSON app") }), "."),
         h("button", { class: "btn", onclick: () => finish(null) }, L("Kanselahin", "Cancel")));
       scanWait = { resolve: finish };
       openDialog(title || L("I-scan", "Scan"), box);

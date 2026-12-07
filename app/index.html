@@ -10645,7 +10645,8 @@ Return ONLY JSON: {"to": "the correct word(s) in lowercase, or null if unsure", 
     if (toks.length > 1) { const lk = toks[0].replace(/[£$§Ss]/g, "5").replace(/[Oo]/g, "0").replace(/[Il|]/g, "1").replace(/B/g, "8").replace(/[Zz]/g, "2");
       if (/^\d{3,}$/.test(lk) && brands.has(lk)) toks[0] = lk; else toks[0] = toks[0].replace(/^[£$§]+/, "") || toks[0]; }
     const nums = [], words = [];
-    toks.forEach((t, i) => { const n = asNumber(t); const brand = n != null && i + 1 < toks.length && asNumber(toks[i + 1]) == null && (brands.has(fold(t)) || (i === 0 && /^\d{3,}$/.test(t))); if (n != null && !brand) nums.push({ n, i }); else words.push(t); });
+    const SIZE = /^\d+(\.\d+)?(g|gm|gms|grams?|ml|l|kg|mg|oz|cl)$/i; // "155g", "1.5L": a size, part of the name
+    toks.forEach((t, i) => { const n = SIZE.test(t) ? null : asNumber(t); const brand = n != null && i + 1 < toks.length && asNumber(toks[i + 1]) == null && (brands.has(fold(t)) || (i === 0 && /^\d{3,}$/.test(t))); if (n != null && !brand) nums.push({ n, i }); else words.push(t); });
     let qty = null, amount = null;
     // stock-in: "555 sardines 155g 4" — a big number in the middle is the size; the small whole number at the end is the quantity
     const lastN = nums[nums.length - 1];
@@ -11039,7 +11040,43 @@ Return ONLY JSON: {"to": "the correct word(s) in lowercase, or null if unsure", 
     document.querySelectorAll(".lb-kind").forEach((b) => b.setAttribute("aria-checked", String(b.id === "lbKind-" + kind)));
     await Promise.race([page.readP, new Promise((r) => { const iv = setInterval(() => { if (page.stopped) { clearInterval(iv); r(); } }, 300); })]);
     if (page.kind !== kind) return;
-    buildRows(); api.beep(true); review();
+    buildRows(); api.beep(true);
+    if (page.printed || page.error) review(); else textStep();
+  }
+  /** Step 1 of 2: what KELSON read, as plain words, next to the photo. The owner fixes the words first (typing or
+   *  voice); then the products are found from the fixed words. Fixes teach KELSON this handwriting. */
+  const lineText = (r) => (MONEY.has(page.kind) ? String(r.raw || "").replace(/\s+·\s+/g, " ").trim()
+    : [r.qty != null ? r.qty : "", r.name || "", r.amount != null ? r.amount : ""].join(" ").replace(/\s*·\s*/g, " ").replace(/\s+/g, " ").trim());
+  function textStep() {
+    const read = page.rows.filter((r) => (r.name || r.desc || r.raw || "").trim()).map(lineText).filter(Boolean);
+    const money = MONEY.has(page.kind);
+    const ta = el("textarea", { id: "lbWords", rows: Math.min(14, Math.max(4, read.length + 1)), spellcheck: "false", "aria-label": "The lines KELSON read — fix the words",
+      style: "width:100%;font:16px/1.55 ui-monospace,monospace;padding:10px;border-radius:10px",
+      placeholder: money ? "One line each: name and amount\nCoke mismo 40" : "One line each: quantity, product, price (price is optional)\n4 555 spanish sardines 155g\n2 coke mismo 40" });
+    ta.value = read.join("\n");
+    let zoom = false; const img = el("img", { src: page.preview, alt: "Photo of the page — tap to zoom", style: "width:100%;display:block;border-radius:10px;cursor:zoom-in", onclick: () => { zoom = !zoom; img.style.width = zoom ? "230%" : "100%"; img.style.cursor = zoom ? "zoom-out" : "zoom-in"; } });
+    const mic = SR ? el("button", { type: "button", class: "btn", id: "lbWordsSay", onclick: () => {
+      try { const r = new SR(); r.lang = /ID/.test(page.country || "") ? "id-ID" : "fil-PH"; r.interimResults = false; r.continuous = false; mic.textContent = "🎙 Listening… say one line";
+        r.onresult = (e) => { const t = [...e.results].map((x) => x[0].transcript).join(" ").trim(); if (t) ta.value = (ta.value.trim() ? ta.value.trim() + "\n" : "") + t; };
+        r.onend = () => { mic.textContent = "🎤 Say a line"; }; r.onerror = () => { mic.textContent = "🎤 Say a line"; toast("Voice isn't available here — type the line instead"); }; r.start(); } catch { toast("Voice isn't available here — type the line instead"); } } }, "🎤 Say a line") : null;
+    const next = el("button", { type: "button", class: "btn primary big", id: "lbWordsNext", style: "width:100%", onclick: () => {
+      const lines = ta.value.split(/\n+/).map((x) => x.trim()).filter(Boolean); if (!lines.length) return toast("Type or say at least one line");
+      const changed = lines.join("\n") !== read.join("\n");
+      if (changed) {
+        page.rows = lines.map((t) => { const r = money ? parseMoney(t, 95, page.kind) : parseLine(t, 95); r.raw = t; r.typed = true; return r; }).filter((r) => !r.header || money);
+        if (!money) gs1Page(page.rows, [], []);
+        if (money && page.total != null) fixByTotal(page.rows, page.total);
+        if (!page.rows.length) page.rows.push(blankRow());
+        const n = learnHandwriting(lines); if (n) toast(`KELSON learned your handwriting for ${n} line(s)`);
+      }
+      review(); } }, "Next: find products →");
+    sheet.replaceChildren(el("header", { class: "bar" }, el("button", { class: "icon", type: "button", "aria-label": "Back", onclick: () => ask(), text: "←" }), el("b", { id: "lbTitle", text: "Step 1 of 2 · Check the words" }), el("span")),
+      el("div", { class: "sheet-body", style: "display:grid;gap:12px" },
+        el("div", { style: "max-height:42vh;overflow:auto;border-radius:10px" }, img),
+        el("p", { class: "small", style: "margin:0", text: read.length ? `KELSON read ${read.length} line(s). Fix any wrong words so they match the photo — ${money ? "name, then amount" : "quantity first, then the product (and price if written)"}. Then KELSON finds the products.` : "KELSON couldn't read the words. Type or say each line, looking at the photo." }),
+        ta,
+        el("div", { class: "row", style: "gap:8px;flex-wrap:wrap" }, mic, el("button", { type: "button", class: "btn", id: "lbWordsSkip", onclick: () => review() }, "Words look right — skip")),
+        next));
   }
   /** Interpret the merged readings for the chosen kind: each line keeps its best reading. */
   function buildRows() {
@@ -11341,7 +11378,7 @@ Return ONLY JSON: {"to": "the correct word(s) in lowercase, or null if unsure", 
     return page.rows.filter((r) => r.raw || r.pid);
   }
   if (HEADLESS) window.kwLogbookEngine = { read: readFor, learnDigits, version: 1 };
-  window.__kwLogbookTest = { parseLine, parseMoney, guessCat, fixByTotal, printedBill, dateIn, moneyIn, cleanPage, readPage, get page() { return page; }, setCatalog(c) { catalog = c; store.set(CAT_KEY, c); renderCam(); }, gs1Page, withKind(k, fn) { const p0 = page; page = { ...(p0 || {}), kind: k, rows: p0?.rows || [] }; try { return fn(); } finally { page = p0; } }, async loadGs1() { gs1List = await gs1Names(); return gs1List.length; }, gs1Top };
+  window.__kwLogbookTest = { parseLine, parseMoney, guessCat, fixByTotal, printedBill, dateIn, moneyIn, cleanPage, readPage, get page() { return page; }, setCatalog(c) { catalog = c; store.set(CAT_KEY, c); renderCam(); }, gs1Page, lineText: (r) => lineText(r), showWords(kind, lines) { page = { kind, date: today(), preview: "", rows: [], total: null }; page.rows = lines.map((t) => { const r = parseLine(t, 50); r.raw = t; return r; }); sheet.hidden = false; textStep(); }, withKind(k, fn) { const p0 = page; page = { ...(p0 || {}), kind: k, rows: p0?.rows || [] }; try { return fn(); } finally { page = p0; } }, async loadGs1() { gs1List = await gs1Names(); return gs1List.length; }, gs1Top };
 })();
 
 </script>

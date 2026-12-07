@@ -134,6 +134,7 @@
     const qt = n.split(" ");
     return products().map((p) => { const pn = fold(p.name); return { p, s: Math.max(dice(n, pn) * 0.9, shapeScore(qt, pn) * 0.92) }; }).sort((a, b) => b.s - a.s);
   }
+  let brandNums = { k: "", set: new Set() }; // number brands like 555, from the store's products and the product list
   function parseLine(text, conf, cell) {
     let raw = String(text || "").trim();
     // a number standing alone at the far right (its own column) is the quantity, read from its own picture
@@ -141,14 +142,24 @@
     // stock pages: a lone number far right after a wide gap is the quantity, also when its column wasn't found
     if (!cell && page?.kind === "stock") { const m = raw.match(/\s{3,}(\S{1,2})\s*$/); const t = m && /^\d{1,2}$/.test(m[1]) ? Number(m[1]) : null;
       if (t != null && t > 0 && t < 100) { cell = { n: t, soft: true }; raw = raw.slice(0, m.index).trim(); } }
-    const toks = raw.replace(/^[^A-Za-z0-9₱]+/, "").replace(/[,;:=]/g, " ").replace(/^(\d{1,2})([A-Za-z]{2,})/, "$1 $2").replace(/([A-Za-z]{3,})(\d+)\b/g, "$1 $2").split(/\s+/).filter(Boolean);
-    const brands = new Set(products().flatMap((p) => fold(p.name).split(" ").filter((w) => /^\d+$/.test(w))));
+    const toks = raw.replace(/^[^A-Za-z0-9₱£$§]+/, "").replace(/[,;:=]/g, " ").replace(/^(\d{1,2})([A-Za-z]{2,})/, "$1 $2").replace(/([A-Za-z]{3,})(\d+)\b/g, "$1 $2").split(/\s+/).filter(Boolean);
+    const bk = products().length + ":" + gs1List.length;
+    if (brandNums.k !== bk) brandNums = { k: bk, set: new Set([...products().map((p) => p.name), ...gs1List.map((g) => g.f)].flatMap((nm) => { const w = fold(nm).split(" ")[0]; return /^\d{3,}$/.test(w) ? [w] : []; })) };
+    const brands = brandNums.set;
+    // the first word may be a number brand ("555") misread by the reader: £55, S55, 5S5 → 555
+    if (toks.length > 1) { const lk = toks[0].replace(/[£$§Ss]/g, "5").replace(/[Oo]/g, "0").replace(/[Il|]/g, "1").replace(/B/g, "8").replace(/[Zz]/g, "2");
+      if (/^\d{3,}$/.test(lk) && brands.has(lk)) toks[0] = lk; else toks[0] = toks[0].replace(/^[£$§]+/, "") || toks[0]; }
     const nums = [], words = [];
-    toks.forEach((t, i) => { const n = asNumber(t); const brand = n != null && i + 1 < toks.length && asNumber(toks[i + 1]) == null && (brands.has(fold(t)) || (i === 0 && /^\d{3,}$/.test(t))); if (n != null && !brand) nums.push({ n, i }); else words.push(t); });
-    const name = words.join(" ");
+    const SIZE = /^\d+(\.\d+)?(g|gm|gms|grams?|ml|l|kg|mg|oz|cl)$/i; // "155g", "1.5L": a size, part of the name
+    toks.forEach((t, i) => { const n = SIZE.test(t) ? null : asNumber(t); const brand = n != null && i + 1 < toks.length && asNumber(toks[i + 1]) == null && (brands.has(fold(t)) || (i === 0 && /^\d{3,}$/.test(t))); if (n != null && !brand) nums.push({ n, i }); else words.push(t); });
     let qty = null, amount = null;
-    if (nums.length >= 2) { const a = nums[0].n; if (Number.isInteger(a) && a > 0 && a < 100) qty = a; amount = nums[nums.length - 1].n; }
-    else if (nums.length === 1) { const a = nums[0].n; if (nums[0].i === 0 && Number.isInteger(a) && a > 0 && a < 100) qty = a; else amount = a; }
+    // stock-in: "555 sardines 155g 4" — a big number in the middle is the size; the small whole number at the end is the quantity
+    const lastN = nums[nums.length - 1];
+    if (page?.kind === "stock" && nums.length >= 2 && !(Number.isInteger(nums[0].n) && nums[0].n > 0 && nums[0].n < 100) && Number.isInteger(lastN.n) && lastN.n > 0 && lastN.n < 100 && lastN.i === toks.length - 1) {
+      qty = lastN.n; for (const x of nums.slice(0, -1)) words.push(String(x.n)); nums.splice(0, nums.length - 1); }
+    else if (nums.length >= 2) { const a = nums[0].n; if (Number.isInteger(a) && a > 0 && a < 100) qty = a; amount = nums[nums.length - 1].n; }
+    else if (nums.length === 1 && qty == null) { const a = nums[0].n; if (nums[0].i === 0 && Number.isInteger(a) && a > 0 && a < 100) qty = a; else amount = a; }
+    const name = words.join(" ");
     const looksTotal = TOTAL_WORDS.test(raw) || words.some((w) => { const f = fold(w); return f.length >= 3 && (lev(f, "total") <= 1 || lev(f, "kabuuan") <= 2); });
     const isTotal = looksTotal && amount != null;
     if (cell && cell.n != null) { qty = cell.n; amount = null; }
@@ -354,21 +365,25 @@
         const name = (brand && !fold(nm).startsWith(fold(brand)) ? brand + " " : "") + nm + (size && !fold(nm).includes(fold(size)) ? " " + size : "");
         const key = fold(name); if (seen.has(key) || key.split(" ").filter((w) => /[a-z]{3}/.test(w)).length < 2) continue; seen.add(key); // "test", one-word entries: not trusted
         const b = fold(brand || "").split(" ")[0] || key.split(" ")[0];
-        out.push({ code, name: name.replace(/\s+/g, " ").trim().slice(0, 80), f: key, b, bg: bigrams(shapeKey(key.replace(/\b\d+(\.\d+)?(g|gm|ml|l|kg|grams)?\b/g, " "))) });
+        // the store's own country first: a product with another country's barcode (899 Indonesia, 885 Thailand, 84 Spain…)
+        // or with no brand ranks lower, so a Philippine store sees Philippine products first (and the same for Indonesia)
+        const home = cc === "id" ? /^899/ : /^(480|0)/, foreign = !home.test(code) && /^(4[5-9]|[5-9])/.test(code);
+        const pen = (foreign ? 0.15 : 0) + (brand ? 0 : 0.05);
+        out.push({ code, pen, name: name.replace(/\s+/g, " ").trim().slice(0, 80), f: key, b, bg: bigrams(shapeKey(key.replace(/\b\d+(\.\d+)?(g|gm|ml|l|kg|grams)?\b/g, " "))) });
       }
       return out;
     }).catch(() => { gs1P = null; return []; }));
   }
   let gs1List = [];
   /** The closest known products for one line (a quick letter-pair check first, then the look-alike score). */
-  function gs1Top(text, k) {
+  function gs1Top(text, k, brand) { // brand: search only that brand's products, with a looser letter filter (a short list)
     const n = normalize(text); if (!/[a-z]{3}/.test(n) || !gs1List.length) return [];
     const qt = n.split(" "), A = bigrams(shapeKey(n.replace(/\b\d+\b/g, " "))); let ta = 0; for (const v of A.values()) ta += v;
     const out = [];
-    for (const g of gs1List) {
+    for (const g of brand ? gs1List.filter((x) => x.b === brand) : gs1List) {
       let m = 0, tb = 0; for (const v of g.bg.values()) tb += v; for (const [x, v] of A) m += Math.min(v, g.bg.get(x) || 0);
-      if ((2 * m) / (ta + tb) < 0.3) continue;
-      const sc = shapeScore(qt, g.f) * 0.92; if (sc >= 0.4) out.push({ g, s: sc });
+      if ((2 * m) / (ta + tb) < (brand ? 0.12 : 0.3)) continue;
+      const sc = shapeScore(qt, g.f) * 0.92 - g.pen; if (sc >= (brand ? 0.3 : 0.4)) out.push({ g, s: sc });
     }
     return out.sort((a, b) => b.s - a.s).slice(0, k || 8);
   }
@@ -382,8 +397,12 @@
     const STOP = new Set(["the", "and", "with", "for", "ang", "mga", "dan", "yang", "dgn", "pcs", "box"]);
     const words2 = (t) => fold(t).split(" ").filter((w) => /^[a-z]{3,}$/.test(w) && !STOP.has(w)).length >= 2;
     const open = rows.filter((r) => !(r.pid && r.score >= 0.5) && !r.learned && words2(r.name)); if (!open.length) return;
-    const cands = new Map(open.map((r) => { const g = groups[best.indexOf(r)], texts = g ? [...new Set(g.lines.map((l) => parseLine(l.text, l.conf, g.qcell).name))] : [r.name];
-      const m = new Map(); for (const t of texts) for (const x of gs1Top(t, 10)) if (!m.has(x.g.code) || x.s > m.get(x.g.code).s) m.set(x.g.code, { ...x });
+    // the page's number brand ("555" on most lines): a garbled short start on another line ("SYT", "TF") is likely the same brand
+    const bc = new Map(); for (const r of rows) { const w = fold(r.name).split(" ")[0]; if (/^\d{3,}$/.test(w) && brandNums.set.has(w)) bc.set(w, (bc.get(w) || 0) + 1); }
+    const pageBrand = [...bc.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
+    const withBrand = (t) => { const ws = String(t).replace(/^[^A-Za-z0-9]+/, "").split(/\s+/); return pageBrand && ws.length > 1 && /^[^aeiou\d\s]{1,3}$/i.test(ws[0]) ? [t, pageBrand + " " + ws.slice(1).join(" ")] : [t]; };
+    const cands = new Map(open.map((r) => { const g = groups[best.indexOf(r)], texts = [...new Set((g ? g.lines.map((l) => parseLine(l.text, l.conf, g.qcell).name) : [r.name]).flatMap(withBrand))];
+      const m = new Map(); for (const t of texts) for (const x of [...gs1Top(t, 10), ...(pageBrand && t.startsWith(pageBrand + " ") ? gs1Top(t, 6, pageBrand).map((y) => ({ ...y, s: y.s + 0.12 })) : [])]) if (!m.has(x.g.code) || x.s > m.get(x.g.code).s) m.set(x.g.code, { ...x });
       return [r, [...m.values()].sort((a, b) => b.s - a.s)]; }));
     const brands = new Map(); for (const list of cands.values()) { const top = list[0]?.s || 0; for (const b of new Set(list.filter((x) => x.s >= top - 0.1).map((x) => x.g.b))) brands.set(b, (brands.get(b) || 0) + 1); }
     for (const list of cands.values()) { for (const x of list) if ((brands.get(x.g.b) || 0) >= 2) x.s += 0.06; list.sort((a, b) => b.s - a.s); }
@@ -526,7 +545,43 @@
     document.querySelectorAll(".lb-kind").forEach((b) => b.setAttribute("aria-checked", String(b.id === "lbKind-" + kind)));
     await Promise.race([page.readP, new Promise((r) => { const iv = setInterval(() => { if (page.stopped) { clearInterval(iv); r(); } }, 300); })]);
     if (page.kind !== kind) return;
-    buildRows(); api.beep(true); review();
+    buildRows(); api.beep(true);
+    if (page.printed || page.error) review(); else textStep();
+  }
+  /** Step 1 of 2: what KELSON read, as plain words, next to the photo. The owner fixes the words first (typing or
+   *  voice); then the products are found from the fixed words. Fixes teach KELSON this handwriting. */
+  const lineText = (r) => (MONEY.has(page.kind) ? String(r.raw || "").replace(/\s+·\s+/g, " ").trim()
+    : [r.qty != null ? r.qty : "", r.name || "", r.amount != null ? r.amount : ""].join(" ").replace(/\s*·\s*/g, " ").replace(/\s+/g, " ").trim());
+  function textStep() {
+    const read = page.rows.filter((r) => (r.name || r.desc || r.raw || "").trim()).map(lineText).filter(Boolean);
+    const money = MONEY.has(page.kind);
+    const ta = el("textarea", { id: "lbWords", rows: Math.min(14, Math.max(4, read.length + 1)), spellcheck: "false", "aria-label": "The lines KELSON read — fix the words",
+      style: "width:100%;font:16px/1.55 ui-monospace,monospace;padding:10px;border-radius:10px",
+      placeholder: money ? "One line each: name and amount\nCoke mismo 40" : "One line each: quantity, product, price (price is optional)\n4 555 spanish sardines 155g\n2 coke mismo 40" });
+    ta.value = read.join("\n");
+    let zoom = false; const img = el("img", { src: page.preview, alt: "Photo of the page — tap to zoom", style: "width:100%;display:block;border-radius:10px;cursor:zoom-in", onclick: () => { zoom = !zoom; img.style.width = zoom ? "230%" : "100%"; img.style.cursor = zoom ? "zoom-out" : "zoom-in"; } });
+    const mic = SR ? el("button", { type: "button", class: "btn", id: "lbWordsSay", onclick: () => {
+      try { const r = new SR(); r.lang = /ID/.test(page.country || "") ? "id-ID" : "fil-PH"; r.interimResults = false; r.continuous = false; mic.textContent = "🎙 Listening… say one line";
+        r.onresult = (e) => { const t = [...e.results].map((x) => x[0].transcript).join(" ").trim(); if (t) ta.value = (ta.value.trim() ? ta.value.trim() + "\n" : "") + t; };
+        r.onend = () => { mic.textContent = "🎤 Say a line"; }; r.onerror = () => { mic.textContent = "🎤 Say a line"; toast("Voice isn't available here — type the line instead"); }; r.start(); } catch { toast("Voice isn't available here — type the line instead"); } } }, "🎤 Say a line") : null;
+    const next = el("button", { type: "button", class: "btn primary big", id: "lbWordsNext", style: "width:100%", onclick: () => {
+      const lines = ta.value.split(/\n+/).map((x) => x.trim()).filter(Boolean); if (!lines.length) return toast("Type or say at least one line");
+      const changed = lines.join("\n") !== read.join("\n");
+      if (changed) {
+        page.rows = lines.map((t) => { const r = money ? parseMoney(t, 95, page.kind) : parseLine(t, 95); r.raw = t; r.typed = true; return r; }).filter((r) => !r.header || money);
+        if (!money) gs1Page(page.rows, [], []);
+        if (money && page.total != null) fixByTotal(page.rows, page.total);
+        if (!page.rows.length) page.rows.push(blankRow());
+        const n = learnHandwriting(lines); if (n) toast(`KELSON learned your handwriting for ${n} line(s)`);
+      }
+      review(); } }, "Next: find products →");
+    sheet.replaceChildren(el("header", { class: "bar" }, el("button", { class: "icon", type: "button", "aria-label": "Back", onclick: () => ask(), text: "←" }), el("b", { id: "lbTitle", text: "Step 1 of 2 · Check the words" }), el("span")),
+      el("div", { class: "sheet-body", style: "display:grid;gap:12px" },
+        el("div", { style: "max-height:42vh;overflow:auto;border-radius:10px" }, img),
+        el("p", { class: "small", style: "margin:0", text: read.length ? `KELSON read ${read.length} line(s). Fix any wrong words so they match the photo — ${money ? "name, then amount" : "quantity first, then the product (and price if written)"}. Then KELSON finds the products.` : "KELSON couldn't read the words. Type or say each line, looking at the photo." }),
+        ta,
+        el("div", { class: "row", style: "gap:8px;flex-wrap:wrap" }, mic, el("button", { type: "button", class: "btn", id: "lbWordsSkip", onclick: () => review() }, "Words look right — skip")),
+        next));
   }
   /** Interpret the merged readings for the chosen kind: each line keeps its best reading. */
   function buildRows() {
@@ -686,6 +741,10 @@
         page.printed ? el("p", { class: "lb-ok", id: "lbPrinted", text: `Read as a printed bill${page.printed.name ? " (" + page.printed.name + ")" : ""}: the amount due${page.printed.due ? " and due date" : ""} were taken from it. Check them before sending.` }) : null,
         totalNote ? el("p", { class: totalNote.startsWith("⚠") ? "warn" : "lb-ok", id: "lbTotal", text: totalNote }) : null,
         el("p", { class: "muted small", style: "margin:0", text: `${ok} line(s) ready${open ? ` · ${open} need ${money ? (kind === "credit" ? "a customer and amount" : "a name and amount") : "a product"} (or ✕ to skip)` : ""}.` + (money ? "" : " KELSON learns from your fixes.") }),
+        ...(() => { const g = money ? [] : page.rows.filter((r) => !r.skip && !r.pid && !r.gname && r.gsug?.length); if (g.length < 2) return [];
+          return [el("button", { type: "button", class: "btn", id: "lbAllGuess", onclick: () => { const m2 = store.get(GS1_LEARN, {});
+            for (const r of g) { const x = r.gsug[0]; r.gname = x.name; r.gcode = x.code; r.skip = false; if (fold(r.name)) m2[fold(r.name)] = { name: x.name, code: x.code }; }
+            store.set(GS1_LEARN, Object.fromEntries(Object.entries(m2).slice(-300))); draw(); } }, `✓ Use the first guess on all ${g.length} lines — then check them`)]; })(),
         page.fromMem ? el("p", { class: "lb-ok", id: "lbFromMem", text: `✍ ${page.fromMem} line(s) filled from your handwriting memory — check them` }) : null,
         el("ul", { class: "lb-rows", id: "lbRows" }, page.rows.map(rowEl)),
         backupPanel(draw, !page.rows.some((r) => !r.skip && (r.pid || r.cid || (r.name || r.desc || "").trim().length >= 3))),
@@ -824,5 +883,6 @@
     return page.rows.filter((r) => r.raw || r.pid);
   }
   if (HEADLESS) window.kwLogbookEngine = { read: readFor, learnDigits, version: 1 };
-  window.__kwLogbookTest = { parseLine, parseMoney, guessCat, fixByTotal, printedBill, dateIn, moneyIn, cleanPage, readPage, get page() { return page; }, setCatalog(c) { catalog = c; store.set(CAT_KEY, c); renderCam(); } };
+  window.__kwLogbookTest = { parseLine, parseMoney, guessCat, fixByTotal, printedBill, dateIn, moneyIn, cleanPage, readPage, get page() { return page; }, setCatalog(c) { catalog = c; store.set(CAT_KEY, c); renderCam(); }, gs1Page, lineText: (r) => lineText(r), showWords(kind, lines) { page = { kind, date: today(), preview: "", rows: [], total: null }; page.rows = lines.map((t) => { const r = parseLine(t, 50); r.raw = t; return r; }); sheet.hidden = false; textStep(); }, withKind(k, fn) { const p0 = page; page = { ...(p0 || {}), kind: k, rows: p0?.rows || [] }; try { return fn(); } finally { page = p0; } }, async loadGs1() { gs1List = await gs1Names(); return gs1List.length; }, gs1Top };
 })();
+

@@ -1,6 +1,6 @@
 const { chromium } = require('playwright'); const { execFileSync } = require('child_process'); const fs = require('fs');
 (async () => { const b = await chromium.launch(); const errs = []; let fails = 0; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
-  const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); await ctx.addInitScript(() => { window.__OCR_CDN = 'http://localhost:8765/cdn/npm'; try { localStorage.setItem('kw-lang', 'en'); } catch {} });
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); await ctx.addInitScript(() => { window.__OCR_CDN = 'http://localhost:8765/cdn/npm'; try { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-scanai', 'off'); } catch {} }); // the phone reader alone (KELSON AI study mode is tested in scanai.js)
   const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message)); p.setDefaultTimeout(15000);
   await p.goto('http://localhost:8765/phone-test.html#home'); await p.waitForSelector('#aiQ');
   const prods = await p.evaluate(() => [...window.__store.entries()].filter(([k]) => /^products\/[^/]+$/.test(k)).map(([k, v]) => ({ id: k.split('/')[1], name: v.name })));

@@ -43,6 +43,12 @@
   one-time downloads of pinned reader files (Tesseract from the site; TrOCR library from the site and model from
   huggingface.co at the pinned `HW_REV`; KELSON AI's Gemma files from huggingface.co at the pinned `REV` in
   `KelsonAI.java`, SHA-256 checked). After that it must work in airplane mode.
+- **Exception, for now (owner's decision): KELSON AI scan study.** In the claude.ai app only, receipts and logbook
+  pages are read online by KELSON AI first (`readReceiptAI`, `readLogbookAI`), with the phone reader running beside it.
+  Rules: a one-time notice before the first online read; a Settings switch (`kw-scanai`) that stops every online read;
+  no photo kept; the study note (`store/scanstudy`, owner only) keeps both readings, the confirmed products, each
+  reader's score and KELSON AI's reading ideas, so the offline reader can learn to match it. Both review steps stay.
+  The APK, the offline edition and the scanner site stay fully offline.
 - **Keep the stages separate.** One concern per function; pass data forward and don't reach back:
   1. image cleanup (`cleanPage`): pictures only, no OCR;
   2. text reading (`reader`/`readGroups` Tesseract, `hwReader`/`hwLines` TrOCR, `aiRead`/`aiPlace` KELSON AI on the

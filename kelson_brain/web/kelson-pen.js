@@ -164,15 +164,16 @@
     const b = []; for (const [ch, list] of Object.entries(writer.g || {})) for (const [h, ar] of list) b.push({ ch, v: unhex(h), ar });
     cache.set(writer, b); return b;
   }
-  function classify(v, ar, writer, only) {
+  function classify(v, ar, writer, only, allow) {
     const best = new Map();
     for (const t of bank(writer)) {
       if (only && !only.test(t.ch)) continue;
+      if (allow && !allow(t.ch)) continue;
       const s = sim(v, t.v) - Math.abs(Math.log((ar + 0.05) / (t.ar + 0.05))) * 0.12;
       if (!best.has(t.ch) || s > best.get(t.ch)) best.set(t.ch, s);
     }
     const r = [...best].sort((a, b) => b[1] - a[1]);
-    return r.length ? { ch: r[0][0], score: r[0][1], margin: r[0][1] - (r[1] ? r[1][1] : -1) } : null;
+    return r.length ? { ch: r[0][0], score: r[0][1], margin: r[0][1] - (r[1] ? r[1][1] : -1), all: best } : null;
   }
 
   /** Fixes the letters the reader was unsure of, using this writer's own letters.
@@ -207,20 +208,117 @@
   }
 
   /** A short handwritten number (a quantity cell): its digit pictures, read with the writer's own digits when there are any. */
+  /** How a person tells digits apart: closed loops and where they sit (8 has two, 9 one on top, 6 one below, 0 one tall),
+   *  a flat top bar (7, 5), a flat base (2), a right side with two bumps (3). Works on any pen and needs no sample. */
+  function shapeOf(m, b) {
+    const bw = b.x1 - b.x0, bh = b.y1 - b.y0, H = 40, s = H / Math.max(1, bh), W = Math.max(3, Math.round(bw * s));
+    const g = new Uint8Array((W + 2) * (H + 2)), at = (x, y) => g[(y + 1) * (W + 2) + x + 1];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { // any ink in the source cell
+      const sx0 = b.x0 + Math.floor(x / s), sx1 = Math.max(sx0 + 1, b.x0 + Math.floor((x + 1) / s)), sy0 = b.y0 + Math.floor(y / s), sy1 = Math.max(sy0 + 1, b.y0 + Math.floor((y + 1) / s));
+      let a = 0; for (let yy = sy0; yy < sy1 && yy < m.h && !a; yy++) for (let xx = sx0; xx < sx1 && xx < m.w; xx++) if (m.ink[yy * m.w + xx]) { a = 1; break; }
+      g[(y + 1) * (W + 2) + x + 1] = a; }
+    { // specks of dirt beside the digit are ignored: only strokes at least a fifth the size of the main one count
+      const GW = W + 2, lab = new Int32Array(g.length), sizes = [0];
+      for (let i = 0; i < g.length; i++) if (g[i] && !lab[i]) { const id = sizes.length, st = [i]; lab[i] = id; let n = 0;
+        while (st.length) { const q = st.pop(); n++; for (const d of [-1, 1, -GW, GW, -GW - 1, -GW + 1, GW - 1, GW + 1]) { const j = q + d; if (j >= 0 && j < g.length && g[j] && !lab[j]) { lab[j] = id; st.push(j); } } }
+        sizes.push(n); }
+      const big = Math.max(...sizes); for (let i = 0; i < g.length; i++) if (g[i] && sizes[lab[i]] < big * 0.2) g[i] = 0; }
+    // close pin-holes in the stroke, so a loop with a tiny gap still counts as closed
+    const c = Uint8Array.from(g); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!at(x, y)) { let n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && x + dx >= 0 && x + dx < W && y + dy >= 0 && y + dy < H && at(x + dx, y + dy)) n++; if (n >= 6) c[(y + 1) * (W + 2) + x + 1] = 1; }
+    const GW = W + 2, GH = H + 2, seen = new Uint8Array(GW * GH), holes = [];
+    const fill = (i0) => { const st = [i0]; seen[i0] = 1; let n = 0, sy = 0, y0 = GH, y1 = 0; while (st.length) { const i = st.pop(), y = Math.floor(i / GW), x = i % GW; n++; sy += y; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (const j of [i - 1, i + 1, i - GW, i + GW]) if (j >= 0 && j < GW * GH && !seen[j] && !c[j] && Math.abs((j % GW) - x) <= 1) { seen[j] = 1; st.push(j); } } return { n, cy: (sy / n - 1) / H, h: (y1 - y0 + 1) / H }; };
+    fill(0); // the paper around the digit
+    const seen0 = Uint8Array.from(seen);
+    for (let i = 0; i < GW * GH; i++) if (!c[i] && !seen[i]) { const hl = fill(i); if (hl.n >= 3) holes.push(hl); }
+    // stroke width = how thick the pen line is (the shorter of the runs across and down through each ink point);
+    // a spot thick both ways is a loop written small and filled in (the bottom of a quick 8), not a bar
+    const hr = new Uint16Array(W * H), vr = new Uint16Array(W * H);
+    for (let y = 0; y < H; y++) { let x = 0; while (x < W) { if (!at(x, y)) { x++; continue; } let e = x; while (e < W && at(e, y)) e++; for (let k = x; k < e; k++) hr[y * W + k] = e - x; x = e; } }
+    for (let x = 0; x < W; x++) { let y = 0; while (y < H) { if (!at(x, y)) { y++; continue; } let e = y; while (e < H && at(x, e)) e++; for (let k = y; k < e; k++) vr[k * W + x] = e - y; y = e; } }
+    const thick = []; for (let i = 0; i < W * H; i++) if (hr[i]) thick.push(Math.min(hr[i], vr[i]));
+    const sw = Math.max(2, median(thick)), blobs = [];
+    for (let i = 0; i < W * H; i++) if (hr[i] && Math.min(hr[i], vr[i]) >= Math.max(sw * 2.2, 5)) blobs.push(Math.floor(i / W) / H);
+    const rowMax = [], L = [], R = [];
+    for (let y = 0; y < H; y++) { let best = 0, l = -1, r = -1; for (let x = 0; x < W; x++) if (at(x, y)) { if (hr[y * W + x] > best) best = hr[y * W + x]; if (l < 0) l = x; r = x; } rowMax.push(best); L.push(l < 0 ? null : l / W); R.push(r < 0 ? null : (r + 1) / W); }
+    const blobAt = (lo, hi) => blobs.filter((y) => y >= lo && y < hi).length >= sw * sw * 1.5;
+    const band = (lo, hi, f) => { const v = []; for (let y = Math.floor(lo * H); y < Math.ceil(hi * H); y++) if (f[y] != null) v.push(f[y]); return v; };
+    const wide = (lo, hi) => Math.max(0, ...band(lo, hi, rowMax.map((x) => x / W)));
+    // the right edge going down: 3 bulges out twice, 7 only once (at its bar)
+    const Rs = R.map((v, i) => { const a = band(Math.max(0, i - 2) / H, Math.min(H, i + 3) / H, R); return a.length ? a.reduce((p, q) => p + q, 0) / a.length : null; });
+    let bumps = 0, hi = -1, lo = 2, dir = 0; for (const v of Rs) { if (v == null) continue; if (dir >= 0) { if (v > hi) hi = v; else if (hi - v > 0.12) { bumps++; dir = -1; lo = v; } } else { if (v < lo) lo = v; else if (v - lo > 0.12) { dir = 1; hi = v; } } }
+    if (dir > 0) bumps++;
+    const leftMid = Math.min(1, ...band(0.35, 0.65, L)), leftLow = Math.min(1, ...band(0.8, 1, L));
+    // where the strokes are: the middle of the ink across a band of rows, and how far a band reaches left and right
+    const mid = (lo, hi) => { let a = 0, n = 0; for (let y = Math.floor(lo * H); y < Math.ceil(hi * H); y++) for (let x = 0; x < W; x++) if (at(x, y)) { a += x; n++; } return n ? a / n / W : null; };
+    const span = (lo, hi) => { let l = 1, r = 0; for (let y = Math.floor(lo * H); y < Math.ceil(hi * H); y++) for (let x = 0; x < W; x++) if (at(x, y)) { l = Math.min(l, x / W); r = Math.max(r, (x + 1) / W); } return [l, r]; };
+    const top = holes.filter((h) => h.cy < 0.5).sort((a, b) => b.n - a.n)[0];
+    let below = null; if (top) { let hx = 0, hn = 0; const GWm = W + 2; // the loop's middle, and the ink under it
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!c[(y + 1) * GWm + x + 1] && !seen0[(y + 1) * GWm + x + 1]) { hx += x; hn++; }
+      const yb = Math.min(0.95, top.cy + top.h / 2 + 0.05); below = { loopX: hn ? hx / hn / W : 0.5, x: mid(yb, 1), thick: blobs.filter((y) => y >= yb).length >= sw * sw * 0.8 }; }
+    const foot = span(0.86, 1), stem = mid(0.6, 0.8), bar = span(0, 0.2), stemTop = mid(0.3, 0.45);
+    const art = () => { let t = ""; for (let y = 0; y < H; y += 2) { for (let x = 0; x < W; x++) t += at(x, y) ? (Math.min(hr[y * W + x], vr[y * W + x]) >= Math.max(sw * 2.2, 5) ? "@" : "#") : "."; t += "\n"; } return t; };
+    return { art, ar: bw / Math.max(1, bh), holes, topLoop: holes.some((h) => h.cy < 0.5 && h.h < 0.6) || blobAt(0, 0.45), botLoop: holes.some((h) => h.cy > 0.5 && h.h < 0.6) || blobAt(0.55, 1),
+      tallLoop: holes.some((h) => h.h >= 0.55), topBar: wide(0, 0.2), base: wide(0.8, 1), bumps, leftMid, leftLow, sw: sw / W,
+      below, foot, stem, bar, stemTop };
+  }
+  /** Common-sense reading of one digit from its shape alone; null when the shape doesn't say clearly. */
+  function digitByShape(f) {
+    if (f.topLoop && f.botLoop) return "8";
+    if (f.tallLoop && !f.topLoop && !f.botLoop) return "0";
+    if (f.topLoop && !f.botLoop) { const b = f.below; // under a top loop: a tail from its right side is a 9; ink swinging left and ending thick is a quick 8
+      if (b && b.x != null && (b.x < b.loopX - 0.18 || (b.thick && b.x < b.loopX))) return "8"; return "9"; }
+    if (f.botLoop && !f.topLoop) return "6";
+    if (f.holes.length) return null; // a 4 written closed, or something unclear
+    if (f.ar < 0.38) return "1";
+    const [fl, fr] = f.foot, st = f.stem ?? 0.5, footW = f.base >= 0.3 ? fr - fl : 0; // a foot is one solid stroke along the bottom
+    if (footW >= 0.3 && fr > st + 0.2 && fl < st + 0.1) return f.leftMid < 0.15 ? "6" : "2"; // the foot runs right from the stem
+    if (footW >= 0.3 && fl < st - 0.2) { // the foot runs left from the stem: 3, or 5 when the stem starts at the bar's left end
+      return f.stemTop != null && f.stemTop - f.bar[0] < 0.18 && f.bar[1] - f.bar[0] >= 0.4 ? "5" : "3"; }
+    if (f.topBar >= 0.5 && footW < 0.3) return "7";
+    return null;
+  }
+  /** Shapes each digit can't have: a template match that breaks these is not trusted. */
+  function shapeAllows(ch, f) {
+    const closedTop = f.holes.some((h) => h.cy < 0.5 && h.n >= 20);
+    const loops = (f.topLoop ? 1 : 0) + (f.botLoop ? 1 : 0) + (f.holes.length && !f.topLoop && !f.botLoop ? 1 : 0), by = digitByShape(f);
+    switch (ch) {
+      case "8": return loops >= 1;                       // an 8 always has a loop
+      case "9": return by !== "8";                      // …and a 9's tail drops from the right, it doesn't swing left
+      case "7": return loops === 0 && by !== "3" && by !== "2"; // a 7 has no loop and no foot
+      case "3": return loops === 0 && by !== "7" && by !== "5";
+      case "5": return !closedTop && by !== "3" && by !== "8";   // a 5 has no closed loop on top
+      case "1": return f.ar < 0.6 && !closedTop;
+      default: return true;
+    }
+  }
+
+
   function readNumber(src, writer) {
     const m = inkOf(src), ms = marks(m).filter((c) => c.n >= 12);
     if (!ms.length) return null;
     const H = Math.max(...ms.map((c) => c.y1 - c.y0)), parts = ms.filter((c) => c.y1 - c.y0 >= H * 0.35).sort((a, b) => a.x0 - b.x0);
     const ds = []; for (const c of parts) { const l = ds.at(-1); if (l && xOver(l, c) > 0.5) ds[ds.length - 1] = join(l, c); else ds.push(c); }
     if (!ds.length || ds.length > 3) return null;
-    const pics = ds.map((b) => vec(m, b));
-    if (!writer?.g || !Object.keys(writer.g).some((k) => DIG.test(k))) return { text: null, score: 0, parts: pics };
-    let text = "", score = 1;
-    for (const { v, ar } of pics) { const c = classify(v, ar, writer, DIG); if (!c) return { text: null, score: 0, parts: pics }; text += c.ch; score = Math.min(score, c.score); }
-    return { text, score, parts: pics };
+    const pics = ds.map((b) => vec(m, b)), shapes = ds.map((b) => shapeOf(m, b));
+    const hasDigits = !!writer?.g && Object.keys(writer.g).some((k) => DIG.test(k));
+    let text = "", score = 1, onlyShape = false;
+    for (let i = 0; i < pics.length; i++) {
+      const { v, ar } = pics[i], f = shapes[i], byShape = digitByShape(f);
+      // the writer's own digits first, but only an answer the shape allows; else what the shape itself says
+      const c = hasDigits ? classify(v, ar, writer, DIG, (ch) => shapeAllows(ch, f)) : null;
+      // when the shape says one digit and the writer's own sample finds it nearly as likely as its first pick, the shape wins
+      const near = c && byShape && c.ch !== byShape && c.all.has(byShape) && c.all.get(byShape) >= c.score - 0.1 && shapeAllows(byShape, f);
+      if (near) { text += byShape; score = Math.min(score, Math.max(c.all.get(byShape), 0.6)); }
+      else if (c) { text += c.ch; score = Math.min(score, c.ch === byShape ? Math.max(c.score, 0.75) : c.score); }
+      else if (!hasDigits && byShape) { text += byShape; score = Math.min(score, 0.6); onlyShape = true; }
+      else { const sh = shapes.map(digitByShape); return { text: null, score: 0, parts: pics, shapes, shapeText: sh.every(Boolean) ? sh.join("") : null }; }
+    }
+    const sh = shapes.map(digitByShape), shapeText = sh.every(Boolean) ? sh.join("") : null;
+    return { text, score, parts: pics, shapes, byShape: onlyShape, shapeText };
   }
 
-  const api = { SEQ, LAYOUTS, learnSheet, readNumber, pack, fixLines, thumb, classify, _vec: vec, _ink: inkOf, _letters: letters };
+  const api = { SEQ, LAYOUTS, learnSheet, readNumber, pack, fixLines, thumb, classify, shapeOf, digitByShape, _vec: vec, _ink: inkOf, _letters: letters };
   if (typeof window !== "undefined") window.kwPen = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

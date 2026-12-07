@@ -25,15 +25,21 @@ import java.util.List;
 import java.util.Map;
 
 /** KELSON on Android: the app's own files are inside the APK and served from a private https address,
- *  so it opens and works with no internet. Records stay in this phone's app storage. */
+ *  so it opens and works with no internet. Records stay in this phone's app storage.
+ *  It updates itself: when online it fetches the KELSON site's update.json, downloads only the changed files,
+ *  checks each file's SHA-256, and switches to the new version on the next start (or when the owner taps Update now). */
 public class MainActivity extends Activity {
     static final String HOST = "appassets.androidplatform.net";
     static final String START = "https://" + HOST + "/app/index.html";
+    static final String SITE = "https://jfsolis51705-source.github.io/kwaderno/app/";
     WebView web;
+    Updater updater;
     ValueCallback<Uri[]> pending; Uri shot; PermissionRequest permReq;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        updater = new Updater(getFilesDir(), SITE, new Updater.Apk() { public InputStream open(String p) throws Exception { return getAssets().open("www" + p); } });
+        updater.useNewest();
         web = new WebView(this);
         setContentView(web);
         WebSettings s = web.getSettings();
@@ -44,7 +50,7 @@ public class MainActivity extends Activity {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return serve(r.getUrl()); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
-                if (HOST.equals(u.getHost())) return false;
+                if (HOST.equals(u.getHost())) { if ("/__update".equals(u.getPath())) { updater.useNewest(); v.loadUrl(START); return true; } return false; }
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException e) { /* no browser */ }
                 return true; // other sites open in the phone's browser
             }
@@ -77,7 +83,20 @@ public class MainActivity extends Activity {
         });
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[] { Manifest.permission.CAMERA }, 8);
         if (b != null) web.restoreState(b); else web.loadUrl(START);
+        new Thread(new Runnable() { public void run() { try { Thread.sleep(8000); checkUpdate(); } catch (Throwable e) { /* offline or no update: try next start */ } } }).start();
     }
+
+    void checkUpdate() throws Exception {
+        if (updater.check() == null) return;
+        runOnUiThread(new Runnable() { public void run() { web.evaluateJavascript(
+            "(function(){if(document.getElementById('kwUpd'))return;var d=document.createElement('div');d.id='kwUpd';"
+            + "d.style.cssText='position:fixed;left:12px;right:12px;bottom:84px;z-index:99999;background:#0e7c86;color:#fff;padding:12px 14px;border-radius:12px;font:15px system-ui;display:flex;gap:10px;align-items:center;box-shadow:0 4px 18px rgba(0,0,0,.35)';"
+            + "var t=document.createElement('span');t.style.flex='1';t.textContent='May bagong KELSON / New KELSON version ready';"
+            + "var b=document.createElement('button');b.textContent='Update';b.style.cssText='background:#fff;color:#0e7c86;border:0;border-radius:8px;padding:8px 12px;font-weight:700';b.onclick=function(){location.href='/__update';};"
+            + "var x=document.createElement('button');x.textContent='Later';x.style.cssText='background:transparent;color:#fff;border:1px solid #fff;border-radius:8px;padding:8px 10px';x.onclick=function(){d.remove();};"
+            + "d.append(t,b,x);document.body.appendChild(d);})()", null); } });
+    }
+
     void grant() { if (permReq == null) return; List<String> ok = new ArrayList<>();
         for (String r : permReq.getResources()) {
             if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r) && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) ok.add(r);
@@ -108,7 +127,7 @@ public class MainActivity extends Activity {
         if (path.endsWith("/sw.js")) return notFound(); // the APK is the offline copy: no web cache in front of it
         String ext = path.substring(path.lastIndexOf('.') + 1).toLowerCase();
         String type = TYPES.containsKey(ext) ? TYPES.get(ext) : MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
-        try { InputStream in = getAssets().open("www" + path);
+        try { InputStream in = updater.open(path);
             Map<String, String> h = new HashMap<>(); h.put("Access-Control-Allow-Origin", "https://" + HOST); h.put("Cache-Control", "no-cache");
             return new WebResourceResponse(type == null ? "application/octet-stream" : type, type != null && type.startsWith("text") ? "utf-8" : null, 200, "OK", h, in);
         } catch (Exception e) { return notFound(); }

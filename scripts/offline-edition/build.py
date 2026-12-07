@@ -30,7 +30,8 @@ rules = os.path.join(seed_dir, "network/rules.json")
 if os.path.exists(rules): d = json.load(open(rules)); seed["network/rules"] = d.get("data", d)
 for p in sorted(glob.glob(os.path.join(seed_dir, "network/kb/items/*.json"))):
     d = json.load(open(p)); seed["network/kb/items/" + os.path.basename(p)[:-5]] = d.get("data", d)
-json.dump(seed, open(os.path.join(out, "seed.json"), "w"), ensure_ascii=False)
+if seed or not os.path.exists(os.path.join(out, "seed.json")):  # no seed given: keep the one already published
+    json.dump(seed, open(os.path.join(out, "seed.json"), "w"), ensure_ascii=False)
 json.dump({"name": "KELSON", "short_name": "KELSON", "description": "Store app for sari-sari stores and warungs. Works offline; your records stay on this phone.",
            "id": "./", "start_url": "./", "scope": "./", "display": "standalone", "orientation": "any", "background_color": "#0e7c86", "theme_color": "#0e7c86",
            "icons": [{"src": "../icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"}, {"src": "../icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
@@ -44,4 +45,12 @@ for f in ["index.html", "shim.js", "seed.json"] + [x for x in files if not x.sta
 version = h.hexdigest()[:10]  # changes whenever any file changes, so phones pick up the new version
 sw = open(os.path.join(here, "sw.js")).read().replace("__VERSION__", version).replace("__FILES__", json.dumps(files))
 open(os.path.join(out, "sw.js"), "w").write(sw)
-print("built", out, "version", version, "files", len(files), "seed docs", len(seed))
+# update.json: what the Android app downloads to update itself (each file's SHA-256 is checked before it is used)
+import time
+upd = {"version": version, "built": int(time.time()), "files": {}}
+for f in files:
+    if f.startswith("../") or f == "./": continue
+    upd["files"][f] = hashlib.sha256(open(os.path.join(out, f), "rb").read()).hexdigest()
+upd["files"]["sw.js"] = hashlib.sha256(open(os.path.join(out, "sw.js"), "rb").read()).hexdigest()
+json.dump(upd, open(os.path.join(out, "update.json"), "w"), indent=0)
+print("built", out, "version", version, "files", len(files), "seed docs", len(seed) or "kept")

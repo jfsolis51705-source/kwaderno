@@ -22,6 +22,18 @@
 
   // ---------- the store's products (from KELSON, kept on this phone) ----------
   let catalog = store.get(CAT_KEY, null); // { products:[{id,name,price,cost,sold}], learned:[{raw,to}], dict:[{from,to}], at }
+  // KELSON puts the store's product list in the link (after the #): the Logbook knows the stock even in another browser
+  try {
+    const m = location.hash.match(/[#&]cat=([A-Za-z0-9_-]+)/);
+    if (m) {
+      const j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")))));
+      catalog = { ...(catalog || {}), country: j.c === "ID" ? "ID" : "PH", at: Date.now(),
+        products: (Array.isArray(j.p) ? j.p : []).slice(0, 5000).map(([id, name, price, code]) => ({ id: String(id), name: String(name || "").slice(0, 120), price: Number(price) || 0, cost: 0, sold: 0, codes: code ? [String(code)] : [] })),
+        learned: [...(catalog?.learned || []), ...(Array.isArray(j.l) ? j.l : []).map(([raw, to]) => ({ raw: String(raw), to: String(to) }))].slice(-300) };
+      store.set(CAT_KEY, catalog);
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+  } catch { /* the list from KELSON's tab, or the one kept on this phone */ }
   const opener = api.opener;
   // Logbook pages can hold customer names (utang), so they go only to the KELSON tab that answered our hello,
   // at the address it answered from — never to whatever page happened to open the scanner.
@@ -124,6 +136,9 @@
     let raw = String(text || "").trim();
     // a number standing alone at the far right (its own column) is the quantity, read from its own picture
     if (cell && cell.n != null) raw = raw.replace(/\s{2,}\S{1,3}\s*$/, "").trim();
+    // stock pages: a lone number far right after a wide gap is the quantity, also when its column wasn't found
+    if (!cell && page?.kind === "stock") { const m = raw.match(/\s{3,}(\S{1,2})\s*$/); const t = m && /^\d{1,2}$/.test(m[1]) ? Number(m[1]) : null;
+      if (t != null && t > 0 && t < 100) { cell = { n: t, soft: true }; raw = raw.slice(0, m.index).trim(); } }
     const toks = raw.replace(/^[^A-Za-z0-9₱]+/, "").replace(/[,;:=]/g, " ").replace(/^(\d{1,2})([A-Za-z]{2,})/, "$1 $2").replace(/([A-Za-z]{3,})(\d+)\b/g, "$1 $2").split(/\s+/).filter(Boolean);
     const brands = new Set(products().flatMap((p) => fold(p.name).split(" ").filter((w) => /^\d+$/.test(w))));
     const nums = [], words = [];
@@ -148,7 +163,7 @@
       if (n >= 1 && n < 100 && Math.abs(r - n) < 0.12) { if (qty == null) { qty = n; note = "fromAmount"; } else if (qty !== n) { if (LOOKALIKE.has(qty + "-" + n)) { qty = n; note = "qtyFixed"; } else note = "mismatch"; } }
       else if (qty != null && Math.abs(qty * price - amount) > Math.max(1, amount * 0.1)) note = "mismatch";
     }
-    return { raw: cell && cell.n != null ? raw + "  · " + cell.n : raw, name, conf: Math.round(conf ?? 0), qty: qty ?? 1, qcell: !!(cell && cell.n != null), hasNum: nums.length > 0 || !!(cell && cell.n != null), qpics: cell?.pics || null, qread: cell?.n ?? null, amount, auto: m.p?.id || "", pid: m.p?.id || "", score: m.score, learned: !!m.learned, note, header, isTotal };
+    return { raw: cell && cell.n != null ? raw + "  · " + cell.n : raw, name, conf: Math.round(conf ?? 0), qty: qty ?? 1, qcell: !!(cell && cell.n != null), qsoft: !!cell?.soft, hasNum: nums.length > 0 || !!(cell && cell.n != null), qpics: cell?.pics || null, qread: cell?.n ?? null, amount, auto: m.p?.id || "", pid: m.p?.id || "", score: m.score, learned: !!m.learned, note, header, isTotal };
   }
 
   // ---------- photo cleanup ----------
@@ -321,6 +336,63 @@
     return best && best.sc >= 0.6 ? best.c : null;
   }
 
+  /** Known products (GS1 barcodes, kept with the app): when a line fits nothing in the store, its real product name
+   *  comes from here — the spelling is checked against products that exist, not guessed. */
+  let gs1P = null;
+  // letters folded into look-alike groups for the quick pre-check (a/o/e/u/d…, n/u/h/m/r…, l/i/t/f/j…, s/5)
+  const SHAPE = (() => { const m = {}; for (const [k, g] of [["a", "aoeuqdc0"], ["n", "nhmrw"], ["l", "litfj1k"], ["s", "s5z2"], ["b", "b68g9y"], ["p", "p"], ["v", "v"], ["x", "x"], ["3", "37"], ["4", "4"]]) for (const c of g) m[c] = k; return m; })();
+  const shapeKey = (t) => String(t).replace(/[a-z0-9]/g, (c) => SHAPE[c] || c);
+  function gs1Names() {
+    return (gs1P ??= fetch("app/gs1/" + (catalog?.country === "ID" ? "id" : "ph") + ".json").then((r) => r.json()).then((j) => {
+      const out = [], seen = new Set();
+      for (const [code, v] of Object.entries(j?.p || {})) {
+        const [nm, brand, size] = String(v).split("|"); if (!nm) continue;
+        const name = (brand && !fold(nm).startsWith(fold(brand)) ? brand + " " : "") + nm + (size && !fold(nm).includes(fold(size)) ? " " + size : "");
+        const key = fold(name); if (seen.has(key) || key.split(" ").filter((w) => /[a-z]{3}/.test(w)).length < 2) continue; seen.add(key); // "test", one-word entries: not trusted
+        const b = fold(brand || "").split(" ")[0] || key.split(" ")[0];
+        out.push({ code, name: name.replace(/\s+/g, " ").trim().slice(0, 80), f: key, b, bg: bigrams(shapeKey(key.replace(/\b\d+(\.\d+)?(g|gm|ml|l|kg|grams)?\b/g, " "))) });
+      }
+      return out;
+    }).catch(() => { gs1P = null; return []; }));
+  }
+  let gs1List = [];
+  /** The closest known products for one line (a quick letter-pair check first, then the look-alike score). */
+  function gs1Top(text, k) {
+    const n = normalize(text); if (!/[a-z]{3}/.test(n) || !gs1List.length) return [];
+    const qt = n.split(" "), A = bigrams(shapeKey(n.replace(/\b\d+\b/g, " "))); let ta = 0; for (const v of A.values()) ta += v;
+    const out = [];
+    for (const g of gs1List) {
+      let m = 0, tb = 0; for (const v of g.bg.values()) tb += v; for (const [x, v] of A) m += Math.min(v, g.bg.get(x) || 0);
+      if ((2 * m) / (ta + tb) < 0.3) continue;
+      const sc = shapeScore(qt, g.f) * 0.92; if (sc >= 0.4) out.push({ g, s: sc });
+    }
+    return out.sort((a, b) => b.s - a.s).slice(0, k || 8);
+  }
+  /** Lines with no store product get a known product: the page is read as a whole — the brand most lines share
+   *  counts for each line, and two lines don't take the same product when another fits nearly as well. */
+  const GS1_LEARN = "kwscan-gs1-learned";
+  function gs1Page(rows, groups, best) {
+    const mem = store.get(GS1_LEARN, {});
+    for (const r of rows) { const k = fold(r.name); if (!r.pid && mem[k]) { r.gname = mem[k].name; r.gcode = mem[k].code; r.gscore = 1; r.learned = true; } }
+    // a line needs two real words (not "the", "and"…) before an outside product list is searched for it
+    const STOP = new Set(["the", "and", "with", "for", "ang", "mga", "dan", "yang", "dgn", "pcs", "box"]);
+    const words2 = (t) => fold(t).split(" ").filter((w) => /^[a-z]{3,}$/.test(w) && !STOP.has(w)).length >= 2;
+    const open = rows.filter((r) => !(r.pid && r.score >= 0.5) && !r.learned && words2(r.name)); if (!open.length) return;
+    const cands = new Map(open.map((r) => { const g = groups[best.indexOf(r)], texts = g ? [...new Set(g.lines.map((l) => parseLine(l.text, l.conf, g.qcell).name))] : [r.name];
+      const m = new Map(); for (const t of texts) for (const x of gs1Top(t, 10)) if (!m.has(x.g.code) || x.s > m.get(x.g.code).s) m.set(x.g.code, { ...x });
+      return [r, [...m.values()].sort((a, b) => b.s - a.s)]; }));
+    const brands = new Map(); for (const list of cands.values()) { const top = list[0]?.s || 0; for (const b of new Set(list.filter((x) => x.s >= top - 0.1).map((x) => x.g.b))) brands.set(b, (brands.get(b) || 0) + 1); }
+    for (const list of cands.values()) { for (const x of list) if ((brands.get(x.g.b) || 0) >= 2) x.s += 0.06; list.sort((a, b) => b.s - a.s); }
+    const base = (g) => g.f.replace(/\b\d+(\.\d+)?\s*(g|gm|ml|l|kg|grams|g)?\b/g, "").replace(/\s+/g, " ").trim(); // same product, other size
+    // the three best different products are offered to tap; one is chosen by itself only when it clearly wins
+    for (const [r, list] of cands) { const seen = new Set(); r.gsug = list.filter((x) => { const b = base(x.g); if (seen.has(b)) return false; seen.add(b); return true; }).slice(0, 3).map((x) => ({ name: x.g.name, code: x.g.code, s: x.s })); }
+    const pairs = []; for (const [r, list] of cands) for (const x of list.slice(0, 6)) if (x.s >= 0.5) pairs.push({ r, ...x });
+    pairs.sort((a, b) => b.s - a.s);
+    const used = new Set(), done = new Set();
+    for (const x of pairs) { if (done.has(x.r) || used.has(base(x.g))) continue; done.add(x.r); used.add(base(x.g));
+      const sure = x.s >= 0.7 && (x.r.gsug[1] ? x.s - x.r.gsug[1].s >= 0.06 : true);
+      if (sure && (!x.r.pid || x.s > x.r.score + 0.08)) { x.r.pid = x.r.auto = ""; x.r.gname = x.g.name; x.r.gcode = x.g.code; x.r.gscore = x.s; } }
+  }
   /** The quantity column: a short mark far right of the words on a line. Read on its own as a number
    *  (digits only), and with the writer's own digits when KELSON has their handwriting sample. */
   async function qtyColumn(pg, w, cv) {
@@ -336,7 +408,7 @@
     const colX = items.map((it) => it.b.x0).sort((a, b) => a - b)[Math.floor(items.length / 2)], cw = Math.max(...items.map((it) => it.b.x1 - it.b.x0));
     const ys = items.map((it) => it.g.y).sort((a, b) => a - b), step = Math.max(...ys.slice(1).map((y, i) => y - ys[i]), 20);
     for (const g of pg.groups) { if (items.some((it) => it.g === g) || g.y < ys[0] - step * 1.5 || g.y > ys.at(-1) + step * 1.5) continue; // only lines of the same list
-      for (const l of g.lines) { const last = l.words?.at(-1); if (last?.b && String(last.t).length <= 3 && Math.abs(last.b.x0 - colX) < cw * 1.5) { items.push({ g, b: last.b, t: last.t }); break; } } }
+      for (const l of g.lines) { const last = l.words?.at(-1); if (last?.b && String(last.t).length <= 3 && Math.abs(last.b.x0 - colX) < cw * 1.5) { items.push({ g, b: last.b, t: last.t, ext: true }); break; } } }
     pg.qcol = items.length;
     await w.setParameters({ tessedit_char_whitelist: "0123456789", tessedit_pageseg_mode: "8" });
     try {
@@ -347,8 +419,8 @@
         let pics = null;
         if (window.kwPen) { const r = window.kwPen.readNumber(c, wr); pics = r?.parts || null; if (r && r.text && r.score >= 0.55) n = Number(r.text); }
         if (n == null) { const { data } = await limit(w.recognize(c), 20000, "slow"); const d = String(data.text || "").replace(/\D/g, ""); if (d && d.length <= 3 && data.confidence >= 40) n = Number(d); }
-        if (n == null) { const t = asNumber(it.t); if (t != null && Number.isInteger(t)) n = t; } // what the line reading saw there
-        if (n != null && n > 0 && n < 1000) it.g.qcell = { n, pics };
+        if (n == null) { const one = String(it.t).toLowerCase(), t = asNumber(it.t) ?? (!it.ext && one.length === 1 && "qzsbg".includes(one) ? Number(DIGITISH[one]) : null); if (t != null && Number.isInteger(t)) n = t; } // what the line reading saw there ("q" → 9)
+        if (n != null && n > 0 && n < 1000) it.g.qcell = { n, pics, soft: !!it.ext && !pics?.length };
       }
     } finally { await w.setParameters({ tessedit_char_whitelist: "", tessedit_pageseg_mode: "6" }); }
   }
@@ -396,6 +468,7 @@
     pg.readP = (async () => {
       await new Promise((r) => setTimeout(r, 30));
       const { bw, gray } = cleanPage(img); pg.bw = bw; const w = await reader();
+      gs1Names().then((l) => { gs1List = l; }).catch(() => {}); // known product names, read while the page is read
       const readAs = async (cv, psm) => {
         await w.setParameters({ tessedit_pageseg_mode: psm });
         const { data } = await limit(w.recognize(cv, {}, { text: true, blocks: true }), 120000, "slow");
@@ -412,6 +485,7 @@
       const hMed = all.map((r) => r.h).sort((a, b) => a - b)[Math.floor(all.length / 2)] || 30;
       const groups = []; for (const r of all) { const g = groups.at(-1); if (g && Math.abs(r.y - g.y) < hMed * 0.55) { g.lines.push(r); g.y = (g.y * (g.lines.length - 1) + r.y) / g.lines.length; } else groups.push({ y: r.y, lines: [r] }); }
       pg.groups = groups;
+      try { gs1List = await gs1Names(); } catch { /* store products only */ }
       try { readPass = " (numbers)"; await qtyColumn(pg, w, bw); } catch { /* the line text is used */ }
     })().catch((e) => { pg.error = e?.message === "load" ? "The reader couldn't load (slow or no internet). Try again on Wi-Fi once — after that it works offline." : e?.message === "slow" ? "Reading took too long on this phone. Type the lines below, or retake the photo closer (only the part you need)." : "The page couldn't be read. Type the lines below while looking at the photo."; pg.groups = []; });
     ask();
@@ -451,12 +525,18 @@
       : best.filter((r) => !r.header && (r.pid || r.qcell || (letters(r.name) >= 4 && r.conf >= 45)));
     // the written list is one block of lines: smudges, the page's printed logo or things around the notebook,
     // read far above or below it, are left out
-    const yOf = (r) => groups[best.indexOf(r)]?.y, anchors = page.rows.filter((r) => r.qcell || r.conf >= 40).map(yOf).filter((y) => y != null);
+    const yOf = (r) => groups[best.indexOf(r)]?.y, anchors = page.rows.filter((r) => (r.qcell && !r.qsoft) || r.conf >= 40).map(yOf).filter((y) => y != null);
     if (anchors.length >= 2) { const hMed = 1000 / Math.max(10, groups.length * 3), lo = Math.min(...anchors), hi = Math.max(...anchors), gap = Math.max(40, (hi - lo) / Math.max(1, anchors.length - 1) * 1.6);
       page.rows = page.rows.filter((r) => { const y = yOf(r); return y == null || (y >= lo - gap && y <= hi + gap); }); void hMed; }
     // where the item lines carry numbers, a line with no number and only a loose match is a heading or a smudge
     if (!MONEY.has(kind) && page.rows.filter((r) => r.hasNum).length >= 2) page.rows = page.rows.filter((r) => r.hasNum || r.learned || r.score >= 0.6);
     if (!MONEY.has(kind)) assignPage(page.rows, groups, best);
+    // a faint, garbled read that only loosely fits a product is a smudge or a crossed-out line
+    if (!MONEY.has(kind) && products().length) page.rows = page.rows.filter((r) => r.learned || r.conf >= 30 || (r.score || 0) >= 0.6 || (r.qcell && !r.qsoft && !r.qcell.soft && (r.score || 0) >= 0.5));
+    if (!MONEY.has(kind)) gs1Page(page.rows, groups, best);
+    if (!MONEY.has(kind)) page.rows = page.rows.filter((r) => r.learned || letters(r.name) >= 4 || (r.pid && r.score >= 0.7)); // "Ce A": a smudge, not an item
+    // when most lines found a product, a faint line that fits nothing is a smudge, not a new item
+    if (!MONEY.has(kind) && page.rows.filter((r) => r.pid).length >= 3) page.rows = page.rows.filter((r) => r.pid || r.gname || r.learned || r.conf >= 40 || r.gsug?.length);
     if (MONEY.has(kind) && page.total != null) fixByTotal(page.rows, page.total);
     page.printed = null;
     if (kind === "bill") { const pb = printedBill(groups); if (pb) { page.printed = pb; page.total = null; page.rows = [{ raw: `${pb.name || "Bill"} · amount due ${pb.amount.toFixed(2)}${pb.due ? " · due " + pb.due : ""}`, desc: pb.name || "Bill", amount: pb.amount, cat: pb.cat, due: pb.due || page.date, conf: 90 }]; } }
@@ -473,14 +553,22 @@
     // lines on one page are often the same brand ("555 …"): a close call goes to the brand the other lines have
     const brand = (p) => fold(p.name).split(" ")[0], seen = new Map();
     for (const list of fit.values()) if (list[0]) seen.set(brand(list[0].p), (seen.get(brand(list[0].p)) || 0) + 1);
-    for (const list of fit.values()) { for (const x of list) if ((seen.get(brand(x.p)) || 0) >= 2) x.s += 0.03; list.sort((a, b) => b.s - a.s); }
-    const pairs = []; for (const [r, list] of fit) for (const x of list.slice(0, 6)) if (x.s >= 0.4) pairs.push({ r, ...x });
+    // …and often the same product line ("555 Tuna Adobo", "555 Tuna Caldereta"): a near tie goes to the line its neighbours have
+    const line = (p) => fold(p.name).split(" ").slice(0, 2).join(" "), seenL = new Map();
+    for (const list of fit.values()) if (list[0]) seenL.set(line(list[0].p), (seenL.get(line(list[0].p)) || 0) + 1);
+    for (const [r, list] of fit) { const own = list[0] ? line(list[0].p) : "";
+      for (const x of list) { if ((seen.get(brand(x.p)) || 0) >= 2) x.s += 0.03; if ((seenL.get(line(x.p)) || 0) - (line(x.p) === own ? 1 : 0) >= 2) x.s += 0.03; }
+      list.sort((a, b) => b.s - a.s); void r; }
+    // a line may fall back to its 2nd or 3rd guess, never to a far-off product just because it is still free
+    const pairs = []; for (const [r, list] of fit) for (const x of list.slice(0, 6)) if (x.s >= (x === list[0] ? 0.45 : 0.5) && x.s >= list[0].s - 0.06) pairs.push({ r, ...x });
     pairs.sort((a, b) => b.s - a.s);
     const usedP = new Set(), doneR = new Set();
     for (const x of pairs) { if (doneR.has(x.r) || usedP.has(x.p.id)) continue; doneR.add(x.r); usedP.add(x.p.id);
       if (x.r.pid !== x.p.id) { x.r.pid = x.r.auto = x.p.id; x.r.score = x.s; } }
-    // a line whose products were all taken keeps its own best guess
-    for (const [r, list] of fit) if (!doneR.has(r) && list[0] && list[0].s >= 0.4 && !r.pid) { r.pid = r.auto = list[0].p.id; r.score = list[0].s; }
+    // a line whose products were all taken keeps its own best guess only when that guess is strong;
+    // a loose one is dropped rather than doubling another line's product or taking a far-off one
+    for (const [r, list] of fit) if (!doneR.has(r)) { const top = list[0];
+      if (top && top.s >= (usedP.has(top.p.id) ? 0.62 : 0.55)) { r.pid = r.auto = top.p.id; r.score = top.s; } else if (r.pid) { r.pid = r.auto = ""; r.score = 0; } }
   }
   /** A printed bill (Meralco, water, phone/internet…): one bill — the biller, the amount due and the due date — instead of every line on it. */
   // [name, category, other ways it's written on the bill]
@@ -533,7 +621,7 @@
     const kind = page.kind, money = MONEY.has(kind), ps = [...products()].sort((a, b) => a.name.localeCompare(b.name)), cs = [...customers()].sort((a, b) => a.name.localeCompare(b.name));
     const body = el("div", { class: "sheet-body lb-review" });
     const lineSum = () => page.rows.filter((r) => !r.skip).reduce((a, r) => { if (money) return a + (Number(r.amount) || 0); const p = ps.find((x) => x.id === r.pid); return a + (r.amount != null ? Number(r.amount) : p ? (Number(r.qty) || 0) * p.price / 100 : 0); }, 0);
-    const ready = (r) => !r.skip && (money ? Number(r.amount) > 0 && (kind === "credit" ? !!(r.cid || (r.cname || "").trim()) : !!(r.desc || "").trim()) : !!r.pid && Number(r.qty) > 0);
+    const ready = (r) => !r.skip && (money ? Number(r.amount) > 0 && (kind === "credit" ? !!(r.cid || (r.cname || "").trim()) : !!(r.desc || "").trim()) : !!(r.pid || r.gname) && Number(r.qty) > 0);
     const updSend = () => { const b = body.querySelector("#lbSend"); if (!b || (!money && !ps.length)) return; const n = page.rows.filter(ready).length;
       b.disabled = !n; b.textContent = b.textContent.replace(/^Send \d+/, `Send ${n}`); };
     const draw = () => {
@@ -560,11 +648,13 @@
           line = el("div", { class: "lb-line" },
             el("input", { type: "number", inputmode: "decimal", min: "0", step: "any", class: "lb-qty", "aria-label": "Quantity", value: r.qty ?? 1, oninput: (e) => { r.qty = e.target.value; updSend(); } }),
             ps.length ? el("select", { class: "lb-prod", "aria-label": "Product", onchange: (e) => { r.pid = e.target.value; r.skip = false; draw(); } },
-              el("option", { value: "", text: r.name ? `? ${r.name}` : "Choose the product…" }), ps.map((p) => el("option", { value: p.id, text: p.name, selected: p.id === r.pid })))
-              : el("input", { type: "text", class: "lb-prod", "aria-label": "Product name", value: r.name || "", placeholder: "Product name", oninput: (e) => { r.name = e.target.value; r.pid = ""; } }),
+              el("option", { value: "", text: r.gname ? `＋ New: ${r.gname}` : r.name ? `? ${r.name}` : "Choose the product…" }), ps.map((p) => el("option", { value: p.id, text: p.name, selected: p.id === r.pid })))
+              : el("input", { type: "text", class: "lb-prod", "aria-label": "Product name", value: r.gname || r.name || "", placeholder: "Product name", oninput: (e) => { r.gname = ""; r.gcode = ""; r.name = e.target.value; r.pid = ""; } }),
             amt, x);
-          extra = r.note === "mismatch" ? el("div", { class: "small warn", text: "Qty × price doesn't match the amount — check it" }) : r.note === "fromAmount" ? el("div", { class: "small muted", text: "Qty worked out from amount ÷ price" })
-            : r.note === "qtyFixed" ? el("div", { class: "small warn", text: "Qty corrected from amount ÷ price — check it" }) : null;
+          const sug = !r.pid && !r.gname && r.gsug?.length ? el("div", { class: "lb-sug" }, el("span", { class: "small muted", text: "Is it…? " }), r.gsug.map((g) => el("button", { type: "button", class: "btn sm", onclick: () => {
+            r.gname = g.name; r.gcode = g.code; r.skip = false; const m2 = store.get(GS1_LEARN, {}); if (fold(r.name)) { m2[fold(r.name)] = { name: g.name, code: g.code }; store.set(GS1_LEARN, Object.fromEntries(Object.entries(m2).slice(-300))); } draw(); } }, g.name))) : null;
+          extra = sug || (!r.pid && r.gname ? el("div", { class: "small muted", text: `📦 Not in your store yet — known product “${r.gname}”. KELSON adds it when you send.` }) : null) || (r.note === "mismatch" ? el("div", { class: "small warn", text: "Qty × price doesn't match the amount — check it" }) : r.note === "fromAmount" ? el("div", { class: "small muted", text: "Qty worked out from amount ÷ price" })
+            : r.note === "qtyFixed" ? el("div", { class: "small warn", text: "Qty corrected from amount ÷ price — check it" }) : null);
         }
         return el("li", { class: "lb-row " + (r.fixed ? "warn" : st) }, r.raw ? el("div", { class: "lb-raw", text: (r.hw ? `✍ ${r.hw}% like your “` : r.typed ? "⌨ “" : "“") + r.raw + "”" + (r.hw ? " — check the numbers" : "") }) : null, line, extra,
           r.fixed ? el("div", { class: "small warn", text: "Amount corrected so the lines match the page total — check it" }) : null);
@@ -671,7 +761,7 @@
     const kind = pg.kind, money = MONEY.has(kind);
     const rows = pg.rows.filter((r) => !r.skip).map((r) => money
       ? { desc: String(r.desc || "").slice(0, 80), cat: r.cat || "other", due: r.due || null, cid: r.cid || "", cname: String(r.cname || "").slice(0, 60), amount: Number(r.amount) || 0, raw: String(r.raw || "").slice(0, 120) }
-      : { pid: r.pid || "", name: String(r.name || "").slice(0, 80), raw: String(r.raw || "").slice(0, 120), qty: Number(r.qty) || 1, amount: r.amount == null || r.amount === "" ? null : Number(r.amount), auto: r.auto || "" })
+      : { pid: r.pid || "", name: String((!r.pid && r.gname) || r.name || "").slice(0, 80), code: !r.pid && r.gcode ? String(r.gcode) : "", raw: String(r.raw || "").slice(0, 120), qty: Number(r.qty) || 1, amount: r.amount == null || r.amount === "" ? null : Number(r.amount), auto: r.auto || "" })
       .filter((r) => (money ? r.amount > 0 && (kind === "credit" ? r.cid || r.cname.trim() : r.desc.trim()) : (r.pid || r.name) && r.qty > 0)).slice(0, 80);
     // words nothing matched (skipped product lines) go along so KELSON / the Super Admin can learn them
     const miss = money ? [] : pg.rows.filter((r) => r.skip && !r.pid && (r.name || "").replace(/[^a-z]/gi, "").length >= 3).map((r) => String(r.name).slice(0, 40)).slice(0, 20);

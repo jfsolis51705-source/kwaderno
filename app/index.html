@@ -2042,12 +2042,52 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     } finally { offPhotoBusy = false; }
   }
   addEventListener("online", () => { saveInventoryPhotos().catch(() => {}); });
+  // ---------- automatic product photo from the GS1 barcode (Open Food Facts family, free, CC BY-SA) ----------
+  // A product with a barcode but no photo gets its real packshot by itself when the phone is online. Only the barcode is sent.
+  const bcQueue = new Set(); let bcBusy = false, bcTimer = 0;
+  const BC_TRIED = "kwBcPhotoTried";
+  const bcTried = () => { try { return JSON.parse(localStorage.getItem(BC_TRIED) || "{}"); } catch { return {}; } };
+  const bcMark = (code) => { try { const t = bcTried(); t[code] = Date.now(); const k = Object.keys(t); if (k.length > 2000) delete t[k[0]]; localStorage.setItem(BC_TRIED, JSON.stringify(t)); } catch { /* private mode */ } };
+  function queueBarcodePhoto(p) {
+    if (view === "admin" || !p?.id) return;
+    const code = (p.barcodes || []).map((b) => String(b).replace(/\D/g, "")).find((b) => b.length >= 8 && b.length <= 14); if (!code) return;
+    const t = bcTried()[code]; if (t && Date.now() - t < 7 * 864e5) return; // a miss is retried after a week
+    bcQueue.add(p.id + "|" + code); clearTimeout(bcTimer); bcTimer = setTimeout(() => { runBarcodePhotos().catch(() => {}); }, 1500);
+  }
+  async function runBarcodePhotos() {
+    if (bcBusy || navigator.onLine === false) return; bcBusy = true; let got = 0;
+    try {
+      while (bcQueue.size) {
+        const key = bcQueue.values().next().value; bcQueue.delete(key); const [id, code] = key.split("|");
+        const p = productById(id); if (!p || photoUrlOk(p.photo?.url)) continue;
+        let found = null, netFail = false;
+        for (const db of PHOTO_DBS) {
+          try { const u = `${db.host}/api/v2/product/${code}.json?fields=${PHOTO_FIELDS}`, A = photoApi();
+            let d; if (A.getJson) d = await A.getJson(u); else { const r = await fetch(u); if (r.status === 404) continue; if (!r.ok) throw new Error("HTTP " + r.status); d = await r.json(); } // 404 = not in this database
+            const x = d && d.status === 1 && d.product; if (x && offImg(x)) { found = { x, db }; break; } }
+          catch { netFail = true; break; }
+        }
+        if (netFail) break; // offline or blocked: try again later, nothing marked
+        bcMark(code); if (!found) continue;
+        try {
+          const blob = await squareJpeg(await photoBlob(offImg(found.x)), 640);
+          const cur = productById(id); if (!cur || photoUrlOk(cur.photo?.url)) continue;
+          const a = await keepPhoto(blob);
+          await write("products/" + id, { ...strip(cur), photo: { id: a.id, url: a.url, credit: `${found.db.label} (CC BY-SA)`, link: `${found.db.host}/product/${code}` } }); got++;
+        } catch { /* skip this one */ }
+        await new Promise((r) => setTimeout(r, 700)); // polite to the free database
+      }
+    } finally { bcBusy = false; }
+    if (got) toast(got === 1 ? "Product photo added from its barcode" : `${got} product photos added from their barcodes`);
+  }
+  addEventListener("online", () => { runBarcodePhotos().catch(() => {}); });
   function productImage(p) {
     const url = p.photo?.url;
     if (photoUrlOk(url)) return h("img", { class: "pimg", src: offSrc(url), alt: p.name, loading: "lazy", title: p.photo.credit ? `Photo: ${p.photo.credit}` : null });
     const lib = libPhotoFor(p); // no photo of its own: the KELSON library's photo of this product, if there is one
     if (lib) return h("img", { class: "pimg", src: offSrc(lib.url), alt: p.name, loading: "lazy", "data-lib": "1", title: lib.credit ? `Photo: ${lib.credit}` : null });
     for (const b of p.barcodes || []) { const si = scanInfo.get(normCode(b)); if (si) return h("img", { class: "pimg", src: si.url, alt: p.name, "data-scan": "1", title: `Photo: ${si.source} (CC BY-SA)` }); }
+    queueBarcodePhoto(p); // no photo yet: fetch the real one from its barcode
     const words = p.name.replace(/[^A-Za-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
     const initials = (words[0]?.[0] || "?") + (words[1]?.[0] || "");
     let hash = 0; for (const ch of p.category || p.name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;

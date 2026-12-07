@@ -45,6 +45,17 @@ Keep it that way: never add a call to an online AI or OCR service in this pipeli
    - Settings: `num_beams: 3`, `max_new_tokens: 32`, 30 s per line.
    - An output much longer than Tesseract's line is a made-up sentence and is dropped.
    - The result is **added** as one more candidate line (`hw2: true`, conf 45). It never replaces the others.
+4b. **KELSON AI (Android app only)**: `aiReader()` / `aiRead()` / `aiPlace()`. Gemma 4 E2B on the phone's CPU
+   (`android-app/ai/`, reached as `window.kwAI` through `scripts/offline-edition/ai-bridge.js`). Used only when the
+   owner installed it (Settings → KELSON AI) and the page is not printed; the browser, the scanner site and tests have
+   no `window.kwAI` and keep the usual path.
+   - `aiRead()` reads the whole photo (≤ 1600 px) with the `AI_PAGE` prompt: one `name | qty` line each, or `NONE`.
+   - When it read lines, the 2nd and 3rd Tesseract looks and TrOCR are skipped; if it read nothing, they run as usual.
+   - `aiPlace()` runs **after** `qtyColumn()` and **adds** each line (`ai: true`, conf 75) to the text reader's group
+     that has the same number-column quantity and reads most alike (order-keeping pairing, pair score > 0.5); else to
+     the unclaimed group right where it should sit; else a new group between its neighbours. Nothing is overwritten.
+   - In `buildRows()`: an AI line keeps its own quantity unless the number column is a sure (not soft) reading, and
+     when ≥ 2 AI rows exist, text-reader rows it didn't confirm need conf ≥ 60 (or a sure product) to stay.
 5. **Quantity column**: `qtyColumn()` reads each number cell with `kwPen.readNumber()`, using the writer's own
    digits plus digit shapes. Corrected digits are learned by `learnDigits()` (last 6 per digit).
 6. **Line parsing**: `parseLine()` gives qty · name · amount.
@@ -81,12 +92,19 @@ node scripts/scanner/sheettest.js <site> /tmp/sheets/syn_pairs.jpg=52 /tmp/sheet
 HW_MODELS=<local model dir> node scripts/scanner/pagetest.js <site> on <page photo>
 ```
 ```bash
+KR_TEST=<kr_test> KR_MODEL=<gemma .gguf> KR_MMPROJ=<mmproj .gguf> node scripts/scanner/aipagetest.js <site> <page photo>
+```
+```bash
 scripts/mvptest/harness/run.sh
 ```
 
 - `sheettest.js` takes `image=letters`: 26, 52 or 54 letters, or `0` for "a photo that is not a sheet".
 - `pagetest.js` with `off` = Tesseract only. Compare `on` and `off` on the same photo and note the time each takes.
   Reference so far: on a real 5-line stock page, `on` got 5/5 products in ~27 s, `off` 3/5 in ~12 s.
+- `aipagetest.js` stands the phone's KELSON AI in with `kr_test` (built by `android-app/ai/build.sh`), same core.
+  Reference (4-core computer, not a phone): two real 5-line pages, 5/5 lines and 5/5 quantities each, ~25 s total
+  (model read ~10.6 s); `off` on the same page: 5 lines but 3 wrong products.
+- The MVP harness suite `kelsonai.js` checks the chat, the chat photo and the Settings card with a fake KELSON AI.
 - The MVP harness covers the app side (`kwlog`, `lboffline`, `quickscan`, …).
 - **Real photos of people's handwriting or stores never go in the repo** (it is public). Keep them in a private
   folder and pass their paths to the tests.

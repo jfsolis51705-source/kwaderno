@@ -734,6 +734,12 @@ const when = (iso) => { try { return new Date(iso).toLocaleString("en-PH", { mon
 let SAMPLE; const aiCache = new Map();
 async function kelsonAI(q) {
   if (aiCache.has(q)) return aiCache.get(q);
+  // inside the KELSON Android app with KELSON AI installed: the open model on the phone answers, offline, from the same notes
+  if (window.kwAI?.ready?.()) {
+    const notes = search(q).slice(0, 5).map((r) => `## ${r.it.c.t}\n${r.it.c.x.slice(0, 600)}`).join("\n\n");
+    try { const t = (await window.kwAI.ask({ system: "You are JARVIS, the second brain of the KELSON store app. Answer using ONLY the notes. If the notes don't answer it, say plainly that JARVIS doesn't know yet. Plain, short English (under 100 words), practical next steps, no headings. Never name any AI company, model or product; say KELSON AI.", user: `NOTES:\n${notes}\n\nQUESTION: ${q}`, max: 220, timeout: 90000 })).trim();
+      if (t) { aiCache.set(q, t); return t; } } catch { /* fall through to the other options */ }
+  }
   if (SAMPLE === undefined) { try { SAMPLE = await window.claude?.use?.("sample"); } catch { SAMPLE = null; } }
   if (!SAMPLE) return null;
   const notes = search(q).slice(0, 8).map((r) => `## ${r.it.c.t}\n${r.it.c.x.slice(0, 900)}`).join("\n\n");

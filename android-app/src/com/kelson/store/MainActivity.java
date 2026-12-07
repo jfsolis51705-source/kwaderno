@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
     Updater updater;
     ValueCallback<Uri[]> pending; Uri shot; PermissionRequest permReq;
     TextToSpeech tts; volatile boolean ttsReady;
+    KelsonAI ai;
 
     /** The phone's own voice engine for the app's helper (Android web views have no working browser voice).
      *  Only speaks text the app gives it; nothing is recorded or sent anywhere. */
@@ -90,6 +91,7 @@ public class MainActivity extends Activity {
                 @Override public void onStop(String id, boolean interrupted) { ev("error", id); } });
             ev("ready", ""); } });
         web.addJavascriptInterface(new Speech(), "KelsonTTS"); // the page only ever comes from this app's own files (see serve)
+        ai = new KelsonAI(this, web); web.addJavascriptInterface(ai, "KelsonAI"); // on-phone reader and helper (optional download)
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return serve(r.getUrl()); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -158,7 +160,8 @@ public class MainActivity extends Activity {
         pending.onReceiveValue(out); pending = null;
     }
     @Override protected void onStop() { super.onStop(); if (tts != null) tts.stop(); } // no talking from the pocket
-    @Override protected void onDestroy() { if (tts != null) tts.shutdown(); super.onDestroy(); }
+    @Override protected void onDestroy() { if (tts != null) tts.shutdown(); if (ai != null) ai.release(); super.onDestroy(); }
+    @Override public void onTrimMemory(int level) { super.onTrimMemory(level); if (ai != null && (level >= TRIM_MEMORY_COMPLETE || level == TRIM_MEMORY_RUNNING_CRITICAL)) ai.release(); }
     @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); web.saveState(b); }
 

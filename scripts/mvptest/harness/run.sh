@@ -15,7 +15,7 @@ run() { s=$1; timeout 240 node "$s" "$W" > "logs-$s.txt" 2>&1; rc=$?
   elif grep -q '^FAIL\|SOME FAILED' "logs-$s.txt"; then st=fail
   elif [ $rc = 0 ]; then st=pass; else st=error; fi
   echo "$s $st" >> "$OUT"; }
-export -f run; export W OUT
+export -f run; export W OUT ROOT
 ls suites | xargs -P 6 -I{} bash -c 'run {}'
 mkdir -p "$ROOT/.mvptest-logs" && cp logs-*.txt "$ROOT/.mvptest-logs/" 2>/dev/null
 sort -o "$OUT" "$OUT"; cat "$OUT"

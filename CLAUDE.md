@@ -16,8 +16,9 @@
   - `vendor/tesseract/`, `vendor/hw/`: reader files;
   - `app/`: offline app build.
 - `scripts/offline-edition/`: builds `app/` (`build.py`), plus `shim.js` (phone bridges, e.g. native text-to-speech).
-- `android-app/`: the APK wrapper (`build.sh`, `MainActivity.java`).
-- `scripts/scanner/`: scanner tools (`sync.py`, `make-sheets.py`, `sheettest.js`, `pagetest.js`).
+- `android-app/`: the APK wrapper (`build.sh`, `MainActivity.java`, `KelsonAI.java`); `android-app/ai/`: KELSON AI,
+  the optional on-phone model reader (llama.cpp + Gemma 4 E2B, see its README).
+- `scripts/scanner/`: scanner tools (`sync.py`, `make-sheets.py`, `sheettest.js`, `pagetest.js`, `aipagetest.js`).
 - `scripts/mvptest/harness/`: daily headless test suites for the app.
 - `.claude/skills/kelson-scanner/SKILL.md`: **read it before touching the scanner.** It has the full pipeline,
   the thresholds and how to debug.
@@ -39,10 +40,12 @@
 
 - **Offline and on-device only.** No online AI, OCR or vision API in the reading pipeline. Network use is limited to
   one-time downloads of pinned reader files (Tesseract from the site; TrOCR library from the site and model from
-  huggingface.co at the pinned `HW_REV`). After that it must work in airplane mode.
+  huggingface.co at the pinned `HW_REV`; KELSON AI's Gemma files from huggingface.co at the pinned `REV` in
+  `KelsonAI.java`, SHA-256 checked). After that it must work in airplane mode.
 - **Keep the stages separate.** One concern per function; pass data forward and don't reach back:
   1. image cleanup (`cleanPage`): pictures only, no OCR;
-  2. text reading (`reader`/`readGroups` Tesseract, `hwReader`/`hwLines` TrOCR): candidate lines only;
+  2. text reading (`reader`/`readGroups` Tesseract, `hwReader`/`hwLines` TrOCR, `aiRead`/`aiPlace` KELSON AI on the
+     Android app): candidate lines only;
   3. KELSON Pen (`kwPen.*`): letter and digit shapes from the writer's own sample;
   4. parsing and product matching (`parseLine`, `match`, `assignPage`, `gs1*`): picks products, never reads pixels;
   5. review UI (`textStep` = "Check the words", `review` = "Check the lines"): the person decides.
@@ -63,6 +66,7 @@
   - `python3 scripts/scanner/make-sheets.py /tmp/sheets`
   - `node scripts/scanner/sheettest.js <site> /tmp/sheets/syn_pairs.jpg=52 /tmp/sheets/syn_lower.jpg=26`
   - `HW_MODELS=<local model dir> node scripts/scanner/pagetest.js <site> on|off <photo>`: compare `on` and `off`.
+  - `KR_TEST=… KR_MODEL=… KR_MMPROJ=… node scripts/scanner/aipagetest.js <site> <photo>`: the KELSON AI path.
 - App: `scripts/mvptest/harness/run.sh` (one line per suite: pass, fail, error or timeout). Next.js:
   `npm test`, `npm run lint`, `npm run typecheck`.
 - Real photos used for testing stay in a private folder outside the repo.

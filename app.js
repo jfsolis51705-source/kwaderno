@@ -76,7 +76,18 @@
     return "";
   })();
   const KW = !!RETURN, KW_MODE = (RETURN.match(/#scan-(sell|stock)-$/) || [])[1] || "";
+  const THEN_CHECKOUT = KW && params.get("then") === "checkout"; // opened from KELSON's Scan button: one scan, then back to its checkout
   const opener = (() => { try { return window.opener && !window.opener.closed ? window.opener : null; } catch { return null; } })();
+  /** After the scan (beep, flash, pop-up): hand the code to KELSON and go back to its checkout. */
+  let backing = false;
+  function backToCheckout(code) {
+    if (backing) return; backing = true; status("Going back to KELSON checkout…", false);
+    setTimeout(() => {
+      if (opener) { try { opener.postMessage({ type: "kw-scan", code, mode: KW_MODE }, "*"); } catch { /* KELSON tab closed */ } try { opener.focus?.(); } catch { /* fine */ } stopCamera(); window.close();
+        setTimeout(() => { if (!window.closed) { backing = false; toast("Scanned ✓ — switch back to the KELSON tab to check out"); } }, 400); return; }
+      stopCamera(); location.href = RETURN + encodeURIComponent(code); // no tab to go back to: open KELSON with the code
+    }, 1300);
+  }
   function sendToKwaderno(codes) {
     if (!KW || !codes.length) return false;
     if (opener) { try { opener.postMessage({ type: "kw-scan", code: codes.join("\n"), mode: KW_MODE }, "*"); return "message"; } catch { /* fall back to the link */ } }
@@ -322,12 +333,14 @@
       // a QR code needs the screen (link, text…): show the camera screen and the result
       if (TWO_D.has(item.format)) { setMode("camera", true); qrDetour = true; beep(true); holdUntil = now + 10 * 60 * 1000; status("Found it", false); setTimeout(() => (KW ? (sendToKwaderno([text]) === "message" && showResult(item, true)) : showResult(item)), 300); return; }
       batchCodes.unshift(item); groceryHit(item);
+      if (THEN_CHECKOUT) { backToCheckout(text); return; }
       if (KW && opener) sendToKwaderno([text]);
       return;
     }
     chirp(); torchFlash();
     if (hit.points?.length) drawHit(hit.points);
     const fr = $("frame"); fr.classList.add("hit"); setTimeout(() => fr.classList.remove("hit"), 700);
+    if (THEN_CHECKOUT) { holdUntil = now + 10 * 60 * 1000; backToCheckout(text); return; }
     if (batch) {
       batchCodes.unshift(item); renderBatch();
       if (KW && opener) sendToKwaderno([text]);

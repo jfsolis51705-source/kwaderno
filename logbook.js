@@ -163,7 +163,7 @@
       if (n >= 1 && n < 100 && Math.abs(r - n) < 0.12) { if (qty == null) { qty = n; note = "fromAmount"; } else if (qty !== n) { if (LOOKALIKE.has(qty + "-" + n)) { qty = n; note = "qtyFixed"; } else note = "mismatch"; } }
       else if (qty != null && Math.abs(qty * price - amount) > Math.max(1, amount * 0.1)) note = "mismatch";
     }
-    return { raw: cell && cell.n != null ? raw + "  · " + cell.n : raw, name, conf: Math.round(conf ?? 0), qty: qty ?? 1, qcell: !!(cell && cell.n != null), qsoft: !!cell?.soft, hasNum: nums.length > 0 || !!(cell && cell.n != null), qpics: cell?.pics || null, qread: cell?.n ?? null, amount, auto: m.p?.id || "", pid: m.p?.id || "", score: m.score, learned: !!m.learned, note, header, isTotal };
+    return { raw: cell && cell.n != null ? raw + "  · " + cell.n : raw, name, conf: Math.round(conf ?? 0), qty: qty ?? 1, qcell: !!(cell && cell.n != null), qsoft: !!cell?.soft, hasNum: nums.length > 0 || !!(cell && cell.n != null && !cell.soft), qpics: cell?.pics || null, qread: cell?.n ?? null, amount, auto: m.p?.id || "", pid: m.p?.id || "", score: m.score, learned: !!m.learned, note, header, isTotal };
   }
 
   // ---------- photo cleanup ----------
@@ -395,6 +395,7 @@
   }
   /** The quantity column: a short mark far right of the words on a line. Read on its own as a number
    *  (digits only), and with the writer's own digits when KELSON has their handwriting sample. */
+  const LOOKALIKE_DIGITS = new Set(["89", "98", "37", "73", "27", "72", "39", "93"]);
   async function qtyColumn(pg, w, cv) {
     const wr = writer(true), items = [];
     for (const g of pg.groups) {
@@ -417,10 +418,18 @@
         const c = document.createElement("canvas"); c.width = cw * 2 + 40; c.height = chh * 2 + 40; const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(cv, x0, y0, cw, chh, 20, 20, cw * 2, chh * 2);
         let n = null;
         let pics = null;
-        if (window.kwPen) { const r = window.kwPen.readNumber(c, wr); pics = r?.parts || null; if (r && r.text && r.score >= 0.55) n = Number(r.text); }
-        if (n == null) { const { data } = await limit(w.recognize(c), 20000, "slow"); const d = String(data.text || "").replace(/\D/g, ""); if (d && d.length <= 3 && data.confidence >= 40) n = Number(d); }
+        let shape = null, sure = false;
+        const same = (a, b) => a.length === b.length && [...a].every((ch, i) => ch === b[i] || LOOKALIKE_DIGITS.has(ch + b[i]));
+        if (window.kwPen) { const r = window.kwPen.readNumber(c, wr); pics = r?.parts || null; shape = r?.shapeText || null;
+          // the writer's own digits, unless the shape plainly says it's the look-alike (their 8 read as 9, their 3 as 7)
+          if (r && r.text && !r.byShape && r.score >= 0.55) { n = Number(shape && shape !== r.text && same(r.text, shape) ? shape : r.text); sure = true; } }
+        if (n == null) { const { data } = await limit(w.recognize(c), 20000, "slow"); const d = String(data.text || "").replace(/\D/g, ""), ok = d && d.length <= 3 && data.confidence >= 40;
+          // the shape of the writing settles the look-alikes the reader mixes up (8/9, 3/7, 2/7); otherwise the reader's answer stands
+          if (shape && ok && same(d, shape)) { n = Number(shape); sure = true; }
+          else if (ok) { n = Number(d); sure = true; }
+          else if (shape) n = Number(shape); } // the shape alone: kept, but not trusted to mark where the list is
         if (n == null) { const one = String(it.t).toLowerCase(), t = asNumber(it.t) ?? (!it.ext && one.length === 1 && "qzsbg".includes(one) ? Number(DIGITISH[one]) : null); if (t != null && Number.isInteger(t)) n = t; } // what the line reading saw there ("q" → 9)
-        if (n != null && n > 0 && n < 1000) it.g.qcell = { n, pics, soft: !!it.ext && !pics?.length };
+        if (n != null && n > 0 && n < 1000) it.g.qcell = { n, pics, soft: (!!it.ext && !pics?.length) || !sure };
       }
     } finally { await w.setParameters({ tessedit_char_whitelist: "", tessedit_pageseg_mode: "6" }); }
   }

@@ -238,6 +238,7 @@
       // close-up barcodes need the lens to keep refocusing
       if ((caps.focusMode || []).includes("continuous")) { try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch { /* ignore */ } }
       setupControls();
+      if (caps.torch && store.get("kwscan-light", "on") !== "off") { try { await track.applyConstraints({ advanced: [{ torch: true }] }); torchOn = true; $("torchBtn").setAttribute("aria-pressed", "true"); } catch { /* no light here */ } }
       running = true; paused = false; $("pauseBtn").classList.remove("paused"); $("pauseBtn").setAttribute("aria-label", "Pause scanning");
       status(detector ? "Scanning… (fast reader)" : "Scanning…");
       listCameras();
@@ -324,7 +325,7 @@
       if (KW && opener) sendToKwaderno([text]);
       return;
     }
-    beep(true);
+    chirp(); torchFlash();
     if (hit.points?.length) drawHit(hit.points);
     const fr = $("frame"); fr.classList.add("hit"); setTimeout(() => fr.classList.remove("hit"), 700);
     if (batch) {
@@ -408,21 +409,23 @@
   /** Loud two-tone chirp (louder than the normal beep). */
   function chirp() {
     try {
-      actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const t = actx.currentTime;
-      for (const [f, at] of [[1800, 0], [2600, 0.07]]) {
-        const o = actx.createOscillator(), g = actx.createGain(); o.type = "square"; o.frequency.value = f;
-        g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(0.9, t + at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.09);
-        o.connect(g).connect(actx.destination); o.start(t + at); o.stop(t + at + 0.1);
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume();
+      const t = actx.currentTime, out = actx.createGain(); out.gain.value = 0.9; out.connect(actx.destination);
+      for (const [f, v] of [[2730, 0.55], [5460, 0.12]]) { // the clean tone of a modern checkout scanner
+        const o = actx.createOscillator(), g = actx.createGain(); o.type = "sine"; o.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.004); g.gain.setValueAtTime(v, t + 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+        o.connect(g).connect(out); o.start(t); o.stop(t + 0.13);
       }
     } catch { /* no audio */ }
-    try { navigator.vibrate?.(120); } catch { /* no vibration */ }
+    try { navigator.vibrate?.([70, 40, 50]); } catch { /* no vibration */ }
   }
   /** Quick flash of the phone's flashlight on every scan (Android; iPhone doesn't let websites use it), plus a white wash on screen. */
   async function torchFlash() {
     const w = document.querySelector(".flashwash") || document.body.appendChild(Object.assign(document.createElement("div"), { className: "flashwash" }));
     w.classList.remove("on"); void w.offsetWidth; w.classList.add("on");
-    if (!track || !caps.torch || torchOn) return;
-    try { await track.applyConstraints({ advanced: [{ torch: true }] }); setTimeout(() => { track?.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {}); }, 150); } catch { /* no flashlight here */ }
+    if (!track || !caps.torch) return;
+    const set = (on) => track?.applyConstraints({ advanced: [{ torch: on }] }).catch(() => {});
+    try { if (torchOn) { await set(false); setTimeout(() => { if (torchOn) set(true); }, 110); } else { await set(true); setTimeout(() => set(false), 150); } } catch { /* no flashlight here */ }
   }
   let popT = 0, popPinned = false;
   const peso = (n) => "₱" + (Number(n) || 0).toFixed(2);
@@ -621,6 +624,7 @@
   $("histSearch").oninput = renderHistory; $("csvBtn").onclick = exportCsv;
   $("clearBtn").onclick = () => { if (history().length && window.confirm("Delete all saved scans on this device?")) { store.set(HIST_KEY, []); renderHistory(); } };
   $("torchBtn").onclick = async () => { if (!track) return; try { await track.applyConstraints({ advanced: [{ torch: !torchOn }] }); torchOn = !torchOn; $("torchBtn").setAttribute("aria-pressed", String(torchOn)); } catch { toast("The light can't be switched on here"); } };
+  $("torchBtn").addEventListener("click", () => setTimeout(() => store.set("kwscan-light", torchOn ? "on" : "off"), 300));
   $("lensBtn").onclick = () => { const sel = $("cameraSel"), opts = [...sel.options].map((o) => o.value); const next = opts[(opts.indexOf(sel.value) + 1) % opts.length]; store.set(CAM_KEY, next); sel.value = next; const o = sel.selectedOptions[0]; toast(o ? o.text : "Camera"); startCamera(); };
   $("cameraSel").onchange = () => { store.set(CAM_KEY, $("cameraSel").value); startCamera(); };
   $("zoom").oninput = (e) => setZoom(Number(e.target.value));

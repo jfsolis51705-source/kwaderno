@@ -13,17 +13,18 @@ const { chromium } = require('playwright');
   check('no "Utang" shown on Home (English)', !(await d.textContent('#screen')).includes('Utang'), (await d.textContent('#screen')).match(/.{20}Utang.{20}/)?.[0]);
   await d.locator('#bottom a', { hasText: 'Branch' }).click(); await d.waitForSelector('text=Security');
   check('Branch tab opens Branches and is highlighted', (await d.locator('#bottom a[aria-current=page]').textContent()) === 'Branch');
-  await d.getByRole('button', { name: '+ Branch' }).click(); await d.fill('#brName', 'San Roque'); await d.getByRole('button', { name: 'Add branch' }).click(); await d.waitForTimeout(300);
-  check('branch PIN needs the owner PIN first', await d.getByRole('button', { name: 'PIN for San Roque' }).isDisabled());
-  // owner PIN
-  await d.locator('.card', { hasText: 'Security' }).getByRole('button', { name: 'Set' }).click();
-  await d.fill('#newPin', '1234'); await d.fill('#newPin2', '1234'); await d.getByRole('button', { name: 'Save PIN' }).click(); await d.waitForTimeout(200);
-  check('easy PIN refused', (await d.locator('#dlg[open]').count()) === 1);
-  await d.fill('#newPin', '2580'); await d.fill('#newPin2', '2580'); await d.getByRole('button', { name: 'Save PIN' }).click(); await d.waitForTimeout(300);
+  await d.getByRole('button', { name: '+ Branch' }).click(); await d.waitForFunction(() => document.activeElement?.id === 'brName'); await d.fill('#brName', 'San Roque'); await d.getByRole('button', { name: 'Create branch account' }).click(); await d.waitForTimeout(200);
+  check('a branch account needs its own PIN', (await d.locator('#dlg[open]').count()) === 1 && /Branch PIN/.test(await d.textContent('#dlg')));
+  check('the first branch also asks for the owner PIN', await d.locator('#brOwnerPin').count() === 1);
+  await d.fill('#brPin', '4826'); await d.fill('#brPin2', '4826'); await d.fill('#brOwnerPin', '1234'); await d.fill('#brOwnerPin2', '1234'); await d.getByRole('button', { name: 'Create branch account' }).click(); await d.waitForTimeout(200);
+  check('easy PIN refused', (await d.locator('#dlg[open]').count()) === 1 && /too easy/.test(await d.textContent('#dlg')));
+  await d.fill('#brOwnerPin', '4826'); await d.fill('#brOwnerPin2', '4826'); await d.getByRole('button', { name: 'Create branch account' }).click(); await d.waitForTimeout(200);
+  check('owner PIN must differ from the branch PIN', /must be different/.test(await d.textContent('#dlg')));
+  await d.fill('#brOwnerPin', '2580'); await d.fill('#brOwnerPin2', '2580'); await d.getByRole('button', { name: 'Create branch account' }).click(); await d.waitForTimeout(400);
   const doc = await d.evaluate(() => window.__store.get('store/branches'));
   check('owner PIN saved only as a salted hash', doc.ownerLock && doc.ownerLock.hash.length === 64 && !JSON.stringify(doc).includes('2580'), JSON.stringify(doc));
-  await d.getByRole('button', { name: 'PIN for San Roque' }).click(); await d.fill('#newPin', '4826'); await d.fill('#newPin2', '4826'); await d.getByRole('button', { name: 'Save PIN' }).click(); await d.waitForTimeout(300);
   check('branch PIN saved, list kept', (await d.evaluate(() => window.__store.get('store/branches').list[0].lock?.hash?.length)) === 64);
+  check('the list shows the branch is locked', (await d.locator('tbody tr', { hasText: 'San Roque' }).textContent()).includes('🔒 PIN'));
   // new session: switch requires the branch PIN
   await d.evaluate(() => sessionStorage.removeItem('kw-unlocked:tester'));
   await d.goto(URL + '#home'); await d.reload(); await d.waitForSelector('.hero');

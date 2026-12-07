@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
   const mainProducts = await d.evaluate(() => [...window.__store.keys()].filter((k) => /^products\/[^/]+$/.test(k)).length);
   await d.waitForTimeout(3000); // main summary
   await d.goto('http://localhost:8765/phone-test.html#home-branches'); await d.waitForSelector('text=Branches');
-  await d.getByRole('button', { name: '+ Branch' }).click(); await d.fill('#brName', 'Nena — Brgy. San Roque'); await d.fill('#brAddr', 'San Roque, Marikina'); await d.getByRole('button', { name: 'Add branch' }).click(); await d.waitForTimeout(300);
+  await d.getByRole('button', { name: '+ Branch' }).click(); await d.waitForFunction(() => document.activeElement?.id === 'brName'); await d.fill('#brName', 'Nena — Brgy. San Roque'); await d.fill('#brAddr', 'San Roque, Marikina'); await d.fill('#brPin', '4826'); await d.fill('#brPin2', '4826'); await d.fill('#brOwnerPin', '2580'); await d.fill('#brOwnerPin2', '2580'); await d.getByRole('button', { name: 'Create branch account' }).click(); await d.waitForTimeout(300);
   check('branch listed next to the main store', (await d.locator('tbody tr').count()) === 2 && (await d.textContent('tbody')).includes('San Roque'));
   const bid = await d.evaluate(() => window.__store.get('store/branches').list[0].id);
   await d.locator('tbody tr', { hasText: 'San Roque' }).getByRole('button', { name: 'Switch' }).click(); await d.waitForSelector('.hero'); await d.waitForTimeout(300);

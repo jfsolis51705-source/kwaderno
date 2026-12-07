@@ -45,3 +45,19 @@ The SQL test was run inside a transaction and rolled back.
 - Super Admin: the owner's email is on a private list (migration 0005). The account becomes Super Admin automatically once it signs up and the email is confirmed. Fastest way: Supabase dashboard → Authentication → Users → Add user → Create new user, with "Auto Confirm User" ticked. To add another admin email: `insert into private.admin_emails(email) values ('<email, lowercase>');`
 - Sign-in: email sign-in is on by default in new Supabase projects; phone (SMS) sign-in needs an SMS provider in Auth settings.
 - Connecting the app: the KWADERNO artifact runs inside claude.ai and keeps using its built-in database. A standalone build or the scanner app connects with `@supabase/supabase-js`, the project URL and the publishable key (Settings → API).
+
+## Sync for the downloadable app (migrations 0006–0007, function `kw-signup`)
+
+The install link and the Android app sign in to this project and sync the same **shared** data the online version shares. Every sale, customer and credit record still stays on the phone.
+
+| Table | Holds | Read | Write |
+|---|---|---|---|
+| `kw_owners` | Which account owns which phone's store id | That account, admins | The account claims its phone's id once |
+| `kw_docs` | Shared documents by path: `stores/<id>` summary and its questions/orders, `claims/<id>`, `reports/<id>`, `mfrview/<id>`, `network/*`, `library/*`, `admin/*`… | Own store's paths; `network`/`library` for every account; everything for admins | Own `stores`/`claims`/`reports` paths; everything else admins only |
+| `kw_backup` | The store's records, **encrypted on the phone** (AES-GCM, key from the owner's password via PBKDF2, 310,000 rounds) | Only that account (not admins) | Only that account |
+
+- **The server enforces sharing levels** on `stores/<id>` (trigger `kw_docs_guard`), whatever a phone sends: level 2 off removes money totals; level 1 off removes products, stock and expiry; customer names are always removed. After a deletion request, that store can no longer write.
+- **Removals** are kept as `deleted` markers so every phone learns about them; there is no delete permission.
+- **Accounts:** `kw-signup` creates confirmed accounts (email + password, 8+ characters), with a limit of 10 per hour per network address. Super Admin emails are refused there and must sign up with email confirmation.
+- **Tested** (SQL in a rolled-back transaction): the owner reads its own store, another store sees nothing and cannot write or claim it, anonymous users get nothing, an admin sees stores but not backups, the level filters work, and the deletion lock holds. The app's sync was tested against a stand-in server with two stores and a Super Admin: summaries went up, answers came down, an offline change went up once online, and a new phone restored a store from the encrypted backup.
+- **Open:** password reset (no email service yet); leaked-password check (paid plan); the online claude.ai version and this project are two separate networks.

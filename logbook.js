@@ -12,6 +12,8 @@
 (() => {
   "use strict";
   const api = window.__kwscanApi; if (!api) return;
+  // headless: the same reading steps run inside KELSON itself (its own photo button), without the scanner's screens
+  const HEADLESS = !!api.headless;
   const $ = (id) => document.getElementById(id);
   const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === "text") e.textContent = v; else if (k.startsWith("on")) e[k] = v; else if (v === true) e.setAttribute(k, ""); else if (v !== false && v != null) e.setAttribute(k, v); } for (const c of kids.flat()) if (c != null) e.append(c); return e; };
   const store = api.store, toast = api.toast;
@@ -229,6 +231,7 @@
   const loadScript = (src) => new Promise((res, rej) => { if (window.Tesseract) return res(); const s = document.createElement("script"); s.integrity = "sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F"; /* official tesseract.js 5.1.1 only */ s.src = src; s.onload = res; s.onerror = () => rej(new Error("load")); document.head.append(s); });
   const limit = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
   function reader() {
+    if (api.reader) return api.reader(); // KELSON brings its own text reader
     return (workerP ??= limit((async () => {
       await loadScript(VENDOR + "tesseract.min.js");
       const w = await window.Tesseract.createWorker("eng", 1, { workerPath: VENDOR + "worker.min.js", corePath: VENDOR + "core", langPath: VENDOR + "lang", gzip: true,
@@ -253,9 +256,9 @@
       el("button", { type: "button", class: "lb-shot", id: "lbShot", "aria-label": "Take the photo of the page" }),
       el("button", { type: "button", class: "lb-side", id: "lbPendBtn" }, el("span", { "aria-hidden": "true", text: "⇪" }), el("span", { id: "lbPendTxt", text: "Waiting" }))),
     el("div", { class: "lb-state", id: "lbState" }));
-  $("scan").append(camUi);
+  if (!HEADLESS) $("scan").append(camUi);
   const sheet = el("section", { id: "lbSheet", class: "sheet", hidden: true, "aria-labelledby": "lbTitle" });
-  document.body.append(sheet);
+  if (!HEADLESS) document.body.append(sheet);
 
   function renderCam() {
     if (!$("lbState")) return;
@@ -265,7 +268,7 @@
     $("lbPendBtn").hidden = !pend.length; $("lbPendTxt").textContent = `${pend.length} waiting`;
   }
   let readPass = "";
-  function showProgress() { const s = $("lbProg"); if (s) s.textContent = progress.status === "recognizing text" ? `Reading the page${readPass}… ${Math.round(progress.p * 100)}%` : progress.status ? `Getting the reader ready (first time only, needs internet)… ${Math.round(progress.p * 100)}%` : "Reading the page…"; }
+  function showProgress() { if (api.onProgress) return api.onProgress(progress, readPass); const s = $("lbProg"); if (s) s.textContent = progress.status === "recognizing text" ? `Reading the page${readPass}… ${Math.round(progress.p * 100)}%` : progress.status ? `Getting the reader ready (first time only, needs internet)… ${Math.round(progress.p * 100)}%` : "Reading the page…"; }
   window.__kwLogbook = { shown(on) { camUi.hidden = !on; if (on) { renderCam(); keepOffline(); } } };
   if (document.body.classList.contains("logbook")) window.__kwLogbook.shown(true);
 
@@ -276,9 +279,9 @@
     if (!v?.videoWidth) throw new Error("camera");
     const c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext("2d").drawImage(v, 0, 0); return c;
   }
-  $("lbShot").onclick = async () => { try { api.chirp(); const img = await grabPhoto(); readPage(img); } catch { toast("The camera isn't ready — try again, or use Gallery"); } };
-  $("lbFile").onchange = async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; try { readPage(await createImageBitmap(f)); } catch { toast("That photo couldn't be opened"); } };
-  $("lbPendBtn").onclick = showPending;
+  if (!HEADLESS) $("lbShot").onclick = async () => { try { api.chirp(); const img = await grabPhoto(); readPage(img); } catch { toast("The camera isn't ready — try again, or use Gallery"); } };
+  if (!HEADLESS) $("lbFile").onchange = async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; try { readPage(await createImageBitmap(f)); } catch { toast("That photo couldn't be opened"); } };
+  if (!HEADLESS) $("lbPendBtn").onclick = showPending;
 
   // ---------- what kind of page is it? ----------
   const KINDS = [
@@ -343,7 +346,8 @@
   const SHAPE = (() => { const m = {}; for (const [k, g] of [["a", "aoeuqdc0"], ["n", "nhmrw"], ["l", "litfj1k"], ["s", "s5z2"], ["b", "b68g9y"], ["p", "p"], ["v", "v"], ["x", "x"], ["3", "37"], ["4", "4"]]) for (const c of g) m[c] = k; return m; })();
   const shapeKey = (t) => String(t).replace(/[a-z0-9]/g, (c) => SHAPE[c] || c);
   function gs1Names() {
-    return (gs1P ??= fetch("app/gs1/" + (catalog?.country === "ID" ? "id" : "ph") + ".json").then((r) => r.json()).then((j) => {
+    const cc = catalog?.country === "ID" ? "id" : "ph";
+    return (gs1P ??= (api.gs1Json ? api.gs1Json(cc) : fetch("app/gs1/" + cc + ".json").then((r) => r.json())).then((j) => {
       const out = [], seen = new Set();
       for (const [code, v] of Object.entries(j?.p || {})) {
         const [nm, brand, size] = String(v).split("|"); if (!nm) continue;
@@ -435,7 +439,7 @@
   }
   /** Whose handwriting: the person picked in KELSON (in the link), else the only one saved. */
   function writer(withLearned) {
-    const list = catalog?.hand || [], id = new URLSearchParams(location.search).get("hw");
+    const list = catalog?.hand || [], id = api.writerId ? api.writerId() : new URLSearchParams(location.search).get("hw");
     const w = list.find((x) => x.id === id) || (list.length === 1 ? list[0] : null);
     if (!withLearned) return w;
     // digits learned from this phone's own corrections are added (also when there is no handwriting sample yet)
@@ -474,7 +478,12 @@
     const pv = document.createElement("canvas"), k = Math.min(1, 900 / Math.max(img.width, img.height)); pv.width = Math.round(img.width * k); pv.height = Math.round(img.height * k); pv.getContext("2d").drawImage(img, 0, 0, pv.width, pv.height); page.preview = pv.toDataURL("image/jpeg", 0.7);
     // read in the background while the question is asked
     const pg = page;
-    pg.readP = (async () => {
+    pg.readP = readGroups(pg, img);
+    ask();
+  }
+  /** The reading itself: clean the photo, read it up to three ways, line the readings up, then read the number column. */
+  function readGroups(pg, img) {
+    return (async () => {
       await new Promise((r) => setTimeout(r, 30));
       const { bw, gray } = cleanPage(img); pg.bw = bw; const w = await reader();
       gs1Names().then((l) => { gs1List = l; }).catch(() => {}); // known product names, read while the page is read
@@ -497,7 +506,6 @@
       try { gs1List = await gs1Names(); } catch { /* store products only */ }
       try { readPass = " (numbers)"; await qtyColumn(pg, w, bw); } catch { /* the line text is used */ }
     })().catch((e) => { pg.error = e?.message === "load" ? "The reader couldn't load (slow or no internet). Try again on Wi-Fi once — after that it works offline." : e?.message === "slow" ? "Reading took too long on this phone. Type the lines below, or retake the photo closer (only the part you need)." : "The page couldn't be read. Type the lines below while looking at the photo."; pg.groups = []; });
-    ask();
   }
   /** "What is this page?" — asked right after the photo, while it's being read. */
   function ask() {
@@ -805,5 +813,16 @@
   }
   window.addEventListener("online", renderCam);
   renderCam();
+  /** KELSON's own photo button: read a page with the same steps, for the store and writer KELSON gives. */
+  async function readFor(img, opt = {}) {
+    if (opt.catalog) catalog = opt.catalog;
+    const kind = opt.kind === "stock" ? "stock" : "sale";
+    const pg = page = { kind: null, pre: kind, date: today(), preview: "", groups: null, rows: [], total: null };
+    await readGroups(pg, img);
+    if (pg.error) throw new Error(pg.error);
+    page.kind = kind; buildRows();
+    return page.rows.filter((r) => r.raw || r.pid);
+  }
+  if (HEADLESS) window.kwLogbookEngine = { read: readFor, learnDigits, version: 1 };
   window.__kwLogbookTest = { parseLine, parseMoney, guessCat, fixByTotal, printedBill, dateIn, moneyIn, cleanPage, readPage, get page() { return page; }, setCatalog(c) { catalog = c; store.set(CAT_KEY, c); renderCam(); } };
 })();

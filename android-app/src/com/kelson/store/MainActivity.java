@@ -8,6 +8,13 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
+import android.webkit.JavascriptInterface;
+import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import android.webkit.MimeTypeMap;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -35,6 +42,34 @@ public class MainActivity extends Activity {
     WebView web;
     Updater updater;
     ValueCallback<Uri[]> pending; Uri shot; PermissionRequest permReq;
+    TextToSpeech tts; volatile boolean ttsReady;
+
+    /** The phone's own voice engine for the app's helper (Android web views have no working browser voice).
+     *  Only speaks text the app gives it; nothing is recorded or sent anywhere. */
+    class Speech {
+        @JavascriptInterface public boolean ready() { return ttsReady; }
+        @JavascriptInterface public String voices() {
+            JSONArray out = new JSONArray(); if (!ttsReady) return "[]";
+            try { for (Voice v : tts.getVoices()) { String l = v.getLocale().toLanguageTag();
+                if (!(l.startsWith("en") || l.startsWith("fil") || l.startsWith("tl") || l.startsWith("id") || l.startsWith("in") || l.startsWith("ur"))) continue;
+                if (v.getFeatures() != null && v.getFeatures().contains("notInstalled")) continue;
+                JSONObject o = new JSONObject(); o.put("name", v.getName()); o.put("lang", l.startsWith("in") ? "id" + l.substring(2) : l.startsWith("tl") ? "fil" + l.substring(2) : l); o.put("net", v.isNetworkConnectionRequired()); out.put(o); }
+            } catch (Exception e) { /* engine busy: no list this time */ }
+            return out.toString(); }
+        @JavascriptInterface public void speak(final String id, final String text, final String lang, final float rate, final float pitch, final String voiceName) {
+            if (!ttsReady || text == null) { ev("error", id); return; }
+            try { Voice pick = null;
+                if (voiceName != null && !voiceName.isEmpty()) for (Voice v : tts.getVoices()) if (voiceName.equals(v.getName())) { pick = v; break; }
+                if (pick != null) tts.setVoice(pick);
+                else if (lang != null && !lang.isEmpty()) tts.setLanguage(Locale.forLanguageTag(lang.startsWith("fil") ? "fil-PH" : lang));
+                tts.setSpeechRate(rate > 0 ? rate : 1f); tts.setPitch(pitch > 0 ? pitch : 1f);
+                if (tts.speak(text.length() > 3900 ? text.substring(0, 3900) : text, TextToSpeech.QUEUE_ADD, null, id) != TextToSpeech.SUCCESS) ev("error", id);
+            } catch (Exception e) { ev("error", id); } }
+        @JavascriptInterface public void stop() { if (tts != null) tts.stop(); }
+        @JavascriptInterface public boolean speaking() { return tts != null && tts.isSpeaking(); }
+    }
+    void ev(final String type, final String id) { if (web == null) return; final String js = "window.__kwTTSev&&window.__kwTTSev(" + JSONObject.quote(type) + "," + JSONObject.quote(id == null ? "" : id) + ")";
+        web.post(new Runnable() { public void run() { web.evaluateJavascript(js, null); } }); }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -46,6 +81,15 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setDatabaseEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false); s.setAllowFileAccess(false); s.setAllowContentAccess(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() { public void onInit(int st) {
+            ttsReady = st == TextToSpeech.SUCCESS; if (!ttsReady) return;
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override public void onStart(String id) { ev("start", id); }
+                @Override public void onDone(String id) { ev("done", id); }
+                @Override public void onError(String id) { ev("error", id); }
+                @Override public void onStop(String id, boolean interrupted) { ev("error", id); } });
+            ev("ready", ""); } });
+        web.addJavascriptInterface(new Speech(), "KelsonTTS"); // the page only ever comes from this app's own files (see serve)
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return serve(r.getUrl()); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -113,6 +157,8 @@ public class MainActivity extends Activity {
         }
         pending.onReceiveValue(out); pending = null;
     }
+    @Override protected void onStop() { super.onStop(); if (tts != null) tts.stop(); } // no talking from the pocket
+    @Override protected void onDestroy() { if (tts != null) tts.shutdown(); super.onDestroy(); }
     @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); web.saveState(b); }
 

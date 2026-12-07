@@ -2945,6 +2945,13 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     voice.tlGender = localStorage.getItem("kw-voice-tl-g") === "female" ? "female" : "male"; voice.enGender = localStorage.getItem("kw-voice-en-g") === "female" ? "female" : "male"; } catch { voice.tlStyle = "calm"; voice.tlGender = "male"; voice.enGender = "male"; }
   // Some browsers load their voice list late; ask once so the British voice is ready for the first answer.
   try { window.speechSynthesis?.getVoices(); window.speechSynthesis?.addEventListener?.("voiceschanged", () => {}); } catch { /* no speech here */ }
+  // Speaking: Chrome on Android can get stuck "paused" after the app was in the background, can drop a sentence that
+  // starts right after cancel(), and can lose an utterance that gets garbage-collected mid-sentence. ttsGo handles all three.
+  const KEEP_U = []; let ttsTok = 0;
+  function ttsGo(us) { const sy = window.speechSynthesis; if (!sy || !us.length) return; const busy = sy.speaking || sy.pending, tok = ++ttsTok;
+    sy.cancel(); KEEP_U.length = 0; KEEP_U.push(...us);
+    const go = () => { if (tok !== ttsTok) return; try { sy.resume(); } catch { /* fine */ } for (const u of us) sy.speak(u); };
+    if (busy && !window.KelsonTTS) setTimeout(go, 90); else go(); }
   function voiceInit() {
     if (voice.dict !== undefined || !window.claude?.use) return;
     voice.dict = null; voice.tts = null;
@@ -3026,12 +3033,12 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     return best || { voice: null, genderMatched: false };
   }
   function speak(r) {
-    if (voice.speaking) { speechSynthesis?.cancel(); voice.tts?.stop?.(); voice.speaking = false; speakState(); return; }
+    if (voice.speaking) { (ttsTok++, speechSynthesis?.cancel()); voice.tts?.stop?.(); voice.speaking = false; speakState(); return; }
     speakNow(r);
   }
   function speakNow(r) { withLang(r.lang || lang, () => speakIn(r)); }
   function speakIn(r) {
-    window.speechSynthesis?.cancel(); voice.tts?.stop?.();
+    (ttsTok++, window.speechSynthesis?.cancel()); voice.tts?.stop?.();
     if (noDeviceVoice() && !SA.inAssistant) { playClip(lang !== "en" && localStorage.getItem("kw-zvlang") === "native" && kwClipHas("ans_" + lang) ? "ans_" + lang : "ans"); toast(L("Walang pambasang boses ang app na ito sa phone mo: basahin ang sagot sa screen.", "This phone's app has no reading voice: please read the answer on screen.")); voice.speaking = false; speakState(); return; }
     // Claude's own voice first (claude.ai in a browser); the phone's voice where it isn't offered (Claude apps, Safari) or if it fails to start
     if (voice.engine === "claude" && voice.tts && !r.device) {
@@ -3057,7 +3064,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       if (!v.genderMatched) pitch = gender === "male" ? Math.min(pitch, 0.8) : Math.max(pitch, 1.18); // no voice of that gender on this device: shift the pitch instead
       u.rate = uk ? 0.94 : calm ? 0.95 : friendly ? 1.02 : 0.95; u.pitch = pitch;
       u.onend = u.onerror = () => { voice.speaking = false; speakState(); };
-      speechSynthesis.cancel(); speechSynthesis.speak(u); voice.speaking = true; speakState(); return;
+      ttsGo([u]); voice.speaking = true; speakState(); return;
     }
     if (voice.tts) { voice.tts.speak(text, lang === "en" ? { language: "en" } : {}).catch(() => {}); voice.speaking = true; speakState(); return; }
     toast(L("Walang boses sa device na ito", "No voice available on this device"));
@@ -3082,7 +3089,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     const text = String(q ?? askState.draft ?? "").trim().slice(0, 300);
     if (!text && !force) return;
     askState.q = text; askState.draft = text; askState.voted = null;
-    if (voice.speaking) { window.speechSynthesis?.cancel(); voice.tts?.stop?.(); voice.speaking = false; }
+    if (voice.speaking) { (ttsTok++, window.speechSynthesis?.cancel()); voice.tts?.stop?.(); voice.speaking = false; }
     const rl = replyLangFor(text);
     askState.res = withLang(rl, () => answerQuestion(text, force || null)); if (askState.res) askState.res.lang = rl;
     if (!force) { askState.qid = null; logAsk(askState.res, text).then((id) => { if (id && askState.q === text) { askState.qid = id; if (view === "home") render(); } }); }
@@ -3194,7 +3201,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
           h("div", { class: "pills", style: "align-items:center" },
             h("button", { class: "btn sm", id: "aiVoiceTest", onclick: () => { withLang("tl", () => speakIn({ lang: "tl", title: "Magandang araw po!", lines: ["Ang benta ninyo ngayon ay ₱250.00."] })); setTimeout(() => { const el = document.getElementById("aiVoiceUsing"); if (el) el.textContent = voice.using ? L("Gamit: ", "Using: ") + voice.using : ""; }, 50); } }, L("▶ Subukan ang boses na Tagalog", "▶ Test the Tagalog voice")),
             h("span", { class: "small muted", id: "aiVoiceUsing" }))); })(),
-      h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "aiAutoChk", checked: voice.auto, onchange: (e) => { voice.auto = e.target.checked; try { localStorage.setItem("kw-autospeak", voice.auto ? "1" : "0"); } catch { /* ignore */ } if (!voice.auto) { window.speechSynthesis?.cancel(); voice.speaking = false; } render(); } }),
+      h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "aiAutoChk", checked: voice.auto, onchange: (e) => { voice.auto = e.target.checked; try { localStorage.setItem("kw-autospeak", voice.auto ? "1" : "0"); } catch { /* ignore */ } if (!voice.auto) { (ttsTok++, window.speechSynthesis?.cancel()); voice.speaking = false; } render(); } }),
         L("Basahin nang malakas ang bawat sagot", "Read every answer aloud")),
       h("button", { class: "btn primary big", onclick: () => dlg.close() }, L("Tapos", "Done")));
     draw(); openDialog(L("Mga setting ng Kwaderno", "Kwaderno settings"), body);
@@ -3225,7 +3232,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     return h("section", { class: "card grid", style: "gap:10px;border-color:color-mix(in srgb,var(--accent) 45%,var(--line))", "aria-label": "Ask Kwaderno" },
       h("div", { style: "display:flex;gap:6px;align-items:center" }, h("h2", { text: "🧠 Tanong kay Kwaderno", style: "margin-right:auto" }),
         h("button", { class: "btn sm", id: "aiAuto", style: "min-height:34px;padding:4px 10px", "aria-pressed": String(voice.auto), "aria-label": voice.auto ? L("I-mute ang boses", "Mute voice") : L("Buksan ang boses", "Turn voice on"), title: voice.auto ? L("I-mute ang boses", "Mute voice") : L("Buksan ang boses", "Turn voice on"),
-          onclick: () => { voice.auto = !voice.auto; try { localStorage.setItem("kw-autospeak", voice.auto ? "1" : "0"); } catch { /* ignore */ } if (!voice.auto) { window.speechSynthesis?.cancel(); voice.tts?.stop?.(); voice.speaking = false; } render(); } }, voice.auto ? "🔊" : "🔇"),
+          onclick: () => { voice.auto = !voice.auto; try { localStorage.setItem("kw-autospeak", voice.auto ? "1" : "0"); } catch { /* ignore */ } if (!voice.auto) { (ttsTok++, window.speechSynthesis?.cancel()); voice.tts?.stop?.(); voice.speaking = false; } render(); } }, voice.auto ? "🔊" : "🔇"),
         h("button", { class: "btn sm", id: "aiSettings", style: "min-height:34px;padding:4px 10px", "aria-label": L("Mga setting", "Settings"), title: L("Mga setting", "Settings"), onclick: aiSettings }, "⚙️")),
       h("div", { class: "muted small", style: "margin-top:-6px", text: "Datos ng tindahan + gabay sa negosyo" }),
       h("div", { style: "display:flex;gap:6px" }, input,
@@ -4421,7 +4428,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     if (!items.length || !alertsOn() || view === "admin" || document.getElementById("lock") || dlg.open) return;
     document.getElementById("stockAlert")?.remove();
     const sale = why === "demo" ? SA.lastSale : null;
-    const close = () => { box.remove(); SA.open = false; SA.sayTok = (SA.sayTok || 0) + 1; stopClip(); window.speechSynthesis?.cancel(); voice.tts?.stop?.(); };
+    const close = () => { box.remove(); SA.open = false; SA.sayTok = (SA.sayTok || 0) + 1; stopClip(); (ttsTok++, window.speechSynthesis?.cancel()); voice.tts?.stop?.(); };
     const sound = chime(), say = () => { try { speakAssistant(alertSpeechEn(items), "rem_low"); } catch { /* no voice */ } };
     const box = h("div", { id: "stockAlert", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "saTitle", onclick: (e) => { if (e.target === box) close(); } },
       h("div", { class: "sa" },
@@ -4479,7 +4486,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   function showExpiryAlert(items) {
     if (!items.length || view === "admin" || document.getElementById("lock") || dlg.open) return;
     document.getElementById("stockAlert")?.remove();
-    const close = () => { box.remove(); SA.open = false; SA.sayTok = (SA.sayTok || 0) + 1; stopClip(); window.speechSynthesis?.cancel(); voice.tts?.stop?.(); };
+    const close = () => { box.remove(); SA.open = false; SA.sayTok = (SA.sayTok || 0) + 1; stopClip(); (ttsTok++, window.speechSynthesis?.cancel()); voice.tts?.stop?.(); };
     const expired = items.filter((e) => daysLeft(e.date) < 0).length;
     const top = items.slice(0, 3).map((e) => { const p = productById(e.productId); return p ? `${p.name} ${expWhen(e.date, true)}.` : null; }).filter(Boolean);
     const speech = { lang: "en", title: expired ? "A word on expiry dates." : "A heads-up on expiry dates.",
@@ -4536,7 +4543,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   function showReminder(low, ex, pos) {
     if (!alertsOn() || view === "admin" || document.getElementById("lock") || dlg.open) return;
     document.getElementById("stockAlert")?.remove();
-    const close = () => { box.remove(); SA.open = false; SA.sayTok = (SA.sayTok || 0) + 1; stopClip(); window.speechSynthesis?.cancel(); voice.tts?.stop?.(); };
+    const close = () => { box.remove(); SA.open = false; SA.sayTok = (SA.sayTok || 0) + 1; stopClip(); (ttsTok++, window.speechSynthesis?.cancel()); voice.tts?.stop?.(); };
     const lowLeft = low ? Math.max(0, Math.round(effStock(low.id))) : 0, exP = ex ? productById(ex.productId) : null;
     const speech = { title: "Pardon the interruption.", lang: "en", lines: [
       low ? (lowLeft <= 0 ? `${low.name} is out of stock.` : `${low.name} is running low, only ${lowLeft} left.`) : null,
@@ -6174,7 +6181,7 @@ ${catalog}`;
   // split a reply into clause-sized pieces (≤ ~110 letters) so speaking starts fast and stops cleanly between clauses
   function zClauses(t) { const out = []; for (const sen of String(t).split(/(?<=[.!?…])\s+|\n+/)) { let cur = ""; for (const c of sen.split(/(?<=[,;:])\s+/)) { if (cur && (cur + " " + c).length > 110) { out.push(cur); cur = c; } else cur = cur ? cur + " " + c : c; } if (cur.trim()) out.push(cur.trim()); } return out.filter((x) => /[\p{L}\p{N}]/u.test(x)); }
   // barge-in: the moment the owner types or taps the mic, the helper stops talking
-  function bargeIn() { try { stopClip(); } catch { /* fine */ } try { if ("speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel(); } catch { /* fine */ } }
+  function bargeIn() { ttsTok++; try { stopClip(); } catch { /* fine */ } try { if ("speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending)) (ttsTok++, speechSynthesis.cancel()); } catch { /* fine */ } }
   // Tagalog/Indonesian text → its English twin, piece by piece (longest first). null if a part has no twin.
   const EN_FIXED = { "Ano ang i-restock": "What to restock", Pinakamabenta: "Best sellers", "Hindi nabebenta": "Not selling", "Kita / tubo": "Profit", Benta: "Sales", "Takbo ng benta": "Sales trend", "Cash sa kaha": "Cash in the drawer", Gastos: "Expenses" };
   function englishOf(text) { let t = String(text || ""); if (!t) return null; const low = (x) => x[0].toLowerCase() + x.slice(1);
@@ -6189,11 +6196,12 @@ ${catalog}`;
     if (!opt.keep && lang !== "en") { const lg0 = textLang(text); if (lg0 !== "en" && speakEnglishFor(lg0)) { const en = opt.en || englishOf(text); if (en) text = en; else if (!hasNativeVoice(lg0) && zVoiceLangSet() !== "native") return; } }
     const tl0 = textLang(text);
     if (noDeviceVoice()) { if (force || !zClipDone) { zClipDone = true; playClip(lang !== "en" && zVoiceLangSet() === "native" && kwClipHas("z_" + z[0] + "_" + lang) ? "z_" + z[0] + "_" + lang : "z_" + z[0]); } return; }
-    try { if (!("speechSynthesis" in window) || !text) return; speechSynthesis.cancel();
+    try { if (!("speechSynthesis" in window) || !text) return; const us = [];
       const all = speechSynthesis.getVoices(); let voices = []; for (const re0 of VOICE_CHAIN[tl0]) { voices = all.filter((v) => re0.test(v.lang)); if (voices.length) break; }
       const re = z[4] === "male" ? M_VOICE : F_VOICE, v = voices.find((x) => re.test(x.name)) || voices.find((x) => !(z[4] === "male" ? F_VOICE : M_VOICE).test(x.name)) || voices[0];
       for (const part of zClauses(text.replace(/[•📊💡📈⚠️✅📩]/gu, " "))) { const u = new SpeechSynthesisUtterance(part); if (v) { try { u.voice = v; } catch { /* keep the language at least */ } u.lang = v.lang; } else u.lang = tl0 === "id" ? "id-ID" : tl0 === "tl" ? "fil-PH" : "en-PH";
-        u.pitch = z[4] === "male" ? 0.9 : 1.1; u.rate = rate || (tl0 === "en" ? 1 : 0.95); speechSynthesis.speak(u); }
+        u.pitch = z[4] === "male" ? 0.9 : 1.1; u.rate = rate || (tl0 === "en" ? 1 : 0.95); us.push(u); }
+      ttsGo(us);
     } catch { /* no voice on this phone */ }
   }
 
@@ -6754,7 +6762,7 @@ ${catalog}`;
       const dots = h("div", { class: "zrow zleft zend ztyprow" }, zLogo(z, 28), h("div", { class: "zmsg zfrom ztyping" }, h("i"), h("i"), h("i"))); log.append(dots); log.scrollTop = log.scrollHeight;
       clearTimeout(typingT); typingT = setTimeout(() => { dots.remove(); const [t, chips] = talk(q, force); say("z", t, chips); }, Math.min(900, 350 + q.length * 12)); };
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") ask(); });
-    const voiceBtn = h("button", { class: "btn sm", id: "zVoice", onclick: () => { zVoiceOn = !zVoiceOn; try { localStorage.setItem("kw-zvoice", zVoiceOn ? "1" : "0"); } catch { /* fine */ } voiceBtn.textContent = zVoiceOn ? L3("🔊 Auto voice", "🔊 Auto voice", `🔊 Suara otomatis`) : L3("🔇 Voice off", "🔇 Voice off", `🔇 Suara mati`); voiceBtn.setAttribute("aria-pressed", String(zVoiceOn)); if (!zVoiceOn) { stopClip(); try { speechSynthesis.cancel(); } catch { /* fine */ } } else if (noDeviceVoice()) { const k0 = "z_" + z[0] + "_" + lang; playClip(lang !== "en" && kwClipHas(k0) ? k0 : "z_" + z[0]); } } }, zVoiceOn ? "🔊 Auto voice" : "🔇 Voice off");
+    const voiceBtn = h("button", { class: "btn sm", id: "zVoice", onclick: () => { zVoiceOn = !zVoiceOn; try { localStorage.setItem("kw-zvoice", zVoiceOn ? "1" : "0"); } catch { /* fine */ } voiceBtn.textContent = zVoiceOn ? L3("🔊 Auto voice", "🔊 Auto voice", `🔊 Suara otomatis`) : L3("🔇 Voice off", "🔇 Voice off", `🔇 Suara mati`); voiceBtn.setAttribute("aria-pressed", String(zVoiceOn)); if (!zVoiceOn) { stopClip(); try { (ttsTok++, speechSynthesis.cancel()); } catch { /* fine */ } } else if (noDeviceVoice()) { const k0 = "z_" + z[0] + "_" + lang; playClip(lang !== "en" && kwClipHas(k0) ? k0 : "z_" + z[0]); } } }, zVoiceOn ? "🔊 Auto voice" : "🔇 Voice off");
     openDialog(name, h("div", { class: "grid", id: "zChat" },
       h("div", { class: "zhead" }, h("span", { class: "zav-on" }, zLogo(z, 44), h("i")), h("div", { class: "grid", style: "gap:1px;flex:1" }, h("b", {}, name, h("button", { class: "zedit", id: "zRename", "aria-label": L3("Palitan ang pangalan", "Rename", `Ganti nama`), onclick: renameHelper }, "✏️")), h("span", { class: "muted small", text: L3("Aktibo ngayon · nasa phone mo", "Active now · on your phone", `Aktif sekarang · di ponsel Anda`) })), voiceBtn),
       log, chipsBox, composer()));
@@ -7387,7 +7395,7 @@ ${catalog}`;
   }
   function showOrderAlert(list) {
     const seenAll = () => { const s2 = supSeen(); for (const o of list) s2.add(o._path); try { localStorage.setItem("kw-admin-orders-seen", JSON.stringify([...s2].slice(-500))); } catch { /* ignore */ } };
-    const close = () => { seenAll(); box.remove(); window.speechSynthesis?.cancel(); voice.tts?.stop?.(); setTimeout(newOrderCheck, 300); };
+    const close = () => { seenAll(); box.remove(); (ttsTok++, window.speechSynthesis?.cancel()); voice.tts?.stop?.(); setTimeout(newOrderCheck, 300); };
     const o = list[0], name = supStoreName(o), biz = BIZ_LABEL[o.bizType] || "Store", n = (o.lines || []).length;
     const speech = { lang: "en", title: list.length > 1 ? `You have ${list.length} new supplier orders.` : "A new supplier order has come in.",
       lines: [`${name}, a ${biz.toLowerCase()}, ordered ${n} item${n === 1 ? "" : "s"}${o.total ? `, about ${Math.round(o.total / 100)} pesos` : ""}.`, "Shall I leave it for you to accept?"] };
@@ -9513,7 +9521,7 @@ Return ONLY JSON: {"to": "the correct word(s) in lowercase, or null if unsure", 
   const mvpFresh = () => { const seen = mvpSeen(); return (S.mvp?.log || []).filter((x) => x.at > seen && x.who !== "You"); };
   async function mvpSay(text) { // the system voice reads the update; text stays on screen
     try { const t = window.claude?.use ? await window.claude.use("tts") : null; if (t) { await t.speak(text.slice(0, 1900), { language: "en" }); return; } } catch { /* fall back */ }
-    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = "en-US"; speechSynthesis.speak(u); } catch { toast("No voice on this device — read the text"); } }
+    try { (ttsTok++, speechSynthesis.cancel()); const u = new SpeechSynthesisUtterance(text); u.lang = "en-US"; speechSynthesis.speak(u); } catch { toast("No voice on this device — read the text"); } }
   const mvpSpeech = (list) => list.map((x) => `${x.who === "Engines" ? "The engines" : x.who} reported: ${x.text.replace(/[✅🐞⚠️▫️🙋🧪]/gu, "")}`).join(". ");
   function mvpAlert() { if (!isSA()) return; const fresh = mvpFresh(); if (!fresh.length) return;
     if (dlg.open || document.getElementById("lock")) { clearTimeout(SA.mvpT); SA.mvpT = setTimeout(mvpAlert, 3000); return; }

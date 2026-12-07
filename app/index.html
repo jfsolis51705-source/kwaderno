@@ -1204,6 +1204,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     try { S.owner = user ? !!(await user.isOwner()) : false; } catch { S.owner = false; }
     try { S.canEdit = !S.owner && user ? !!(await user.canEdit()) : false; } catch { S.canEdit = false; }
     if (S.canEdit && S.me) { try { const d = await db.doc("admin/accounts").get(); S.staffAdmin = (d.exists ? d.data().list || [] : []).some((a) => a.role === "staff" && a.active !== false && a.uid === S.me); } catch { S.staffAdmin = false; } }
+    if (window.__kwHubAdmin) S.staffAdmin = true; // downloadable app signed in with a Super Admin account
     if (!S.owner && !S.me) { S.error = "nodb"; S.ready = true; render(); return; }
     S.rootBase = S.owner ? "" : `stores/${S.me}/`;
     try { S.branch = localStorage.getItem("kw-branch:" + (S.me || "owner")) || ""; } catch { S.branch = ""; }
@@ -4003,6 +4004,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     drawBiz();
     return h("div", { class: "view" },
       h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: L("Setting ng tindahan", "Store settings"), style: "margin-top:8px" }))),
+      accountCard(),
       countryLangCard(),
       (() => { const z = zodiacMine(), bp = birthdayPicker(); return h("div", { class: "card grid", id: "zodiacCard" }, h("h2", { text: L("Ang chat helper mo", "Your chat helper") }),
         z ? h("div", { style: "display:flex;gap:10px;align-items:center" }, zLogo(z, 40), h("div", {}, h("b", { text: z[0] }), h("div", { class: "muted small", text: L(`${z[5][0]} · ${z[4] === "male" ? "lalaking boses" : "babaeng boses"}`, `${z[5][1]} · ${z[4]} voice`) }))) : h("p", { class: "muted small", style: "margin:0", text: L("Ilagay ang birthday mo para makilala ang helper mo.", "Add your birthday to meet your helper.") }),
@@ -6948,12 +6950,83 @@ ${catalog}`;
       S.store?.deletionRequestedAt ? h("div", { class: "note small", style: "margin:0", text: L(`Hiniling mong ipabura noong ${fmtDate(S.store.deletionRequestedAt)}. Hindi na nagpapadala ang tindahan mo.`, `You asked for deletion on ${fmtDate(S.store.deletionRequestedAt)}. Your store no longer sends data.`) }) : null,
       h("p", { class: "muted small", style: "margin:0", text: L("Para sa kopya ng lahat ng datos mo, gamitin ang backup sa ibaba.", "For a copy of all your data, use the backup below.") }));
   }
+  // ---------- KELSON account + sync (downloadable app only: install link and Android app) ----------
+  const hubWhen = (t) => (t ? relTime(t) : L("hindi pa", "not yet"));
+  function accountCard() {
+    const H = window.__kwHub; if (!H) return null;
+    const st = H.status(), box = h("div", { class: "card grid", id: "accountCard" });
+    const note = (tl, en) => h("p", { class: "muted small", style: "margin:0", text: L(tl, en) });
+    if (!H._kwListen) { H._kwListen = true; H.listeners.add(() => { if (view === "home" && sub === "settings") { const c = $("#accountCard"), n = accountCard(); if (c && n) c.replaceWith(n); } }); }
+    if (!st.signedIn) {
+      box.append(h("h2", { text: L("KELSON account at sync", "KELSON account and sync") }),
+        note("Walang account: lahat ay nasa phone na ito lang. May account: ipinapadala sa KELSON ang buod na pinili mong i-share, at dumarating ang mga sagot, rules at litrato ng KELSON. Ang bawat benta, customer at utang ay nananatili sa phone.",
+          "Without an account, everything stays on this phone only. With an account, KELSON gets the summary you chose to share and sends you its answers, rules and photos. Every sale, customer and credit record stays on this phone."),
+        h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" }, h("button", { class: "btn primary", id: "hubSignIn", onclick: () => hubDialog("signin") }, L("Mag-sign in", "Sign in")),
+          h("button", { class: "btn", id: "hubCreate", onclick: () => hubDialog("signup") }, L("Gumawa ng account", "Create account"))));
+      return box;
+    }
+    const line = (k, v) => h("div", { class: "row", style: "justify-content:space-between;gap:8px" }, h("span", { class: "muted small", text: k }), h("b", { class: "small", text: v }));
+    const state = st.error === "signin" ? L("Mag-sign in ulit", "Sign in again") : st.busy ? L("Nagsi-sync…", "Syncing…") : !st.online ? L("Walang signal — ipapadala mamaya", "No signal — will send later")
+      : st.error ? L("Hindi naka-sync: ", "Not synced: ") + st.error : L("Naka-sync", "Synced");
+    box.append(h("h2", { text: L("KELSON account at sync", "KELSON account and sync") }),
+      line("Account", st.email + (st.admin ? " · Super Admin" : "")),
+      h("div", { class: "row", style: "justify-content:space-between;gap:8px" }, h("span", { class: "muted small", text: L("Kalagayan", "Status") }), h("b", { class: "small", id: "hubState", text: state })),
+      line(L("Huling sync", "Last sync"), hubWhen(st.lastSync)),
+      st.pending ? line(L("Naghihintay ipadala", "Waiting to send"), String(st.pending)) : null,
+      line(L("Backup ng records", "Records backup"), hubWhen(st.backupAt)),
+      note("Ang backup ay naka-lock (encrypted) sa phone na ito gamit ang password mo bago ipadala. Hindi ito mabasa ng KELSON, pati ng Super Admin. Kung mawala ang phone, mag-sign in sa bagong phone para maibalik. Kapag nakalimutan ang password, hindi na mabubuksan ang lumang backup.",
+        "The backup is locked (encrypted) on this phone with your password before it is sent. KELSON cannot read it, Super Admin included. If you lose this phone, sign in on a new one to bring your store back. If you forget your password, the old backup can no longer be opened."),
+      h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
+        h("button", { class: "btn", id: "hubSync", onclick: async () => { await H.sync().catch(() => {}); toast(H.status().error ? L("Hindi pa naka-sync", "Not synced yet") : L("Naka-sync", "Synced")); render(); } }, L("I-sync ngayon", "Sync now")),
+        h("button", { class: "btn", id: "hubBackup", onclick: async (e) => { e.currentTarget.disabled = true;
+          try { const r = await H.backup(true); toast(r ? L(`Na-backup: ${r.docs} record`, `Backed up: ${r.docs} records`) : L("Wala pang ma-backup", "Nothing to back up yet")); }
+          catch (err) { toast(err?.code === "nokey" ? L("Mag-sign out at mag-sign in ulit para gumana ang backup", "Sign out and in again to turn on backup") : L("Hindi na-backup — subukan ulit", "Backup failed — try again")); } render(); } }, L("I-backup ngayon", "Back up now")),
+        st.error === "signin" ? h("button", { class: "btn primary", onclick: () => hubDialog("signin") }, L("Mag-sign in", "Sign in")) : null,
+        h("button", { class: "btn", id: "hubOut", onclick: async () => {
+          if (!(await askYes(L("Mag-sign out?", "Sign out?"), L("Mananatili sa phone ang records mo. Hihinto ang sync at backup hanggang mag-sign in ulit.", "Your records stay on this phone. Sync and backup stop until you sign in again."), "Sign out", L("Huwag", "Cancel")))) return;
+          await H.signOut(); location.reload(); } }, "Sign out")));
+    return box;
+  }
+  function hubDialog(mode) {
+    const H = window.__kwHub; if (!H) return;
+    const email = h("input", { type: "email", id: "hubEmail", autocomplete: "email", required: true, placeholder: "name@gmail.com" });
+    const pw = h("input", { type: "password", id: "hubPw", autocomplete: mode === "signup" ? "new-password" : "current-password", required: true, minlength: 8 });
+    const msg = h("div", { class: "small", id: "hubMsg" });
+    const errText = (e) => { const c = String(e?.code || ""), m = String(e?.message || "");
+      return /exists/.test(c) ? L("May account na ang email na ito — mag-sign in", "This email already has an account — sign in instead")
+        : /invalid_credentials|invalid login/i.test(c + " " + m) ? L("Mali ang email o password", "Wrong email or password")
+        : /email_not_confirmed|not confirmed/i.test(c + " " + m) ? L("I-confirm muna ang email mo (tingnan ang inbox)", "Confirm your email first (check your inbox)")
+        : /password/.test(c) ? L("Ang password ay dapat 8 letra o higit pa", "The password needs at least 8 characters")
+        : /^email$/.test(c) ? L("Tingnan ang email — mukhang mali", "Check the email — it looks wrong")
+        : /too_many|429/.test(c) ? L("Masyadong maraming bagong account — subukan mamaya", "Too many new accounts — try again later")
+        : /failed to fetch|networkerror|load failed/i.test(m) ? L("Kailangan ng internet para mag-sign in", "Signing in needs internet")
+        : L("Hindi nagawa: ", "Could not do it: ") + (c || m).slice(0, 60); };
+    const go2 = h("button", { class: "btn primary big", type: "submit", id: "hubGo" }, mode === "signup" ? L("Gumawa ng account", "Create account") : L("Mag-sign in", "Sign in"));
+    openDialog(mode === "signup" ? L("Gumawa ng KELSON account", "Create a KELSON account") : L("Mag-sign in sa KELSON", "Sign in to KELSON"), h("form", { class: "grid", onsubmit: async (e) => {
+      e.preventDefault(); go2.disabled = true; msg.textContent = L("Sandali…", "One moment…");
+      try {
+        const r = mode === "signup" ? await H.signUp(email.value, pw.value) : await H.signIn(email.value, pw.value);
+        if (r?.confirm) { msg.textContent = L("Tingnan ang email mo at i-confirm, saka mag-sign in.", "Check your email and confirm it, then sign in."); go2.disabled = false; return; }
+        if (r?.restore) {
+          if (!r.backup) { msg.textContent = L("Walang backup ang account na ito. Gumawa muna ng tindahan, saka mag-sign in sa Settings.", "This account has no backup. Set up the store first, then sign in from Settings."); go2.disabled = false; return; }
+          msg.textContent = L("Ibinabalik ang tindahan mo…", "Bringing your store back…"); const x = await H.restore(); toast(L(`Naibalik: ${x.docs} record`, `Restored: ${x.docs} records`)); setTimeout(() => location.reload(), 600); return;
+        }
+        dlg.close(); toast(r?.admin ? L("Naka-sign in bilang Super Admin", "Signed in as Super Admin") : L("Naka-sign in — nagsi-sync na", "Signed in — syncing now")); setTimeout(() => location.reload(), 500);
+      } catch (err) { go2.disabled = false; msg.textContent = err?.code === "badkey" ? L("Iba na ang password mula noong huling backup, kaya hindi ito mabuksan.", "The password changed since the last backup, so it can't be opened.") : errText(err); }
+    } },
+      h("label", { class: "f" }, "Email", email), h("label", { class: "f" }, L("Password (8 letra o higit pa)", "Password (at least 8 characters)"), pw), msg,
+      h("p", { class: "muted small", style: "margin:0", text: L("Ang password din ang susi ng backup mo. Hindi ito alam ng KELSON.", "Your password is also the key to your backup. KELSON does not know it.") }),
+      go2,
+      h("button", { class: "btn", type: "button", onclick: () => { dlg.close(); hubDialog(mode === "signup" ? "signin" : "signup"); } }, mode === "signup" ? L("May account na ako — mag-sign in", "I have an account — sign in") : L("Wala pa akong account — gumawa", "No account yet — create one"))));
+  }
   function viewSetup() {
     const suBirthday = birthdayPicker();
     const f = (id, label, ph, req) => h("label", { class: "f" }, label, h("input", { type: "text", id, placeholder: ph, required: req || null, maxlength: 80 }));
     return h("div", { class: "view", style: "max-width:520px" },
       h("div", {}, h("div", { class: "muted small", text: "Welcome to KWADERNO" }), h("h1", { text: "Set up your store" })),
       h("p", { class: "muted", text: "Your sales, customers and credit stay on this phone or computer. Please read the Privacy Notice before you agree." }),
+      window.__kwHub ? h("div", { class: "card row", style: "justify-content:space-between;gap:8px;flex-wrap:wrap" }, h("span", { class: "small", style: "flex:1;min-width:200px", text: L("May KELSON account ka na? Mag-sign in para maibalik ang tindahan mo mula sa backup.", "Already have a KELSON account? Sign in to bring your store back from its backup.") }),
+        h("button", { class: "btn", id: "suSignIn", onclick: () => hubDialog("signin") }, L("Mag-sign in", "Sign in"))) : null,
       h("form", { class: "card grid", style: "gap:14px", onsubmit: async (e) => {
         e.preventDefault();
         const name = $("#su-name").value.trim(); if (!name) return toast("Enter your store name");

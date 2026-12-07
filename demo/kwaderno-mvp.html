@@ -4018,7 +4018,9 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       accountCard(),
       countryLangCard(),
       (() => { const z = zodiacMine(), bp = birthdayPicker(); return h("div", { class: "card grid", id: "zodiacCard" }, h("h2", { text: L("Ang chat helper mo", "Your chat helper") }),
-        z ? h("div", { style: "display:flex;gap:10px;align-items:center" }, zLogo(z, 40), h("div", {}, h("b", { text: z[0] }), h("div", { class: "muted small", text: L(`${z[5][0]} · ${z[4] === "male" ? "lalaking boses" : "babaeng boses"}`, `${z[5][1]} · ${z[4]} voice`) }))) : h("p", { class: "muted small", style: "margin:0", text: L("Ilagay ang birthday mo para makilala ang helper mo.", "Add your birthday to meet your helper.") }),
+        z ? h("div", { style: "display:flex;gap:10px;align-items:center" }, zLogo(z, 40), h("div", {}, h("b", { text: z[0] }), h("div", { class: "muted small", text: L(`${z[5][0]} · ${zGender(z) === "male" ? "lalaking boses" : "babaeng boses"}`, `${z[5][1]} · ${zGender(z)} voice`) }))) : h("p", { class: "muted small", style: "margin:0", text: L("Ilagay ang birthday mo para makilala ang helper mo.", "Add your birthday to meet your helper.") }),
+        h("label", { class: "f" }, L3("Boses ng helper", "Helper's voice", "Suara asisten"), h("div", { style: "display:flex;gap:8px" }, zVoiceSelect("zVoiceG", zVoicePref(), z, async (v) => { await setZVoice(v); render(); }),
+          z ? h("button", { class: "btn", id: "zVoiceTest", type: "button", onclick: () => zSpeak(L3(`Kumusta! Ako si ${S.store?.helperName || z[0]}, ang helper mo.`, `Hi! I'm ${S.store?.helperName || z[0]}, your helper.`, `Halo! Saya ${S.store?.helperName || z[0]}, asisten Anda.`), z, true) }, "▶ " + L3("Pakinggan", "Listen", "Dengar")) : null)),
         h("div", { class: "muted small", text: L("Birthday (buwan at araw) — nasa phone lang, hindi ipinapadala:", "Birthday (month and day) — kept on this phone, never sent:") }), bp.el,
         h("button", { class: "btn", id: "zBdSave", onclick: async () => { const md = bp.value(); if (!zodiacOf(md)) return toast(L("Piliin ang buwan at araw", "Pick the month and day")); try { await write("store/profile", { ...S.store, birthMD: md }); S.store = { ...S.store, birthMD: md }; zChat.length = 0; toast(L(`Ang helper mo ay si ${zodiacOf(md)[0]}`, `Your helper is ${zodiacOf(md)[0]}`)); lastRoute = ""; render(); } catch { toast(L("Hindi na-save", "Could not save")); } } }, L("I-save ang birthday", "Save birthday"))); })(),
       handCard(),
@@ -6329,6 +6331,16 @@ ${catalog}`;
     return { text: `${mood} ${advice} ${hrs}`, note: L(`Ginawa ng neural network ni Mobius Zodiac sa phone na ito (${conf}% sigurado) · para sa saya lamang`, `Made by Mobius Zodiac's neural network on this phone (${conf}% sure) · just for fun`) };
   }
   // the phone's own voices, offline where the phone has them
+  // The helper's voice: Auto (by star sign), Male or Female — chosen at sign-up or in Settings / the chat menu.
+  const zVoicePref = () => { const v = S.store?.helperVoice || (() => { try { return localStorage.getItem("kw-zgender"); } catch { return null; } })(); return v === "male" || v === "female" ? v : "auto"; };
+  const zGender = (z) => (zVoicePref() === "auto" ? z[4] : zVoicePref());
+  async function setZVoice(v) { try { localStorage.setItem("kw-zgender", v); } catch { /* fine */ }
+    if (S.store) { S.store = { ...S.store, helperVoice: v }; try { await write("store/profile", { ...S.store }); } catch { /* kept on this phone */ } } }
+  const zVoiceName = (v, z) => v === "male" ? L3("Lalaki", "Male", "Pria") : v === "female" ? L3("Babae", "Female", "Wanita") : L3(`Auto (ayon sa zodiac${z ? ": " + (z[4] === "male" ? "lalaki" : "babae") : ""})`, `Auto (by star sign${z ? ": " + z[4] : ""})`, `Otomatis (sesuai zodiak${z ? ": " + (z[4] === "male" ? "pria" : "wanita") : ""})`);
+  function zVoiceSelect(id, cur, z, onPick) {
+    return h("select", { id, "aria-label": L3("Boses ng helper", "Helper's voice", "Suara asisten"), onchange: (e) => onPick(e.target.value) },
+      ["auto", "male", "female"].map((v) => h("option", { value: v, text: zVoiceName(v, z), selected: cur === v })));
+  }
   const F_VOICE = /\b(female|woman|zira|susan|samantha|victoria|karen|moira|tessa|fiona|salli|joanna|aria|jenny|ava|allison|serena|kendra|kimberly|ivy|nicole|catherine|hazel|libby|sonia|natasha|sari|gadis|damayanti|rosa|angelica)\b/i;
   const M_VOICE = /\b(male|man|david|mark|daniel|alex|fred|george|james|guy|ryan|william|liam|thomas|tom|aaron|arthur|oliver|reed|eric|brian|christopher|andrew|roger|ardi|joey|matthew|justin|rishi|evan|nathan)\b/i;
   let zClipDone = false; // KELSON's recorded greeting plays once per chat when the phone has no reading voice
@@ -6365,9 +6377,9 @@ ${catalog}`;
     if (noDeviceVoice()) { if (force || !zClipDone) { zClipDone = true; playClip(lang !== "en" && zVoiceLangSet() === "native" && kwClipHas("z_" + z[0] + "_" + lang) ? "z_" + z[0] + "_" + lang : "z_" + z[0]); } return; }
     try { if (!("speechSynthesis" in window) || !text) return; const us = [];
       const all = speechSynthesis.getVoices(); let voices = []; for (const re0 of VOICE_CHAIN[tl0]) { voices = all.filter((v) => re0.test(v.lang)); if (voices.length) break; }
-      const re = z[4] === "male" ? M_VOICE : F_VOICE, v = voices.find((x) => re.test(x.name)) || voices.find((x) => !(z[4] === "male" ? F_VOICE : M_VOICE).test(x.name)) || voices[0];
+      const zg = zGender(z), re = zg === "male" ? M_VOICE : F_VOICE, v = voices.find((x) => re.test(x.name)) || voices.find((x) => !(zg === "male" ? F_VOICE : M_VOICE).test(x.name)) || voices[0];
       for (const part of zClauses(text.replace(/[•📊💡📈⚠️✅📩]/gu, " "))) { const u = new SpeechSynthesisUtterance(part); if (v) { try { u.voice = v; } catch { /* keep the language at least */ } u.lang = v.lang; } else u.lang = tl0 === "id" ? "id-ID" : tl0 === "tl" ? "fil-PH" : "en-PH";
-        u.pitch = z[4] === "male" ? 0.9 : 1.1; u.rate = rate || (tl0 === "en" ? 1 : 0.95); us.push(u); }
+        u.pitch = zg === "male" ? (re.test(v?.name || "") ? 0.9 : 0.78) : (re.test(v?.name || "") ? 1.1 : 1.22); /* no voice of that kind on the phone: shift the pitch */ u.rate = rate || (tl0 === "en" ? 1 : 0.95); us.push(u); }
       ttsGo(us);
     } catch { /* no voice on this phone */ }
   }
@@ -6856,16 +6868,18 @@ ${catalog}`;
       const tools = h("div", { class: "ztools" });
       const vlBtn = h("button", { role: "menuitem", id: "zVLang", onclick: () => { const order = ["auto", "en", "native"], nx = order[(order.indexOf(zVoiceLangSet()) + 1) % 3]; try { localStorage.setItem("kw-zvlang", nx); } catch { /* fine */ } vlBtn.textContent = vlLabel(); } });
       function vlLabel() { const m = zVoiceLangSet(), nat = hasNativeVoice(lang); return "🔊 " + L3("Boses", "Voice", `Suara`) + ": " + ({ auto: nat ? L3("Auto · Tagalog (may Filipino na boses ang phone)", "Auto · native voice on this phone", `Otomatis · suara Indonesia di HP ini`) : L3("Auto · English hanggang may Tagalog na boses", "Auto · English until a native voice", `Otomatis · Inggris sampai ada suara Indonesia`), en: L3("English lagi", "Always English", `Selalu Inggris`), native: L3("Tagalog lagi", "Always the chat's language", `Selalu Bahasa Indonesia`) })[m]; }
+      const gBtn = h("button", { role: "menuitem", id: "zGender", onclick: async () => { const order = ["auto", "male", "female"], nx = order[(order.indexOf(zVoicePref()) + 1) % 3]; await setZVoice(nx); gBtn.textContent = gLabel(); zSpeak(L3("Ganito na ang boses ko.", "This is my voice now.", "Begini suara saya sekarang."), z, true); } });
+      const gLabel = () => "👤 " + L3("Boses", "Voice", "Suara") + ": " + zVoiceName(zVoicePref(), z);
       const regBtn = h("button", { role: "menuitem", id: "zReg", onclick: () => { const order = ["auto", "polite", "casual", "street"], nx = order[(order.indexOf(regSet()) + 1) % 4]; try { localStorage.setItem("kw-zreg", nx); } catch { /* fine */ } ctx.reg = null; regBtn.textContent = regLabel(); } });
       const menu = h("div", { class: "zmenu", hidden: true, role: "menu" },
         h("button", { role: "menuitem", onclick: () => { menu.hidden = true; fileIn.click(); } }, "📎 " + L3("Mag-attach ng file", "Attach a file", `Lampirkan file`)),
         h("button", { role: "menuitem", onclick: () => { menu.hidden = true; ask(L3("I-report ang problema", "Report a problem", `Laporkan masalah`)); } }, "🛠 " + L3("I-report ang problema", "Report a problem", `Laporkan masalah`)),
         h("button", { role: "menuitem", onclick: () => { menu.hidden = true; ask(L3("Paano magbenta?", "How do I sell?", `Bagaimana cara berjualan?`)); } }, "❓ " + L3("Paano gamitin ang app", "How to use the app", `Cara memakai aplikasi`)),
         h("button", { role: "menuitem", id: "zCoach", onclick: () => { menu.hidden = true; speakingCoach(z); } }, "🎙 " + L3("Speaking coach (Tagalog · Indonesia)", "Speaking coach (Tagalog · Indonesian)", `Pelatih bicara (Tagalog · Indonesia)`)),
-        vlBtn, regBtn);
+        vlBtn, gBtn, regBtn);
       // 🗣 talking style: Auto (mirrors you) → Polite → Casual → Street; saved on this phone
       function regLabel() { const m = regSet(); return "🗣 " + L3("Estilo", "Style", `Gaya`) + ": " + ({ auto: L3("Auto", "Auto", `Otomatis`), polite: L3("Magalang (po)", "Polite", `Sopan (baku)`), casual: L3("Kaswal", "Casual", `Santai`), street: L3("Kalye", "Street", `Gaul`) })[m]; }
-      regBtn.textContent = regLabel(); vlBtn.textContent = vlLabel();
+      regBtn.textContent = regLabel(); vlBtn.textContent = vlLabel(); gBtn.textContent = gLabel();
       const btn = (id, ic, label, fn) => { const b0 = h("button", { class: "zicon zsvg", id, type: "button", "aria-label": label, onclick: fn }); b0.append(ICON(IC_Z[ic])); return b0; };
       micBtn.classList.add("zsvg"); micBtn.replaceChildren(ICON(IC_Z.mic));
       tools.append(btn("zPlus", "plus", L3("Iba pa", "More", `Lainnya`), () => { menu.hidden = !menu.hidden; emo.hidden = true; }),
@@ -7239,7 +7253,7 @@ ${catalog}`;
         h("p", { class: "muted small", style: "margin:0", text: L3("Puwede ring gumawa ng account kahit kailan sa Store settings → KELSON account. Puwede ring palitan ang wika sa Store settings.", "You can also create one any time in Store settings → KELSON account. Language can be changed in Store settings too.", "Anda juga bisa membuat akun kapan saja di Pengaturan toko → Akun KELSON. Bahasa juga bisa diganti di Pengaturan toko.") })));
   }
   function viewSetup() {
-    const suBirthday = birthdayPicker();
+    const suBirthday = birthdayPicker(); let suVoice = "auto";
     const f = (id, label, ph, req) => h("label", { class: "f" }, label, h("input", { type: "text", id, placeholder: ph, required: req || null, maxlength: 80 }));
     return h("div", { class: "view", style: "max-width:520px" },
       h("div", {}, h("div", { class: "muted small", text: "Welcome to KWADERNO" }), h("h1", { text: "Set up your store" })),
@@ -7253,7 +7267,7 @@ ${catalog}`;
         if (!$("#su-consent").checked) return toast(L("Kailangan ang pahintulot sa Abiso sa Privacy", "Please agree to the Privacy Notice to continue"));
         const birthMD = suBirthday.value(); if (!zodiacOf(birthMD)) return toast(L("Ilagay ang buwan at araw ng birthday mo", "Enter the month and day of your birthday"));
         try { await write("store/profile", { name, country: deviceCountry, barangay: val("su-brgy"), city: val("su-city"), district: geo?.district || null, division: geo?.division || null, province: geo?.province || null, createdAt: new Date().toISOString(),
-          privacy: { version: PRIVACY_VERSION, at: new Date().toISOString() }, aiPhotos: false, share: { learn: false, sales: false, at: new Date().toISOString() }, birthMD }); /* sharing levels are chosen later in Settings; the birthday stays on this phone */ toast("Store ready!"); go("home");
+          privacy: { version: PRIVACY_VERSION, at: new Date().toISOString() }, aiPhotos: false, share: { learn: false, sales: false, at: new Date().toISOString() }, birthMD, helperVoice: suVoice }); /* sharing levels are chosen later in Settings; the birthday stays on this phone */ toast("Store ready!"); go("home");
           setTimeout(() => { if (!handWriters().length && !dlg.open) handDialog({ first: true }); }, 600); } // first step: the handwriting sample for the logbook
         catch (err) { toast(err?.code === "permission_denied" ? "Ask the app owner to give you access to use the app (not just view)" : "Could not save: " + (err?.code || "try again")); }
       } },
@@ -7264,6 +7278,7 @@ ${catalog}`;
           : kind === "pkdist" ? h("label", { class: "f" }, tx(label), pkDistrictSelect(id))
           : f(id, label, eg)),
         h("label", { class: "f" }, L("Birthday mo (buwan at araw) · para sa zodiac helper mo, nasa phone lang", "Your birthday (month and day) · for your zodiac helper, kept on this phone"), suBirthday.el),
+        h("label", { class: "f" }, L3("Boses ng helper mo", "Your helper's voice", "Suara asisten Anda"), zVoiceSelect("su-voice", "auto", null, (v) => { suVoice = v; })),
         h("label", { class: "small", style: "display:flex;gap:8px;align-items:flex-start" }, h("input", { type: "checkbox", id: "su-consent", required: true }),
           h("span", {}, L("Nabasa ko at sumasang-ayon ako sa ", "I have read and agree to the "), h("a", { href: "#", onclick: (e) => { e.preventDefault(); privacyNotice(); } }, L("Abiso sa Privacy", "Privacy Notice")), L(" (kailangan)", " (required)"))),
         h("p", { class: "muted small", style: "margin:0", text: L("Susunod: isulat sa papel ang a–z at 0–10 at kunan ng litrato (1 minuto), para mabasa ng KELSON ang sulat-kamay mo sa kwaderno.", "Next: write a–z and 0–10 on paper and take a photo (1 minute), so KELSON can read your logbook handwriting.") }),

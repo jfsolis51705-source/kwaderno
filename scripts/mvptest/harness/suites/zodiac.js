@@ -13,6 +13,7 @@ const { chromium } = require('playwright');
   T(prof?.birthMD === '08-05', 'birthday saved as month and day only (no year)', JSON.stringify(prof));
   await p.waitForTimeout(500);
   T(await p.locator('#zodiacBtn').getAttribute('title') === 'Leo', 'helper button shows Leo (born 5 August)', await p.locator('#zodiacBtn').getAttribute('title'));
+  if (await p.locator('#dlg[open]').count()) { await p.keyboard.press('Escape'); await p.waitForTimeout(300); } // the handwriting-sample offer after sign-up
   await p.locator('#zodiacBtn').click(); await p.waitForTimeout(600);
   const chat = await p.locator('#zChat').innerText().catch(() => '');
   T(/^Leo\b/m.test(chat) && !/KELSON/.test(chat.split('\n')[0]) && /Active now/.test(chat), 'Leo with its symbol, Active now', chat.slice(0, 200));

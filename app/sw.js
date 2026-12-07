@@ -1,5 +1,5 @@
 // KELSON offline edition: keep every file the app needs on the phone, so it opens with no signal.
-const CACHE = "kelson-app-b3ece14cd4";
+const CACHE = "kelson-app-bb316d9975";
 const FILES = ["./", "index.html", "shim.js", "manifest.webmanifest", "seed.json", "ai/kelson-meaning.json", "ai/kelson-owner.json", "cdn/@tesseract.js-data/eng@1.0.0/4.0.0_best_int/eng.traineddata.gz", "cdn/@zxing/library@0.21.3/LICENSE", "cdn/@zxing/library@0.21.3/umd/index.min.js", "gs1/id.json", "gs1/ph.json", "ocr/core/tesseract-core-lstm.wasm.js", "ocr/core/tesseract-core-simd-lstm.wasm.js", "ocr/tesseract.min.js", "ocr/worker.min.js", "tf/tf.min.js", "../icons/icon-192.png", "../icons/icon-512.png", "../icons/maskable-512.png", "../icons/apple-touch-icon.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith("kelson-app-") && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

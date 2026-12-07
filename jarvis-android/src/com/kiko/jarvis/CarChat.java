@@ -64,7 +64,6 @@ final class CarChat {
             new Intent(c, ReplyReceiver.class).setAction(ReplyReceiver.ACTION_READ), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification.Action.Builder read = new Notification.Action.Builder(icon, "Mark as read", readPi)
             .setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ);
-        if (Build.VERSION.SDK_INT >= 29) { reply.setShowsUserInterface(false); read.setShowsUserInterface(false); }
 
         PendingIntent open = PendingIntent.getActivity(c, 3, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(c, CHANNEL)

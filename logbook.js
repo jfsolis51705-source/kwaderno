@@ -252,6 +252,46 @@
       return w;
     })(), 180000, "load").catch((e) => { workerP = null; throw e; }));
   }
+  // ---------- the second reader, for handwriting only: TrOCR small (MIT, Microsoft), one written line at a time ----------
+  // Printed pages (bills, receipts, books) are read by the text reader above. Handwritten pages are ALSO read line by
+  // line by this handwriting model, and each line keeps the reading that best fits a real product. Optional: a one-time
+  // download (~90 MB: the library from this site, the model from Hugging Face), then it works offline. Photos never leave the phone.
+  const HW_LIB = new URL("vendor/hw/", location.href).href, HW_MODEL = "Xenova/trocr-small-handwritten", HW_REV = "02bea33ca09a70e2e2d91140a7e6e1a729606a5b";
+  const HW_READY = "kwscan-hw-ready"; let hwP = null, hwProg = 0;
+  function hwReader(download) {
+    if (HEADLESS || (!download && !store.get(HW_READY, false))) return null;
+    return (hwP ??= (async () => {
+      const T = await import(HW_LIB + "transformers.min.js");
+      T.env.allowLocalModels = false; T.env.useBrowserCache = true; T.env.backends.onnx.wasm.wasmPaths = HW_LIB;
+      const seen = {}; const ocr = await T.pipeline("image-to-text", HW_MODEL, { dtype: "q8", revision: HW_REV, progress_callback: (x) => {
+        if (x.status === "progress" && x.total) { seen[x.file] = [x.loaded, x.total]; const v = Object.values(seen); hwProg = Math.round((100 * v.reduce((a, q) => a + q[0], 0)) / v.reduce((a, q) => a + q[1], 0)); renderCam(); } } });
+      try { const c = await caches.open("kwscan-reader-v1"); for (const f of ["transformers.min.js", "ort-wasm-simd-threaded.jsep.mjs", "ort-wasm-simd-threaded.jsep.wasm"]) if (!(await c.match(HW_LIB + f))) await c.add(HW_LIB + f); } catch { /* the browser keeps them anyway */ }
+      store.set(HW_READY, true); hwProg = 100; renderCam(); return ocr;
+    })().catch((e) => { hwP = null; hwProg = 0; store.set(HW_READY, false); renderCam(); throw e; }));
+  }
+  /** Read each written line again with the handwriting model. The line is cut out using the word boxes the text
+   *  reader found (the quantity column at the far right is left out), so the model sees exactly one line. */
+  async function hwLines(ocr, bw, groups) {
+    const todo = groups.map((g) => ({ g, l: [...g.lines].filter((x) => x.words?.some((w) => w.b)).sort((p, q) => q.conf - p.conf)[0] }))
+      .filter(({ l }) => l && l.conf >= 25 && (String(l.text).match(/[a-z]/gi) || []).length >= 4); // logos, smudges, page edges: skipped
+    const c = document.createElement("canvas"), cx = c.getContext("2d"); let i = 0;
+    for (const { g, l } of todo) {
+      i++; readPass = ` (handwriting ${i}/${todo.length})`; showProgress();
+      const ws = l.words.filter((w) => w.b).sort((p, q) => p.b.x0 - q.b.x0); if (!ws.length) continue;
+      const hgt = Math.max(...ws.map((w) => w.b.y1 - w.b.y0)), last = ws.at(-1), prev = ws.at(-2);
+      if (prev && String(last.t).trim().length <= 3 && last.b.x0 - prev.b.x1 > hgt * 2) ws.pop(); // the quantity column
+      const pad = Math.round(hgt * 0.3) + 4, x0 = Math.max(0, Math.min(...ws.map((w) => w.b.x0)) - pad), x1 = Math.min(bw.width, Math.max(...ws.map((w) => w.b.x1)) + pad);
+      const y0 = Math.max(0, Math.min(...ws.map((w) => w.b.y0)) - pad), y1 = Math.min(bw.height, Math.max(...ws.map((w) => w.b.y1)) + pad), w = x1 - x0, h = y1 - y0;
+      if (w < 20 || h < 8 || w / h < 1.5) continue;
+      c.width = w; c.height = h; cx.fillStyle = "#fff"; cx.fillRect(0, 0, w, h); cx.drawImage(bw, x0, y0, w, h, 0, 0, w, h);
+      let text = ""; try { const out = await limit(ocr(c.toDataURL("image/png"), { num_beams: 3, max_new_tokens: 32 }), 30000, "slow"); text = String(out?.[0]?.generated_text || "").trim().replace(/[.!?]+$/, ""); } catch { continue; }
+      // a made-up sentence is far longer than the line: not kept
+      if (!/[a-z0-9]{2}/i.test(text) || text.split(/\s+/).length > Math.max(6, String(l.text).trim().split(/\s+/).length * 2)) continue;
+      // the quantity column stays with the text reader's line: the handwriting reading gets the same quantity text at the end
+      const q = String(l.text).trim().match(/\s(\S{1,3})$/); const full = q && !text.endsWith(q[1]) && ws.length < l.words.length ? text + "   " + q[1] : text;
+      g.lines.push({ text: full, conf: 45, y: l.y, h: l.h, x1: l.x1, words: [], hw2: true });
+    }
+  }
   /** Keep the reader's files on this phone so the Logbook works without internet next time. */
   async function keepOffline() {
     if (!("caches" in window)) return;
@@ -266,7 +306,8 @@
       el("label", { class: "lb-side", role: "button", tabindex: "0" }, el("input", { type: "file", accept: "image/*", id: "lbFile", hidden: true }), el("span", { "aria-hidden": "true", text: "🖼" }), "Gallery"),
       el("button", { type: "button", class: "lb-shot", id: "lbShot", "aria-label": "Take the photo of the page" }),
       el("button", { type: "button", class: "lb-side", id: "lbPendBtn" }, el("span", { "aria-hidden": "true", text: "⇪" }), el("span", { id: "lbPendTxt", text: "Waiting" }))),
-    el("div", { class: "lb-state", id: "lbState" }));
+    el("div", { class: "lb-state", id: "lbState" }),
+    el("button", { type: "button", class: "btn sm", id: "lbHwBtn", hidden: true, onclick: () => { if (hwP) return; if (!confirm("Download the handwriting reader?\n\nAbout 90 MB, once — best on Wi-Fi. After that it reads handwritten pages better, also with no internet. Photos never leave this phone.")) return; hwReader(true)?.then(() => toast("✓ Handwriting reader ready — handwritten pages are now read twice")).catch(() => toast("The download stopped — try again on Wi-Fi")); renderCam(); } }));
   if (!HEADLESS) $("scan").append(camUi);
   const sheet = el("section", { id: "lbSheet", class: "sheet", hidden: true, "aria-labelledby": "lbTitle" });
   if (!HEADLESS) document.body.append(sheet);
@@ -277,6 +318,8 @@
     $("lbState").textContent = [store.get("kwscan-reader-offline", false) ? "✓ Reader saved on this phone (works offline)" : "Reader: downloads once (~7 MB), then works offline",
       n ? `✓ ${n} of your products known` : "Open the scanner from KELSON once so it knows your products"].join(" · ");
     $("lbPendBtn").hidden = !pend.length; $("lbPendTxt").textContent = `${pend.length} waiting`;
+    const hb = $("lbHwBtn"); if (hb) { const ready = store.get(HW_READY, false) && (!hwP || hwProg >= 100);
+      hb.hidden = false; hb.disabled = !!hwP && hwProg < 100; hb.textContent = ready ? "✍ Handwriting reader: on ✓" : hwP ? `✍ Downloading the handwriting reader… ${hwProg}%` : "✍ Better handwriting reader (~90 MB, once)"; }
   }
   let readPass = "";
   function showProgress() { if (api.onProgress) return api.onProgress(progress, readPass); const s = $("lbProg"); if (s) s.textContent = progress.status === "recognizing text" ? `Reading the page${readPass}… ${Math.round(progress.p * 100)}%` : progress.status ? `Getting the reader ready (first time only, needs internet)… ${Math.round(progress.p * 100)}%` : "Reading the page…"; }
@@ -521,6 +564,7 @@
       all.sort((a, b) => a.y - b.y);
       const hMed = all.map((r) => r.h).sort((a, b) => a - b)[Math.floor(all.length / 2)] || 30;
       const groups = []; for (const r of all) { const g = groups.at(-1); if (g && Math.abs(r.y - g.y) < hMed * 0.55) { g.lines.push(r); g.y = (g.y * (g.lines.length - 1) + r.y) / g.lines.length; } else groups.push({ y: r.y, lines: [r] }); }
+      if (!printed) { const hw = hwReader(false); if (hw) { try { await hwLines(await hw, bw, groups); } catch { /* the text reader's lines are used */ } } }
       pg.groups = groups;
       try { gs1List = await gs1Names(); } catch { /* store products only */ }
       try { readPass = " (numbers)"; await qtyColumn(pg, w, bw); } catch { /* the line text is used */ }
@@ -883,6 +927,6 @@
     return page.rows.filter((r) => r.raw || r.pid);
   }
   if (HEADLESS) window.kwLogbookEngine = { read: readFor, learnDigits, version: 1 };
-  window.__kwLogbookTest = { parseLine, parseMoney, guessCat, fixByTotal, printedBill, dateIn, moneyIn, cleanPage, readPage, get page() { return page; }, setCatalog(c) { catalog = c; store.set(CAT_KEY, c); renderCam(); }, gs1Page, lineText: (r) => lineText(r), showWords(kind, lines) { page = { kind, date: today(), preview: "", rows: [], total: null }; page.rows = lines.map((t) => { const r = parseLine(t, 50); r.raw = t; return r; }); sheet.hidden = false; textStep(); }, withKind(k, fn) { const p0 = page; page = { ...(p0 || {}), kind: k, rows: p0?.rows || [] }; try { return fn(); } finally { page = p0; } }, async loadGs1() { gs1List = await gs1Names(); return gs1List.length; }, gs1Top };
+  window.__kwLogbookTest = { parseLine, parseMoney, guessCat, fixByTotal, printedBill, dateIn, moneyIn, cleanPage, readPage, get page() { return page; }, setCatalog(c) { catalog = c; store.set(CAT_KEY, c); renderCam(); }, gs1Page, hwLines, hwReader, inkBands, lineText: (r) => lineText(r), showWords(kind, lines) { page = { kind, date: today(), preview: "", rows: [], total: null }; page.rows = lines.map((t) => { const r = parseLine(t, 50); r.raw = t; return r; }); sheet.hidden = false; textStep(); }, withKind(k, fn) { const p0 = page; page = { ...(p0 || {}), kind: k, rows: p0?.rows || [] }; try { return fn(); } finally { page = p0; } }, async loadGs1() { gs1List = await gs1Names(); return gs1List.length; }, gs1Top };
 })();
 

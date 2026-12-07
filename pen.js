@@ -57,13 +57,38 @@
   const xOver = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) / Math.max(1, Math.min(a.x1 - a.x0, b.x1 - b.x0));
   const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)] || 0; };
 
+  /** A mark cut in two at its thinnest column near the middle (two letters written touching), or null. */
+  function halves(m, c, lo) {
+    const w = c.x1 - c.x0; let bx = -1, bk = Infinity;
+    for (let x = c.x0 + Math.round(w * lo); x < c.x0 + Math.round(w * (1 - lo)); x++) {
+      let k = 0; for (let y = c.y0; y < c.y1; y++) k += m.ink[y * m.w + x];
+      if (k < bk || (k === bk && Math.abs(x - (c.x0 + w / 2)) < Math.abs(bx - (c.x0 + w / 2)))) { bk = k; bx = x; } }
+    if (bx < 0) return null;
+    const part = (x0, x1) => { let y0 = c.y1, y1 = c.y0, n = 0; for (let y = c.y0; y < c.y1; y++) for (let x = x0; x < x1; x++) if (m.ink[y * m.w + x]) { n++; if (y < y0) y0 = y; if (y >= y1) y1 = y + 1; } return n ? { x0, y0, x1, y1, n } : null; };
+    const a = part(c.x0, bx), b = part(bx + 1, c.x1), n = (a?.n || 0) + (b?.n || 0);
+    return a && b && a.n >= n * 0.08 && b.n >= n * 0.08 ? { a, b, k: bk } : null;
+  }
+
   /** The written letters, in reading order (top row first, left to right). Dots of i and j join their letter. */
   function letters(m) {
-    let ms = marks(m);
+    // a faint pen in a far or dim photo breaks into specks: the strokes are joined (ink grown by a pixel) only to find
+    // where each letter is; the letter's own picture still comes from the real ink
+    const grow = new Uint8Array(m.ink.length);
+    for (let y = 1; y < m.h - 1; y++) for (let x = 1; x < m.w - 1; x++) { const i = y * m.w + x; if (m.ink[i]) { grow[i] = grow[i - 1] = grow[i + 1] = grow[i - m.w] = grow[i + m.w] = 1; } }
+    let ms = marks({ ...m, ink: grow });
     const minN = Math.max(6, Math.round((m.w * m.h) / 400000)); // specks
     ms = ms.filter((c) => c.n >= minN && !((c.x1 - c.x0) > m.w * 0.3 && (c.y1 - c.y0) < (c.x1 - c.x0) * 0.12) && (c.y1 - c.y0) < m.h * 0.5 && (c.x1 - c.x0) < m.w * 0.5); // ruled lines, page edges
-    // pen ink is dark; the notebook's own light-blue print (lines, date, logo) is not
-    ms = ms.filter((c) => { let a = 0, n = 0; for (let y = c.y0; y < c.y1; y += 2) for (let x = c.x0; x < c.x1; x += 2) { const i = y * m.w + x; if (m.ink[i]) { a += m.g[i]; n++; } } return n && a / n < 135; });
+    // measured against this photo's own paper: in dim light the paper is grey and the printed lines look darker
+    const paper = (() => { const v = []; for (let i = 0; i < m.g.length; i += 97) v.push(m.g[i]); v.sort((a, b) => a - b); return v[Math.floor(v.length * 0.6)] || 255; })();
+    // writing sits on paper: the ring just around a letter is bright. Cloth, a cable or a dark table beside the page is not
+    const onPaper = (c) => { const mx = Math.max(3, Math.round((c.x1 - c.x0) * 0.5)), my = Math.max(3, Math.round((c.y1 - c.y0) * 0.5)), v = [];
+      const X0 = Math.max(0, c.x0 - mx), X1 = Math.min(m.w - 1, c.x1 + mx), Y0 = Math.max(0, c.y0 - my), Y1 = Math.min(m.h - 1, c.y1 + my);
+      for (let x = X0; x <= X1; x += 2) { v.push(m.g[Y0 * m.w + x], m.g[Y1 * m.w + x]); }
+      for (let y = Y0; y <= Y1; y += 2) { v.push(m.g[y * m.w + X0], m.g[y * m.w + X1]); }
+      let a = 0, n = 0; for (let y = c.y0; y < c.y1; y++) for (let x = c.x0; x < c.x1; x++) { const i = y * m.w + x; if (m.ink[i]) { a += m.g[i]; n++; } }
+      // pen ink is dark next to its own paper; the notebook's light-blue print (lines, dots, logo) is only a little darker
+      const ring = median(v); return n && ring >= paper * 0.6 && a / n < Math.min(ring * 0.7, 150); };
+    ms = ms.filter(onPaper);
     if (!ms.length) return [];
     const hs = ms.filter((c) => c.n >= median(ms.map((x) => x.n)) * 0.5).map((c) => c.y1 - c.y0).sort((x, y) => x - y);
     const H = hs[Math.floor(hs.length * 0.7)] || 10; // about a capital letter's height
@@ -80,6 +105,16 @@
       for (let i = 0; i < big.length && !again; i++) for (let j = i + 1; j < big.length; j++) {
         const a = big[i], b = big[j], gap = Math.max(a.y0, b.y0) - Math.min(a.y1, b.y1);
         if (xOver(a, b) > 0.6 && gap < H * 0.25 && tall(a, b)) { big[i] = join(a, b); big.splice(j, 1); again = true; break; } } }
+    // two letters written close together (Uu, Ww) were joined by the grown strokes: cut them apart where the real ink has a gap
+    const colInk = (c, x) => { let k = 0; for (let y = c.y0; y < c.y1; y++) k += m.ink[y * m.w + x]; return k; };
+    const medW = median(big.map((c) => c.x1 - c.x0));
+    const cut = (c) => {
+      const w = c.x1 - c.x0; if (w < H * 0.7) return [c];
+      const wide = w >= medW * 1.9 && c.y1 - c.y0 <= H * 1.3, h2 = halves(m, c, wide ? 0.35 : 0.25); // as wide as two letters
+      if (!h2 || (h2.k > (w > H * 1.1 ? 1 : 0) && !wide)) return [c];
+      return [...cut(h2.a), ...cut(h2.b)];
+    };
+    big.splice(0, big.length, ...big.flatMap(cut));
     // rows, followed left to right so a tilted page still reads row by row
     const rows = [];
     for (const c of [...big].sort((a, b) => a.x0 - b.x0)) {
@@ -99,7 +134,7 @@
     rows.sort((a, b) => a.cy - b.cy);
     // the sample is one block of rows close together: keep the block with the most letters (not the screen, hand or logo around it)
     const real = rows.filter((r) => r.items.length >= 3), blocks = [];
-    for (const r of real) { const b = blocks.at(-1); if (b && (r.cy - b.at(-1).cy < H * 6 || (r.cy - b.at(-1).cy < H * 12 && r.items.length >= 9 && b.at(-1).items.length >= 9))) b.push(r); else blocks.push([r]); }
+    for (const r of real) { const b = blocks.at(-1); if (b && (r.cy - b.at(-1).cy < H * 3.5 || (r.cy - b.at(-1).cy < H * 12 && r.items.length >= 9 && b.at(-1).items.length >= 9))) b.push(r); else blocks.push([r]); }
     const best = blocks.sort((a, b) => b.reduce((x, r) => x + r.items.length, 0) - a.reduce((x, r) => x + r.items.length, 0))[0] || [];
     return best.map((r) => { // a stray mark far off either end of a row (page edge, binding) is not a letter
       const it = r.items.sort((a, b) => a.x0 - b.x0), gaps = it.slice(1).map((c, i) => c.x0 - it[i].x1), far = Math.max(H * 2.5, median(gaps) * 3);
@@ -139,7 +174,28 @@
   function learnSheet(src) {
     const m = inkOf(src, 1600), rows = letters(m);
     const numRow = rows.length > 1 && rows.at(-1).length >= 9 && rows.at(-1).length <= 14 ? rows.at(-1) : null;
-    const letRows = numRow ? rows.slice(0, -1) : rows, nLet = letRows.reduce((a, r) => a + r.length, 0);
+    const letRows = numRow ? rows.slice(0, -1) : rows;
+    { // the letter rows are usually written the same length (9 pairs each = Aa…Zz with Ññ): in a row a few short,
+      // the widest marks are letters written touching, and are cut in two
+      const most = Math.max(0, ...letRows.map((r) => r.length));
+      if (letRows.length > 1 && [26, 52, 54].includes(most * letRows.length) && ![26, 52, 54].includes(letRows.reduce((a, r) => a + r.length, 0)) && letRows.every((r) => most - r.length <= 3)) {
+        for (const r of letRows) for (let miss = most - r.length; miss > 0; miss--) {
+          // a long-tailed letter (p, g, y) is tall, not two letters; of the rest, the one with the clearest waist between two halves
+          const mw = median(r.map((c) => c.x1 - c.x0)), mh = median(r.map((c) => c.y1 - c.y0));
+          // pairs are written "Aa Bb": a small gap inside a pair, a big one between pairs. A mark with a big gap on both sides is a pair stuck together
+          const gaps = r.slice(1).map((c, i) => c.x0 - r[i].x1), sg = [...gaps].sort((a, b) => a - b);
+          const gt = (sg[Math.floor(sg.length * 0.25)] + sg[Math.floor(sg.length * 0.75)]) / 2;
+          const alone = (c) => { const i = r.indexOf(c); return most % 2 === 0 && most > 13 && (i === 0 || gaps[i - 1] > gt) && (i === r.length - 1 || gaps[i] > gt); };
+          const cand = r.filter((c) => c.x1 - c.x0 >= mw * 1.1 && c.y1 - c.y0 <= mh * 1.5).map((c) => {
+            const h2 = halves(m, c, 0.3); if (!h2) return null;
+            let peak = 1; for (let x = c.x0; x < c.x1; x++) { let k = 0; for (let y = c.y0; y < c.y1; y++) k += m.ink[y * m.w + x]; if (k > peak) peak = k; }
+            return { c, h2, sc: h2.k / peak - (c.x1 - c.x0) / mw * 0.15 - (alone(c) ? 1 : 0) }; }).filter(Boolean).sort((a, b) => a.sc - b.sc);
+          if (!cand.length) break;
+          r.splice(r.indexOf(cand[0].c), 1, cand[0].h2.a, cand[0].h2.b);
+        }
+      }
+    }
+    const nLet = letRows.reduce((a, r) => a + r.length, 0);
     const lay = { 26: "lower", 52: "pairs", 54: "pairsN" }[nLet] || (nLet > 40 ? "pairs" : "lower");
     const lseq = LAYOUTS.find((L) => L.id === lay).seq.slice(0, -NUM.length);
     const labels = [...letRows.flat().map((_, i) => lseq[i] || "?"), ...(numRow || []).map((_, i) => NUM[i] || "?")];
@@ -322,3 +378,4 @@
   if (typeof window !== "undefined") window.kwPen = api;
   if (typeof module !== "undefined") module.exports = api;
 })();
+

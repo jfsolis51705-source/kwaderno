@@ -1,0 +1,31 @@
+name: JARVIS Android APK
+on:
+  pull_request:
+    paths: ["jarvis-android/**", ".github/workflows/jarvis-apk.yml"]
+  push:
+    branches: [jarvis-android-assistant]
+    paths: ["jarvis-android/**", ".github/workflows/jarvis-apk.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: android-actions/setup-android@v3
+      - name: SDK platform 34 and build-tools 35
+        run: sdkmanager "platforms;android-34" "build-tools;35.0.0"
+      - name: Test-only signing key (made fresh each run; not for the Play Store)
+        run: |
+          printf 'jarvis-test' > "$RUNNER_TEMP/kspass"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.jks" -storepass jarvis-test -keypass jarvis-test \
+            -alias jarvis -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=JARVIS test"
+      - name: Build
+        run: SDK="$ANDROID_HOME" KS="$RUNNER_TEMP/test.jks" KSPASS="$RUNNER_TEMP/kspass" OUT="$RUNNER_TEMP/out" VNAME="1.0-${GITHUB_SHA::7}" sh jarvis-android/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-apk
+          path: ${{ runner.temp }}/out/JARVIS.apk

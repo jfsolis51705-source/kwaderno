@@ -1434,6 +1434,8 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     lastRoute = route;
     if ((view === "signin" || view === "mfr") && !(S.mfrView && !isSA())) return app.replaceChildren(viewSignIn());
     if (!isSA() && S.mfrView) return app.replaceChildren(viewMfrPortal()); // a manufacturer account sees only its own view
+    // downloadable app: a new or signed-out phone starts with the KELSON account screen, so the store links to KELSON from day one
+    if (window.__kwHub && !S.owner && view !== "admin" && S.ready && S.profileLoaded && !window.__kwHub.status().signedIn && !acctLater()) { lastRoute = ""; return app.replaceChildren(viewAccountFirst()); }
     if (!S.owner && !(S.staffAdmin && view === "admin") && S.profileLoaded && !S.hasProfile && S.ready) { lastRoute = ""; return app.replaceChildren(viewSetup()); }
     const fns = { home: viewHome, sell: viewSell, products: viewProducts, utang: viewUtang, reports: viewReports, admin: viewAdmin };
     app.replaceChildren(fns[view]());
@@ -7018,6 +7020,21 @@ ${catalog}`;
       h("p", { class: "muted small", style: "margin:0", text: L("Ang password din ang susi ng backup mo. Hindi ito alam ng KELSON.", "Your password is also the key to your backup. KELSON does not know it.") }),
       go2,
       h("button", { class: "btn", type: "button", onclick: () => { dlg.close(); hubDialog(mode === "signup" ? "signin" : "signup"); } }, mode === "signup" ? L("May account na ako — mag-sign in", "I have an account — sign in") : L("Wala pa akong account — gumawa", "No account yet — create one"))));
+  }
+  // ---------- account first (downloadable app only) ----------
+  function acctLater() { try { return Date.now() - (+localStorage.getItem("kw-acct-later") || 0) < 86400000; } catch { return false; } }
+  function viewAccountFirst() {
+    const off = navigator.onLine === false;
+    return h("div", { class: "view", style: "max-width:520px" },
+      h("div", {}, h("div", { class: "muted small", text: L("Maligayang pagdating sa KELSON", "Welcome to KELSON") }), h("h1", { text: L("Gumawa muna ng KELSON account", "First, create your KELSON account") })),
+      h("div", { class: "card grid", id: "acctFirst", style: "gap:12px" },
+        h("p", { style: "margin:0", text: L("Sa account, naka-link ang tindahan mo sa KELSON: naka-sync ang buod na pipiliin mong i-share, at may naka-lock na backup kung mawala ang phone.", "An account links your store to KELSON: the summary you choose to share is synced, and a locked backup keeps your store safe if you lose this phone.") }),
+        h("p", { class: "muted small", style: "margin:0", text: L("Ginagamit lang ang email mo para mag-sign in at mag-sync. Ang bawat benta, customer at utang ay nananatili sa phone na ito.", "Your email is used only to sign in and sync. Every sale, customer and credit record stays on this phone.") }),
+        off ? h("div", { class: "note err", text: L("Walang internet ngayon. Kailangan ng internet para gumawa ng account.", "No internet right now. Creating an account needs internet.") }) : null,
+        h("button", { class: "btn primary big", id: "afCreate", onclick: () => hubDialog("signup") }, L("Gumawa ng account", "Create account")),
+        h("button", { class: "btn", id: "afSignIn", onclick: () => hubDialog("signin") }, L("May account na ako — mag-sign in", "I have an account — sign in")),
+        h("button", { class: "btn", id: "afLater", style: "opacity:.8", onclick: () => { try { localStorage.setItem("kw-acct-later", String(Date.now())); } catch { /* fine */ } render(); } }, L("Mamaya na — gamitin offline muna", "Later — use offline for now")),
+        h("p", { class: "muted small", style: "margin:0", text: L("Puwede ring gumawa ng account kahit kailan sa Store settings → KELSON account.", "You can also create one any time in Store settings → KELSON account.") })));
   }
   function viewSetup() {
     const suBirthday = birthdayPicker();

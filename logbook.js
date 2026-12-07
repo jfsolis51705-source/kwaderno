@@ -177,7 +177,7 @@
   const VENDOR = new URL("vendor/tesseract/", location.href).href;
   const READER_FILES = ["tesseract.min.js", "worker.min.js", "core/tesseract-core-simd-lstm.wasm.js", "core/tesseract-core-lstm.wasm.js", "lang/eng.traineddata.gz"].map((f) => VENDOR + f);
   let workerP = null, progress = { status: "", p: 0 };
-  const loadScript = (src) => new Promise((res, rej) => { if (window.Tesseract) return res(); const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("load")); document.head.append(s); });
+  const loadScript = (src) => new Promise((res, rej) => { if (window.Tesseract) return res(); const s = document.createElement("script"); s.integrity = "sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F"; /* official tesseract.js 5.1.1 only */ s.src = src; s.onload = res; s.onerror = () => rej(new Error("load")); document.head.append(s); });
   const limit = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
   function reader() {
     return (workerP ??= limit((async () => {

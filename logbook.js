@@ -696,6 +696,19 @@
     const yOf = (r) => groups[best.indexOf(r)]?.y, anchors = page.rows.filter((r) => (r.qcell && !r.qsoft) || r.conf >= 40).map(yOf).filter((y) => y != null);
     if (anchors.length >= 2) { const hMed = 1000 / Math.max(10, groups.length * 3), lo = Math.min(...anchors), hi = Math.max(...anchors), gap = Math.max(40, (hi - lo) / Math.max(1, anchors.length - 1) * 1.6);
       page.rows = page.rows.filter((r) => { const y = yOf(r); return y == null || (y >= lo - gap && y <= hi + gap); }); void hMed; }
+    // the list is one block of lines: a separate cluster of faint lines far from it (a shadow, the page's logo, the shirt
+    // under the notebook) is not part of it. A cluster with any clear line (or a KELSON AI / learned line), or whose
+    // lines read fairly clearly on average (a list continued lower down), is kept.
+    if (!MONEY.has(kind) && page.rows.length >= 4) {
+      const ys = page.rows.map((r) => ({ r, y: yOf(r) })).filter((o) => o.y != null).sort((a, b) => a.y - b.y);
+      if (ys.length >= 4) {
+        const gaps = ys.slice(1).map((o, i) => o.y - ys[i].y), med = [...gaps].sort((a, b) => a - b)[Math.floor(gaps.length / 2)] || 30;
+        const blocks = [[ys[0]]]; ys.slice(1).forEach((o, i) => { if (gaps[i] > Math.max(120, med * 4)) blocks.push([o]); else blocks.at(-1).push(o); });
+        if (blocks.length > 1) { const strong = (o) => !!(o.r.ai || o.r.learned) || o.r.conf >= 50, faint = (b) => b.reduce((t, o) => t + o.r.conf, 0) / b.length < 35;
+          // the list starts at the top: the first cluster with two clearly read lines; a faint cluster away from it is dropped
+          const main = blocks.find((b) => b.filter((o) => strong(o) || o.r.conf >= 40).length >= 2);
+          const drop = new Set(main ? blocks.filter((b) => b !== main && !b.some(strong) && faint(b)).flat().map((o) => o.r) : []);
+          if (drop.size) page.rows = page.rows.filter((r) => !drop.has(r)); } } }
     // where the item lines carry numbers, a line with no number and only a loose match is a heading or a smudge
     if (!MONEY.has(kind) && page.rows.filter((r) => r.hasNum).length >= 2) page.rows = page.rows.filter((r) => r.hasNum || r.learned || r.score >= 0.6);
     if (!MONEY.has(kind)) assignPage(page.rows, groups, best);

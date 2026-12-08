@@ -2208,6 +2208,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   // and KELSON AI's reading ideas, so the offline reader can learn to read like it. Off, offline or not allowed: the phone reader alone.
   const scanAiPref = () => { try { return localStorage.getItem("kw-scanai") || "on"; } catch { return "on"; } };
   const scanAiOn = () => !!window.claude?.use && scanAiPref() === "on" && navigator.onLine !== false;
+  const scanAiReady = async () => { if (!scanAiOn()) return false; try { return !!(await window.claude.use("sample")); } catch { return false; } };
   const SCAN_RULES = `Rules for 100% reliable reading:
 - Read every line exactly as written or printed. Never invent a line, product, quantity or price; use null when unreadable.
 - Handwriting: look at each character on its own (1 vs 7, 4 vs 9, 5 vs S, 0 vs O, 2 vs Z, 6 vs b), and check it against the rest of the line (a quantity is a small whole number, a price has pesos and maybe centavos).
@@ -3668,7 +3669,7 @@ ${catalog}`;
       ocrLog = (m) => { lb.progress = Math.round((m.progress || 0) * 100);
         prog(m.status === "recognizing text" ? `${L("Binabasa ang sulat", "Reading the writing")}${lb.pass > 1 ? L(" (ikalawang basa)", " (second pass)") : ""} · ${lb.progress}%` : `${L("Nilo-load ang pambasa (unang beses lang)", "Loading the reader (first time only)")} · ${lb.progress}%`); };
       if (!ocrReady) prog(L("Nilo-load ang pambasa (unang beses lang)…", "Loading the reader (first time only)…"));
-      if (scanAiOn() && (await scanAiAsk())) { // KELSON AI first; the phone reader below runs too, for the study and as the backup
+      if ((await scanAiReady()) && (await scanAiAsk())) { // KELSON AI first; the phone reader below runs too, for the study and as the backup
         const t0 = Date.now(), id = uid(); lb.studyId = null; prog(L("Binabasa ng KELSON AI…", "KELSON AI is reading…"));
         const offP = (async () => { const eng0 = window.kwLogbookEngine; if (!eng0) return []; await loadOcr(); return eng0.read(await createImageBitmap(file), { kind: lb.mode === "stockin" ? "stock" : "sale", catalog: lbCatalog() }); })().catch(() => []);
         try { const A = await readLogbookAI(file);
@@ -3801,6 +3802,27 @@ ${catalog}`;
     toast(L(`Na-save: ${n} ${what} · ${peso(total)}`, `Saved ${n} ${what} · ${peso(total)}`) + (newCust ? L(` · ${newCust} bagong customer`, ` · ${newCust} new customer(s)`) : ""));
     go("home", pl.kind === "credit" ? null : pl.kind === "bill" ? "bills" : "expenses");
   }
+  /** Logbook and receipt photos: which reader will read it, the KELSON AI download right here (phone app), and how to take the photo. */
+  function readerTip() {
+    const A = window.kwAI, gb = (n) => (n / 1e9).toFixed(1) + " GB", box = h("div", { class: "banner small grid", id: "readerTip" });
+    const draw = () => { const s = A ? A.status() : null, kids = [];
+      if (s?.state === "ready") kids.push(h("div", { id: "rtReady", text: L3("✅ KELSON AI ang babasa ng sulat-kamay, dito sa phone (offline).", "✅ KELSON AI reads the handwriting, here on the phone (offline).", "✅ KELSON AI membaca tulisan tangan, di ponsel ini (offline).") }));
+      else if (s?.capable && s.state === "downloading") kids.push(h("div", { id: "rtDl", text: L3(`⬇ Dina-download ang KELSON AI: ${gb(s.got)} / ${gb(s.total)}. Habang hinihintay, ang karaniwang pambasa ang gagamitin.`, `⬇ Downloading KELSON AI: ${gb(s.got)} / ${gb(s.total)}. Until it's done, the usual reader is used.`, `⬇ Mengunduh KELSON AI: ${gb(s.got)} / ${gb(s.total)}. Sampai selesai, pembaca biasa dipakai.`) }));
+      else if (s?.capable) kids.push(h("b", { text: L3("✨ Basahin ang sulat-kamay na parang tao", "✨ Read handwriting like a person does", "✨ Baca tulisan tangan seperti manusia") }),
+        h("div", { text: L3(`I-download ang KELSON AI minsan (${gb(s.size)}, mas mabuti sa Wi-Fi). Pagkatapos, offline na itong bumabasa: sa pagsubok, 5 sa 5 linya ng sulat-kamay ang tama, kumpara sa 2 sa 5 ng karaniwang pambasa.`, `Download KELSON AI once (${gb(s.size)}, Wi-Fi is best). After that it reads offline: in our test it got 5 of 5 handwritten lines right, against 2 of 5 for the usual reader.`, `Unduh KELSON AI sekali (${gb(s.size)}, sebaiknya Wi-Fi). Setelah itu membaca offline: dalam uji, 5 dari 5 baris benar, dibanding 2 dari 5 dengan pembaca biasa.`) }),
+        h("button", { class: "btn sm primary", id: "rtGet", onclick: () => { let r = A.download(false);
+          if (r === "metered" && confirm(L3(`Hindi Wi-Fi ito. ${gb(s.size)} ang download, gagamit ng data mo. Ituloy?`, `This isn't Wi-Fi. The download is ${gb(s.size)} and uses your mobile data. Continue?`, `Ini bukan Wi-Fi. Unduhan ${gb(s.size)} memakai kuota Anda. Lanjutkan?`))) r = A.download(true);
+          if (r === "no-space") toast(L3(`Kulang ang space (kailangan ${gb(s.size)})`, `Not enough space (needs ${gb(s.size)})`, `Ruang tidak cukup (perlu ${gb(s.size)})`)); draw(); } }, L3("⬇ I-download ang KELSON AI", "⬇ Download KELSON AI", "⬇ Unduh KELSON AI")));
+      kids.push(h("div", {}, h("b", { text: L3("📸 Para tama ang basa:", "📸 For a good read:", "📸 Agar terbaca benar:") }),
+        h("ul", { id: "rtGuide", style: "margin:4px 0 0;padding-left:18px" }, [L3("Nakalatag ang pahina, maliwanag, walang anino", "Page flat, bright light, no shadow", "Halaman rata, terang, tanpa bayangan"),
+          L3("Walang daliri o ibang gamit sa pahina", "No fingers or other things on the page", "Tanpa jari atau benda lain di halaman"),
+          L3("Punuin ang screen ng sulat, diretso mula sa itaas", "Fill the screen with the writing, straight from above", "Penuhi layar dengan tulisan, lurus dari atas")].map((t) => h("li", { text: t })))));
+      box.replaceChildren(...kids); };
+    draw(); if (A) { const off = A.on(() => { if (!document.body.contains(box)) return off(); draw(); }); }
+    return box;
+  }
+  // the phone app reads logbook photos here (with KELSON AI when downloaded); the scanner website can't use KELSON AI
+  const inAppScan = () => !!(window.kwAI || window.__KELSON_OFFLINE_EDITION);
   function viewLogbook() {
     const prods = activeProducts();
     if (lb.stage === "start" && !ocrReady) loadOcr().then(() => { if (view === "home" && sub === "logbook" && lb.stage === "start") render(); }).catch(() => {}); // warm up the reader before the photo
@@ -3845,7 +3867,7 @@ ${catalog}`;
     }
     return h("div", { class: "view" }, head,
       h("div", { class: "card grid" },
-        h("p", { style: "margin:0", text: L("Kunan ng litrato ang pahina ng kwaderno at gagawin itong benta o stock-in. Binabasa ito sa phone mo mismo, walang AI sa cloud.", "Photograph a logbook page and turn it into sales or stock-in. It is read on your phone itself, with no cloud AI.") }),
+        h("p", { style: "margin:0", text: L("Kunan ng litrato ang pahina ng kwaderno at gagawin itong benta o stock-in. Binabasa ito sa phone mo mismo; online lang kung naka-on ang KELSON AI online na pagbasa.", "Photograph a logbook page and turn it into sales or stock-in. It is read on your phone itself; online only if KELSON AI online reading is on.") }),
         h("div", { class: "methods", style: "grid-template-columns:1fr 1fr", role: "radiogroup", "aria-label": L("Uri ng pahina", "Page type") },
           [["sale", L("Benta", "Sales")], ["stockin", "Stock-in"]].map(([k, l]) => h("button", { role: "radio", "aria-checked": String(lb.mode === k), onclick: () => { lb.mode = k; render(); } }, l))),
         h("label", { class: "f" }, L("Petsa sa pahina", "Date on the page"), h("input", { type: "date", id: "lbDate", max: todayKey(), value: lb.date || todayKey(), oninput: (e) => { lb.date = e.target.value; } })),
@@ -3853,10 +3875,12 @@ ${catalog}`;
           h("option", { value: "", text: L("— hindi sigurado —", "— not sure —"), selected: !handPick() }), handWriters().map((w) => h("option", { value: w.id, text: w.name, selected: w.id === handPick()?.id }))))
           : h("button", { class: "btn", id: "lbHandAdd", onclick: () => handDialog({ first: true }) }, L("✍️ Turuan ang KELSON ng sulat-kamay mo (1 minuto)", "✍️ Teach KELSON your handwriting (1 minute)")),
         h("div", { class: "small muted", text: ocrReady ? L("✅ Handa na ang pambasa", "✅ Reader ready") : L("⏳ Inihahanda ang pambasa (unang beses lang, ~7 MB). Puwede nang kumuha ng litrato.", "⏳ Getting the reader ready (first time only, ~7 MB). You can take the photo now.") }),
-        h("a", { class: "btn primary big", id: "lbScanner", href: SCANNER_URL() + "?kw=1&mode=logbook&lbmode=" + (lb.mode === "stockin" ? "stockin" : "sale") + (handPick() ? "&hw=" + encodeURIComponent(handPick().id) : "") + "&return=" + encodeURIComponent(APP_URL + "#scan-stock-") + lbCatHash(), target: "kwscanner", rel: "opener" },
+        inAppScan() ? h("div", { class: "grid", id: "lbInApp" }, pick(true), pick(false)) : null,
+        readerTip(),
+        h("a", { class: inAppScan() ? "btn" : "btn primary big", id: "lbScanner", hidden: inAppScan() || null, href: SCANNER_URL() + "?kw=1&mode=logbook&lbmode=" + (lb.mode === "stockin" ? "stockin" : "sale") + (handPick() ? "&hw=" + encodeURIComponent(handPick().id) : "") + "&return=" + encodeURIComponent(APP_URL + "#scan-stock-") + lbCatHash(), target: "kwscanner", rel: "opener" },
           svgIcon(IC.logbook), L("I-scan ang pahina (gumagana kahit offline)", "Scan the page (works offline)")),
-        h("p", { class: "muted small", style: "margin:0", text: L("Bubukas ang KWADERNO Scan → Logbook: kunan ang pahina, suriin ang mga linya, at babalik dito bilang benta o stock-in.", "Opens KWADERNO Scan → Logbook: photograph the page, check the lines, and they come back here as sales or stock-in.") }),
-        h("details", {}, h("summary", { class: "small", text: L("O basahin dito sa app", "Or read it here in the app") }), h("div", { class: "grid", style: "margin-top:8px" }, pick(true), pick(false))),
+        inAppScan() ? null : h("p", { class: "muted small", style: "margin:0", text: L("Bubukas ang KWADERNO Scan → Logbook: kunan ang pahina, suriin ang mga linya, at babalik dito bilang benta o stock-in.", "Opens KWADERNO Scan → Logbook: photograph the page, check the lines, and they come back here as sales or stock-in.") }),
+        inAppScan() ? null : h("details", {}, h("summary", { class: "small", text: L("O basahin dito sa app", "Or read it here in the app") }), h("div", { class: "grid", style: "margin-top:8px" }, pick(true), pick(false))),
         h("div", { class: "banner small" }, h("b", { text: L("Para mas tama ang basa:", "For better reading:") }),
           h("ul", { style: "margin:6px 0 0;padding-left:18px" }, [L("Isang item bawat linya: dami, pangalan, halaga — hal. 2 Coke 30", "One item per line: qty, name, amount — e.g. 2 Coke 30"), L("Malalaking letra, malinaw na numero", "Large letters, clear numbers"), L("Maliwanag, diretso sa itaas ng pahina, walang anino", "Good light, straight above the page, no shadows")].map((t) => h("li", { text: t }))))));
   }
@@ -5654,7 +5678,7 @@ ${catalog}` + (study ? `\n\nAlso add to the JSON: "sure": boolean on each line, 
     if (!file) return;
     si.reading = true; si.note = ""; render();
     // 0) for now: KELSON AI reads first (study mode), when it is on, online and allowed
-    if (scanAiOn() && (await scanAiAsk())) { si.reading = true; render(); if (await readReceiptAI(file)) { si.reading = false; render(); return; } }
+    if ((await scanAiReady()) && (await scanAiAsk())) { si.reading = true; render(); if (await readReceiptAI(file)) { si.reading = false; render(); return; } }
     // 1) on the phone, offline: no AI, nothing leaves the phone
     let off = null;
     try { off = await readReceiptOffline(file); } catch { off = null; }
@@ -11668,6 +11692,19 @@ Return ONLY JSON: {"to": "the correct word(s) in lowercase, or null if unsure", 
     const yOf = (r) => groups[best.indexOf(r)]?.y, anchors = page.rows.filter((r) => (r.qcell && !r.qsoft) || r.conf >= 40).map(yOf).filter((y) => y != null);
     if (anchors.length >= 2) { const hMed = 1000 / Math.max(10, groups.length * 3), lo = Math.min(...anchors), hi = Math.max(...anchors), gap = Math.max(40, (hi - lo) / Math.max(1, anchors.length - 1) * 1.6);
       page.rows = page.rows.filter((r) => { const y = yOf(r); return y == null || (y >= lo - gap && y <= hi + gap); }); void hMed; }
+    // the list is one block of lines: a separate cluster of faint lines far from it (a shadow, the page's logo, the shirt
+    // under the notebook) is not part of it. A cluster with any clear line (or a KELSON AI / learned line), or whose
+    // lines read fairly clearly on average (a list continued lower down), is kept.
+    if (!MONEY.has(kind) && page.rows.length >= 4) {
+      const ys = page.rows.map((r) => ({ r, y: yOf(r) })).filter((o) => o.y != null).sort((a, b) => a.y - b.y);
+      if (ys.length >= 4) {
+        const gaps = ys.slice(1).map((o, i) => o.y - ys[i].y), med = [...gaps].sort((a, b) => a - b)[Math.floor(gaps.length / 2)] || 30;
+        const blocks = [[ys[0]]]; ys.slice(1).forEach((o, i) => { if (gaps[i] > Math.max(120, med * 4)) blocks.push([o]); else blocks.at(-1).push(o); });
+        if (blocks.length > 1) { const strong = (o) => !!(o.r.ai || o.r.learned) || o.r.conf >= 50, faint = (b) => b.reduce((t, o) => t + o.r.conf, 0) / b.length < 35;
+          // the list starts at the top: the first cluster with two clearly read lines; a faint cluster away from it is dropped
+          const main = blocks.find((b) => b.filter((o) => strong(o) || o.r.conf >= 40).length >= 2);
+          const drop = new Set(main ? blocks.filter((b) => b !== main && !b.some(strong) && faint(b)).flat().map((o) => o.r) : []);
+          if (drop.size) page.rows = page.rows.filter((r) => !drop.has(r)); } } }
     // where the item lines carry numbers, a line with no number and only a loose match is a heading or a smudge
     if (!MONEY.has(kind) && page.rows.filter((r) => r.hasNum).length >= 2) page.rows = page.rows.filter((r) => r.hasNum || r.learned || r.score >= 0.6);
     if (!MONEY.has(kind)) assignPage(page.rows, groups, best);

@@ -121,6 +121,11 @@ scripts/mvptest/harness/run.sh
 4. **Sample sheet not recognised?** Debug `kwPen._letters(kwPen._ink(img, 1600))`:
    - Rows of tiny boxes = broken strokes.
    - A row far above or below = cable, cloth or logo (the on-paper ring test, block gap `H * 3.5`).
+   - A separate **cluster** of rows far from the list (gap > max(120, 4 × median row gap), y on the 0–1000 scale): shadow,
+     page edge or the shirt under the notebook. `buildRows` keeps the topmost cluster with ≥ 2 rows of conf ≥ 40 as the
+     list and drops another cluster only if none of its rows is clear (conf ≥ 50, KELSON AI or learned) and its mean conf
+     is < 35. Tested on two real pages × (text reader / + handwriting reader) × (GS1 / store list): junk rows 12 → 2,
+     no correct row lost; KELSON AI path unchanged.
    - A row short by 1–2 = letters written touching (pair splitting: `halves()`, the "stands alone between big gaps" rule).
 
 ## Rules when improving it

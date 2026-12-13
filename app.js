@@ -289,7 +289,7 @@
     clearTimeout(loopT);
     loopT = setTimeout(async () => {
       if (!running) return;
-      if (!paused && !busy && !logbook && !document.hidden && video.videoWidth && Date.now() > holdUntil) {
+      if (!paused && !busy && !document.hidden && video.videoWidth && Date.now() > holdUntil) {
         busy = true;
         try {
           let hit = null;
@@ -371,8 +371,8 @@
   }
 
   // ---------- GROCERY MODE ----------
-  const startMode = params.get("mode") === "logbook" ? "logbook" : store.get("kwscan-mode", "grocery"); // KELSON's Logbook page opens it with ?mode=logbook
-  let grocery = startMode !== "camera" && startMode !== "logbook", qrDetour = false; // qrDetour: switched to the camera only for a QR code
+  const startMode = store.get("kwscan-mode", "grocery") === "camera" ? "camera" : "grocery";
+  let grocery = startMode !== "camera", qrDetour = false; // qrDetour: switched to the camera only for a QR code
   const names = new Map(), photos = new Map(); // code → product name / real photo (open product databases, any country), looked up once
   const PRODUCT_DBS = [["https://world.openfoodfacts.org", "Open Food Facts"], ["https://world.openbeautyfacts.org", "Open Beauty Facts"], ["https://world.openproductsfacts.org", "Open Products Facts"]];
   const PHOTO_API = window.__kwPhotoApi || {}; // tests swap the network
@@ -409,15 +409,13 @@
     if (names.get(code) && $("popCode").textContent === code) $("popName").textContent = names.get(code);
     const im = $("popImg"); if (!im) return; const u = photos.get(code); im.hidden = !u; if (u) im.src = u; $("popInit").hidden = !!u;
   }
-  let logbook = false; // Logbook mode: photo of a handwritten page (logbook.js); barcode reading pauses
   function setMode(m, quiet) {
-    logbook = m === "logbook"; grocery = m === "grocery" || (m !== "camera" && m !== "logbook");
-    store.set("kwscan-mode", logbook ? "logbook" : grocery ? "grocery" : "camera");
-    document.body.classList.toggle("grocery", grocery); document.body.classList.toggle("logbook", logbook); document.body.classList.remove("peek"); $("hudPeek").setAttribute("aria-pressed", "false");
-    $("modeGrocery").setAttribute("aria-selected", String(grocery)); $("modeCamera").setAttribute("aria-selected", String(!grocery && !logbook)); $("modeLogbook")?.setAttribute("aria-selected", String(logbook));
+    grocery = m !== "camera";
+    store.set("kwscan-mode", grocery ? "grocery" : "camera");
+    document.body.classList.toggle("grocery", grocery); document.body.classList.remove("peek"); $("hudPeek").setAttribute("aria-pressed", "false");
+    $("modeGrocery").setAttribute("aria-selected", String(grocery)); $("modeCamera").setAttribute("aria-selected", String(!grocery));
     renderHud(); renderBatch();
-    window.__kwLogbook?.shown(logbook);
-    if (!quiet) toast(logbook ? "Logbook: take a photo of the page" : grocery ? "Barcode: no camera picture — point and it counts" : "QR Camera: camera picture on screen");
+    if (!quiet) toast(grocery ? "Barcode: no camera picture — point and it counts" : "QR Camera: camera picture on screen");
   }
   /** Loud two-tone chirp (louder than the normal beep). */
   function chirp() {
@@ -674,8 +672,7 @@
   $("hudPeek").onclick = () => { const on = !document.body.classList.contains("peek"); document.body.classList.toggle("peek", on); $("hudPeek").setAttribute("aria-pressed", String(on)); $("hudPeek").textContent = on ? "👁 Hide camera" : "👁 Show camera"; };
   $("hudUndo").onclick = undoLast;
   $("hudClear").onclick = () => { if (!batchCodes.length) return; batchCodes = []; renderHud(); renderBatch(); toast("New count"); };
-  $("modeLogbook").onclick = () => setMode("logbook");
-  setMode(startMode === "logbook" ? "logbook" : grocery ? "grocery" : "camera", true);
+  setMode(grocery ? "grocery" : "camera", true);
 
   window.__kwscanApi = { get video() { return video; }, get track() { return track; }, get caps() { return caps; }, KW, KW_MODE, RETURN, get opener() { return opener; }, toast, store, beep, chirp, setMode };
   window.__kwscan = { history, startCamera, stopCamera, found, get detector() { return !!detector; } }; // for tests

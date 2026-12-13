@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
   const d = await ctx.newPage(); d.on('pageerror', (e) => errors.push(e.message)); d.setDefaultTimeout(8000);
   await d.goto('http://localhost:8765/phone-test.html#home'); await d.waitForSelector('nav.apps');
   const tiles = (await d.locator('nav.apps > *').allInnerTexts()).map((t) => t.replace(/\d+\n?/g, '').trim());
-  check('most-used first: Stock in, Low stock, Logbook photo, Cash ledger', tiles.slice(0, 4).join('|') === 'Stock in|Low stock|Logbook photo|Cash ledger', tiles.join('|'));
+  check('most-used first: Stock in, Low stock, Cash ledger (Logbook photo moved to Sell 📒 and Stock-in)', tiles.slice(0, 3).join('|') === 'Stock in|Low stock|Cash ledger' && !tiles.includes('Logbook photo'), tiles.join('|'));
   const dup = ['Sell (POS)', 'Products', 'Credit', 'Reports', 'Branches', 'Add product'].filter((x) => tiles.includes(x));
   check('no tiles that repeat the bottom bar', !dup.length, dup.join(','));
   check('no Quick-add circle', (await d.locator('.fab').count()) === 0);

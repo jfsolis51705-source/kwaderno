@@ -55,12 +55,14 @@ public class KelsonAI {
     long ram() { ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo(); ((ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(m); return m.totalMem; }
     boolean capable() { return arm64() && dotprod() && ram() >= MIN_RAM; }
     boolean canTry() { return arm64() && dotprod() && ram() >= MIN_TRY; } // runs, but may be slow; low-memory phones
+    /** the "with KELSON AI" APK carries the model files inside it (assets/ai-model/<file>-NNN.kai pieces): copied out once, no download */
+    boolean bundled() { try { String[] a = ctx.getAssets().list("ai-model"); return a != null && a.length > 0; } catch (Exception e) { return false; } }
     boolean haveFiles() { for (String[] f : FILES) { File x = new File(dir, f[0]); if (!x.exists() || x.length() != Long.parseLong(f[1])) return false; } return new File(dir, "ok").exists(); }
     long need() { long n = 0; for (String[] f : FILES) n += Long.parseLong(f[1]); return n; }
 
     @JavascriptInterface public String status() {
         try { JSONObject o = new JSONObject();
-            o.put("capable", capable()); o.put("canTry", canTry()); o.put("arm64", arm64()); o.put("dotprod", dotprod()); o.put("ramGB", Math.round(ram() / 1e8) / 10.0);
+            o.put("capable", capable()); o.put("canTry", canTry()); o.put("bundled", bundled()); o.put("arm64", arm64()); o.put("dotprod", dotprod()); o.put("ramGB", Math.round(ram() / 1e8) / 10.0);
             o.put("state", state); o.put("got", got); o.put("total", total > 0 ? total : need()); o.put("size", need()); o.put("err", err);
             o.put("free", dir.getUsableSpace()); o.put("metered", metered()); o.put("loaded", loaded);
             return o.toString(); } catch (Exception e) { return "{}"; } }
@@ -70,13 +72,14 @@ public class KelsonAI {
     @JavascriptInterface public String download(final boolean allowData) {
         if (!canTry()) return "not-capable";
         if ("downloading".equals(state) || "ready".equals(state)) return state;
-        if (metered() && !allowData) return "metered";
+        final boolean inApp = bundled();
+        if (metered() && !allowData && !inApp) return "metered";
         long have = 0; for (String[] f : FILES) { File p = new File(dir, f[0] + ".part"), x = new File(dir, f[0]); have += x.exists() ? x.length() : p.exists() ? p.length() : 0; }
         if (dir.getUsableSpace() < need() - have + (300L << 20)) return "no-space";
         cancelDl = false; state = "downloading"; err = ""; total = need();
         new Thread(new Runnable() { public void run() {
             try { got = 0;
-                for (String[] f : FILES) fetch(f[0], Long.parseLong(f[1]), f[2]);
+                for (String[] f : FILES) { if (inApp) unpack(f[0], Long.parseLong(f[1]), f[2]); else fetch(f[0], Long.parseLong(f[1]), f[2]); }
                 new FileOutputStream(new File(dir, "ok")).close(); state = "ready"; ev("ready", "", "");
             } catch (Exception e) { state = "none"; err = cancelDl ? "cancelled" : String.valueOf(e.getMessage()); ev("dlerror", "", err); }
         } }).start();
@@ -101,6 +104,21 @@ public class KelsonAI {
             } catch (Exception e) { if (cancelDl || tries >= 5) throw e; Thread.sleep(3000L * (tries + 1)); }
         }
         if (part.length() != size || !sha.equals(sha256(part))) { part.delete(); throw new Exception("file check failed, please try again"); }
+        if (!part.renameTo(out)) throw new Exception("could not save");
+        got += size;
+    }
+    /** copy one model file out of the APK's pieces, checking its SHA-256 on the way */
+    void unpack(String name, long size, String sha) throws Exception {
+        File out = new File(dir, name), part = new File(dir, name + ".part");
+        if (out.exists() && out.length() == size) { got += size; return; }
+        MessageDigest d = MessageDigest.getInstance("SHA-256"); long n0 = 0, last = 0; byte[] b = new byte[1 << 16];
+        try (OutputStream w = new FileOutputStream(part)) {
+            for (int i = 0; ; i++) { InputStream in;
+                try { in = ctx.getAssets().open(String.format("ai-model/%s-%03d.kai", name, i)); } catch (java.io.FileNotFoundException e) { break; }
+                try { int n; while ((n = in.read(b)) > 0) { if (cancelDl) throw new Exception("cancelled"); w.write(b, 0, n); d.update(b, 0, n); n0 += n;
+                    long now = System.currentTimeMillis(); if (now - last > 700) { last = now; ev("progress", "", (got + n0) + "/" + total); } } } finally { in.close(); } } }
+        StringBuilder h = new StringBuilder(); for (byte x : d.digest()) h.append(String.format("%02x", x));
+        if (n0 != size || !sha.equals(h.toString())) { part.delete(); throw new Exception("file check failed, please reinstall"); }
         if (!part.renameTo(out)) throw new Exception("could not save");
         got += size;
     }

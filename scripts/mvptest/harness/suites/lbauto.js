@@ -26,6 +26,12 @@ const { chromium } = require('playwright'); const path = require('path');
   T(await p.isVisible('#lbAiSetup'), '1: one-time setup shown');
   T(await p.evaluate(() => window.__dl.length >= 1 && window.__dl.every((x) => x === false)), '1: download started by itself, Wi-Fi only', await p.evaluate(() => JSON.stringify(window.__dl)));
   await p.close();
+  // 1a. it starts right after the app opens, on the Home screen too
+
+  p = await page({ phone: { capable: true, state: 'none', ram: 8 } }); await p.evaluate(() => { location.hash = '#home'; window.__dl = []; }); await p.waitForTimeout(500);
+  await p.reload(); await p.waitForTimeout(6500);
+  T(await p.evaluate(() => window.__dl.length >= 1 && location.hash === '#home'), '1a: download starts by itself from Home after opening', await p.evaluate(() => JSON.stringify(window.__dl) + location.hash));
+  await p.close();
   // 1b. the owner paused or removed it: no download by itself
   p = await page({ phone: { capable: true, state: 'none', ram: 8 }, auto: 'off' });
   T(await p.evaluate(() => window.__dl.length === 0), '1b: paused by the owner: no download by itself');

@@ -7,11 +7,14 @@ Writes:
   kelson-terminal-kit.zip              the kit (terminal page + start scripts + icon + licenses)
   Install KELSON Super Admin.bat       Windows: double-click; installs to %LOCALAPPDATA%\\KELSON\\terminal\\app,
                                        adds Desktop + Start menu shortcuts (and an Uninstall entry), then starts it
+  KELSON-Super-Admin-Setup.exe         Windows setup wizard (NSIS, needs `makensis`; built from installer.nsi): per-user,
+                                       Desktop + Start menu icons, listed in Settings > Apps with its uninstaller
   install-kelson-terminal.sh           Mac/Linux: `sh install-kelson-terminal.sh`; installs to ~/.kelson-terminal/app,
                                        adds a desktop launcher, then starts it
 Each installer carries the kit inside it (base64), so it needs no other download to install. The first start then
 downloads llama.cpp and Gemma 4 once (SHA-256 checked) as start.sh / start-windows.ps1 describe.
 """
+import shutil, subprocess
 import base64, io, os, sys, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -123,6 +126,9 @@ exec sh "$APP/start.sh"
 '''
 
 
+VER = "1.0.0"  # Windows setup version (Settings > Apps)
+
+
 def main(out):
     os.makedirs(out, exist_ok=True)
     z = kit_zip()
@@ -134,6 +140,13 @@ def main(out):
     open(os.path.join(out, "Install KELSON Super Admin.bat"), "wb").write(bat.encode("utf-8"))
     sh = SH + "exit 0\n#KITZIP:\n" + lines + "\n"
     p = os.path.join(out, "install-kelson-terminal.sh"); open(p, "w").write(sh); os.chmod(p, 0o755)
+    exe = os.path.join(out, "KELSON-Super-Admin-Setup.exe")
+    if shutil.which("makensis"):
+        here = os.path.dirname(os.path.abspath(__file__))
+        subprocess.run(["makensis", "-V2", "-DSRC=" + here, "-DOUT=" + os.path.abspath(exe), "-DVER=" + VER,
+                        os.path.join(here, "installer.nsi")], check=True)
+    else:
+        print("makensis (NSIS) not found: skipped the Windows setup .exe")
     print("built", out, len(z), "byte kit")
 
 

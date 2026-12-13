@@ -22,7 +22,8 @@
 - `scripts/scanner/`: scanner tools (`sync.py`, `make-sheets.py`, `sheettest.js`, `pagetest.js`, `aipagetest.js`).
 - `scripts/mvptest/harness/`: daily headless test suites for the app.
 - `admin-terminal/`: the Super Admin desktop terminal and its Gemma 4 desktop kit (start scripts);
-  `make-installers.py <out>` builds the one-file installers (Windows .bat, Mac/Linux .sh) for gh-pages `/admin/`.
+  `make-installers.py <out>` builds the installers for gh-pages `/admin/`: the Windows setup wizard
+  `KELSON-Super-Admin-Setup.exe` (NSIS, `installer.nsi`), a Windows .bat and a Mac/Linux .sh.
 - `.claude/skills/kelson-scanner/SKILL.md`: **read it before touching the scanner.** It has the full pipeline,
   the thresholds and how to debug.
 

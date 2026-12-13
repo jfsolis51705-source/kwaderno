@@ -34590,7 +34590,9 @@ var CONCRETE_DTYPES = Object.keys(DEFAULT_DTYPE_SUFFIX_MAPPING);
 // src/lib/notes/reader-protocol.ts
 var NOTE_PROMPT = [
   "This is a photo of a handwritten notebook page. It may be in English, Filipino (Tagalog), or a mix (Taglish).",
-  "Transcribe the whole page exactly as written, from top to bottom, as one continuous block of plain text.",
+  "Transcribe only the handwriting on the paper page, from top to bottom, as one continuous block of plain text.",
+  "Ignore anything that is not handwriting on the page: computer screens, printed headers, logos, the notebook's printed lines, hands and background.",
+  "Write single letters and numbers exactly as they appear, even if they are not words, and keep them in their rows.",
   "Keep the writer's own words, spelling, numbers and line breaks. Do not translate, correct, summarize, add headings, split it into sections or fields, or use Markdown.",
   "If a word cannot be read, write [?] in its place. Output only the transcription."
 ].join(" ");

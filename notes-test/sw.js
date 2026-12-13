@@ -1,5 +1,5 @@
 // Keeps this test page working offline. The model itself is cached separately by the reader.
-const C = "kw-notes-test-v1";
+const C = "kw-notes-test-v2";
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(C).then((c) => c.addAll(["./", "./index.html", "./main.js", "./worker.js"]))); });
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", (e) => {

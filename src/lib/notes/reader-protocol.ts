@@ -1,0 +1,20 @@
+/** Messages between the note scanner page and the handwriting worker. */
+export type ReaderIn =
+  | { type: "load" }
+  | { type: "read"; id: string; image: { data: Uint8ClampedArray; width: number; height: number } }
+  | { type: "stop" };
+
+export type ReaderOut =
+  | { type: "progress"; loaded: number; total: number }
+  | { type: "ready" }
+  | { type: "partial"; id: string; text: string }
+  | { type: "done"; id: string; text: string; ms: number; budget: number }
+  | { type: "error"; id?: string; message: string };
+
+/** One full page as one block of text: no sections, no fields, no summary. */
+export const NOTE_PROMPT = [
+  "This is a photo of a handwritten notebook page. It may be in English, Filipino (Tagalog), or a mix (Taglish).",
+  "Transcribe the whole page exactly as written, from top to bottom, as one continuous block of plain text.",
+  "Keep the writer's own words, spelling, numbers and line breaks. Do not translate, correct, summarize, add headings, split it into sections or fields, or use Markdown.",
+  "If a word cannot be read, write [?] in its place. Output only the transcription.",
+].join(" ");

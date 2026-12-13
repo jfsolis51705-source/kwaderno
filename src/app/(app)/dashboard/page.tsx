@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Boxes, HandCoins, PackagePlus, ReceiptText, ScanLine, ShoppingCart, UserPlus, Wallet, Receipt, Barcode, Plus } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, Boxes, HandCoins, PackagePlus, ReceiptText, ScanLine, ShoppingCart, UserPlus, Wallet, Receipt, Barcode, Plus, NotebookPen } from "lucide-react";
 import { DashboardMetricCard } from "@/components/app/dashboard-metric-card";
 import { EmptyState } from "@/components/app/states";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +18,7 @@ export const metadata: Metadata = { title: "Dashboard" };
 const QUICK = [
   { href: "/scan", label: "Scan barcode", icon: Barcode },
   { href: "/receipts", label: "Scan receipt", icon: ReceiptText },
+  { href: "/notes", label: "Scan notes", icon: NotebookPen },
   { href: "/products/new", label: "Add product", icon: Plus },
   { href: "/stock-in", label: "Stock-in", icon: PackagePlus },
   { href: "/sell", label: "Record sale", icon: ShoppingCart },

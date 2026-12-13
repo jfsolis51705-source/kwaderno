@@ -13,7 +13,9 @@ self.addEventListener("install", (e) => {
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+    // Only clear our own old shell caches. The offline handwriting reader keeps its ~3 GB model in
+    // the "transformers-cache" cache; deleting it would force a fresh download after every app update.
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith("kw-") && k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
   );
 });
 

@@ -18,7 +18,7 @@ const { chromium } = require('playwright');
   T(await vis(p, '#lbInApp'), 'phone app: take/choose photo here is the main action'); T(!(await vis(p, '#lbScanner')), 'phone app: scanner website link hidden');
   T(await vis(p, '#rtGet'), 'phone app: KELSON AI download offered on the scan screen');
   T(!/gemma|google|claude|anthropic/i.test(await p.textContent('#readerTip')), 'tip names no AI vendor/model');
-  await p.click('#rtGet'); T(await p.evaluate(() => window.__dl === 1), 'download starts'); await ctx.close();
+  const before = await p.evaluate(() => window.__dl); await p.click('#rtGet'); T(await p.evaluate((n) => window.__dl === n + 1, before), 'download starts on the button (the app may also have started it by itself on Wi-Fi)'); await ctx.close();
   [ctx, p] = await open('downloading'); T(await vis(p, '#rtDl'), 'downloading: progress shown'); await ctx.close();
   [ctx, p] = await open('ready'); T(await vis(p, '#rtReady') && !(await p.$('#rtGet')), 'ready: says KELSON AI reads, no download button'); await ctx.close();
   [ctx, p] = await open('weak'); T(!(await p.$('#rtGet')) && await vis(p, '#rtGuide'), 'phone too small: no download, guide still shown'); await ctx.close();

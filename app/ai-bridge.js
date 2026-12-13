@@ -16,7 +16,8 @@
     for (const f of subs) { try { f(type, data); } catch { /* page */ } }
   };
   window.kwAI = {
-    status, ready: () => status().state === "ready", capable: () => !!status().capable,
+    status, ready: () => status().state === "ready", capable: () => { const s = status(); return !!(s.capable || s.canTry); }, // canTry: a 4 GB phone, slower
+    retry: () => N.retry?.(),
     download: (allowData) => N.download(!!allowData), cancel: () => N.cancel(), remove: () => N.remove(),
     on: (f) => { subs.add(f); return () => subs.delete(f); },
     /** {system, user, image (data: URL or ""), max, onText, onLoading, timeout} → the answer text */

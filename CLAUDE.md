@@ -79,6 +79,15 @@
   Admin → AI data → "KELSON AI learning" (Share / Don't share / Remove); shared items go to `network/learned`, which every
   store's KELSON AI reads (kept offline). "Download for the site" exports them for `data/learnpack` (phones without an
   account). Nothing reaches other stores without the Super Admin's approval. Test: `learnshare.js`.
+- **Handwriting study (owner's request, 2026-12-13):** `scripts/handwriting/` is new code (not the removed logbook reader). It
+  draws made-up store notes in 100 styles: 20 OFL handwriting fonts, downloaded at run time from github.com/google/fonts, × 5 mess
+  levels (`make_samples.py`). It reads them with the app's own Tesseract steps (`read_tesseract.js`) and, for comparison only, with
+  PP-OCR (`read_ppocr.py`, RapidOCR, Apache-2.0), scores them (`score.py`), and writes the results into the learning pack:
+  `hand` (note words, mix-ups, study numbers) and `tips.text` (`build_pack.py`, raises `v`). Text Scan's basic reader runs
+  `handFix`: look-alike letters in numbers, words one letter off a store word, store words run together. Names after
+  Aling/Pak/Mbak… are left alone, and every change is listed with Undo. The phone's KELSON AI gets `learnHints("text")`. The
+  Super Admin sees it in Admin → AI data → "KELSON AI learning" → Handwriting study. Samples stay outside the repo, and the
+  public pack names no AI vendor. Test: `handwrite.js`.
 - **Nothing is saved without the person's check.** Receipt lines go to stock-in to check, a bill goes to the bill form,
   Text Scan only shows text to copy.
 - Change a matching threshold only with a before/after test run, and report the numbers.
@@ -87,7 +96,7 @@
 ## Testing
 
 - App: `scripts/mvptest/harness/run.sh` (one line per suite: pass, fail, error or timeout). Scanner suites:
-  `scanhub.js`, `rcptnew.js`, `billscan.js` (company, account no., amount, due date), `scanai.js`. Set `READERS=<gh-pages app/>`
+  `scanhub.js`, `rcptnew.js`, `billscan.js` (company, account no., amount, due date), `handwrite.js` (handwriting fixer + study card), `scanai.js`. Set `READERS=<gh-pages app/>`
   so the reader suites read offline. Next.js:
   `npm test`, `npm run lint`, `npm run typecheck`.
 - Real photos used for testing stay in a private folder outside the repo.

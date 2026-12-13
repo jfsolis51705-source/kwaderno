@@ -54,7 +54,7 @@ im.save('rcpt-ai.png')`]);
     return j0(pr, o); }; }, pick);
   await p.goto('http://localhost:8765/phone-test.html#home-logbook'); await p.waitForTimeout(800);
   await p.locator('summary', { hasText: 'Or read it here in the app' }).click(); await p.waitForTimeout(300);
-  const [fc3] = await Promise.all([p.waitForEvent('filechooser'), p.locator('button:visible', { hasText: /Choose|Pumili|gallery/i }).first().click()]); await fc3.setFiles('rcpt-ai.png');
+  const [fc3] = await Promise.all([p.waitForEvent('filechooser'), p.locator('details button:visible', { hasText: /Choose|Pumili|gallery/i }).first().click()]); await fc3.setFiles('rcpt-ai.png');
   await p.waitForSelector('#lbAiNote', { timeout: 30000 });
   const lbAsk = await p.evaluate(() => window.__asked.at(-1).pr);
   T(/never copy a person's name/.test(lbAsk) && /1 vs 7/.test(lbAsk), 'logbook: KELSON AI is told to skip customer names and check look-alike digits');

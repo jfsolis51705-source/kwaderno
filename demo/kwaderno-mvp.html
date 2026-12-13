@@ -3726,6 +3726,64 @@ ${catalog}`;
     }
     render();
   }
+  // Read the whole page as one text: the photo and what it reads. Edit, copy, or turn it into sales / stock-in.
+  const FULL_PROMPT = `The photo shows a handwritten notebook page from a Philippine sari-sari store, in English, Filipino (Tagalog) or Taglish.
+Transcribe ONLY the handwriting on the paper, from top to bottom, as one block of plain text.
+- Ignore anything that is not handwriting on the page: computer screens, printed headers, logos, the notebook's printed lines, hands, table, background.
+- Keep each handwritten line on its own line. If a number or quantity is written far to the right of a line, keep it on that same line after the text, separated by spaces.
+- Fix obvious misspellings of everyday words and product or brand names (e.g. "Styl" -> "Style", "Curned Beet" -> "Corned Beef"), but NEVER change any number, quantity, weight or price.
+- Single letters or numbers that are not words: write them exactly as they appear, in their rows.
+- Write [?] for a word you cannot read. Do not translate, summarize, add headings, or split the page into sections or fields. No Markdown.
+Return JSON: {"text": string}`;
+  async function readFullPage(file) {
+    if (!file) return;
+    Object.assign(lb, { stage: "fullreading", full: "", fullBy: "", err: "", errDetail: "", t0: Date.now() });
+    try { const small = document.createElement("canvas"), bmp = await createImageBitmap(file), k = Math.min(1, 1100 / Math.max(bmp.width, bmp.height));
+      small.width = Math.round(bmp.width * k); small.height = Math.round(bmp.height * k); small.getContext("2d").drawImage(bmp, 0, 0, small.width, small.height); lb.preview = small.toDataURL("image/jpeg", 0.8); } catch { lb.preview = ""; }
+    render();
+    try {
+      if ((await scanAiReady()) && (await scanAiAsk())) {
+        try { const r = await askClaudeJson(FULL_PROMPT, [file]); const t = String(r?.text || "").trim();
+          if (lb.stage !== "fullreading") return;
+          if (t) { Object.assign(lb, { stage: "fulltext", full: t, fullBy: "ai", ms: Date.now() - lb.t0 }); render(); return; }
+        } catch (e) { lb.err = claudeError(e); }
+      }
+      // offline: KELSON AI on this phone (Android app, when downloaded) reads it like a person; else the phone's usual reader
+      if (window.kwAI?.ready?.()) { try { const img = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(file); });
+          const t = String(await window.kwAI.ask({ user: FULL_PROMPT.replace(/Return JSON:[^\n]*$/, "Answer with the text only."), image: img, max: 700, timeout: 240000 }) || "").replace(/^```\w*\n?|```$/g, "").trim();
+          if (lb.stage !== "fullreading") return;
+          if (t && !/^NONE$/i.test(t)) { Object.assign(lb, { stage: "fulltext", full: t, fullBy: "phoneai", ms: Date.now() - lb.t0 }); render(); return; } } catch { /* the usual reader below */ } }
+      const w = await loadOcr(); const { data } = await withTimeout(w.recognize(await prepImage(file, false)), window.__OCR_TIMEOUT || 90000);
+      if (lb.stage !== "fullreading") return;
+      Object.assign(lb, { stage: "fulltext", full: String(data?.text || "").replace(/\n{3,}/g, "\n\n").trim(), fullBy: "phone", ms: Date.now() - lb.t0 });
+    } catch (e) {
+      if (lb.stage !== "fullreading") return;
+      Object.assign(lb, { stage: "fulltext", full: "", fullBy: "" });
+      lb.err = L("Hindi nabasa ang pahina. I-type ang sulat habang tinitingnan ang litrato, o subukan muli.", "The page couldn't be read. Type it while looking at the photo, or try again.");
+      lb.errDetail = String(e?.message || e || "").slice(0, 80);
+    }
+    render();
+  }
+  function viewFullPage(head) {
+    if (lb.stage === "fullreading") return h("div", { class: "view" }, head, h("div", { class: "card grid", style: "text-align:center" },
+      lb.preview ? h("img", { src: lb.preview, alt: "", style: "width:100%;max-height:300px;object-fit:contain;border-radius:12px" }) : null,
+      h("div", { style: "font-weight:700", text: L("Binabasa ang buong pahina…", "Reading the whole page…") }),
+      h("button", { class: "btn", onclick: () => { Object.assign(lb, { stage: "fulltext", full: "", err: L("Kinansela.", "Cancelled.") }); render(); } }, L("Kanselahin", "Cancel"))));
+    const by = lb.fullBy === "ai" ? L("Binasa ng KELSON AI", "Read by KELSON AI") : lb.fullBy === "phoneai" ? L("Binasa ng KELSON AI sa phone (offline)", "Read by KELSON AI on this phone (offline)") : lb.fullBy === "phone" ? L("Binasa ng phone (offline) — suriing mabuti", "Read by the phone (offline) — check it carefully") : "";
+    return h("div", { class: "view" }, head,
+      lb.err ? h("div", { class: "note" }, lb.err, lb.errDetail ? h("div", { class: "small", style: "opacity:.75;margin-top:4px", text: lb.errDetail }) : null) : null,
+      lb.preview ? h("details", { class: "card", id: "lbFullPhoto", open: true }, h("summary", { style: "cursor:pointer;font-weight:600", text: L("Ang papel", "The paper") }), h("img", { src: lb.preview, alt: L("Litrato ng pahina", "Page photo"), style: "width:100%;max-height:45vh;object-fit:contain;background:#000;margin-top:8px;border-radius:10px;border:1px solid var(--line)" })) : null,
+      h("div", { class: "card grid" },
+        h("div", { class: "toolbar" }, h("h2", { text: L("Ang nabasa", "What it reads"), style: "margin-right:auto" }), by ? h("span", { class: "muted small", text: by + (lb.ms ? ` · ${(lb.ms / 1000).toFixed(1)} s` : "") }) : null),
+        h("p", { class: "muted small", style: "margin:0", text: L("Ang [?] ay salitang hindi mabasa. Puwede mong itama ang teksto.", "[?] marks a word that couldn't be read. You can edit the text.") }),
+        (() => { const t = h("textarea", { id: "lbFull", rows: 14, "aria-label": L("Teksto ng pahina", "Page text"), style: "width:100%;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:10px;border-radius:10px", oninput: (e) => { lb.full = e.target.value; } }); t.value = lb.full || ""; return t; })(),
+        h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" },
+          h("button", { class: "btn primary", id: "lbFullCopy", onclick: () => navigator.clipboard?.writeText(lb.full).then(() => toast(L("Nakopya", "Copied")), () => toast(L("Hindi makopya dito", "Couldn't copy here"))) }, L("Kopyahin", "Copy text")),
+          h("button", { class: "btn", id: "lbFullRows", onclick: () => { const rows = lb.full.split("\n").map((t) => t.trim()).filter(Boolean).map((t) => parseLogLine(t, lb.fullBy === "ai" || lb.fullBy === "phoneai" ? 92 : 60));
+            Object.assign(lb, { stage: "review", rows: rows.length ? rows : [{ raw: "", name: "", conf: 0, qty: 1, amount: null, auto: "", pid: "", score: 0 }], err: "", status: L("Mula sa buong pahina. Suriin ang produkto at dami.", "From the full page. Check each product and quantity.") }); render(); } },
+            lb.mode === "stockin" ? L("Gawing stock-in", "Turn into stock-in") : L("Gawing benta", "Turn into sales"))),
+        h("button", { class: "btn", onclick: () => { Object.assign(lb, { stage: "start", full: "", preview: "", err: "" }); render(); } }, L("Ibang litrato", "Another photo"))));
+  }
   async function saveLogbook(btn) {
     const rows = lb.rows.filter((r) => r.pid && !r.skip && Number(r.qty) > 0);
     if (!rows.length) return toast(L("Pumili ng produkto sa kahit isang linya", "Pick a product on at least one line"));
@@ -3828,6 +3886,8 @@ ${catalog}`;
     if (lb.stage === "start" && !ocrReady) loadOcr().then(() => { if (view === "home" && sub === "logbook" && lb.stage === "start") render(); }).catch(() => {}); // warm up the reader before the photo
     const head = h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: L("Litrato ng kwaderno", "Logbook photo"), style: "margin-top:8px" })));
     const pick = (camera) => h("button", { class: "btn " + (camera ? "primary big" : "big"), onclick: async () => readLogbook(await pickPhoto(camera)) }, camera ? camIcon() : null, camera ? L("Kunan ng litrato ang pahina", "Take a photo of the page") : L("Pumili ng litrato", "Choose a photo"));
+    if (lb.stage === "fullreading" || lb.stage === "fulltext") return viewFullPage(head);
+    const fullPick = (camera) => h("button", { class: "btn " + (camera ? "primary" : ""), onclick: async () => readFullPage(await pickPhoto(camera)) }, camera ? camIcon() : null, camera ? L("Kunan ang pahina", "Take photo") : L("Pumili ng litrato", "Choose photo"));
     if (lb.stage === "reading") return h("div", { class: "view" }, head, h("div", { class: "card grid", style: "text-align:center" },
       lb.preview ? h("img", { src: lb.preview, alt: "", style: "width:100%;max-height:260px;object-fit:contain;border-radius:12px" }) : null,
       h("div", { id: "lbProg", style: "font-weight:700", text: L("Inihahanda ang litrato…", "Preparing the photo…") }),
@@ -3866,6 +3926,10 @@ ${catalog}`;
           h("button", { class: "btn", onclick: () => { Object.assign(lb, { stage: "start", rows: [], preview: "", err: "" }); render(); } }, L("Ibang litrato", "Another photo"))));
     }
     return h("div", { class: "view" }, head,
+      h("div", { class: "card grid", id: "lbFullCard" },
+        h("h2", { style: "margin:0", text: L("Basahin ang buong pahina", "Read the whole page") }),
+        h("p", { class: "muted small", style: "margin:0", text: L("Ang litrato at ang nabasa: lahat ng sulat bilang isang teksto. Itama, kopyahin, o gawing benta o stock-in.", "The photo and what it reads: all the writing as one text. Edit it, copy it, or turn it into sales or stock-in.") }),
+        h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" }, fullPick(true), fullPick(false))),
       h("div", { class: "card grid" },
         h("p", { style: "margin:0", text: L("Kunan ng litrato ang pahina ng kwaderno at gagawin itong benta o stock-in. Binabasa ito sa phone mo mismo; online lang kung naka-on ang KELSON AI online na pagbasa.", "Photograph a logbook page and turn it into sales or stock-in. It is read on your phone itself; online only if KELSON AI online reading is on.") }),
         h("div", { class: "methods", style: "grid-template-columns:1fr 1fr", role: "radiogroup", "aria-label": L("Uri ng pahina", "Page type") },

@@ -3437,9 +3437,9 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     return best && best.score >= 0.4 ? { p: best.p, score: best.score } : { p: null, score: best?.score || 0 };
   }
   // Clean the photo: grayscale, then local-contrast black & white (Bradley threshold) so pen strokes stand out from shadows and ruled lines.
-  async function prepImage(file, bw = true) {
+  async function prepImage(file, bw = true, max = DEV.photoMax) {
     const bmp = await createImageBitmap(file);
-    const k = Math.min(2, DEV.photoMax / Math.max(bmp.width, bmp.height)), W = Math.round(bmp.width * k), H = Math.round(bmp.height * k); // sharper reading on strong phones
+    const k = Math.min(2, max / Math.max(bmp.width, bmp.height)), W = Math.round(bmp.width * k), H = Math.round(bmp.height * k); // sharper reading on strong phones
     const c = document.createElement("canvas"); c.width = W; c.height = H;
     const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(bmp, 0, 0, W, H);
     const im = x.getImageData(0, 0, W, H), d = im.data, g = new Float32Array(W * H), I = new Float64Array((W + 1) * (H + 1));
@@ -3693,9 +3693,11 @@ Return JSON: {"text": string}`;
   // before the person checks it: stock-in lines (receipt), the bill form (bill), the text (text scan).
   const scanHub = { gallery: false, reading: "" };
   const BILL_PROMPT = `The photo is a bill for a small store: electricity, water, internet or phone, rent, or a supplier's bill or statement.
-Return ONLY JSON: {"biller": string|null, "amount": number|null, "due": "YYYY-MM-DD"|null, "category": "power"|"water"|"rent"|"load"|"transport"|"supplies"|"salary"|"other"}
-- biller: the company or person the bill is from (not the customer). amount: the total amount due now, a number only.
-- due: the due date. Never invent anything: use null when unreadable. Do not copy account numbers, the customer's name or address.`;
+Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": number|null, "due": "YYYY-MM-DD"|null, "category": "power"|"water"|"rent"|"load"|"transport"|"supplies"|"salary"|"other"}
+- biller: the company the bill is from, by its short everyday name (e.g. the logo or brand at the top), not the customer.
+- account: the customer's account number with that company (e.g. "Account No.", "CAN", "ID Pelanggan"), digits only. Not the invoice, meter or receipt number.
+- amount: the total amount due now ("Please Pay", "Total Amount Due"), a number only. due: the due date.
+- Never invent anything: use null when unreadable. Do not copy the customer's name or address.`;
   const BILL_CATS = [["power", /kuryente|electric|kwh|listrik|kilowatt/i], ["water", /tubig|water|m3|cu\.? ?m|air minum|pdam/i], ["load", /internet|wi-?fi|fiber|broadband|load|pulsa|telepon|telco|mobile/i], ["rent", /\b(upa|rent|rental|sewa|lease)\b/i]];
   const billCat = (t) => (BILL_CATS.find(([, re]) => re.test(t)) || ["other"])[0];
   const MONTHS = { jan: 1, feb: 2, peb: 2, mar: 3, apr: 4, abr: 4, may: 5, mei: 5, mayo: 5, jun: 6, hun: 6, jul: 7, hul: 7, aug: 8, ago: 8, agu: 8, agt: 8, sep: 9, set: 9, oct: 10, okt: 10, nov: 11, dec: 12, dis: 12, des: 12 };
@@ -3706,34 +3708,92 @@ Return ONLY JSON: {"biller": string|null, "amount": number|null, "due": "YYYY-MM
     m = t.match(/\b(\d{1,2})[\s-]+([a-z]{3,9})\.?,?[\s-]+(\d{4})/i); if (m && MONTHS[m[2].slice(0, 3).toLowerCase()]) return ok(+m[3], MONTHS[m[2].slice(0, 3).toLowerCase()], +m[1]);
     m = t.match(/\b(\d{1,2})[/.](\d{1,2})[/.](\d{2,4})\b/); if (!m) return null;
     const a = +m[1], b = +m[2], dmy = storeCountry() === "ID" || a > 12; return dmy ? ok(+m[3], b, a) : ok(+m[3], a, b); }
-  /** A bill's text (from the phone's usual reader) → {amount, due, category}. Only lines that say "amount due" / "due date". */
+  // Who sent the bill: well-known billers by name (power, water, internet and phone; PH and ID), then a company line
+  // ("... Electric Cooperative", "... Water District"), then the store's own saved bills (same account number).
+  const BILLERS = [
+    ["Meralco", "power", /meralco|manila\s*electric/i], ["Visayan Electric", "power", /visayan\s*electric|\bveco\b/i], ["Davao Light", "power", /davao\s*light/i],
+    ["Cotabato Light", "power", /cotabato\s*light/i], ["CEPALCO", "power", /cepalco|cagayan\s*electric/i], ["BENECO", "power", /beneco|benguet\s*electric/i],
+    ["Maynilad", "water", /maynilad/i], ["Manila Water", "water", /manila\s*water/i], ["PrimeWater", "water", /prime\s*water/i],
+    ["PLDT", "load", /\bpldt\b|philippine\s*long\s*distance/i], ["Globe", "load", /\bglobe\s*(telecom|at\s*home|business|postpaid)?\b/i], ["Smart", "load", /\bsmart\s*(communications|postpaid|bro)\b/i],
+    ["Converge", "load", /converge\s*(ict|fiber|fiberx)?/i], ["Sky", "load", /sky\s*(cable|fiber|broadband)/i], ["DITO", "load", /\bdito\s*(telecommunity)?\b/i],
+    ["PLN", "power", /\bpln\b|perusahaan\s*listrik/i], ["PDAM", "water", /\bpdam\b|perumda\s*air|air\s*minum/i], ["IndiHome", "load", /indi\s*home|telkom\s*indonesia/i],
+    ["Biznet", "load", /biznet/i], ["First Media", "load", /first\s*media/i], ["MyRepublic", "load", /my\s*republic/i]];
+  const COMPANY_RE = /((?:[A-Za-z][A-Za-z.&'-]* ){1,3}(?:electric (?:company|cooperative|coop|corp(?:oration)?|inc|service)|water (?:district|services|company|corp(?:oration)?|inc)|telecom(?:munications)? (?:company|corp(?:oration)?|inc)|cable (?:tv|inc|corp(?:oration)?)))\b/i;
+  const titleCase = (s) => s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  function billerIn(text) {
+    for (const [name, cat, re] of BILLERS) if (re.test(text)) return { name, cat };
+    const m = String(text).match(COMPANY_RE); return m ? { name: titleCase(m[1].replace(/\s+/g, " ").trim()).slice(0, 60), cat: null } : null;
+  }
+  // fuzzy words: the phone's reader often misreads a letter ("Plasse Pay", "Amourt Due"), so each label allows small slips
+  const AMT_RE = /(p\s?[l1i]\s?[ea]{1,2}\s?[s5]{1,2}\s?e?\s*pa[yv]|total\s*a\w{3,6}\s*du[ea]|amo?u\w{1,3}\s*du[ea]|total\s*du[ea]|amount\s*payable|total\s*(current\s*)?charges?\s*du[ea]|total\s*tagihan|jumlah\s*tagihan|total\s*bayar|halagang\s*babayaran|tagihan\s*bulan\s*ini)/i;
+  const DUE_RE = /(du[ea]\s*da[tf]e|d[uv]e\s*on|pay\s*(on\s*or\s*)?before|jatuh\s*tempo|batas\s*(waktu\s*)?(pembayaran|bayar)|bayar\s*sebelum|\bdue\b)/i;
+  const NOTDUE_RE = /(billing\s*period|bill\s*date|period|reading|meter|issued|statement\s*date|from\b|\bto\b|tanggal\s*cetak|periode|pemakaian)/i;
+  const ACCT_RE = /(account\s*n(o|um)|account\s*number|acc(oun)?t\.?\s*#|\(?\bCAN\b|customer\s*(no|number|id)|contract\s*account|service\s*(id|no|number)|\bSIN\b|id\s*pelanggan|no\.?\s*pelanggan|nomor\s*pelanggan|\bidpel\b|reference\s*no)/i;
+  const BILL_MONEY = /(?:^|[^\d])(\d{1,3}(?:[.,]\d{3})+[.,]\d{2}|\d{1,6}[.,]\d{2})(?!\d)/g;
+  function datesIn(t) { // every date in a line (dateIn finds the first; cut it away and look again)
+    const out = []; let s = String(t);
+    for (let k = 0; k < 4; k++) { const d = dateIn(s); if (!d) break; out.push(d);
+      const m = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})|\b[a-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\b\d{1,2}[\s-]+[a-z]{3,9}\.?,?[\s-]+\d{4}|\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b/i); if (!m) break; s = s.slice(m.index + m[0].length); }
+    return out; }
+  /** A bill's text (from the phone's usual reader) → {biller, account, amount, due, category}. Every field is voted on:
+   *  a bill repeats the amount and the account number (top box, summary, payment slip), so the value seen most, next to
+   *  its label, wins over a misread copy. */
   function billFromText(text) {
-    const lines = String(text || "").split("\n").map((x) => x.trim()).filter(Boolean); let amount = null, due = null;
-    const AMT = /(total\s+amount\s+due|amount\s+due|total\s+due|amount\s+payable|please\s+pay|total\s+tagihan|jumlah\s+tagihan|total\s+bayar|halagang\s+babayaran)/i, DUE = /(due\s*date|pay\s*(on\s*or\s*)?before|jatuh\s*tempo|batas\s*(waktu\s*)?(pembayaran|bayar)|due\b)/i;
+    const lines = String(text || "").split("\n").map((x) => x.replace(/\s+$/, "")).filter((x) => x.trim()), vote = (m, k, w) => { if (k != null) m.set(k, (m.get(k) || 0) + w); };
+    // columns: the reader keeps wide gaps between columns, so a label counts only in its own column (and just above it)
+    const cols = (l) => [...String(l).matchAll(/\S+(?: {1,2}\S+)*/g)].map((m) => ({ s: m.index, t: m[0] }));
+    const above = (i, s) => { if (i < 1) return ""; let best = null; for (const c of cols(lines[i - 1])) if (!best || Math.abs(c.s - s) < Math.abs(best.s - s)) best = c; return best?.t || ""; };
+    const amts = new Map(), dues = new Map(), accts = new Map(), near = (i, re) => re.test(lines[i]) || (i > 0 && re.test(lines[i - 1])), near2 = (i, re) => i > 1 && re.test(lines[i - 2]);
+    const acctOf = (l) => (String(l).match(/(?<![\d.,])\d{3,}(?:[ -]\d{3,})*(?![\d.,])/g) || []).map((x) => x.replace(/[ -]/g, "")).filter((x) => x.length >= 6 && x.length <= 16 && !/^(19|20)\d{2}$/.test(x));
     lines.forEach((l, i) => {
-      if (amount == null && AMT.test(l)) { const mm = (l.match(MONEY_RE) || (lines[i + 1] || "").match(MONEY_RE) || []).map(money2).filter((v) => v > 0); if (mm.length) amount = mm[mm.length - 1]; }
-      if (!due && DUE.test(l)) due = dateIn(l) || dateIn(lines[i + 1] || ""); });
-    return { amount, due, category: billCat(text) };
+      for (const m of l.matchAll(BILL_MONEY)) { const raw = m[1], v = money2(raw); if (!(v > 0)) continue;
+        const w = near(i, AMT_RE) ? 3 : near2(i, AMT_RE) ? 2 : 1; vote(amts, v, w);
+        if (/^7\d{1,3}[.,]\d{3}[.,]\d{2}$/.test(raw)) vote(amts, money2(raw.slice(1)), w); } // "₱7,208.35" read as "77,208.35"
+      const lab = near(i, ACCT_RE); if (lab) for (const a of acctOf(ACCT_RE.test(l) ? l.slice(l.search(ACCT_RE)) : l)) vote(accts, a, 3);
+      for (const c of cols(l)) { const ds = datesIn(c.t); if (!ds.length) continue;
+        const up = above(i, c.s), due = DUE_RE.test(c.t) || DUE_RE.test(up), not = NOTDUE_RE.test(c.t) || (NOTDUE_RE.test(up) && !due), withAcct = acctOf(l).length > 0; // the due date usually sits beside the account number
+        for (const d of ds) vote(dues, d, (due ? 3 : 0) + (withAcct ? 2 : 0) - (not ? 3 : 0)); }
+    });
+    for (const [a] of accts) for (const l of lines) if (l.replace(/[ -]/g, "").includes(a)) vote(accts, a, 1); // seen again elsewhere on the bill
+    const best = (m, min) => { let k = null, s = min; for (const [kk, ss] of m) if (ss > s) { k = kk; s = ss; } return k; };
+    const amount = best(amts, 2), due = best(dues, 0), account = best(accts, 2), who = billerIn(text);
+    return { biller: who?.name || null, account, amount, due, category: who?.cat || billCat(text) };
+  }
+  const acctClean = (v) => { const d = String(v ?? "").replace(/[^\d]/g, ""); return d.length >= 6 && d.length <= 16 ? d : null; };
+  function tidyBill(r, text) { // one shape from every reader; a known biller gets its everyday name ("Manila Electric Company" → "Meralco")
+    const who = billerIn(String(r.biller || "") + "\n" + (text || "")) || (r.biller ? { name: String(r.biller), cat: null } : null);
+    return { ...r, biller: who?.name || null, account: acctClean(r.account), category: who?.cat || r.category };
   }
   async function readBillPhoto(file) {
     if (window.kwAI?.ready?.()) { // KELSON AI on this phone, offline
       try { const r = jsonIn(await window.kwAI.ask({ user: BILL_PROMPT, image: await fileUrl(file), max: 300, timeout: 180000 }));
-        if (r && (r.amount || r.due || r.biller)) return { ...r, by: "phoneai" }; } catch { /* the usual reader below */ } }
-    if ((await scanAiReady()) && (await scanAiAsk())) { try { const r = await askClaudeJson(BILL_PROMPT, [file]); if (r && (r.amount || r.due || r.biller)) return { ...r, by: "ai" }; } catch { /* the usual reader below */ } }
-    try { const w = await loadOcr(); const { data } = await withTimeout(w.recognize(await prepImage(file, false)), window.__OCR_TIMEOUT || 90000); return { ...billFromText(data.text), biller: null, by: "phone" }; }
-    catch { return { by: "none" }; }
+        if (r && (r.amount || r.due || r.biller)) return { ...tidyBill(r), by: "phoneai" }; } catch { /* the usual reader below */ } }
+    if (!window.kwAI?.ready?.() && (await scanAiReady()) && (await scanAiAsk())) { try { const r = await askClaudeJson(BILL_PROMPT, [file]); if (r && (r.amount || r.due || r.biller)) return { ...tidyBill(r), by: "ai" }; } catch { /* the usual reader below */ } }
+    try { // a bill is a full page in columns: read it sharper (2400 px) as columns first; a second, single-block pass only when something is missing
+      const w = await loadOcr(), img = await prepImage(file, false, Math.max(DEV.photoMax, 2400)), T = window.__OCR_TIMEOUT || 90000;
+      let text = "", r = null;
+      try { await w.setParameters({ tessedit_pageseg_mode: "3" }); text = (await withTimeout(w.recognize(img), T)).data.text; r = billFromText(text);
+        if (!r.amount || !r.due || !r.account) { await w.setParameters({ tessedit_pageseg_mode: "6" }); text += "\n" + (await withTimeout(w.recognize(img), T)).data.text; r = billFromText(text); } }
+      finally { await w.setParameters({ tessedit_pageseg_mode: "6" }).catch(() => {}); }
+      return { ...tidyBill(r, text), by: "phone" };
+    } catch { return { by: "none" }; }
   }
   async function scanBill(file) {
     scanHub.reading = "bill"; render();
     const r = await readBillPhoto(file); scanHub.reading = ""; render();
     const cats = new Set(EXP_CATS.map(([k]) => k)), cat = cats.has(r.category) && r.category !== "stock" ? r.category : "other";
     const amount = Number(r.amount) > 0 ? Number(r.amount) : null, due = /^\d{4}-\d{2}-\d{2}$/.test(r.due || "") ? r.due : null;
-    const name = String(r.biller || "").replace(/\s+/g, " ").trim().slice(0, 60) || (cat !== "other" ? expCat(cat) : "");
-    const got = [name && r.biller ? 1 : 0, amount ? 1 : 0, due ? 1 : 0].reduce((a, b) => a + b, 0);
+    const account = acctClean(r.account), mine = S.expenses.filter((b) => b.kind === "bill" && !b.deleted);
+    const same = (account && mine.find((b) => b.account === account)) || (r.biller && mine.find((b) => !b.account && b.name.toLowerCase() === String(r.biller).toLowerCase())) || null;
+    const name = (same?.name || String(r.biller || "").replace(/\s+/g, " ").trim()).slice(0, 60) || (cat !== "other" ? expCat(cat) : "");
+    const got = [name && r.biller ? 1 : 0, amount ? 1 : 0, due ? 1 : 0, account ? 1 : 0].reduce((a, b) => a + b, 0);
     const who = r.by === "phoneai" ? L3("KELSON AI sa phone na ito (offline)", "KELSON AI on this phone (offline)", "KELSON AI di ponsel ini (offline)") : r.by === "ai" ? "KELSON AI" : L3("ang pambasa ng phone (offline)", "the phone's reader (offline)", "pembaca ponsel (offline)");
-    billDialog({ name, amount, due, category: cat,
+    const miss = [!amount && L3("halaga", "amount", "jumlah"), !due && L3("due date", "due date", "jatuh tempo"), !account && L3("account no.", "account no.", "no. pelanggan")].filter(Boolean).join(", ");
+    billDialog({ name, amount, due, account, category: same?.category || cat, same,
       note: r.by === "none" || !got ? L3("Hindi nabasa ang bayarin. I-type ang pangalan, halaga at due date.", "The bill couldn't be read. Type the name, amount and due date.", "Tagihan tidak terbaca. Ketik nama, jumlah dan jatuh tempo.")
-        : L3(`Binasa ng ${who}. Suriin ang pangalan, halaga at due date bago i-save.`, `Read by ${who}. Check the name, amount and due date before saving.`, `Dibaca oleh ${who}. Periksa nama, jumlah dan jatuh tempo sebelum menyimpan.`) });
+        : L3(`Binasa ng ${who}. Suriin bago i-save.`, `Read by ${who}. Check it before saving.`, `Dibaca oleh ${who}. Periksa sebelum menyimpan.`)
+          + (miss ? " " + L3(`Hindi nabasa: ${miss}. I-type habang tinitingnan ang bill.`, `Not read: ${miss}. Type it while looking at the bill.`, `Tidak terbaca: ${miss}. Ketik sambil melihat tagihan.`) : "")
+          + (same ? " " + L3(`Kapareho ng naka-save mong "${same.name}": ia-update ito.`, `Same as your saved bill "${same.name}": it will be updated.`, `Sama dengan tagihan "${same.name}" Anda: akan diperbarui.`) : "") });
   }
   function viewScanner() {
     const pick = () => pickPhoto(!scanHub.gallery);
@@ -4831,16 +4891,19 @@ Return ONLY JSON: {"biller": string|null, "amount": number|null, "due": "YYYY-MM
     const name = h("input", { type: "text", id: "bName", maxlength: 60, placeholder: "e.g. Meralco, Maynilad, Upa sa pwesto", value: pre?.name || "" });
     const amt = h("input", { type: "text", inputmode: "decimal", id: "bAmt", placeholder: "Usual amount (optional)", value: pre?.amount > 0 ? Number(pre.amount).toFixed(2) : "" });
     const due = h("input", { type: "date", id: "bDue", value: pre?.due || todayKey() });
+    const acct = h("input", { type: "text", inputmode: "numeric", id: "bAcct", maxlength: 24, autocomplete: "off", placeholder: L3("Hal. CAN / account no. (opsyonal)", "e.g. CAN / account no. (optional)", "mis. ID pelanggan (opsional)"), value: pre?.account || "" });
     const cat = h("select", { id: "bCat" }, EXP_CATS.filter(([k]) => k !== "stock").map(([k, l]) => h("option", { value: k, text: l, selected: k === (pre?.category || "power") })));
     const rep = h("select", { id: "bRep" }, h("option", { value: "monthly", text: "Every month" }), h("option", { value: "none", text: "One time" }));
     const btn = h("button", { class: "btn primary big", onclick: async () => {
       if (!name.value.trim()) return toast("Enter the bill name"); if (!due.value) return toast("Pick the due date");
       const a = amt.value.trim() ? toCentavos(amt.value) : 0; if (a == null) return toast("Enter a valid amount");
       btn.disabled = true;
-      try { await write("expenses/" + uid(), { kind: "bill", name: name.value.trim().slice(0, 60), category: cat.value, amount: a, due: due.value, repeat: rep.value, paid: false, deleted: false, at: new Date().toISOString(), by: S.me || null, ...(pre ? { source: "scan" } : {}) }); dlg.close(); toast("Bill added"); if (pre) go("home", "bills"); }
+      const account = acct.value.replace(/[^\dA-Za-z-]/g, "").slice(0, 24), same = pre?.same; // the owner's own account with the biller: kept with the owner's bills only
+      try { if (same) { await ref("expenses/" + same.id).update({ name: name.value.trim().slice(0, 60), category: cat.value, amount: a, due: due.value, repeat: rep.value, paid: false, account, source: "scan" }); dlg.close(); toast(L3("Na-update ang bayarin", "Bill updated", "Tagihan diperbarui")); go("home", "bills"); return; }
+        await write("expenses/" + uid(), { kind: "bill", name: name.value.trim().slice(0, 60), category: cat.value, amount: a, due: due.value, repeat: rep.value, paid: false, deleted: false, ...(account ? { account } : {}), at: new Date().toISOString(), by: S.me || null, ...(pre ? { source: "scan" } : {}) }); dlg.close(); toast("Bill added"); if (pre) go("home", "bills"); }
       catch (e) { btn.disabled = false; toast("Could not save: " + (e?.code || "try again")); }
-    } }, "Add bill");
-    openDialog(pre ? L3("Suriin ang bayarin", "Check the bill", "Periksa tagihan") : "New bill", h("div", { class: "grid" }, pre?.note ? h("div", { class: "banner small", id: "bScanNote", text: pre.note }) : null, h("label", { class: "f" }, "Bill", name), h("div", { class: "form" }, h("label", { class: "f" }, "Amount ₱", amt), h("label", { class: "f" }, "Due date", due)), h("div", { class: "form" }, h("label", { class: "f" }, "Category", cat), h("label", { class: "f" }, "Repeats", rep)), btn));
+    } }, pre?.same ? L3("I-update ang bayarin", "Update bill", "Perbarui tagihan") : "Add bill");
+    openDialog(pre ? L3("Suriin ang bayarin", "Check the bill", "Periksa tagihan") : "New bill", h("div", { class: "grid" }, pre?.note ? h("div", { class: "banner small", id: "bScanNote", text: pre.note }) : null, h("label", { class: "f" }, "Bill", name), h("label", { class: "f" }, L3("Account no.", "Account no.", "No. pelanggan"), acct), h("div", { class: "form" }, h("label", { class: "f" }, "Amount ₱", amt), h("label", { class: "f" }, "Due date", due)), h("div", { class: "form" }, h("label", { class: "f" }, "Category", cat), h("label", { class: "f" }, "Repeats", rep)), btn));
   }
   function payBillDialog(b) {
     const amt = h("input", { type: "text", inputmode: "decimal", id: "pbAmt", value: b.amount ? (b.amount / 100).toFixed(2) : "" });
@@ -4872,7 +4935,7 @@ Return ONLY JSON: {"biller": string|null, "amount": number|null, "due": "YYYY-MM
         h("div", { class: "card kpi" }, h("div", { class: "label", text: "Overdue or due in 3 days" }), h("div", { class: "value num", style: billsDue().length ? "color:var(--bad)" : null, text: String(billsDue().length) })),
         h("div", { class: "card kpi" }, h("div", { class: "label", text: "Unpaid (usual amounts)" }), h("div", { class: "value num", text: peso(unpaid.reduce((a, b) => a + (b.amount || 0), 0)) }))),
       h("div", { class: "card" }, bills.length ? h("ul", { class: "list" }, bills.map((b) => { const [cls, txt] = status(b); return h("li", {},
-        h("div", { class: "grow" }, h("div", { style: "font-weight:600", text: b.name }), h("div", { class: "muted small", text: [expCat(b.category), b.repeat === "monthly" ? L("buwanan", "monthly") : L("isang beses", "one time"), b.amount ? peso(b.amount) : null].filter(Boolean).join(" · ") })),
+        h("div", { class: "grow" }, h("div", { style: "font-weight:600", text: b.name }), h("div", { class: "muted small", text: [expCat(b.category), b.repeat === "monthly" ? L("buwanan", "monthly") : L("isang beses", "one time"), b.amount ? peso(b.amount) : null, b.account ? L3("Acct ", "Acct ", "ID ") + b.account : null].filter(Boolean).join(" · ") })),
         h("span", { class: "chip " + cls, text: txt }), b.paid ? null : h("button", { class: "btn sm primary", onclick: () => payBillDialog(b) }, "Pay")); }))
         : h("div", { class: "empty", text: "No bills yet. Add rent, kuryente, tubig, internet — we'll remind you before they're due." })),
       paidLog.length ? h("div", { class: "card" }, h("h2", { text: "Recently paid" }), h("ul", { class: "list" }, paidLog.map((e) => h("li", {}, h("div", { class: "grow" }, h("div", { class: "trunc", style: "font-weight:600", text: e.note || expCat(e.category) }), h("div", { class: "muted small", text: `${e.date} · ${e.method === "gcash" ? "E-wallet" : "Cash"}` })), h("span", { class: "num", text: peso(e.amount) }))))) : null);

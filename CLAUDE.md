@@ -75,7 +75,8 @@
 ## Testing
 
 - App: `scripts/mvptest/harness/run.sh` (one line per suite: pass, fail, error or timeout). Scanner suites:
-  `scanhub.js`, `rcptnew.js`, `scanai.js`. Next.js:
+  `scanhub.js`, `rcptnew.js`, `billscan.js` (company, account no., amount, due date), `scanai.js`. Set `READERS=<gh-pages app/>`
+  so the reader suites read offline. Next.js:
   `npm test`, `npm run lint`, `npm run typecheck`.
 - Real photos used for testing stay in a private folder outside the repo.
 - Report results as they are: say which tests ran, what failed, and what wasn't run.

@@ -18,7 +18,8 @@ import shutil, subprocess
 import base64, io, os, sys, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = ["index.html", "README.txt", "MODEL-LICENSE.txt", "start.sh", "start-windows.ps1", "Start KELSON terminal.bat", "kelson.ico", "kelson.png"]
+KIT = ["index.html", "README.txt", "MODEL-LICENSE.txt", "start.sh", "start-windows.ps1", "Start KELSON terminal.bat", "kelson.ico", "kelson.png",
+       "manifest.webmanifest", "admin-sw.js", "icon-192.png", "icon-512.png"]
 
 
 def kit_zip():

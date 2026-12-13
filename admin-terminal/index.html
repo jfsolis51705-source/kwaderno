@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>KELSON Super Admin terminal</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#070b10">
 <style>
 :root{--bg:#070b10;--panel:#0d141c;--line:#1c2a38;--text:#d6e2ee;--muted:#7f93a8;--acc:#36d7b7;--acc2:#5ab0ff;--warn:#ffb547;--bad:#ff6b6b;--good:#5ee38b;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -16,6 +19,8 @@ button:hover{border-color:var(--acc2)}
 .google{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1f1f1f;border-color:#dadce0;font-weight:600;padding:10px}
 .or{text-align:center}
 .signin .row{display:flex;gap:8px;flex-wrap:wrap}.signin .row button{flex:1}
+.installbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--acc);border-radius:10px;padding:10px}.installbar span{flex:1;min-width:180px}
+#installHelp{white-space:pre-line}
 button.primary{background:var(--acc);color:#04140f;border-color:var(--acc);font-weight:700}
 input,textarea{background:#0a1118;border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
 input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc2);outline-offset:1px}
@@ -63,6 +68,7 @@ a{color:var(--acc2)}
      replies to store reports reach the store's phone. Nothing here is stored except the sign-in for this browser tab. -->
 <section id="signin" class="panel signin grid" hidden>
   <h1>KELSON Super Admin terminal</h1>
+  <div class="installbar small" hidden><span>Put KELSON Super Admin on this computer (Desktop and Start menu icon, opens in its own window).</span><button type="button" class="primary installBtn">Install on this computer</button></div>
   <p class="muted small" style="margin:0">Sign in with your Super Admin KELSON account (the same one as on your phone).</p>
   <button id="siGoogle" type="button" class="google"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg> Continue with Google</button>
   <div class="or small muted">or with your email</div>
@@ -79,6 +85,7 @@ a{color:var(--acc2)}
     <button class="primary" type="submit">Save password and open the terminal</button>
   </form>
   <div id="siMsg" class="small" role="status"></div>
+  <div id="installHelp" class="small muted" hidden></div>
 </section>
 
 <div id="app" hidden>
@@ -88,6 +95,7 @@ a{color:var(--acc2)}
     <span class="sp"></span>
     <span class="badge" id="engine" title="Who answers in the terminal"></span>
     <button class="switch" id="claudeBtn" aria-pressed="true"><span class="dot"></span><span id="claudeTxt">Claude AI: …</span></button>
+    <button class="installBtn" hidden title="Install on this computer">⤓ Install</button>
     <button id="refreshBtn" title="Refresh the numbers">⟳</button>
     <button id="outBtn">Sign out</button>
   </header>
@@ -331,6 +339,20 @@ Anything else is a question for the AI.`;
   $("#outBtn").addEventListener("click", async () => { try { await call("/auth/v1/logout", { method: "POST" }); } catch { /* offline */ }
     ss.set("kw-admin-session", null); ls.set("kw-admin-session", null); st.s = null; location.reload(); });
   setInterval(() => { if (st.s && !document.hidden) loadAll().catch(() => {}); }, 60000);
+  // ---------- install on this computer (browser app: no setup file, no SmartScreen) ----------
+  let installEv = null;
+  const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const showInstall = (on) => { document.querySelectorAll(".installBtn").forEach((b) => { b.hidden = !on; });
+    const bar = document.querySelector(".installbar"); if (bar) bar.hidden = !on; };
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || LOCAL)) navigator.serviceWorker.register("admin-sw.js").catch(() => {});
+  addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEv = e; showInstall(!standalone()); });
+  addEventListener("appinstalled", () => { installEv = null; showInstall(false); const h = $("#installHelp"); h.hidden = false;
+    h.textContent = "Installed. Open “KELSON Super Admin” from the Start menu or your Desktop."; });
+  document.querySelectorAll(".installBtn").forEach((b) => b.addEventListener("click", async () => {
+    if (installEv) { installEv.prompt(); const r = await installEv.userChoice.catch(() => null); if (r?.outcome === "accepted") showInstall(false); installEv = null; return; }
+    const h = $("#installHelp"); h.hidden = false;
+    h.textContent = "In Microsoft Edge: menu ⋯ → Apps → Install this site as an app.\nIn Google Chrome: menu ⋮ → Cast, save and share → Install page as app.\nThen tick “Create Desktop shortcut” if it asks."; }));
+  if (!standalone() && !installEv) setTimeout(() => { if (!standalone() && !installEv) { const bar = document.querySelector(".installbar"); if (bar) bar.hidden = false; } }, 1500);
   fromRedirect().then((done) => { if (done) return; if (st.s) start(); else $("#signin").hidden = false; });
 })();
 </script>

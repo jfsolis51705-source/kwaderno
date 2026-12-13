@@ -1193,7 +1193,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   const offKeep = (key, v) => { try { LDB.doc("offcache/" + key).set({ v: v == null ? null : JSON.parse(JSON.stringify(v)), at: new Date().toISOString() }); } catch { /* storage full or blocked */ } };
   async function offRestore() {
     const apply = { library: (v) => { if (!S.library.length && Array.isArray(v)) { S.library = v; libIdx = null; } }, rules: (v) => { if (!S.rules && v) S.rules = v; },
-      ocr: (v) => { if (!(S.ocrDict.entries || []).length && v) S.ocrDict = { entries: [], ...v }; }, kb: (v) => { if (!S.kbDb.length && Array.isArray(v)) { S.kbDb = v; kbIdx = null; bizSet = null; } }, insights: (v) => { if (!S.insights && v) S.insights = v; } };
+      ocr: (v) => { if (!(S.ocrDict.entries || []).length && v) S.ocrDict = { entries: [], ...v }; }, learned: (v) => { if (!S.netLearn && v) { S.netLearn = v; netPack = null; learnRx = null; } }, kb: (v) => { if (!S.kbDb.length && Array.isArray(v)) { S.kbDb = v; kbIdx = null; bizSet = null; } }, insights: (v) => { if (!S.insights && v) S.insights = v; } };
     for (const [k, fn] of Object.entries(apply)) { try { const d = await LDB.doc("offcache/" + k).get(); if (d.exists) fn(d.data().v); } catch { /* none saved yet */ } }
     render();
   }
@@ -1221,6 +1221,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     if (isSA()) db.collection("visual").onSnapshot((snap) => { S.visual = snap.docs.map((d) => ({ id: d.id, ...d.data() })); if (view === "admin") render(); }, () => {});
     if (isSA()) db.collection("stores").onSnapshot((snap) => { S.storesAll = snap.docs.map((d) => ({ id: d.id, ...d.data() })); S.stores = S.storesAll.filter((x) => (x.country || "PH") === adminCountry); try { watchAdminOrders(); } catch { /* later */ } scheduleAuto(); clearTimeout(insightsT); insightsT = setTimeout(publishInsights, 4000); if (view === "admin") render(); }, () => {});
     db.doc("network/rules").onSnapshot((d) => { S.rules = d.exists ? d.data() : null; offKeep("rules", S.rules); render(); }, () => {});
+    db.doc("network/learned").onSnapshot((d) => { S.netLearn = d.exists ? d.data() : null; netPack = null; learnRx = null; offKeep("learned", S.netLearn); if (view === "admin") render(); }, () => {});
     db.doc("network/ocr").onSnapshot((d) => { S.ocrDict = d.exists ? { entries: [], ...d.data() } : { entries: [] }; offKeep("ocr", S.ocrDict); if (view === "admin") render(); }, () => {});
     rootRef("store/ocrlearn").onSnapshot((d) => { S.ocrLearn = d.exists ? { pairs: [], ...d.data() } : { pairs: [] }; queueSummary(); }, () => {});
     db.collection("network/kb/items").onSnapshot((snap) => { S.kbDb = snap.docs.map((d) => ({ id: d.id, ...d.data() })); kbIdx = null; bizSet = null; offKeep("kb", S.kbDb); if (view === "home" || view === "admin") render(); }, () => {});
@@ -3396,7 +3397,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   const OCR_IGNORE = new Set(["pcs", "pc", "piraso", "x", "php", "p", "pesos", "peso", "each", "bawat", "ea", "at"]);
   const OCR_SKIP = new Set(["total", "kabuuan", "date", "petsa", "benta", "sales", "stock", "in", "page", "pahina", "sub", "subtotal"]);
   const DIGITISH = { o: "0", d: "0", q: "9", l: "1", i: "1", "|": "1", "!": "1", z: "2", s: "5", b: "8", g: "9", t: "7" };
-  const ocrDictAll = () => { const m = new Map(OCR_SEED.map(([f, t]) => [f, { from: f, to: t, src: "built-in" }])); for (const [f, t] of learnPack?.words || []) m.set(f, { from: f, to: t, src: "KELSON pack" }); for (const e of S.ocrDict.entries || []) if (e.from) m.set(fold(e.from), { ...e, from: fold(e.from), to: fold(e.to || ""), src: e.auto ? "auto · " + (e.why || "learned") : "KELSON" }); return [...m.values()].filter((e) => e.to); };
+  const ocrDictAll = () => { const m = new Map(OCR_SEED.map(([f, t]) => [f, { from: f, to: t, src: "built-in" }])); for (const [f, t] of packAll().words) if (!f.includes(" ")) m.set(f, { from: f, to: t, src: "KELSON pack" }); for (const e of S.ocrDict.entries || []) if (e.from) m.set(fold(e.from), { ...e, from: fold(e.from), to: fold(e.to || ""), src: e.auto ? "auto · " + (e.why || "learned") : "KELSON" }); return [...m.values()].filter((e) => e.to); };
   function asNumber(tok) {
     let t = String(tok).replace(/^(₱|php|p)(?=[\dOoIl|])/i, "").replace(/^[x@×]+|[x×]+$/gi, "").replace(/[.,\-]+$/, "");
     if (!t) return null;
@@ -3522,6 +3523,9 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       h("div", { class: "muted small", text: L3("Bawat basa, ibinibigay sa KELSON AI ang mga natutunan: ang mga ayos mo (nasa phone mo lang) at ang libreng learning pack ng KELSON (mga pangalan ng biller, salita sa resibo, tip), kinukuha minsan isang araw kapag may internet. Walang impormasyon ng tindahan ang ipinapadala.", "With every read, KELSON AI is given what has been learned: your own fixes (kept on this phone) and KELSON's free learning pack (biller names, receipt words, reading tips), fetched once a day when online. Nothing about your store is sent.", "Setiap membaca, KELSON AI diberi yang sudah dipelajari: koreksi Anda (tetap di ponsel ini) dan paket belajar gratis KELSON (nama penagih, kata struk, tips), diambil sekali sehari saat online. Tidak ada data toko yang dikirim.") }),
       h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "learnOn", checked: learnPref() === "on", onchange: (e) => { try { localStorage.setItem("kw-learn", e.target.checked ? "on" : "off"); } catch { /* fine */ } } }),
         L3("Kunin ang learning pack ng KELSON kapag may internet", "Get KELSON's learning pack when online", "Ambil paket belajar KELSON saat online")),
+      h("div", { class: "small", id: "learnShare", text: S.store && shareOf(S.store).learn
+        ? L3("Naka-on ang “Tulungan matuto ang KELSON”: ang natutunan dito (pinaikling salita sa resibo at pangalan ng biller ng kuryente, tubig, internet) ay sinusuri ng KELSON bago makatulong sa ibang tindahan. Hindi kailanman ang account no., halaga o customer.", "“Help KELSON learn” is on: what KELSON AI learned here (receipt shorthand, and power, water and internet biller names) is checked by KELSON before it helps other stores. Never account numbers, amounts or customers.", "“Bantu KELSON belajar” aktif: yang dipelajari di sini (singkatan struk dan nama penagih listrik, air, internet) dicek KELSON sebelum membantu toko lain. Tidak pernah nomor pelanggan, jumlah atau pelanggan.")
+        : L3("Hindi ibinabahagi ang natutunan dito (naka-off ang “Tulungan matuto ang KELSON”). Natututo pa rin ang KELSON AI sa phone mo.", "What KELSON AI learns here stays here (“Help KELSON learn” is off). It still learns on your phone.", "Yang dipelajari di sini tetap di sini (“Bantu KELSON belajar” mati). KELSON AI tetap belajar di ponsel Anda.") }),
       st, h("button", { class: "btn sm", id: "learnNow", onclick: async () => { msg.textContent = L3("Tinitingnan…", "Checking…", "Memeriksa…"); const r = await fetchLearnPack(true); st.textContent = info();
         msg.textContent = { new: L3("✅ Bagong natutunan na-save.", "✅ New learning saved.", "✅ Pelajaran baru disimpan."), fresh: L3("✓ Pinakabago na.", "✓ Already up to date.", "✓ Sudah terbaru."), off: L3("Naka-off o walang internet.", "Off, or no internet.", "Mati, atau tidak ada internet."), error: L3("Hindi makuha ngayon. Susubukan ulit mamaya.", "Can't get it right now. It tries again later.", "Tidak bisa sekarang. Dicoba lagi nanti.") }[r] || ""; } },
         L3("Tingnan ngayon", "Check now", "Periksa sekarang")), msg);
@@ -3741,8 +3745,11 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const tips = {}; for (const k of ["bill", "receipt"]) tips[k] = (Array.isArray(p.tips?.[k]) ? p.tips[k] : []).slice(0, 10).map((t) => txt(t, 160)).filter(Boolean);
     return { v: Math.floor(Number(p.v)), date: txt(p.date, 10), billers, words, tips };
   }
+  let netPack = null; // network/learned, checked the same way as the site pack
+  const packAll = () => { netPack ??= cleanPack(S.netLearn) || { billers: [], words: [], tips: { bill: [], receipt: [] } };
+    return { billers: [...(learnPack?.billers || []), ...netPack.billers], words: [...(learnPack?.words || []), ...netPack.words], tips: { bill: [...(learnPack?.tips?.bill || []), ...netPack.tips.bill], receipt: [...(learnPack?.tips?.receipt || []), ...netPack.tips.receipt] } }; };
   let learnPack = (() => { try { return cleanPack(JSON.parse(localStorage.getItem("kw-learnpack") || "null")); } catch { return null; } })(), learnRx = null;
-  const packBillers = () => (learnRx ??= (learnPack?.billers || []).map((b) => [b.name, b.cat, new RegExp("\\b(" + b.words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s*")).join("|") + ")\\b", "i")]));
+  const packBillers = () => (learnRx ??= packAll().billers.map((b) => [b.name, b.cat, new RegExp("\\b(" + b.words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s*")).join("|") + ")\\b", "i")]));
   async function fetchLearnPack(force) {
     if (learnPref() !== "on" || (typeof navigator !== "undefined" && navigator.onLine === false)) return "off";
     try { if (!force && Date.now() - Number(localStorage.getItem("kw-learn-at") || 0) < 864e5) return "fresh"; } catch { /* check now */ }
@@ -3757,21 +3764,21 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       return "new";
     } catch { return "error"; }
   }
-  window.kwLearn = { now: () => fetchLearnPack(true), pack: () => learnPack };
+  window.kwLearn = { now: () => fetchLearnPack(true), pack: () => learnPack, all: () => packAll(), hints: (k) => learnHints(k) };
   setTimeout(() => { fetchLearnPack().catch(() => {}); }, 8000);
   try { addEventListener("online", () => { fetchLearnPack().catch(() => {}); }); } catch { /* fine */ }
   /** What KELSON AI on the phone is handed with each read: KELSON's pack plus this store's own fixes (on the phone only). */
   function learnHints(kind) {
-    const out = [], tips = learnPack?.tips?.[kind] || [];
+    const out = [], all = packAll(), tips = all.tips[kind] || [];
     if (kind === "bill") {
       const mine = (S.expenses || []).filter((b) => b.kind === "bill" && !b.deleted).slice(0, 15).map((b) => b.name + (b.account ? ` (account ${b.account})` : ""));
       if (mine.length) out.push("This store's bills: " + mine.join("; ") + ".");
-      const known = [...BILLERS.map((b) => b[0]), ...(learnPack?.billers || []).map((b) => b.name)];
+      const known = [...BILLERS.map((b) => b[0]), ...all.billers.map((b) => b.name)];
       out.push("Known billers (use the everyday name when it is one of these): " + [...new Set(known)].slice(0, 60).join(", ") + ".");
     } else {
       const pairs = (S.ocrLearn?.pairs || []).slice(-25).map((x) => { const pr = productById(x.to); return pr ? `"${x.raw}" = ${pr.name}` : null; }).filter(Boolean);
       if (pairs.length) out.push("Lines this store's receipts print, and the product they are: " + [...new Set(pairs)].join("; ") + ".");
-      const w = (learnPack?.words || []).slice(0, 60).map(([f, t]) => `${f} = ${t}`);
+      const w = all.words.slice(-80).map(([f, t]) => `${f} = ${t}`);
       if (w.length) out.push("Common receipt shorthand: " + w.join("; ") + ".");
     }
     out.push(...tips);
@@ -6530,7 +6537,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       customers: S.customers.length, utang: owed.reduce((a, b) => a + b, 0), debtors: owed.length,
       days, mix, lastActiveAt: events[0]?.at || S.store.createdAt || null, recent: events.slice(0, 10), items,
       exp: activeExpiries().slice(0, 60).map((e) => ({ name: productById(e.productId)?.name || "Product", date: e.date, qty: e.qty || null })),
-      ocrfix: (S.ocrLearn.pairs || []).slice(-40), ocrmiss: (S.ocrLearn.miss || []).slice(-30),
+      ocrfix: (S.ocrLearn.pairs || []).slice(-40), ocrmiss: (S.ocrLearn.miss || []).slice(-30), learned: collectLearned(),
       asks: [...S.questions].sort((x, y) => String(y.at).localeCompare(String(x.at))).slice(0, 40).map((x) => ({ q: x.q, at: x.at, kind: x.kind || null, intent: x.intent || null, kb: x.kb || null, helpful: x.helpful ?? null })),
     });
   }
@@ -6538,6 +6545,17 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
    *  Level 1 "Help KWADERNO learn": products, stock counts, units sold, barcodes, expiry, shelf photos.
    *  Level 2 "Sales summary": daily sales totals, payment mix, revenue per product, stock value, utang totals (never customer names).
    *  Level 3 "Apply for credit": full history goes only to the lender, per application, and only once a lender pilot is open. */
+  /** What KELSON AI learned from this owner's own fixes, to share with KELSON: receipt shorthand → product name, and the names
+   *  of utility billers. Never account numbers, amounts, customers, people or rent/salary payees. */
+  function collectLearned() {
+    const receipt = [], seen = new Set();
+    for (const x of (S.ocrLearn?.pairs || []).slice(-80)) { const pr = productById(x.to), raw = fold(x.raw).slice(0, 40);
+      if (!pr || raw.length < 3 || raw === fold(pr.name) || /^\d+$/.test(raw.replace(/ /g, ""))) continue;
+      const k = raw + "|" + fold(pr.name); if (seen.has(k)) continue; seen.add(k); receipt.push([raw, String(pr.name).slice(0, 60)]); }
+    const billers = [...new Map((S.expenses || []).filter((b) => b.kind === "bill" && !b.deleted && ["power", "water", "load"].includes(b.category))
+      .map((b) => [fold(b.name), [String(b.name).replace(/\d+/g, "").trim().slice(0, 40), b.category]])).values()].filter(([n]) => n.length >= 3).slice(0, 20);
+    return receipt.length || billers.length ? { receipt: receipt.slice(-40), billers } : null;
+  }
   function shareFilter(sh, b) {
     const out = { ...b };
     if (!sh.sales) {
@@ -6545,7 +6563,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       out.items = (b.items || []).map(({ r30, cost, ...it }) => it);
       out.recent = (b.recent || []).filter((e) => e.kind === "stock" || e.kind === "product");
     }
-    if (!sh.learn) { out.items = []; out.exp = []; out.recent = (out.recent || []).filter((e) => e.kind !== "stock" && e.kind !== "product"); }
+    if (!sh.learn) { out.learned = null; out.items = []; out.exp = []; out.recent = (out.recent || []).filter((e) => e.kind !== "stock" && e.kind !== "product"); }
     return out;
   }
   function branchLite(body) {
@@ -7692,6 +7710,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     if (sub === "mfr") return adminPage("mfr", "Manufacturers — sales by company", viewManufacturers());
     if (sub && sub.startsWith("mfr-")) return adminPage("mfr", "Manufacturer · " + decodeURIComponent(sub.slice(4)), viewManufacturer(decodeURIComponent(sub.slice(4))));
     if (sub === "kb") return adminPage("kb", "Knowledge — questions from stores", viewKnowledge());
+    if (sub === "learned") return adminPage("learned", "KELSON AI learning — from stores to all stores", viewLearned());
     if (sub === "rules") return adminPage("rules", "Discount rules — all stores", viewRules());
     if (sub === "mvptest") return adminPage("mvptest", "MVP test — what works and what doesn't", viewMvpTest());
     if (sub && sub.startsWith("audit")) return adminPage("audit", "Shelf audit", viewAudit());
@@ -9458,6 +9477,67 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
         h("b", { text: p.name }), p.price ? h("div", { class: "muted small", text: `Shelf price: ${cur(p.price.low)} – ${cur(p.price.high)} (usual ${cur(p.price.usual)})` }) : null,
         ...p.areas.map((a) => h("div", { class: "small", text: [a.area + ` (${a.stores} stores)`, f.has("carry") ? `carried by ${a.carry}` : null, f.has("oos") ? `out of stock in ${a.oos}` : null, f.has("units") ? `${a.units} pcs in 30 days` : null].filter(Boolean).join(" · ") })))))) : f.size ? h("div", { class: "card" }, h("p", { class: "muted", style: "margin:0", text: `No area has ${v.minStores} or more sharing stores with this company's products yet.` })) : null);
   }
+  // ---------- KELSON AI learning: each store's KELSON AI learns from the owner's fixes → the Super Admin checks it → every store ----------
+  // Only from stores that chose "Help KELSON learn" (the server drops it otherwise). Nothing reaches other stores before the
+  // Super Admin approves it; approved items go to network/learned, which every store's KELSON AI reads (and keeps offline).
+  const learnKey = (e) => e.kind === "receipt" ? "r|" + fold(e.from) + "|" + fold(e.to) : "b|" + fold(e.name);
+  function learnedFromStores() {
+    const m = new Map();
+    for (const st of S.storesAll || S.stores || []) { const Ld = st.learned; if (!Ld || st.sample) continue;
+      for (const [raw, name] of (Array.isArray(Ld.receipt) ? Ld.receipt : []).slice(0, 60)) { if (!raw || !name) continue;
+        const e = { kind: "receipt", from: fold(raw).slice(0, 40), to: String(name).slice(0, 60) }, k = learnKey(e); const x = m.get(k) || { ...e, k, stores: new Set() }; x.stores.add(st.id); m.set(k, x); }
+      for (const [name, cat] of (Array.isArray(Ld.billers) ? Ld.billers : []).slice(0, 20)) { if (!name || !LEARN_CATS.has(cat)) continue;
+        const e = { kind: "biller", name: String(name).slice(0, 40), cat }, k = learnKey(e); const x = m.get(k) || { ...e, k, stores: new Set() }; x.stores.add(st.id); m.set(k, x); }
+    }
+    return [...m.values()].map((x) => ({ ...x, n: x.stores.size }));
+  }
+  const netLearnDoc = () => ({ v: 1, billers: [], words: [], tips: { bill: [], receipt: [] }, ...(S.netLearn || {}) });
+  const learnDone = () => { const d = netLearnDoc(), out = new Set(S.learnReview?.rejected || []);
+    for (const b of d.billers || []) out.add("b|" + fold(b.name)); for (const [f, t] of d.words || []) out.add("r|" + fold(f) + "|" + fold(t)); return out; };
+  const learnQueue = () => { if (!isSA()) return []; const done = learnDone(), known = new Set(BILLERS.map((b) => fold(b[0])));
+    return learnedFromStores().filter((e) => !done.has(e.k) && !(e.kind === "biller" && (known.has(fold(e.name)) || billerIn(e.name)))).sort((a, b) => b.n - a.n); };
+  let learnReviewWatching = false;
+  function watchLearnReview() { if (learnReviewWatching || !S.db) return; learnReviewWatching = true;
+    S.db.doc("admin/learnreview").onSnapshot((d) => { S.learnReview = d.exists ? d.data() : { rejected: [] }; if (view === "admin") render(); }, () => {}); }
+  async function learnDecide(items, ok) {
+    try {
+      if (ok) { const d = netLearnDoc();
+        for (const e of items) { if (e.kind === "biller") d.billers = [...(d.billers || []).filter((b) => fold(b.name) !== fold(e.name)), { name: e.name, cat: e.cat, words: [fold(e.name)] }];
+          else d.words = [...(d.words || []).filter(([f, t]) => !(f === e.from && fold(t) === fold(e.to))), [e.from, fold(e.to)]]; }
+        await S.db.doc("network/learned").set({ ...d, billers: d.billers.slice(-300), words: d.words.slice(-600), v: Date.now(), at: new Date().toISOString(), by: S.me || null });
+        toast(`Shared with all stores (${items.length})`); }
+      else { const rj = [...new Set([...(S.learnReview?.rejected || []), ...items.map((e) => e.k)])].slice(-3000);
+        await S.db.doc("admin/learnreview").set({ rejected: rj, at: new Date().toISOString() }); toast(`Not shared (${items.length})`); }
+    } catch (e) { toast("Could not save: " + (e?.code || "try again")); }
+  }
+  async function learnUnshare(kind, a, b) {
+    const d = netLearnDoc();
+    if (kind === "biller") d.billers = (d.billers || []).filter((x) => x.name !== a); else d.words = (d.words || []).filter(([f, t]) => !(f === a && t === b));
+    try { await S.db.doc("network/learned").set({ ...d, v: Date.now(), at: new Date().toISOString(), by: S.me || null }); toast("Removed from all stores"); } catch (e) { toast("Could not save: " + (e?.code || "try again")); }
+  }
+  function viewLearned() {
+    watchLearnReview();
+    const q = learnQueue(), d = netLearnDoc(), sharing = (S.storesAll || S.stores || []).filter((x) => x.learned && !x.sample).length;
+    const row = (e) => h("li", { class: "learnRow" }, h("div", { class: "grow" },
+        h("div", { style: "font-weight:600", text: e.kind === "receipt" ? `“${e.from}” → ${e.to}` : `${e.name} (${expCat(e.cat)})` }),
+        h("div", { class: "muted small", text: (e.kind === "receipt" ? "Receipt shorthand" : "Biller name") + ` · learned in ${e.n} store${e.n > 1 ? "s" : ""}` })),
+      h("button", { class: "btn sm primary learnOk", onclick: () => learnDecide([e], true) }, "Share"), h("button", { class: "btn sm learnNo", onclick: () => learnDecide([e], false) }, "Don't share"));
+    const many = q.filter((e) => e.n >= 2);
+    const exportPack = async () => { const body = JSON.stringify({ v: 1, date: todayKey(), billers: d.billers || [], words: d.words || [], tips: d.tips || { bill: [], receipt: [] } }, null, 1);
+      try { const dl = await window.claude?.use?.("downloads"); if (dl) { await dl.save({ filename: "kelson-learned.json", data: body }); return; } } catch { /* the plain download below */ }
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([body], { type: "application/json" })); a.download = "kelson-learned.json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+    return h("div", { class: "grid", id: "learnAdmin" },
+      h("div", { class: "card grid" }, h("p", { class: "muted small", style: "margin:0", text: `KELSON AI on each store's phone learns from the owner's own fixes. Stores that chose “Help KELSON learn” (${sharing} now) send what it learned here: receipt shorthand and utility biller names — never account numbers, amounts, customers or people. Nothing reaches other stores until you share it.` }),
+        h("div", { class: "pills" }, h("b", { class: "pill", id: "learnToCheck", text: `${q.length} to check` }), h("b", { class: "pill", id: "learnShared", text: `${(d.billers || []).length + (d.words || []).length} shared with all stores` })),
+        many.length ? h("button", { class: "btn", id: "learnOkMany", onclick: () => learnDecide(many, true) }, `Share all learned in 2+ stores (${many.length})`) : null),
+      h("div", { class: "card" }, h("h2", { text: "To check" }), q.length ? h("ul", { class: "list", id: "learnQueue" }, q.slice(0, 200).map(row)) : h("div", { class: "empty", text: "Nothing new from stores yet." })),
+      h("div", { class: "card" }, h("h2", { text: "Shared with all stores" }),
+        (d.billers || []).length + (d.words || []).length ? h("ul", { class: "list", id: "learnSharedList" },
+          ...(d.billers || []).map((b) => h("li", {}, h("div", { class: "grow", text: `${b.name} (${expCat(b.cat)})` }), h("button", { class: "btn sm", onclick: () => learnUnshare("biller", b.name) }, "Remove"))),
+          ...(d.words || []).map(([f, t]) => h("li", {}, h("div", { class: "grow", text: `“${f}” → ${t}` }), h("button", { class: "btn sm", onclick: () => learnUnshare("word", f, t) }, "Remove"))))
+          : h("div", { class: "empty", text: "Nothing shared yet." }),
+        h("button", { class: "btn sm", id: "learnExport", style: "margin-top:8px", onclick: exportPack }, "⬇ Download for the site's learning pack (phones without an account)")));
+  }
   // Super Admin sections: related pages sit together — store & sales data, orders, AI data, vision (LVM) data, rules
   const ADMIN_GROUPS = [
     { k: "stores", icon: "🏪", label: "Stores & sales", hint: "Every store's sales, stock and directory",
@@ -9467,7 +9547,7 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
     { k: "orders", icon: "📦", label: "Orders", hint: "Supplier orders from stores", badge: () => allSupplyOrders().filter((o) => o.status === "new").length,
       pages: () => [["orders", "Supplier orders", "orders"]] },
     { k: "ai", icon: "🤖", label: "AI data", hint: "Questions stores asked, and answers",
-      pages: () => [["kb", "Knowledge (questions & answers)", "kb"]] },
+      pages: () => [["kb", "Knowledge (questions & answers)", "kb"], ["learned", `KELSON AI learning (${learnQueue().length} to check)`, "learned"]], badge: () => learnQueue().length },
     { k: "vision", icon: "📷", label: "Vision (LVM) data", hint: "Shelf photos, product images and visual inventory",
       pages: () => [["visual", `Visual inventory (${S.visual.length})`, "visual"], ["audit", "Shelf audit", "audit"], ["library", `Photo library (${S.library.length})`, "library"]] },
     { k: "rules", icon: "⚙️", label: "Rules", hint: "Senior/PWD and other discount rules for all stores",

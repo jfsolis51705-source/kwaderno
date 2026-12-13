@@ -73,6 +73,12 @@
   with a plain GET that sends nothing about the store, checked as data only, kept on the phone (works offline); Settings
   switch `kw-learn`; and (b) the store's own fixes (receipt pairs, saved bills), which never leave the phone. Raise `v` on
   every pack change. Test: `learnpack.js`.
+- **Learning shared through the Super Admin (owner's decision, 2026-12-13):** a store's summary carries `learned` (receipt
+  shorthand → product name, power/water/internet biller names; never account numbers, amounts, customers or people), only
+  with "Help KELSON learn" (`share.learn`; the server drops it otherwise, migration 0010). The Super Admin checks it in
+  Admin → AI data → "KELSON AI learning" (Share / Don't share / Remove); shared items go to `network/learned`, which every
+  store's KELSON AI reads (kept offline). "Download for the site" exports them for `data/learnpack` (phones without an
+  account). Nothing reaches other stores without the Super Admin's approval. Test: `learnshare.js`.
 - **Nothing is saved without the person's check.** Receipt lines go to stock-in to check, a bill goes to the bill form,
   Text Scan only shows text to copy.
 - Change a matching threshold only with a before/after test run, and report the numbers.

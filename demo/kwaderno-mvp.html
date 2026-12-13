@@ -3396,7 +3396,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   const OCR_IGNORE = new Set(["pcs", "pc", "piraso", "x", "php", "p", "pesos", "peso", "each", "bawat", "ea", "at"]);
   const OCR_SKIP = new Set(["total", "kabuuan", "date", "petsa", "benta", "sales", "stock", "in", "page", "pahina", "sub", "subtotal"]);
   const DIGITISH = { o: "0", d: "0", q: "9", l: "1", i: "1", "|": "1", "!": "1", z: "2", s: "5", b: "8", g: "9", t: "7" };
-  const ocrDictAll = () => { const m = new Map(OCR_SEED.map(([f, t]) => [f, { from: f, to: t, src: "built-in" }])); for (const e of S.ocrDict.entries || []) if (e.from) m.set(fold(e.from), { ...e, from: fold(e.from), to: fold(e.to || ""), src: e.auto ? "auto · " + (e.why || "learned") : "KELSON" }); return [...m.values()].filter((e) => e.to); };
+  const ocrDictAll = () => { const m = new Map(OCR_SEED.map(([f, t]) => [f, { from: f, to: t, src: "built-in" }])); for (const [f, t] of learnPack?.words || []) m.set(f, { from: f, to: t, src: "KELSON pack" }); for (const e of S.ocrDict.entries || []) if (e.from) m.set(fold(e.from), { ...e, from: fold(e.from), to: fold(e.to || ""), src: e.auto ? "auto · " + (e.why || "learned") : "KELSON" }); return [...m.values()].filter((e) => e.to); };
   function asNumber(tok) {
     let t = String(tok).replace(/^(₱|php|p)(?=[\dOoIl|])/i, "").replace(/^[x@×]+|[x×]+$/gi, "").replace(/[.,\-]+$/, "");
     if (!t) return null;
@@ -3513,6 +3513,19 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   const aiCrashed = (A, after) => h("div", { class: "grid", id: "aiCrashed" },
     h("div", { text: L3("Huminto ang KELSON AI noong huli (naubos ang memory ng phone). Isara ang ibang app, saka subukan muli.", "KELSON AI stopped last time (the phone ran out of memory). Close other apps, then try again.", "KELSON AI berhenti terakhir kali (memori ponsel habis). Tutup aplikasi lain, lalu coba lagi.") }),
     h("button", { class: "btn sm primary", id: "aiRetry", onclick: () => { A.retry(); after?.(); } }, L3("Subukan muli", "Try again", "Coba lagi")));
+  function learnCard() {
+    const msg = h("div", { class: "small", id: "learnMsg", role: "status" });
+    const info = () => learnPack ? L3(`Learning pack #${learnPack.v} (${learnPack.date || "—"}): ${learnPack.billers.length} biller, ${learnPack.words.length} salita sa resibo, ${learnPack.tips.bill.length + learnPack.tips.receipt.length} tip.`, `Learning pack #${learnPack.v} (${learnPack.date || "—"}): ${learnPack.billers.length} billers, ${learnPack.words.length} receipt words, ${learnPack.tips.bill.length + learnPack.tips.receipt.length} tips.`, `Paket belajar #${learnPack.v} (${learnPack.date || "—"}): ${learnPack.billers.length} penagih, ${learnPack.words.length} kata struk, ${learnPack.tips.bill.length + learnPack.tips.receipt.length} tips.`)
+      : L3("Wala pang learning pack sa phone na ito.", "No learning pack on this phone yet.", "Belum ada paket belajar di ponsel ini.");
+    const st = h("div", { class: "small", id: "learnInfo", text: info() });
+    return h("div", { class: "card grid", id: "learnCard" }, h("h2", { text: L3("🧠 Patuloy na natututo ang KELSON AI", "🧠 KELSON AI keeps learning", "🧠 KELSON AI terus belajar") }),
+      h("div", { class: "muted small", text: L3("Bawat basa, ibinibigay sa KELSON AI ang mga natutunan: ang mga ayos mo (nasa phone mo lang) at ang libreng learning pack ng KELSON (mga pangalan ng biller, salita sa resibo, tip), kinukuha minsan isang araw kapag may internet. Walang impormasyon ng tindahan ang ipinapadala.", "With every read, KELSON AI is given what has been learned: your own fixes (kept on this phone) and KELSON's free learning pack (biller names, receipt words, reading tips), fetched once a day when online. Nothing about your store is sent.", "Setiap membaca, KELSON AI diberi yang sudah dipelajari: koreksi Anda (tetap di ponsel ini) dan paket belajar gratis KELSON (nama penagih, kata struk, tips), diambil sekali sehari saat online. Tidak ada data toko yang dikirim.") }),
+      h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "learnOn", checked: learnPref() === "on", onchange: (e) => { try { localStorage.setItem("kw-learn", e.target.checked ? "on" : "off"); } catch { /* fine */ } } }),
+        L3("Kunin ang learning pack ng KELSON kapag may internet", "Get KELSON's learning pack when online", "Ambil paket belajar KELSON saat online")),
+      st, h("button", { class: "btn sm", id: "learnNow", onclick: async () => { msg.textContent = L3("Tinitingnan…", "Checking…", "Memeriksa…"); const r = await fetchLearnPack(true); st.textContent = info();
+        msg.textContent = { new: L3("✅ Bagong natutunan na-save.", "✅ New learning saved.", "✅ Pelajaran baru disimpan."), fresh: L3("✓ Pinakabago na.", "✓ Already up to date.", "✓ Sudah terbaru."), off: L3("Naka-off o walang internet.", "Off, or no internet.", "Mati, atau tidak ada internet."), error: L3("Hindi makuha ngayon. Susubukan ulit mamaya.", "Can't get it right now. It tries again later.", "Tidak bisa sekarang. Dicoba lagi nanti.") }[r] || ""; } },
+        L3("Tingnan ngayon", "Check now", "Periksa sekarang")), msg);
+  }
   function phoneAiCard() {
     const A = window.kwAI; if (!A) return null;
     const box = h("div", { class: "card grid", id: "phoneAiCard" });
@@ -3710,6 +3723,60 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const a = +m[1], b = +m[2], dmy = storeCountry() === "ID" || a > 12; return dmy ? ok(+m[3], b, a) : ok(+m[3], a, b); }
   // Who sent the bill: well-known billers by name (power, water, internet and phone; PH and ID), then a company line
   // ("... Electric Cooperative", "... Water District"), then the store's own saved bills (same account number).
+  // ---------- KELSON AI keeps learning (owner's decision, 2026-12-13) ----------
+  // KELSON AI on the phone is not retrained (a phone can't); it is handed, with each read, what KELSON and this store have learned:
+  // 1) KELSON's learning pack: one small data file on KELSON's own site (billers, receipt shorthand, reading tips). Fetched at most
+  //    once a day when online, with a plain request that sends nothing about the store; checked field by field (data only, never
+  //    code or links), kept on the phone, so it keeps working offline. Settings switch kw-learn turns it off.
+  // 2) this store's own fixes: receipt lines the owner matched and bills the owner saved. They stay on this phone.
+  const LEARN_URL = () => window.__LEARN_URL || "https://jfsolis51705-source.github.io/kwaderno/learn/pack.json";
+  const learnPref = () => { try { return localStorage.getItem("kw-learn") || "on"; } catch { return "on"; } };
+  const LEARN_CATS = new Set(["power", "water", "load", "rent", "other"]);
+  function cleanPack(p) { // anything odd is dropped: plain short text only
+    if (!p || typeof p !== "object" || !(Number(p.v) >= 1)) return null;
+    const txt = (v, n) => String(v ?? "").replace(/(https?:|www\.)\S*/gi, " ").replace(/[^\p{L}\p{N} .,:;()'&%/+₱-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, n);
+    const billers = (Array.isArray(p.billers) ? p.billers : []).slice(0, 300).map((b) => ({ name: txt(b?.name, 40), cat: LEARN_CATS.has(b?.cat) ? b.cat : "other",
+      words: (Array.isArray(b?.words) ? b.words : []).slice(0, 6).map((w) => fold(w).slice(0, 40)).filter((w) => w.length >= 3) })).filter((b) => b.name && b.words.length);
+    const words = (Array.isArray(p.words) ? p.words : []).slice(0, 600).map((w) => [fold(w?.[0]).slice(0, 30), fold(w?.[1]).slice(0, 40)]).filter(([f, t]) => f.length >= 2 && t);
+    const tips = {}; for (const k of ["bill", "receipt"]) tips[k] = (Array.isArray(p.tips?.[k]) ? p.tips[k] : []).slice(0, 10).map((t) => txt(t, 160)).filter(Boolean);
+    return { v: Math.floor(Number(p.v)), date: txt(p.date, 10), billers, words, tips };
+  }
+  let learnPack = (() => { try { return cleanPack(JSON.parse(localStorage.getItem("kw-learnpack") || "null")); } catch { return null; } })(), learnRx = null;
+  const packBillers = () => (learnRx ??= (learnPack?.billers || []).map((b) => [b.name, b.cat, new RegExp("\\b(" + b.words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s*")).join("|") + ")\\b", "i")]));
+  async function fetchLearnPack(force) {
+    if (learnPref() !== "on" || (typeof navigator !== "undefined" && navigator.onLine === false)) return "off";
+    try { if (!force && Date.now() - Number(localStorage.getItem("kw-learn-at") || 0) < 864e5) return "fresh"; } catch { /* check now */ }
+    try {
+      const ac = new AbortController(), t = setTimeout(() => ac.abort(), 12000);
+      const r = await fetch(LEARN_URL(), { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: ac.signal }).finally(() => clearTimeout(t));
+      if (!r.ok) return "error"; const body = await r.text(); if (body.length > 200000) return "error";
+      const pk = cleanPack(JSON.parse(body)); if (!pk) return "error";
+      try { localStorage.setItem("kw-learn-at", String(Date.now())); } catch { /* fine */ }
+      if (learnPack && pk.v < learnPack.v) return "fresh";
+      learnPack = pk; learnRx = null; try { localStorage.setItem("kw-learnpack", JSON.stringify(pk)); } catch { /* kept for this visit */ }
+      return "new";
+    } catch { return "error"; }
+  }
+  window.kwLearn = { now: () => fetchLearnPack(true), pack: () => learnPack };
+  setTimeout(() => { fetchLearnPack().catch(() => {}); }, 8000);
+  try { addEventListener("online", () => { fetchLearnPack().catch(() => {}); }); } catch { /* fine */ }
+  /** What KELSON AI on the phone is handed with each read: KELSON's pack plus this store's own fixes (on the phone only). */
+  function learnHints(kind) {
+    const out = [], tips = learnPack?.tips?.[kind] || [];
+    if (kind === "bill") {
+      const mine = (S.expenses || []).filter((b) => b.kind === "bill" && !b.deleted).slice(0, 15).map((b) => b.name + (b.account ? ` (account ${b.account})` : ""));
+      if (mine.length) out.push("This store's bills: " + mine.join("; ") + ".");
+      const known = [...BILLERS.map((b) => b[0]), ...(learnPack?.billers || []).map((b) => b.name)];
+      out.push("Known billers (use the everyday name when it is one of these): " + [...new Set(known)].slice(0, 60).join(", ") + ".");
+    } else {
+      const pairs = (S.ocrLearn?.pairs || []).slice(-25).map((x) => { const pr = productById(x.to); return pr ? `"${x.raw}" = ${pr.name}` : null; }).filter(Boolean);
+      if (pairs.length) out.push("Lines this store's receipts print, and the product they are: " + [...new Set(pairs)].join("; ") + ".");
+      const w = (learnPack?.words || []).slice(0, 60).map(([f, t]) => `${f} = ${t}`);
+      if (w.length) out.push("Common receipt shorthand: " + w.join("; ") + ".");
+    }
+    out.push(...tips);
+    return out.length ? "\n\nWhat KELSON has learned (use it only when it fits what is on the photo; never copy it if it is not there):\n- " + out.join("\n- ") : "";
+  }
   const BILLERS = [
     ["Meralco", "power", /meralco|manila\s*electric/i], ["Visayan Electric", "power", /visayan\s*electric|\bveco\b/i], ["Davao Light", "power", /davao\s*light/i],
     ["Cotabato Light", "power", /cotabato\s*light/i], ["CEPALCO", "power", /cepalco|cagayan\s*electric/i], ["BENECO", "power", /beneco|benguet\s*electric/i],
@@ -3721,7 +3788,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const COMPANY_RE = /((?:[A-Za-z][A-Za-z.&'-]* ){1,3}(?:electric (?:company|cooperative|coop|corp(?:oration)?|inc|service)|water (?:district|services|company|corp(?:oration)?|inc)|telecom(?:munications)? (?:company|corp(?:oration)?|inc)|cable (?:tv|inc|corp(?:oration)?)))\b/i;
   const titleCase = (s) => s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
   function billerIn(text) {
-    for (const [name, cat, re] of BILLERS) if (re.test(text)) return { name, cat };
+    for (const [name, cat, re] of [...BILLERS, ...packBillers()]) if (re.test(text)) return { name, cat };
     const m = String(text).match(COMPANY_RE); return m ? { name: titleCase(m[1].replace(/\s+/g, " ").trim()).slice(0, 60), cat: null } : null;
   }
   // fuzzy words: the phone's reader often misreads a letter ("Plasse Pay", "Amourt Due"), so each label allows small slips
@@ -3766,7 +3833,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   }
   async function readBillPhoto(file) {
     if (window.kwAI?.ready?.()) { // KELSON AI on this phone, offline
-      try { const r = jsonIn(await window.kwAI.ask({ user: BILL_PROMPT, image: await fileUrl(file), max: 300, timeout: 180000 }));
+      try { const r = jsonIn(await window.kwAI.ask({ user: BILL_PROMPT + learnHints("bill"), image: await fileUrl(file), max: 300, timeout: 180000 }));
         if (r && (r.amount || r.due || r.biller)) return { ...tidyBill(r), by: "phoneai" }; } catch { /* the usual reader below */ } }
     if (!window.kwAI?.ready?.() && (await scanAiReady()) && (await scanAiAsk())) { try { const r = await askClaudeJson(BILL_PROMPT, [file]); if (r && (r.amount || r.due || r.biller)) return { ...tidyBill(r), by: "ai" }; } catch { /* the usual reader below */ } }
     try { // a bill is a full page in columns: read it sharper (2400 px) as columns first; a second, single-block pass only when something is missing
@@ -4079,7 +4146,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           z ? h("button", { class: "btn", id: "zVoiceTest", type: "button", onclick: () => zSpeak(L3(`Kumusta! Ako si ${S.store?.helperName || z[0]}, ang helper mo.`, `Hi! I'm ${S.store?.helperName || z[0]}, your helper.`, `Halo! Saya ${S.store?.helperName || z[0]}, asisten Anda.`), z, true) }, "▶ " + L3("Pakinggan", "Listen", "Dengar")) : null)),
         h("div", { class: "muted small", text: L("Birthday (buwan at araw) — nasa phone lang, hindi ipinapadala:", "Birthday (month and day) — kept on this phone, never sent:") }), bp.el,
         h("button", { class: "btn", id: "zBdSave", onclick: async () => { const md = bp.value(); if (!zodiacOf(md)) return toast(L("Piliin ang buwan at araw", "Pick the month and day")); try { await write("store/profile", { ...S.store, birthMD: md }); S.store = { ...S.store, birthMD: md }; zChat.length = 0; toast(L(`Ang helper mo ay si ${zodiacOf(md)[0]}`, `Your helper is ${zodiacOf(md)[0]}`)); lastRoute = ""; render(); } catch { toast(L("Hindi na-save", "Could not save")); } } }, L("I-save ang birthday", "Save birthday"))); })(),
-      phoneAiCard(), onlineKeyCard(), scanStudyCard(), bubbleCard(),
+      phoneAiCard(), learnCard(), onlineKeyCard(), scanStudyCard(), bubbleCard(),
       h("div", { class: "card grid", id: "boostCard" }, h("h2", { text: L("Teknolohiya ng phone na ito · Mobius Boost", "This phone's technology · Mobius Boost") }),
         h("div", { class: "pills" }, h("b", { class: "pill", text: { high: L("Advanced na teknolohiya", "Advanced technology"), mid: L("Standard na teknolohiya", "Standard technology"), light: L("Basic na teknolohiya", "Basic technology") }[DEV.tier] }),
           h("span", { class: "muted small", text: `${DEV.cores} ${L("core", "cores")} · ${DEV.mem >= 8 ? "8+" : DEV.mem} GB · ${DEV.gl ? L("may graphics chip", "graphics chip on") : L("walang graphics chip", "no graphics chip")}${DEV.saver ? L(" · data saver", " · data saver") : ""}` })),
@@ -5626,7 +5693,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
 - Skip subtotal, VAT, discount, total and change lines. Never invent lines or numbers; use null when unreadable.`;
   // KELSON AI on this phone reads the receipt (offline). The store's products are matched on the phone afterwards.
   async function readReceiptPhoneAI(file) {
-    let r; try { r = jsonIn(await window.kwAI.ask({ user: RECEIPT_PHONE, image: await fileUrl(file), max: 900, timeout: 240000 })); } catch { return false; }
+    let r; try { r = jsonIn(await window.kwAI.ask({ user: RECEIPT_PHONE + learnHints("receipt"), image: await fileUrl(file), max: 900, timeout: 240000 })); } catch { return false; }
     const f = fillReceipt(r); if (!f.lines.length) return false;
     si.note = L3(`Binasa ng KELSON AI sa phone na ito (offline): ${f.lines.length} linya, ${f.matched} tugma sa mga produkto mo${si.unmatched.length ? `, ${si.unmatched.length} kailangan ng desisyon mo` : ""}. Suriin ang dami at puhunan bago kumpirmahin.`,
       `Read by KELSON AI on this phone (offline): ${f.lines.length} line(s), ${f.matched} matched to your products${si.unmatched.length ? `, ${si.unmatched.length} need your decision` : ""}. Check quantities and costs before confirming.`,

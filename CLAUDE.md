@@ -67,6 +67,12 @@
   AI, and the terminal answers with Gemma 4 on the Super Admin's computer (desktop kit: llama.cpp b12826 + the same
   pinned Gemma 4 E2B file, SHA-256 checked, listening on 127.0.0.1 only). The terminal and the switch are owner-only, so
   they may name Claude and Gemma 4; store-facing text still says KELSON AI. Tests: `admin-terminal/terminaltest.js`, `admin-terminal/signintest.js` (Google, email link, reset).
+- **KELSON AI keeps learning (owner's decision, 2026-12-13):** no retraining and no web browsing. With each read, KELSON AI on the
+  phone is handed (a) KELSON's learning pack, `data/learnpack/pack.json` (public facts only: billers, receipt shorthand,
+  reading tips), published by `scripts/learnpack/publish.py <gh-pages>` to `/learn/pack.json` and fetched at most once a day
+  with a plain GET that sends nothing about the store, checked as data only, kept on the phone (works offline); Settings
+  switch `kw-learn`; and (b) the store's own fixes (receipt pairs, saved bills), which never leave the phone. Raise `v` on
+  every pack change. Test: `learnpack.js`.
 - **Nothing is saved without the person's check.** Receipt lines go to stock-in to check, a bill goes to the bill form,
   Text Scan only shows text to copy.
 - Change a matching threshold only with a before/after test run, and report the numbers.

@@ -14,6 +14,7 @@ def main(out):
     hd = p.get("hand", {})
     if len(hd.get("words", [])) > 400 or any(not re.fullmatch(r"[a-z]{2,30}", w) for w in hd.get("words", [])): bad.append("hand.words: at most 400 lower-case words")
     if len(hd.get("confuse", [])) > 40 or any(len(c) != 3 or len(str(c[0])) > 12 or len(str(c[1])) > 12 or not isinstance(c[2], int) for c in hd.get("confuse", [])): bad.append("hand.confuse: at most 40 [read, right, count]")
+    if len(hd.get("fixes", [])) > 400 or any(len(f) != 2 or not all(re.fullmatch(r"[a-z]{3,30}", str(x)) for x in f) or f[0] == f[1] for f in hd.get("fixes", [])): bad.append("hand.fixes: at most 400 [read, right] store words, letters only")
     st = hd.get("study", {})
     if len(st.get("readers", [])) > 6 or any(len(r.get("name", "")) > 30 or not all(0 <= r.get(k, 0) <= 1 for k in ("cer", "wer", "num")) for r in st.get("readers", [])): bad.append("hand.study.readers: at most 6, rates 0..1")
     for t in p.get("tips", {}).get("bill", []) + p.get("tips", {}).get("receipt", []) + p.get("tips", {}).get("text", []):

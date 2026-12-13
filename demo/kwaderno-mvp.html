@@ -3423,8 +3423,8 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     return out.join(" ");
   }
   const close = (t, w) => t === w || (w.length >= 4 && t.length >= 4 && lev(t, w) <= (w.length >= 7 ? 2 : 1));
-  function ocrMatch(rawName) {
-    const key = fold(rawName), learned = [...(S.ocrLearn.pairs || [])].reverse().find((x) => x.raw === key);
+  function ocrMatch(rawName, noOwn) { // noOwn: skip the store's own saved pairs (the on-phone pack test)
+    const key = fold(rawName), learned = noOwn ? null : [...(S.ocrLearn.pairs || [])].reverse().find((x) => x.raw === key);
     if (learned) { const p = activeProducts().find((x) => fold(x.name) === fold(learned.to)); if (p) return { p, score: 1, learned: true }; }
     const n = ocrNormalize(rawName); if (!/[a-z]/.test(n)) return { p: null, score: 0 };
     const qt = n.split(" ");
@@ -3522,6 +3522,9 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     const info = () => learnPack ? L3(`Learning pack #${learnPack.v} (${learnPack.date || "—"}): ${learnPack.billers.length} biller, ${learnPack.words.length} salita sa resibo, ${learnPack.tips.bill.length + learnPack.tips.receipt.length} tip.`, `Learning pack #${learnPack.v} (${learnPack.date || "—"}): ${learnPack.billers.length} billers, ${learnPack.words.length} receipt words, ${learnPack.tips.bill.length + learnPack.tips.receipt.length} tips.`, `Paket belajar #${learnPack.v} (${learnPack.date || "—"}): ${learnPack.billers.length} penagih, ${learnPack.words.length} kata struk, ${learnPack.tips.bill.length + learnPack.tips.receipt.length} tips.`)
       : L3("Wala pang learning pack sa phone na ito.", "No learning pack on this phone yet.", "Belum ada paket belajar di ponsel ini.");
     const st = h("div", { class: "small", id: "learnInfo", text: info() });
+    const tl = learnTestLast(), tst = tl ? h("div", { class: "small", id: "learnTestInfo", text: L3(`Huling test sa phone (pack #${tl.v}): ${tl.n} sariling tseke mo — mas mahusay ${tl.better}, mas mahina ${tl.worse}. ${tl.held ? "Hindi muna ginamit." : "Ginamit."}`,
+      `Last test on this phone (pack #${tl.v}): ${tl.n} of your own checked reads — better ${tl.better}, worse ${tl.worse}. ${tl.held ? "Held back." : "In use."}`,
+      `Tes terakhir di ponsel ini (paket #${tl.v}): ${tl.n} bacaan yang Anda cek — lebih baik ${tl.better}, lebih buruk ${tl.worse}. ${tl.held ? "Ditahan." : "Dipakai."}`) }) : null;
     return h("div", { class: "card grid", id: "learnCard" }, h("h2", { text: L3("🧠 Patuloy na natututo ang KELSON AI", "🧠 KELSON AI keeps learning", "🧠 KELSON AI terus belajar") }),
       h("div", { class: "muted small", text: L3("Bawat basa, ibinibigay sa KELSON AI ang mga natutunan: ang mga ayos mo (nasa phone mo lang) at ang libreng learning pack ng KELSON (mga pangalan ng biller, salita sa resibo, tip), kinukuha minsan isang araw kapag may internet. Walang impormasyon ng tindahan ang ipinapadala.", "With every read, KELSON AI is given what has been learned: your own fixes (kept on this phone) and KELSON's free learning pack (biller names, receipt words, reading tips), fetched once a day when online. Nothing about your store is sent.", "Setiap membaca, KELSON AI diberi yang sudah dipelajari: koreksi Anda (tetap di ponsel ini) dan paket belajar gratis KELSON (nama penagih, kata struk, tips), diambil sekali sehari saat online. Tidak ada data toko yang dikirim.") }),
       h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "learnOn", checked: learnPref() === "on", onchange: (e) => { try { localStorage.setItem("kw-learn", e.target.checked ? "on" : "off"); } catch { /* fine */ } } }),
@@ -3529,8 +3532,8 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       h("div", { class: "small", id: "learnShare", text: S.store && shareOf(S.store).learn
         ? L3("Naka-on ang “Tulungan matuto ang KELSON”: ang natutunan dito (pinaikling salita sa resibo at pangalan ng biller ng kuryente, tubig, internet) ay sinusuri ng KELSON bago makatulong sa ibang tindahan. Hindi kailanman ang account no., halaga o customer.", "“Help KELSON learn” is on: what KELSON AI learned here (receipt shorthand, and power, water and internet biller names) is checked by KELSON before it helps other stores. Never account numbers, amounts or customers.", "“Bantu KELSON belajar” aktif: yang dipelajari di sini (singkatan struk dan nama penagih listrik, air, internet) dicek KELSON sebelum membantu toko lain. Tidak pernah nomor pelanggan, jumlah atau pelanggan.")
         : L3("Hindi ibinabahagi ang natutunan dito (naka-off ang “Tulungan matuto ang KELSON”). Natututo pa rin ang KELSON AI sa phone mo.", "What KELSON AI learns here stays here (“Help KELSON learn” is off). It still learns on your phone.", "Yang dipelajari di sini tetap di sini (“Bantu KELSON belajar” mati). KELSON AI tetap belajar di ponsel Anda.") }),
-      st, h("button", { class: "btn sm", id: "learnNow", onclick: async () => { msg.textContent = L3("Tinitingnan…", "Checking…", "Memeriksa…"); const r = await fetchLearnPack(true); st.textContent = info();
-        msg.textContent = { new: L3("✅ Bagong natutunan na-save.", "✅ New learning saved.", "✅ Pelajaran baru disimpan."), fresh: L3("✓ Pinakabago na.", "✓ Already up to date.", "✓ Sudah terbaru."), off: L3("Naka-off o walang internet.", "Off, or no internet.", "Mati, atau tidak ada internet."), error: L3("Hindi makuha ngayon. Susubukan ulit mamaya.", "Can't get it right now. It tries again later.", "Tidak bisa sekarang. Dicoba lagi nanti.") }[r] || ""; } },
+      st, tst, h("button", { class: "btn sm", id: "learnNow", onclick: async () => { msg.textContent = L3("Tinitingnan…", "Checking…", "Memeriksa…"); const r = await fetchLearnPack(true); st.textContent = info();
+        msg.textContent = { new: L3("✅ Bagong natutunan na-save.", "✅ New learning saved.", "✅ Pelajaran baru disimpan."), fresh: L3("✓ Pinakabago na.", "✓ Already up to date.", "✓ Sudah terbaru."), held: L3("⏸ May bagong pack pero mas mahina sa sariling tseke mo, kaya hindi muna ginamit.", "⏸ A new pack came, but it read your own checked notes worse, so it was held back.", "⏸ Ada paket baru, tapi lebih buruk di bacaan Anda, jadi ditahan."), off: L3("Naka-off o walang internet.", "Off, or no internet.", "Mati, atau tidak ada internet."), error: L3("Hindi makuha ngayon. Susubukan ulit mamaya.", "Can't get it right now. It tries again later.", "Tidak bisa sekarang. Dicoba lagi nanti.") }[r] || ""; } },
         L3("Tingnan ngayon", "Check now", "Periksa sekarang")), msg);
   }
   function phoneAiCard() {
@@ -3649,7 +3652,7 @@ Return JSON: {"text": string}`;
   // Every change is listed so the person checks it against the photo. Nothing is saved.
   const HAND_NOTE = ("pcs pc bks bungkus kg kilo gram ml liter utang hutang bayad sukli total kulang order beli ni si kay ng mga sa at dis ene peb mar abr may hun hul ago set okt nob " +
     "lunes martes miyerkules huwebes biyernes sabado linggo senin selasa rabu kamis jumat sabtu minggu aling mang ate kuya tita tito bu pak mbak mas load piso pera").split(" ");
-  function handFix(text, words) {
+  function handFix(text, words, exact) { // exact: Map of word fixes learned from people's own checked notes
     const lv = (a, b) => { let p = Array.from({ length: b.length + 1 }, (_, j) => j);
       for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[b.length]; };
     const DIG = { o: "0", O: "0", D: "0", Q: "0", l: "1", I: "1", i: "1", "|": "1", "!": "1", "]": "1", "[": "1", z: "2", Z: "2", s: "5", S: "5", B: "8", g: "9", q: "9" };
@@ -3663,6 +3666,7 @@ Return JSON: {"text": string}`;
       return best && !tie ? best : null; };
     const fixWord = (core) => {
       const low = core.toLowerCase(); if (vocab.has(low)) return core;
+      const ex = exact && exact.get(low); if (ex) return cap(core, ex);
       if (/^[a-z]+$/i.test(core)) { const n = near(low); if (n) return cap(core, n);
         if (low.length >= 5) for (let i = 2; i <= low.length - 2; i++) { const a = low.slice(0, i), b = low.slice(i); if (vocab.has(a) && vocab.has(b) && a.length + b.length >= 5) return cap(core, a) + " " + b; }
         return core; }
@@ -3698,7 +3702,25 @@ Return JSON: {"text": string}`;
   }
   /*<HANDFIX*/
   // the words the fixer knows: built-in store words, the learning pack, and this store's own product names (all on the phone)
-  function handFixApp(raw) { try { return handFix(raw, [...HAND_NOTE, ...OCR_SEED.flat(), ...packAll().words.flat(), ...packAll().handWords, ...activeProducts().map((p) => p.name)]); } catch { return { text: raw, changes: [] }; } }
+  function handFixApp(raw, own = true) { try { const all = packAll(), exact = new Map(all.handFixes); if (own) for (const [f, t] of handWordPairs(handPairs())) exact.set(f, t);
+    return handFix(raw, [...HAND_NOTE, ...OCR_SEED.flat(), ...all.words.flat(), ...all.handWords, ...activeProducts().map((p) => p.name)], exact); } catch { return { text: raw, changes: [] }; } }
+  // Text Scan notes the person copied (what the phone read, and the text they kept). Private: only on this phone, never sent.
+  const HANDPAIRS = "kw-handpairs";
+  const handPairs = () => { try { const a = JSON.parse(localStorage.getItem(HANDPAIRS) || "[]"); return Array.isArray(a) ? a.filter((p) => p && typeof p.raw === "string" && typeof p.final === "string") : []; } catch { return []; } };
+  function saveHandPair() {
+    if (ts.fullBy !== "phone" || !ts.fullRaw || !ts.full) return;
+    const p = { raw: String(ts.fullRaw).slice(0, 4000), final: String(ts.full).slice(0, 4000), at: Date.now() };
+    try { localStorage.setItem(HANDPAIRS, JSON.stringify([...handPairs().filter((x) => x.raw !== p.raw), p].slice(-40))); } catch { /* full: skip */ }
+  }
+  // word fixes from those notes: the same line and the same place in it, letters only (3+), so counts and prices never become fixes
+  function handWordPairs(pairs) {
+    const out = new Map(), w = (x) => fold(x).replace(/[^a-z]/g, "");
+    for (const p of pairs) { const a = p.raw.split("\n"), b = p.final.split("\n"); if (a.length !== b.length) continue;
+      a.forEach((l, i) => { const x = l.trim().split(/\s+/), y = b[i].trim().split(/\s+/); if (x.length !== y.length) return;
+        x.forEach((tok, j) => { if (!/^\p{L}+[.,:;]?$/u.test(tok) || !/^\p{L}+[.,:;]?$/u.test(y[j])) return; const f = w(tok), t = w(y[j]);
+          if (f.length >= 3 && t.length >= 3 && f.length <= 30 && t.length <= 30 && f !== t) out.set(f, t); }); }); }
+    return out;
+  }
   // one plain line: why the basic reader read this page instead of KELSON AI
   function basicWhy() { const A = window.kwAI, s = A?.status?.() || {}, gb = (n) => (n / 1e9).toFixed(1) + " GB";
     if (ts.aiFail) return L("Hindi natapos ng KELSON AI: ", "KELSON AI didn't finish: ") + ts.aiFail;
@@ -3747,7 +3769,7 @@ Return JSON: {"text": string}`;
           h("button", { class: "btn sm", id: "tsFixUndo", style: "margin-top:6px", onclick: () => { Object.assign(ts, { full: ts.fullRaw, fixes: [] }); render(); } }, L("Ibalik ang orihinal na basa", "Undo: show what the phone read"))) : null,
         (() => { const t = h("textarea", { id: "tsFull", rows: 14, "aria-label": L("Teksto ng pahina", "Page text"), style: "width:100%;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:10px;border-radius:10px", oninput: (e) => { ts.full = e.target.value; } }); t.value = ts.full || ""; return t; })(),
         h("div", { class: "grid" },
-          h("button", { class: "btn primary", id: "tsFullCopy", onclick: () => navigator.clipboard?.writeText(ts.full).then(() => toast(L("Nakopya", "Copied")), () => toast(L("Hindi makopya dito", "Couldn't copy here"))) }, L("Kopyahin", "Copy text"))),
+          h("button", { class: "btn primary", id: "tsFullCopy", onclick: () => (saveHandPair(), navigator.clipboard?.writeText(ts.full)).then(() => toast(L("Nakopya", "Copied")), () => toast(L("Hindi makopya dito", "Couldn't copy here"))) }, L("Kopyahin", "Copy text"))),
         h("button", { class: "btn", onclick: () => { Object.assign(ts, { stage: "start", full: "", preview: "", err: "" }); render(); } }, L("Ibang litrato", "Another photo"))));
   }
   /** Receipt, bill and text photos: which reader will read it, the KELSON AI download right here (phone app), and how to take the photo. */
@@ -3810,7 +3832,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const tips = {}; for (const k of ["bill", "receipt", "text"]) tips[k] = (Array.isArray(p.tips?.[k]) ? p.tips[k] : []).slice(0, 10).map((t) => txt(t, 160)).filter(Boolean);
     // handwriting: store-note words for the basic reader's fixer, its usual mix-ups, and the study's numbers (made-up samples only)
     const hw = p.hand && typeof p.hand === "object" ? p.hand : {}, rate = (v) => Math.max(0, Math.min(1, Number(v) || 0));
-    const hand = { words: (Array.isArray(hw.words) ? hw.words : []).slice(0, 400).map((w) => fold(w).replace(/[^a-z]/g, "").slice(0, 30)).filter((w) => w.length >= 2),
+    const lw = (w) => fold(w).replace(/[^a-z]/g, "").slice(0, 30);
+    const hand = { words: (Array.isArray(hw.words) ? hw.words : []).slice(0, 400).map(lw).filter((w) => w.length >= 2),
+      fixes: (Array.isArray(hw.fixes) ? hw.fixes : []).slice(0, 400).map((f) => [lw(f?.[0]), lw(f?.[1])]).filter(([a, b]) => a.length >= 3 && b.length >= 3 && a !== b),
       confuse: (Array.isArray(hw.confuse) ? hw.confuse : []).slice(0, 40).map((c) => [txt(c?.[0], 12), txt(c?.[1], 12), Math.max(0, Math.floor(Number(c?.[2]) || 0))]).filter((c) => c[0] && c[1]),
       study: hw.study && typeof hw.study === "object" ? { date: txt(hw.study.date, 10), samples: Math.floor(Number(hw.study.samples) || 0), note: txt(hw.study.note, 300),
         readers: (Array.isArray(hw.study.readers) ? hw.study.readers : []).slice(0, 6).map((r) => ({ name: txt(r?.name, 30), n: Math.floor(Number(r?.n) || 0), cer: rate(r?.cer), wer: rate(r?.wer), num: rate(r?.num), ms: Math.floor(Number(r?.ms) || 0),
@@ -3818,10 +3842,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     return { v: Math.floor(Number(p.v)), date: txt(p.date, 10), billers, words, tips, hand };
   }
   let netPack = null; // network/learned, checked the same way as the site pack
-  const packAll = () => { netPack ??= cleanPack(S.netLearn) || { billers: [], words: [], tips: { bill: [], receipt: [], text: [] }, hand: { words: [], confuse: [], study: null } };
+  const packAll = () => { netPack ??= cleanPack(S.netLearn) || { billers: [], words: [], tips: { bill: [], receipt: [], text: [] }, hand: { words: [], fixes: [], confuse: [], study: null } };
     const tip = (k) => [...(learnPack?.tips?.[k] || []), ...(netPack.tips[k] || [])];
     return { billers: [...(learnPack?.billers || []), ...netPack.billers], words: [...(learnPack?.words || []), ...netPack.words], tips: { bill: tip("bill"), receipt: tip("receipt"), text: tip("text") },
-      handWords: [...(learnPack?.hand?.words || []), ...(netPack.hand?.words || [])], handConfuse: learnPack?.hand?.confuse || [], handStudy: learnPack?.hand?.study || null }; };
+      handWords: [...(learnPack?.hand?.words || []), ...(netPack.hand?.words || [])], handFixes: [...(learnPack?.hand?.fixes || []), ...(netPack.hand?.fixes || [])], handConfuse: learnPack?.hand?.confuse || [], handStudy: learnPack?.hand?.study || null }; };
   let learnPack = (() => { try { return cleanPack(JSON.parse(localStorage.getItem("kw-learnpack") || "null")); } catch { return null; } })(), learnRx = null;
   const packBillers = () => (learnRx ??= packAll().billers.map((b) => [b.name, b.cat, new RegExp("\\b(" + b.words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s*")).join("|") + ")\\b", "i")]));
   async function fetchLearnPack(force) {
@@ -3833,12 +3857,31 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       if (!r.ok) return "error"; const body = await r.text(); if (body.length > 200000) return "error";
       const pk = cleanPack(JSON.parse(body)); if (!pk) return "error";
       try { localStorage.setItem("kw-learn-at", String(Date.now())); } catch { /* fine */ }
-      if (learnPack && pk.v < learnPack.v) return "fresh";
+      if (learnPack && pk.v <= learnPack.v) return "fresh";
+      // tested inside the app first: the new pack must not read this store's own checked notes, receipts and bills worse
+      const lt = learnTest(pk); try { localStorage.setItem("kw-learn-test", JSON.stringify(lt)); } catch { /* fine */ } try { queueSummary(); } catch { /* not signed in */ }
+      if (lt.held) return "held";
       learnPack = pk; learnRx = null; try { localStorage.setItem("kw-learnpack", JSON.stringify(pk)); } catch { /* kept for this visit */ }
       return "new";
     } catch { return "error"; }
   }
-  window.kwLearn = { now: () => fetchLearnPack(true), pack: () => learnPack, all: () => packAll(), hints: (k) => learnHints(k) };
+  /** On-phone test of a new learning pack against this store's own checked work (old pack vs new; nothing leaves the phone but the counts). */
+  function learnTest(pk) {
+    const t0 = Date.now(), res = { v: pk.v, n: 0, better: 0, worse: 0, held: false, at: new Date().toISOString() }, old = learnPack;
+    const withPack = (p, fn) => { const keep = learnPack; learnPack = p; learnRx = null; try { return fn(); } catch { return 0; } finally { learnPack = keep; learnRx = null; } };
+    const cmp = (a, b) => { res.n++; if (b < a) res.better++; else if (b > a) res.worse++; };
+    const wd = (a, b) => { const x = a.split(/\s+/), y = b.split(/\s+/); let d = Math.abs(x.length - y.length); for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) d++; return d; };
+    // handwritten notes the owner copied: how many words differ from the text they kept (their own fixes left out, so only the pack counts)
+    for (const p of handPairs().slice(-20)) { const d = (pkx) => withPack(pkx, () => wd(handFixApp(p.raw.slice(0, 1500), false).text, p.final.slice(0, 1500))); cmp(d(old), d(pk)); }
+    // receipt lines the owner matched to a product: does the reader find the same product without the owner's saved pair?
+    for (const x of (S.ocrLearn?.pairs || []).slice(-30)) { const miss = (pkx) => withPack(pkx, () => (fold(ocrMatch(x.raw, true).p?.name || "") === fold(productById(x.to)?.name || x.to) ? 0 : 1)); cmp(miss(old), miss(pk)); }
+    // saved bills: is the company still put in the right kind (power, water, internet)?
+    for (const b of (S.expenses || []).filter((e) => e.kind === "bill" && !e.deleted && ["power", "water", "load"].includes(e.category)).slice(0, 20)) {
+      const miss = (pkx) => withPack(pkx, () => (billerIn(b.name)?.cat === b.category ? 0 : 1)); cmp(miss(old), miss(pk)); }
+    res.held = res.worse > res.better; res.ms = Date.now() - t0; return res;
+  }
+  const learnTestLast = () => { try { return JSON.parse(localStorage.getItem("kw-learn-test") || "null"); } catch { return null; } };
+  window.kwLearn = { test: (p) => learnTest(cleanPack(p)), fix: (t) => handFixApp(t), testLast: () => learnTestLast(), now: () => fetchLearnPack(true), pack: () => learnPack, all: () => packAll(), hints: (k) => learnHints(k) };
   setTimeout(() => { fetchLearnPack().catch(() => {}); }, 8000);
   try { addEventListener("online", () => { fetchLearnPack().catch(() => {}); }); } catch { /* fine */ }
   /** What KELSON AI on the phone is handed with each read: KELSON's pack plus this store's own fixes (on the phone only). */
@@ -6633,7 +6676,11 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       const k = raw + "|" + fold(pr.name); if (seen.has(k)) continue; seen.add(k); receipt.push([raw, String(pr.name).slice(0, 60)]); }
     const billers = [...new Map((S.expenses || []).filter((b) => b.kind === "bill" && !b.deleted && ["power", "water", "load"].includes(b.category))
       .map((b) => [fold(b.name), [String(b.name).replace(/\d+/g, "").trim().slice(0, 40), b.category]])).values()].filter(([n]) => n.length >= 3).slice(0, 20);
-    return receipt.length || billers.length ? { receipt: receipt.slice(-40), billers } : null;
+    // handwriting fixes the owner kept: letters only, and only when the kept word is a known store word (never a name or a number)
+    const pub = new Set([...HAND_NOTE, ...OCR_SEED.flat(), ...packAll().handWords].flatMap((w) => String(w).toLowerCase().split(/[^a-z]+/)).filter((w) => w.length >= 3));
+    const hand = [...handWordPairs(handPairs())].filter(([, t]) => pub.has(t)).slice(-40);
+    const tl = learnTestLast(), test = tl ? { v: Math.floor(Number(tl.v) || 0), n: tl.n | 0, better: tl.better | 0, worse: tl.worse | 0, held: !!tl.held } : null; // counts only
+    return receipt.length || billers.length || hand.length || test ? { receipt: receipt.slice(-40), billers, hand, test } : null;
   }
   function shareFilter(sh, b) {
     const out = { ...b };
@@ -9559,7 +9606,7 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
   // ---------- KELSON AI learning: each store's KELSON AI learns from the owner's fixes → the Super Admin checks it → every store ----------
   // Only from stores that chose "Help KELSON learn" (the server drops it otherwise). Nothing reaches other stores before the
   // Super Admin approves it; approved items go to network/learned, which every store's KELSON AI reads (and keeps offline).
-  const learnKey = (e) => e.kind === "receipt" ? "r|" + fold(e.from) + "|" + fold(e.to) : "b|" + fold(e.name);
+  const learnKey = (e) => e.kind === "receipt" ? "r|" + fold(e.from) + "|" + fold(e.to) : e.kind === "hand" ? "h|" + e.from + "|" + e.to : "b|" + fold(e.name);
   function learnedFromStores() {
     const m = new Map();
     for (const st of S.storesAll || S.stores || []) { const Ld = st.learned; if (!Ld || st.sample) continue;
@@ -9567,21 +9614,28 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
         const e = { kind: "receipt", from: fold(raw).slice(0, 40), to: String(name).slice(0, 60) }, k = learnKey(e); const x = m.get(k) || { ...e, k, stores: new Set() }; x.stores.add(st.id); m.set(k, x); }
       for (const [name, cat] of (Array.isArray(Ld.billers) ? Ld.billers : []).slice(0, 20)) { if (!name || !LEARN_CATS.has(cat)) continue;
         const e = { kind: "biller", name: String(name).slice(0, 40), cat }, k = learnKey(e); const x = m.get(k) || { ...e, k, stores: new Set() }; x.stores.add(st.id); m.set(k, x); }
+      for (const [f, t] of (Array.isArray(Ld.hand) ? Ld.hand : []).slice(0, 40)) { const a = fold(f).replace(/[^a-z]/g, "").slice(0, 30), b = fold(t).replace(/[^a-z]/g, "").slice(0, 30);
+        if (a.length < 3 || b.length < 3 || a === b) continue;
+        const e = { kind: "hand", from: a, to: b }, k = learnKey(e); const x = m.get(k) || { ...e, k, stores: new Set() }; x.stores.add(st.id); m.set(k, x); }
     }
     return [...m.values()].map((x) => ({ ...x, n: x.stores.size }));
   }
   const netLearnDoc = () => ({ v: 1, billers: [], words: [], tips: { bill: [], receipt: [] }, ...(S.netLearn || {}) });
   const learnDone = () => { const d = netLearnDoc(), out = new Set(S.learnReview?.rejected || []);
-    for (const b of d.billers || []) out.add("b|" + fold(b.name)); for (const [f, t] of d.words || []) out.add("r|" + fold(f) + "|" + fold(t)); return out; };
+    for (const b of d.billers || []) out.add("b|" + fold(b.name)); for (const [f, t] of d.words || []) out.add("r|" + fold(f) + "|" + fold(t));
+    for (const [f, t] of d.hand?.fixes || []) out.add("h|" + f + "|" + t); return out; };
   const learnQueue = () => { if (!isSA()) return []; const done = learnDone(), known = new Set(BILLERS.map((b) => fold(b[0])));
     return learnedFromStores().filter((e) => !done.has(e.k) && !(e.kind === "biller" && (known.has(fold(e.name)) || billerIn(e.name)))).sort((a, b) => b.n - a.n); };
   let learnReviewWatching = false;
   function watchLearnReview() { if (learnReviewWatching || !S.db) return; learnReviewWatching = true;
-    S.db.doc("admin/learnreview").onSnapshot((d) => { S.learnReview = d.exists ? d.data() : { rejected: [] }; if (view === "admin") render(); }, () => {}); }
+    S.db.doc("admin/learnreview").onSnapshot((d) => { S.learnReview = d.exists ? d.data() : { rejected: [] }; if (view === "admin") render(); }, () => {});
+    S.db.doc("admin/buildlog").onSnapshot((d) => { S.buildLog = d.exists ? d.data() : null; if (view === "admin") render(); }, () => {});
+    S.db.doc("admin/nextbuild").onSnapshot((d) => { S.nextBuild = d.exists ? d.data() : null; if (view === "admin") render(); }, () => {}); }
   async function learnDecide(items, ok) {
     try {
       if (ok) { const d = netLearnDoc();
         for (const e of items) { if (e.kind === "biller") d.billers = [...(d.billers || []).filter((b) => fold(b.name) !== fold(e.name)), { name: e.name, cat: e.cat, words: [fold(e.name)] }];
+          else if (e.kind === "hand") d.hand = { ...(d.hand || {}), fixes: [...(d.hand?.fixes || []).filter(([f]) => f !== e.from), [e.from, e.to]].slice(-400) };
           else d.words = [...(d.words || []).filter(([f, t]) => !(f === e.from && fold(t) === fold(e.to))), [e.from, fold(e.to)]]; }
         await S.db.doc("network/learned").set({ ...d, billers: d.billers.slice(-300), words: d.words.slice(-600), v: Date.now(), at: new Date().toISOString(), by: S.me || null });
         toast(`Shared with all stores (${items.length})`); }
@@ -9591,32 +9645,58 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
   }
   async function learnUnshare(kind, a, b) {
     const d = netLearnDoc();
-    if (kind === "biller") d.billers = (d.billers || []).filter((x) => x.name !== a); else d.words = (d.words || []).filter(([f, t]) => !(f === a && t === b));
+    if (kind === "biller") d.billers = (d.billers || []).filter((x) => x.name !== a);
+    else if (kind === "hand") d.hand = { ...(d.hand || {}), fixes: (d.hand?.fixes || []).filter(([f, t]) => !(f === a && t === b)) }; else d.words = (d.words || []).filter(([f, t]) => !(f === a && t === b));
     try { await S.db.doc("network/learned").set({ ...d, v: Date.now(), at: new Date().toISOString(), by: S.me || null }); toast("Removed from all stores"); } catch (e) { toast("Could not save: " + (e?.code || "try again")); }
   }
   function viewLearned() {
     watchLearnReview();
     const q = learnQueue(), d = netLearnDoc(), sharing = (S.storesAll || S.stores || []).filter((x) => x.learned && !x.sample).length;
     const row = (e) => h("li", { class: "learnRow" }, h("div", { class: "grow" },
-        h("div", { style: "font-weight:600", text: e.kind === "receipt" ? `“${e.from}” → ${e.to}` : `${e.name} (${expCat(e.cat)})` }),
-        h("div", { class: "muted small", text: (e.kind === "receipt" ? "Receipt shorthand" : "Biller name") + ` · learned in ${e.n} store${e.n > 1 ? "s" : ""}` })),
+        h("div", { style: "font-weight:600", text: e.kind !== "biller" ? `“${e.from}” → ${e.to}` : `${e.name} (${expCat(e.cat)})` }),
+        h("div", { class: "muted small", text: (e.kind === "receipt" ? "Receipt shorthand" : e.kind === "hand" ? "Handwriting fix (Text Scan)" : "Biller name") + ` · learned in ${e.n} store${e.n > 1 ? "s" : ""}` })),
       h("button", { class: "btn sm primary learnOk", onclick: () => learnDecide([e], true) }, "Share"), h("button", { class: "btn sm learnNo", onclick: () => learnDecide([e], false) }, "Don't share"));
     const many = q.filter((e) => e.n >= 2);
-    const exportPack = async () => { const body = JSON.stringify({ v: 1, date: todayKey(), billers: d.billers || [], words: d.words || [], tips: d.tips || { bill: [], receipt: [] } }, null, 1);
+    const exportPack = async () => { const body = JSON.stringify({ v: 1, date: todayKey(), billers: d.billers || [], words: d.words || [], tips: d.tips || { bill: [], receipt: [] }, hand: { fixes: d.hand?.fixes || [] } }, null, 1);
       try { const dl = await window.claude?.use?.("downloads"); if (dl) { await dl.save({ filename: "kelson-learned.json", data: body }); return; } } catch { /* the plain download below */ }
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([body], { type: "application/json" })); a.download = "kelson-learned.json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
     return h("div", { class: "grid", id: "learnAdmin" },
-      h("div", { class: "card grid" }, h("p", { class: "muted small", style: "margin:0", text: `KELSON AI on each store's phone learns from the owner's own fixes. Stores that chose “Help KELSON learn” (${sharing} now) send what it learned here: receipt shorthand and utility biller names — never account numbers, amounts, customers or people. Nothing reaches other stores until you share it.` }),
-        h("div", { class: "pills" }, h("b", { class: "pill", id: "learnToCheck", text: `${q.length} to check` }), h("b", { class: "pill", id: "learnShared", text: `${(d.billers || []).length + (d.words || []).length} shared with all stores` })),
+      h("div", { class: "card grid" }, h("p", { class: "muted small", style: "margin:0", text: `KELSON AI on each store's phone learns from the owner's own fixes. Stores that chose “Help KELSON learn” (${sharing} now) send what it learned here: receipt shorthand, utility biller names, handwriting word fixes (store words only) and how each new learning pack tested on their phone — never account numbers, amounts, customers or people. Nothing reaches other stores until you share it.` }),
+        h("div", { class: "pills" }, h("b", { class: "pill", id: "learnToCheck", text: `${q.length} to check` }), h("b", { class: "pill", id: "learnShared", text: `${(d.billers || []).length + (d.words || []).length + (d.hand?.fixes || []).length} shared with all stores` })),
         many.length ? h("button", { class: "btn", id: "learnOkMany", onclick: () => learnDecide(many, true) }, `Share all learned in 2+ stores (${many.length})`) : null),
       h("div", { class: "card" }, h("h2", { text: "To check" }), q.length ? h("ul", { class: "list", id: "learnQueue" }, q.slice(0, 200).map(row)) : h("div", { class: "empty", text: "Nothing new from stores yet." })),
       h("div", { class: "card" }, h("h2", { text: "Shared with all stores" }),
-        (d.billers || []).length + (d.words || []).length ? h("ul", { class: "list", id: "learnSharedList" },
+        (d.billers || []).length + (d.words || []).length + (d.hand?.fixes || []).length ? h("ul", { class: "list", id: "learnSharedList" },
+          ...(d.hand?.fixes || []).map(([f, t]) => h("li", {}, h("div", { class: "grow", text: `✍ “${f}” → ${t}` }), h("button", { class: "btn sm", onclick: () => learnUnshare("hand", f, t) }, "Remove"))),
           ...(d.billers || []).map((b) => h("li", {}, h("div", { class: "grow", text: `${b.name} (${expCat(b.cat)})` }), h("button", { class: "btn sm", onclick: () => learnUnshare("biller", b.name) }, "Remove"))),
           ...(d.words || []).map(([f, t]) => h("li", {}, h("div", { class: "grow", text: `“${f}” → ${t}` }), h("button", { class: "btn sm", onclick: () => learnUnshare("word", f, t) }, "Remove"))))
           : h("div", { class: "empty", text: "Nothing shared yet." }),
         h("button", { class: "btn sm", id: "learnExport", style: "margin-top:8px", onclick: exportPack }, "⬇ Download for the site's learning pack (phones without an account)")),
-      handStudyCard());
+      handStudyCard(), nextVersionCard());
+  }
+  /** Super Admin: how new learning tested on stores' phones, what is approved but not yet in the downloadable app, and the hand-off to Claude,
+   *  which merges it, runs the app's tests and publishes the next version (phones and the APK update themselves from the site). */
+  function nextVersionCard() {
+    const d = netLearnDoc(), site = learnPack || { billers: [], words: [], hand: { fixes: [] } };
+    const inSite = { b: new Set(site.billers.map((b) => fold(b.name))), w: new Set(site.words.map(([f, t]) => f + "|" + t)), h: new Set((site.hand?.fixes || []).map(([f, t]) => f + "|" + t)) };
+    const wait = (d.billers || []).filter((b) => !inSite.b.has(fold(b.name))).length + (d.words || []).filter(([f, t]) => !inSite.w.has(fold(f) + "|" + fold(t))).length
+      + (d.hand?.fixes || []).filter(([f, t]) => !inSite.h.has(f + "|" + t)).length;
+    const by = new Map(); for (const st of S.storesAll || S.stores || []) { const t = st.learned?.test; if (!t || st.sample || !(t.v > 0)) continue;
+      const x = by.get(t.v) || { v: t.v, stores: 0, n: 0, better: 0, worse: 0, held: 0 }; x.stores++; x.n += t.n | 0; x.better += t.better | 0; x.worse += t.worse | 0; x.held += t.held ? 1 : 0; by.set(t.v, x); }
+    const tests = [...by.values()].sort((a, b) => b.v - a.v).slice(0, 5), bl = S.buildLog, nb = S.nextBuild, when = (iso) => (iso ? new Date(iso).toLocaleString() : "—");
+    const note = h("textarea", { id: "nextNote", rows: 2, maxlength: 300, placeholder: "Note for Claude (optional), e.g. “more Visayas biller names”", style: "width:100%" });
+    const pending = nb?.at && (!bl?.at || bl.at < nb.at);
+    return h("div", { class: "card grid", id: "nextVersion" }, h("h2", { text: "Next version (Claude)" }),
+      h("p", { class: "muted small", style: "margin:0", text: "Each store's phone tests a new learning pack on the owner's own checked reads before using it, and holds it back if it reads them worse. Approved learning and those test counts go to Claude, which builds the next version, runs the app's tests, and publishes only if they pass. Installed apps update themselves from the site." }),
+      h("div", { class: "pills" }, h("b", { class: "pill", id: "nextWaiting", text: `${wait} approved, not yet in the app` }), h("b", { class: "pill", text: `Site pack #${site.v || "—"}` })),
+      tests.length ? h("table", { class: "small", id: "nextTests", style: "width:100%" }, h("tr", {}, ...["Pack", "Stores", "Checks", "Better", "Worse", "Held back"].map((x) => h("th", { text: x, style: "text-align:left" }))),
+        ...tests.map((t) => h("tr", {}, ...[`#${t.v}`, t.stores, t.n, t.better, t.worse, t.held].map((x) => h("td", { text: String(x) })))))
+        : h("div", { class: "empty", text: "No store has tested a pack yet (it needs “Help KELSON learn”)." }),
+      h("div", { class: "small", id: "nextLog", text: bl ? `Last build: ${when(bl.at)} · ${bl.ok ? "✅ published" : "⛔ not published"}${bl.v ? ` · pack #${bl.v}` : ""}${bl.site ? ` · site ${bl.site}` : ""}${bl.note ? " · " + String(bl.note).slice(0, 300) : ""}` : "No build by Claude yet." }),
+      h("div", { class: "small", id: "nextReq", text: nb?.at ? `Requested ${when(nb.at)}${pending ? " — waiting for Claude's next daily run" : " — done"}` : "" }),
+      note, h("button", { class: "btn primary", id: "nextSend", onclick: async () => {
+        try { await S.db.doc("admin/nextbuild").set({ at: new Date().toISOString(), by: S.me || null, note: String(note.value || "").replace(/[<>]/g, "").slice(0, 300) }); toast("Sent to Claude for the next version"); }
+        catch (e) { toast("Could not save: " + (e?.code || "try again")); } } }, "Send to Claude for the next version"));
   }
   /** Super Admin: what the KELSON handwriting study found (made-up notes in 100 handwriting styles; it comes with the learning pack). */
   function handStudyCard() {

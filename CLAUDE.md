@@ -88,6 +88,15 @@
   Aling/Pak/Mbak… are left alone, and every change is listed with Undo. The phone's KELSON AI gets `learnHints("text")`. The
   Super Admin sees it in Admin → AI data → "KELSON AI learning" → Handwriting study. Samples stay outside the repo, and the
   public pack names no AI vendor. Test: `handwrite.js`.
+- **Learning loop: phone test → Super Admin → Claude → next download (owner's decision, 2026-12-13):** a new learning pack is
+  tested inside the app before it is used (`learnTest`): old pack vs new on the store's own checked work (Text Scan notes the
+  person copied, `kw-handpairs`, kept on the phone only; receipt lines they matched; saved bills). If it reads them worse it is held
+  back (`kw-learn-test`). With "Help KELSON learn", the store's summary `learned` adds `hand` (handwriting word fixes whose kept
+  word is a known store word: letters only, never names or numbers) and `test` (counts only). The Super Admin checks them in
+  Admin → AI data → "KELSON AI learning" and "Next version (Claude)" (`admin/nextbuild` request, `admin/buildlog` result). A daily
+  Claude scheduled task merges approved items with `scripts/learnpack/next_version.py` (refuses account numbers, phones, links;
+  stops when most stores held the current pack back), runs the tests, and publishes the pack and the site only if they pass.
+  Installed apps update their web app from the site; a new APK shell needs a new APK. Test: `learnloop.js`.
 - **Nothing is saved without the person's check.** Receipt lines go to stock-in to check, a bill goes to the bill form,
   Text Scan only shows text to copy.
 - Change a matching threshold only with a before/after test run, and report the numbers.
@@ -96,7 +105,7 @@
 ## Testing
 
 - App: `scripts/mvptest/harness/run.sh` (one line per suite: pass, fail, error or timeout). Scanner suites:
-  `scanhub.js`, `rcptnew.js`, `billscan.js` (company, account no., amount, due date), `handwrite.js` (handwriting fixer + study card), `scanai.js`. Set `READERS=<gh-pages app/>`
+  `scanhub.js`, `rcptnew.js`, `billscan.js` (company, account no., amount, due date), `handwrite.js` (handwriting fixer + study card), `learnloop.js` (pack test on the phone, Super Admin, Claude hand-off), `scanai.js`. Set `READERS=<gh-pages app/>`
   so the reader suites read offline. Next.js:
   `npm test`, `npm run lint`, `npm run typecheck`.
 - Real photos used for testing stay in a private folder outside the repo.

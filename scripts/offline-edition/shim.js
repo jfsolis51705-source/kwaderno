@@ -240,7 +240,7 @@
     test: async () => (await aiCall("Reply with the word OK.")).text.trim().length > 0,
     remove: async () => { await keyStore("del", AIK); return true; },
     model: (m) => { if (m !== undefined) ls.set(AIM, /^[\w.-]{3,60}$/.test(String(m)) ? String(m) : null); return aiModel(); } };
-  // KELSON reading server (owner's decision): a signed-in phone without its own key sends a logbook or receipt photo to the
+  // KELSON reading server (owner's decision): a signed-in phone without its own key sends a receipt or bill photo to the
   // KELSON server (kw-read), which reads it with KELSON AI and sends only the text back. Photos only (no chat), ~1600 px,
   // nothing kept on the server but a usage count. The one-time notice in the app comes first; Settings can turn it off.
   const srv = { st: "unknown", at: 0 };

@@ -33,12 +33,12 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   T(asked[0] && /Never invent any other sale, stock, credit or money amount/.test(asked[0].system) && /STORE FACTS:\n/.test(asked[0].user), 'KELSON AI gets only the exact store facts the app computed, and may not invent others', asked[0]?.user);
   T(asked[0] && !/customer/i.test((asked[0].user.split('NOTES:')[0] || '')), 'store facts carry no customer names', asked[0]?.user);
   T(asked[0] && /Reply only in English/.test(asked[0].system), 'KELSON AI is told the reply language', asked[0]?.system?.slice(0, 120));
-  // a chat photo offers "Read the writing" and shows the text, pointing to the Logbook for saving
+  // a chat photo offers "Read the writing" and shows the text (nothing is saved)
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC', 'base64');
   await p.setInputFiles('#zGal', { name: 'page.png', mimeType: 'image/png', buffer: png }); await p.waitForTimeout(1500);
   const chip = p.locator('#zChips .zchip', { hasText: 'Read the writing' }); T(await chip.count() === 1, 'chat photo → "Read the writing" chip');
   if (await chip.count()) { await chip.click(); await p.waitForTimeout(1200); r = (await p.locator('#zChat .zmsg.zfrom').last().innerText()).trim();
-    T(/555 tuna adobo/.test(r) && /Logbook/.test(r), 'the writing is shown as text, saving goes through the Logbook', r); }
+    T(/555 tuna adobo/.test(r) && !/Logbook/.test(r), 'the writing is shown as text, no logbook mention', r); }
   await ctx.close();
   // 3) Settings: the KELSON AI card (download offered when not installed)
   [ctx, p] = await open(true, 'none'); await p.goto('http://localhost:8765/phone-test.html#home-settings'); await p.waitForTimeout(2500);

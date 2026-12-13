@@ -7,7 +7,7 @@ Open-source code and open data can be copied and kept, as long as each licence's
 | Folder | What it does in KELSON | Licence | What the licence asks of us |
 |---|---|---|---|
 | `tensorflow-tfjs-4.22.0/` | Runs the LVM neural network (Aquarius) on the phone | Apache 2.0 (Google LLC) | Keep the licence header in the file; note any changes |
-| `tesseract-5.1.1/` | Reads logbook handwriting offline (with `lang/eng.traineddata.gz`) | Apache 2.0 | Keep `LICENSE` beside it |
+| `tesseract-5.1.1/` | Reads receipts offline in the offline edition (with `lang/eng.traineddata.gz`) | Apache 2.0 | Keep `LICENSE` beside it |
 | `zxing-0.21.3/` | Reads barcodes and QR codes | Apache 2.0 | Keep `zxing-library.LICENSE` beside it |
 
 Apache 2.0 allows commercial use, changes and private copies. It is not AGPL.
@@ -46,7 +46,7 @@ KELSON is the product; **Mobius** is the technology inside it. Parts built on op
 | Mobius Customer AI, Mobius Owner AI | Small neural networks | Ours |
 | Mobius Vision (Virgo, Libra, Aquarius) | The LVM | Ours; TensorFlow.js (Apache 2.0) |
 | Mobius Metrics | MSL, OSA, OOS, SOS | Ours |
-| Mobius Reader | Logbook and receipt reading | Ours; Tesseract (Apache 2.0) |
+| Mobius Reader | Receipt reading | Ours; Tesseract (Apache 2.0) |
 | Mobius Scan | Barcodes and offline lookup | Ours; ZXing (Apache 2.0) |
 | Mobius Product Graph | 14,141 PH + ID products | Ours; Open Food Facts data (ODbL) |
 | Mobius Brain | Python rules and memory | Ours |

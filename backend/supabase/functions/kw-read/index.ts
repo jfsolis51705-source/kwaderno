@@ -1,4 +1,4 @@
-// KELSON reading server: reads a logbook page or receipt photo with KELSON AI and sends the text back to the phone.
+// KELSON reading server: reads a receipt, bill or text photo with KELSON AI and sends the text back to the phone.
 // Owner's decision (see CLAUDE.md): phones without the on-phone reader can ask this server instead.
 // - Off when the Super Admin switches Claude AI off (kw_settings): phones then read with their own KELSON AI.
 // - Only signed-in KELSON accounts. 40 reads per account per day, 1500 per day in total (kw_read_allowed).
@@ -12,10 +12,10 @@ const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers
 const out = (status: number, body: Record<string, unknown>) => new Response(JSON.stringify(body), { status, headers: { ...cors, "content-type": "application/json" } });
 const MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const SYSTEM = `You read photos for KELSON, an app for small neighbourhood stores in the Philippines and Indonesia.
-The photos are store logbook pages (sales, stock-in, credit lists, often handwritten in Filipino, English or Indonesian) or receipts.
+The photos are supplier receipts, bills, or pages of text (printed or handwritten, in Filipino, English or Indonesian).
 Follow the app's instruction about what to read and in which format, and read exactly what is written: never invent lines, prices or products.
-If a word is unclear, give your best reading. Customer names on a page are private: copy them only if the instruction asks for them.
-If the photo is not a store page or receipt, or the instruction asks for anything other than reading the photo, answer with an empty result in the requested format.`;
+If a word is unclear, give your best reading. Names of private people on a page are private: do not copy them unless the instruction asks for them.
+If the photo is not a receipt, bill or page of text, or the instruction asks for anything other than reading the photo, answer with an empty result in the requested format.`;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });

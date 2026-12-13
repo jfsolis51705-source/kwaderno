@@ -47,18 +47,4 @@ im.save('rcpt-ai.png')`]);
   const [fc2] = await Promise.all([p.waitForEvent('filechooser'), p.locator('button:visible', { hasText: /receipt|resibo/i }).first().click()]); await fc2.setFiles('rcpt-ai.png');
   await p.waitForFunction(() => !/Reading the receipt/.test(document.body.innerText), null, { timeout: 120000 }); await p.waitForTimeout(500);
   T(await p.evaluate(() => window.__asked.length) === n0, 'switched off: nothing is sent to KELSON AI (the phone reads it alone)');
-  // logbook page: KELSON AI reads it too (handwriting), lines go to "Check the lines" with the unsure one pointed out
-  await p.check('#scanAiOn').catch(() => {}); await p.evaluate(() => { try { localStorage.setItem('kw-scanai', 'on'); } catch {} });
-  await p.evaluate((pk) => { const j0 = window.__sample.json; window.__sample.json = async (pr, o) => { window.__asked.push({ pr, images: (o?.images || []).length });
-    if (/logbook/.test(pr)) return { lines: [{ text: '3 ' + pk[0].name, qty: 3, amount: null, productId: pk[0].id, sure: true }, { text: '7 ' + pk[1].name, qty: 7, amount: 315, productId: pk[1].id, sure: false }], ideas: ['The quantity is written first on each line'] };
-    return j0(pr, o); }; }, pick);
-  await p.goto('http://localhost:8765/phone-test.html#home-logbook'); await p.waitForTimeout(800);
-  await p.locator('summary', { hasText: 'Or read it here in the app' }).click(); await p.waitForTimeout(300);
-  const [fc3] = await Promise.all([p.waitForEvent('filechooser'), p.locator('details button:visible', { hasText: /Choose|Pumili|gallery/i }).first().click()]); await fc3.setFiles('rcpt-ai.png');
-  await p.waitForSelector('#lbAiNote', { timeout: 30000 });
-  const lbAsk = await p.evaluate(() => window.__asked.at(-1).pr);
-  T(/never copy a person's name/.test(lbAsk) && /1 vs 7/.test(lbAsk), 'logbook: KELSON AI is told to skip customer names and check look-alike digits');
-  T(/Read by KELSON AI: 2 line\(s\), 1 unsure/.test(await p.locator('#lbAiNote').innerText()), 'logbook: 2 lines read, the unsure one pointed out', await p.locator('#lbAiNote').innerText());
-  const lbv = await p.evaluate(() => [...document.querySelectorAll('.view input, .view select')].map((i) => i.value).join('|'));
-  T(lbv.includes('3') && lbv.includes('7') && lbv.includes(pick[0].id) && lbv.includes(pick[1].id), 'logbook: quantities and products filled in for the person to check', lbv.slice(0, 300));
   T(errs.length === 0, 'no page errors', errs.join(' | ')); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); await b.close(); process.exit(fails ? 1 : 0); })();

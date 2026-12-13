@@ -132,7 +132,7 @@ public class MainActivity extends Activity {
                 Intent pick = p.createIntent(); pick.addCategory(Intent.CATEGORY_OPENABLE);
                 Intent chooser = Intent.createChooser(pick, "KELSON");
                 boolean wantsImage = false; for (String t : p.getAcceptTypes()) if (t == null || t.isEmpty() || t.startsWith("image")) wantsImage = true;
-                if (wantsImage && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { // full-size camera photo, e.g. a logbook page
+                if (wantsImage && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { // full-size camera photo, e.g. a receipt
                     File f = new File(PhotoProvider.dir(MainActivity.this), "shot-" + System.currentTimeMillis() + ".jpg");
                     shot = Uri.parse("content://com.kelson.store.photos/" + f.getName());
                     Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, shot)

@@ -64,7 +64,7 @@ The install link and the Android app sign in to this project and sync the same *
 
 ## KELSON reading server (migration 0008, function `kw-read`)
 
-- Signed-in phones send a logbook page or receipt photo (at most 2, ~1600 px) with the app's reading instruction; the
+- Signed-in phones send a receipt, bill or text photo (at most 2, ~1600 px) with the app's reading instruction; the
   function reads it with KELSON AI and returns `{text}`. Text-only requests are refused (photos only).
 - Limits: 40 reads per account per day, 1500 per day in total (`kw_read_allowed`). The log (`private.kw_read_log`) keeps
   only the account id, time, ok, milliseconds and tokens, for 90 days. No photo or text is stored.

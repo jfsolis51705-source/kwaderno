@@ -22,5 +22,5 @@ const { chromium } = require('playwright');
   if (pop) await pop.close();
   await d.goto('http://localhost:8765/lock-test.html#home'); await d.waitForSelector('.home');
   await d.goto('http://localhost:8765/lock-test.html#sell'); await d.waitForTimeout(1200);
-  check('logbook photo reachable from Sell (📒)', (await d.locator('#sellLogbook').count()) >= 1);
+  check('no logbook photo button in Sell (removed)', (await d.locator('#sellLogbook').count()) === 0);
   console.log(`\n${fails ? fails + ' FAILED' : 'ALL PASSED'} · errors: ${errors.length ? [...new Set(errors)].join('; ') : 'none'}`); await b.close(); })();

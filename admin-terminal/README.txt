@@ -12,7 +12,7 @@ Two ways to open it:
    computer; nothing you ask it leaves the computer.
 
 The "Claude AI" button:
-   ON  - Claude answers in the terminal, and signed-in phones get logbook and receipt photos read online.
+   ON  - Claude answers in the terminal, and signed-in phones get receipt and bill photos read online.
    OFF - Gemma 4 on this computer answers in the terminal, and phones read photos with their own on-phone KELSON AI.
    The same switch is in the phone app: Settings -> Super Admin terminal.
 

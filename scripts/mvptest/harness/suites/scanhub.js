@@ -23,6 +23,7 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   const shoot = async (sel) => { const [fc] = await Promise.all([p.waitForEvent('filechooser', { timeout: 8000 }).catch(() => null), p.click(sel)]); if (fc) await fc.setFiles(IMG); return !!fc; };
   await hub();
   T(await p.isVisible('#scReceipt') && await p.isVisible('#scBill') && await p.isVisible('#scText'), 'Scanner shows Receipt Scan, Bills Scan and Text Scan');
+  T(await p.locator('#scLogbook').count() === 0 && !/kwaderno|logbook/i.test(await p.textContent('.view')), 'Scanner: no logbook reader anywhere');
   T(/Receipt Scan/.test(await p.innerText('#scReceipt')) && /Bills Scan/.test(await p.innerText('#scBill')) && /Text Scan/.test(await p.innerText('#scText')), 'the three are named as asked');
   // Bills Scan → the bill form, filled, to check
   T(await shoot('#scBill'), 'Bills Scan opens the camera');
@@ -43,8 +44,8 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   T(await p.evaluate(() => window.__aiAsked.some((a) => a.image && /supplier receipt/.test(a.user))), 'receipt: the photo went to KELSON AI on the phone');
   // Text Scan → the text
   await hub(); T(await shoot('#scText'), 'Text Scan opens the camera');
-  await p.waitForSelector('#lbFull', { timeout: 20000 }).catch(() => {});
-  T((await p.inputValue('#lbFull').catch(() => '')).trim() === 'Hello page\nsecond line', 'text: read by KELSON AI on the phone', await p.inputValue('#lbFull').catch(() => ''));
+  await p.waitForSelector('#tsFull', { timeout: 20000 }).catch(() => {});
+  T((await p.inputValue('#tsFull').catch(() => '')).trim() === 'Hello page\nsecond line', 'text: read by KELSON AI on the phone', await p.inputValue('#tsFull').catch(() => ''));
   // Chat: "Ask KELSON AI" on a known answer, with store facts
   await p.goto('http://localhost:8765/phone-test.html#home'); await p.waitForTimeout(1500);
   await p.locator('#zodiacBtn').click(); await p.waitForTimeout(800);

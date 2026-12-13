@@ -3,7 +3,7 @@
 | Mobius part | What it does | Our code | Third-party engine (open source) |
 |---|---|---|---|
 | Mobius Scan | Barcode reading, offline lookup from the store's own inventory, grocery pop-up | Camera loop, counting, lookup, pop-up, history | ZXing 0.21.3 (Apache-2.0) decodes the stripes; the browser's own BarcodeDetector where available |
-| Mobius Reader | Logbook and receipt reading, matching lines to products, learning from fixes | Page cleanup, line merging, product matching, handwriting memory, say/type backup | Tesseract.js 5.1.1 + core 5.1.1 + eng 1.0.0 language data (Apache-2.0) reads the letters |
+| Mobius Reader | Receipt reading, matching lines to products, learning from fixes | Page cleanup, product matching | Tesseract.js 5.1.1 + core 5.1.1 + eng 1.0.0 language data (Apache-2.0) reads the letters |
 | Mobius Aquarius | Trains the shelf neural network in the browser | Training plan, data, tuning, history | TensorFlow.js 4.22.0 (Apache-2.0) does the math |
 | Mobius Vision (LVM) | Reads shelf photos: boxes, products, facings | Boxes, counting, review, learning | TensorFlow.js 4.22.0 (Apache-2.0) |
 | KELSON AI brain, Mobius guide, Subject engine | Answers, learning, 5% online cap | All ours (no libraries) | — |

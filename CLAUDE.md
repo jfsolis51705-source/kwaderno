@@ -67,7 +67,7 @@
   Super Admin terminal, admins only). Off: `kw-read` and `kw-admin-ai` stop, phones read with their own on-phone KELSON
   AI, and the terminal answers with Gemma 4 on the Super Admin's computer (desktop kit: llama.cpp b12826 + the same
   pinned Gemma 4 E2B file, SHA-256 checked, listening on 127.0.0.1 only). The terminal and the switch are owner-only, so
-  they may name Claude and Gemma 4; store-facing text still says KELSON AI. Tests: `admin-terminal/terminaltest.js`.
+  they may name Claude and Gemma 4; store-facing text still says KELSON AI. Tests: `admin-terminal/terminaltest.js`, `admin-terminal/signintest.js` (Google, email link, reset).
 - **Keep the stages separate.** One concern per function; pass data forward and don't reach back:
   1. image cleanup (`cleanPage`): pictures only, no OCR;
   2. text reading (`reader`/`readGroups` Tesseract, `hwReader`/`hwLines` TrOCR, `aiRead`/`aiPlace` KELSON AI on the

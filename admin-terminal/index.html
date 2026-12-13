@@ -13,6 +13,9 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
 button,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:1px solid var(--line);background:#111c27;border-radius:8px;padding:7px 12px}
 button:hover{border-color:var(--acc2)}
+.google{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1f1f1f;border-color:#dadce0;font-weight:600;padding:10px}
+.or{text-align:center}
+.signin .row{display:flex;gap:8px;flex-wrap:wrap}.signin .row button{flex:1}
 button.primary{background:var(--acc);color:#04140f;border-color:var(--acc);font-weight:700}
 input,textarea{background:#0a1118;border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
 input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc2);outline-offset:1px}
@@ -61,10 +64,19 @@ a{color:var(--acc2)}
 <section id="signin" class="panel signin grid" hidden>
   <h1>KELSON Super Admin terminal</h1>
   <p class="muted small" style="margin:0">Sign in with your Super Admin KELSON account (the same one as on your phone).</p>
+  <button id="siGoogle" type="button" class="google"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg> Continue with Google</button>
+  <div class="or small muted">or with your email</div>
   <form id="siForm" class="grid">
     <input id="siEmail" type="email" autocomplete="username" placeholder="Email" required>
-    <input id="siPass" type="password" autocomplete="current-password" placeholder="Password" required>
+    <input id="siPass" type="password" autocomplete="current-password" placeholder="Password">
     <button class="primary" id="siBtn" type="submit">Sign in</button>
+    <div class="row small"><button id="siLink" type="button">Email me a sign-in link</button><button id="siForgot" type="button">Forgot password?</button></div>
+    <label class="small muted"><input id="siKeep" type="checkbox" checked> Keep me signed in on this computer</label>
+  </form>
+  <form id="pwForm" class="grid" hidden>
+    <b>Set a new password</b>
+    <input id="pwNew" type="password" autocomplete="new-password" placeholder="New password (at least 8 characters)" minlength="8" required>
+    <button class="primary" type="submit">Save password and open the terminal</button>
   </form>
   <div id="siMsg" class="small" role="status"></div>
 </section>
@@ -109,13 +121,17 @@ a{color:var(--acc2)}
     for (const c of kids.flat()) if (c != null) e.append(c.nodeType ? c : String(c)); return e; };
   const ss = { get: (k) => { try { return JSON.parse(sessionStorage.getItem(k) || "null"); } catch { return null; } },
     set: (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } } };
-  const st = { s: ss.get("kw-admin-session"), ov: null, areas: [], usage: [], reports: [], claudeOn: true, gemma: "checking", chat: [], busy: false };
+  const ls = { get: (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } },
+    set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } } };
+  const st = { s: ss.get("kw-admin-session") || ls.get("kw-admin-session"), ov: null, areas: [], usage: [], reports: [], claudeOn: true, gemma: "checking", chat: [], busy: false };
 
   // ---------- KELSON hub (Supabase REST + auth) ----------
   async function auth(path, body) {
     const r = await fetch(HUB.url + "/auth/v1/" + path, { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.msg || j.error_description || j.message || "HTTP " + r.status); return j; }
-  function keep(t) { st.s = { access: t.access_token, refresh: t.refresh_token, exp: Date.now() + (t.expires_in || 3600) * 1000, email: t.user?.email || st.s?.email }; ss.set("kw-admin-session", st.s); }
+  function keep(t) { st.s = { access: t.access_token, refresh: t.refresh_token, exp: Date.now() + (t.expires_in || 3600) * 1000, email: t.user?.email || st.s?.email };
+    const keepHere = ls.get("kw-admin-keep") !== false; ss.set("kw-admin-session", st.s); ls.set("kw-admin-session", keepHere ? st.s : null);
+    if (st.s.email) ls.set("kw-admin-email", st.s.email); }
   async function token() { if (!st.s) throw new Error("signed out");
     if (Date.now() > st.s.exp - 60000) keep(await auth("token?grant_type=refresh_token", { refresh_token: st.s.refresh })); return st.s.access; }
   async function call(path, opt = {}) {
@@ -265,18 +281,57 @@ Anything else is a question for the AI.`;
     log("sys", "KELSON Super Admin terminal. Type /help for commands, or ask a question.");
     try { await loadAll(); } catch (e) {
       if (/not allowed/i.test(e.message)) { log("err", "This account is not a Super Admin."); return; }
+      if (/refresh token|signed out|invalid jwt|jwt expired/i.test(e.message)) { ss.set("kw-admin-session", null); ls.set("kw-admin-session", null); st.s = null;
+        $("#app").hidden = true; $("#signin").hidden = false; say("Please sign in again."); return; }
       log("err", "Couldn't load the numbers: " + e.message); }
     checkGemma(false); }
-  $("#siForm").addEventListener("submit", async (ev) => { ev.preventDefault(); const b = $("#siBtn"); b.disabled = true; $("#siMsg").textContent = "Signing in…";
-    try { keep(await auth("token?grant_type=password", { email: $("#siEmail").value.trim(), password: $("#siPass").value }));
-      $("#siPass").value = ""; $("#siMsg").textContent = ""; await start(); }
-    catch (e) { $("#siMsg").textContent = "Couldn't sign in: " + e.message; } finally { b.disabled = false; } });
+  const here = () => location.origin + location.pathname;
+  const say = (t) => { $("#siMsg").textContent = t; };
+  const authMsg = (e) => /provider is not enabled|unsupported provider/i.test(e) ? "Google sign-in isn't turned on yet for KELSON accounts (Super Admin: Supabase → Authentication → Sign In / Providers → Google)."
+    : /invalid login/i.test(e) ? "Wrong email or password. Use “Email me a sign-in link” or “Forgot password?” below." : e;
+  $("#siEmail").value = ls.get("kw-admin-email") || "";
+  $("#siKeep").checked = ls.get("kw-admin-keep") !== false;
+  $("#siKeep").addEventListener("change", () => { ls.set("kw-admin-keep", $("#siKeep").checked); if (!$("#siKeep").checked) ls.set("kw-admin-session", null); });
+  $("#siForm").addEventListener("submit", async (ev) => { ev.preventDefault(); const b = $("#siBtn");
+    const email = $("#siEmail").value.trim().toLowerCase(); if (!$("#siPass").value) { say("Type your password, or use “Email me a sign-in link”."); return; }
+    b.disabled = true; say("Signing in…"); ls.set("kw-admin-email", email);
+    try { keep(await auth("token?grant_type=password", { email, password: $("#siPass").value }));
+      $("#siPass").value = ""; say(""); await start(); }
+    catch (e) { say("Couldn't sign in: " + authMsg(e.message)); } finally { b.disabled = false; } });
+  // Google: Supabase sends the browser to Google and back here with the session in the address (#access_token=…)
+  $("#siGoogle").addEventListener("click", () => { location.href = HUB.url + "/auth/v1/authorize?provider=google&redirect_to=" + encodeURIComponent(here()); });
+  async function emailLink(kind) { const email = $("#siEmail").value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { say("Type your email first."); $("#siEmail").focus(); return; }
+    ls.set("kw-admin-email", email); say("Sending…");
+    try { if (kind === "link") await auth("otp?redirect_to=" + encodeURIComponent(here()), { email, create_user: false });
+      else await auth("recover?redirect_to=" + encodeURIComponent(here()), { email });
+      say(`Check ${email} (also Spam). Open the email on this computer and click the link: it brings you back here signed in.`); }
+    catch (e) { say("Couldn't send the email: " + (/signups not allowed|not found/i.test(e.message) ? "there is no KELSON account with that email." : authMsg(e.message))); } }
+  $("#siLink").addEventListener("click", () => emailLink("link"));
+  $("#siForgot").addEventListener("click", () => emailLink("recover"));
+  $("#pwForm").addEventListener("submit", async (ev) => { ev.preventDefault();
+    try { const r = await fetch(HUB.url + "/auth/v1/user", { method: "PUT", headers: { apikey: HUB.key, authorization: "Bearer " + (await token()), "content-type": "application/json" }, body: JSON.stringify({ password: $("#pwNew").value }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.msg || j.message || "HTTP " + r.status);
+      $("#pwNew").value = ""; $("#pwForm").hidden = true; say(""); await start(); }
+    catch (e) { say("Couldn't save the password: " + e.message); } });
+  // back from Google or an email link: take the session out of the address so it isn't left in history
+  async function fromRedirect() {
+    const h = new URLSearchParams(location.hash.slice(1)); if (!h.has("access_token") && !h.has("error_description") && !h.has("error")) return false;
+    history.replaceState(null, "", here());
+    if (!h.has("access_token")) { $("#signin").hidden = false; say("Couldn't sign in: " + (h.get("error_description") || h.get("error")).replace(/\+/g, " ")); return true; }
+    const t = { access_token: h.get("access_token"), refresh_token: h.get("refresh_token"), expires_in: +h.get("expires_in") || 3600 };
+    try { const r = await fetch(HUB.url + "/auth/v1/user", { headers: { apikey: HUB.key, authorization: "Bearer " + t.access_token } }); t.user = await r.json(); } catch { /* email shown later */ }
+    keep(t);
+    if (h.get("type") === "recovery") { $("#signin").hidden = false; $("#siForm").hidden = true; $("#siGoogle").hidden = true; document.querySelector(".or").hidden = true;
+      $("#pwForm").hidden = false; say("Signed in from your email. Choose a new password."); return true; }
+    await start(); return true; }
   $("#cmdForm").addEventListener("submit", (ev) => { ev.preventDefault(); const v = $("#cmd").value; $("#cmd").value = ""; run(v); });
   $("#claudeBtn").addEventListener("click", () => setClaude(!st.claudeOn));
   $("#refreshBtn").addEventListener("click", () => run("/refresh"));
-  $("#outBtn").addEventListener("click", () => { ss.set("kw-admin-session", null); st.s = null; location.reload(); });
+  $("#outBtn").addEventListener("click", async () => { try { await call("/auth/v1/logout", { method: "POST" }); } catch { /* offline */ }
+    ss.set("kw-admin-session", null); ls.set("kw-admin-session", null); st.s = null; location.reload(); });
   setInterval(() => { if (st.s && !document.hidden) loadAll().catch(() => {}); }, 60000);
-  if (st.s) start(); else $("#signin").hidden = false;
+  fromRedirect().then((done) => { if (done) return; if (st.s) start(); else $("#signin").hidden = false; });
 })();
 </script>
 </body>

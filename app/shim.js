@@ -240,8 +240,41 @@
     test: async () => (await aiCall("Reply with the word OK.")).text.trim().length > 0,
     remove: async () => { await keyStore("del", AIK); return true; },
     model: (m) => { if (m !== undefined) ls.set(AIM, /^[\w.-]{3,60}$/.test(String(m)) ? String(m) : null); return aiModel(); } };
+  // KELSON reading server (owner's decision): a signed-in phone without its own key sends a logbook or receipt photo to the
+  // KELSON server (kw-read), which reads it with KELSON AI and sends only the text back. Photos only (no chat), ~1600 px,
+  // nothing kept on the server but a usage count. The one-time notice in the app comes first; Settings can turn it off.
+  const srv = { st: "unknown", at: 0 };
+  async function srvFetch(body) {
+    const go = async () => fetch(HUB.url + "/functions/v1/kw-read", { method: "POST", credentials: "omit", referrerPolicy: "no-referrer",
+      headers: { apikey: HUB.key, authorization: "Bearer " + (await hub.token()), "content-type": "application/json" }, body: JSON.stringify(body) });
+    let r = await go(); if (r.status === 401 && hub.s) { hub.s.exp = 0; r = await go(); }
+    return { r, j: await r.json().catch(() => ({})) }; }
+  async function srvReady() { // asks the server once every 10 minutes whether reading is switched on (no photo, nothing counted)
+    if (!hub.s) return (srv.st = "signed_out"), false;
+    if (navigator.onLine === false) return (srv.st = "offline"), false;
+    if (Date.now() - srv.at < 600000 && srv.st !== "unknown") return srv.st === "ready";
+    try { const { r, j } = await srvFetch({}); srv.st = r.status === 400 ? "ready" : r.status === 503 && j.error === "not_set" ? "not_set" : r.status === 401 ? "signed_out" : "unknown"; }
+    catch { srv.st = "unknown"; }
+    srv.at = Date.now(); return srv.st === "ready"; }
+  async function srvCall(input, opts = {}, json = false) {
+    const msgs = typeof input === "string" ? [{ role: "user", content: input }] : Array.isArray(input) ? input : [];
+    if (!(opts.images || []).length) throw aiErr("unavailable", "photos only"); // the server only reads photos
+    if (navigator.onLine === false) throw aiErr("unavailable", "offline");
+    const prompt = msgs.filter((m) => m.role !== "assistant").map((m) => String(m.content ?? "")).join("\n\n");
+    const images = []; for (const img of opts.images.slice(0, 2)) { const x = await shrink(img); images.push({ mime: x.mime_type, data: x.data }); }
+    let r, j; try { ({ r, j } = await srvFetch({ prompt, images, json })); } catch (e) { throw aiErr(e?.code === "signed_out" ? "unavailable" : "unavailable", "network"); }
+    if (!r.ok) { if (j.error === "not_set") { srv.st = "not_set"; srv.at = Date.now(); }
+      throw aiErr(r.status === 429 ? "rate_limited" : j.error === "refused" ? "refused" : r.status === 401 ? "unavailable" : "error", j.error || String(r.status)); }
+    const text = String(j.text || ""); try { opts.onText?.({ text, delta: text }); } catch { /* page */ }
+    return { text, truncated: !!j.truncated }; }
+  const srvSample = Object.assign((input, opts) => srvCall(input, opts), {
+    json: async (prompt, opts = {}) => { const { text } = await srvCall(prompt, opts, true);
+      const t = text.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim(); const a = t.search(/[[{]/), b = Math.max(t.lastIndexOf("}"), t.lastIndexOf("]"));
+      try { return JSON.parse(a >= 0 && b > a ? t.slice(a, b + 1) : t); } catch { throw aiErr("invalid_json"); } },
+    limits: async () => ({ images: true }) });
+  window.kwReadServer = { status: () => srv.st, check: async () => { srv.at = 0; return srvReady(); } };
   const caps = { db: { doc, collection }, user, assets, downloads };
-  window.claude = { use: async (name) => (name === "sample" ? ((await keyStore("get", AIK)) ? sample : null) : caps[name] || null) };
+  window.claude = { use: async (name) => (name === "sample" ? ((await keyStore("get", AIK)) ? sample : (await srvReady()) ? srvSample : null) : caps[name] || null) };
   window.__KELSON_OFFLINE_EDITION = true;
   window.__OCR_CDN = new URL("cdn", location.href).href; // the reader's language data is kept with this edition
   if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));

@@ -3761,6 +3761,7 @@ Return JSON: {"text": string}`;
     return lb.aiAt ? "" : "checking"; }
   function readServerNote() { const st = window.kwReadServer?.status?.(); // phone app: the KELSON reading server needs the KELSON account
     if (st === "signed_out") return h("div", { id: "lbAiSignIn" }, L("Mag-sign in sa KELSON account (Settings → KELSON account at sync) para mabasa ng KELSON AI ang litrato online.", "Sign in to your KELSON account (Settings → KELSON account and sync) so KELSON AI can read the photo online."));
+    if (st === "off") return h("div", { class: "muted", id: "lbAiSrvOff" }, L("Pinatay ng Super Admin ang KELSON AI online. Ang KELSON AI sa phone ang babasa.", "The Super Admin turned KELSON AI online off. KELSON AI on this phone reads instead."));
     if (st === "not_set") return h("div", { class: "muted", id: "lbAiSrvOff" }, L("Hindi pa bukas ang KELSON AI online. Sabihan ang Super Admin.", "KELSON AI online isn't switched on yet. Tell the Super Admin."));
     return ""; }
   // the phone app downloads KELSON AI by itself, on Wi-Fi only, once; Pause or Remove in Settings stops that
@@ -4294,6 +4295,7 @@ Return JSON: {"text": string}`;
     return h("div", { class: "view" },
       h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: L("Setting ng tindahan", "Store settings"), style: "margin-top:8px" }))),
       accountCard(),
+      adminTerminalCard(),
       countryLangCard(),
       (() => { const z = zodiacMine(), bp = birthdayPicker(); return h("div", { class: "card grid", id: "zodiacCard" }, h("h2", { text: L("Ang chat helper mo", "Your chat helper") }),
         z ? h("div", { style: "display:flex;gap:10px;align-items:center" }, zLogo(z, 40), h("div", {}, h("b", { text: z[0] }), h("div", { class: "muted small", text: L(`${z[5][0]} · ${zGender(z) === "male" ? "lalaking boses" : "babaeng boses"}`, `${z[5][1]} · ${zGender(z)} voice`) }))) : h("p", { class: "muted small", style: "margin:0", text: L("Ilagay ang birthday mo para makilala ang helper mo.", "Add your birthday to meet your helper.") }),
@@ -7478,6 +7480,27 @@ ${catalog}` + (study ? `\n\nAlso add to the JSON: "sure": boolean on each line, 
   }
   // ---------- KELSON account + sync (downloadable app only: install link and Android app) ----------
   const hubWhen = (t) => (t ? relTime(t) : L("hindi pa", "not yet"));
+  // Super Admin only: the desktop terminal link and the shared "Claude AI" switch (same switch as on the terminal).
+  // Off: the terminal answers with Gemma 4 on the Super Admin's computer and phones read photos with their own KELSON AI.
+  const ADMIN_TERMINAL = "https://jfsolis51705-source.github.io/kwaderno/admin/";
+  function adminTerminalCard() {
+    const H = window.__kwHub; if (!H || !H.status().admin) return null;
+    const sw = h("button", { class: "btn", id: "adminClaude", disabled: "" }, "Claude AI: …"), msg = h("div", { class: "muted small", id: "adminClaudeMsg" });
+    const show = (on) => { sw.disabled = false; sw.textContent = on ? "Claude AI: ON" : "Claude AI: OFF"; sw.className = "btn" + (on ? " primary" : ""); sw.dataset.on = on ? "1" : "0";
+      msg.textContent = on ? L("Si Claude ang sumasagot sa terminal at nagbabasa ng litrato para sa mga naka-sign in na phone.", "Claude answers in the terminal and reads photos for signed-in phones.")
+        : L("Gemma 4 sa computer mo ang sumasagot sa terminal; ang mga phone ay nagbabasa gamit ang sariling KELSON AI.", "Gemma 4 on your computer answers in the terminal; phones read photos with their own KELSON AI."); };
+    const rpc = async (name, body) => { const r = await H.rest("rpc/" + name, { method: "POST", body: JSON.stringify(body || {}) }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); };
+    rpc("kw_ai_state").then((j) => show(j?.claude_on !== false)).catch(() => { sw.textContent = L("Walang signal", "No signal"); });
+    sw.onclick = async () => { const next = sw.dataset.on !== "1"; sw.disabled = true;
+      try { const j = await rpc("kw_set_claude", { p_on: next }); show(j?.claude_on !== false); window.kwReadServer?.check?.(); toast(next ? "Claude AI: ON" : "Claude AI: OFF"); }
+      catch { sw.disabled = false; toast(L("Hindi nabago. Subukan ulit kapag may signal.", "Couldn't change it. Try again with signal.")); } };
+    const copy = h("button", { class: "btn", id: "adminTermCopy", onclick: async () => { try { await navigator.clipboard.writeText(ADMIN_TERMINAL); toast(L("Nakopya ang link", "Link copied")); } catch { toast(ADMIN_TERMINAL); } } }, L("Kopyahin ang link", "Copy link"));
+    const share = navigator.share ? h("button", { class: "btn", onclick: () => navigator.share({ title: "KELSON Super Admin terminal", url: ADMIN_TERMINAL }).catch(() => {}) }, L("I-share", "Share")) : null;
+    return h("div", { class: "card grid", id: "adminTermCard" }, h("h2", { text: L("Super Admin terminal", "Super Admin terminal") }),
+      h("p", { class: "muted small", style: "margin:0", text: L("Buksan sa computer mo, at mag-sign in gamit ang account na ito. Para gumana ang Gemma 4 sa computer, i-download ang kit sa terminal.", "Open it on your computer and sign in with this account. To run Gemma 4 on the computer, download the kit from the terminal.") }),
+      h("a", { href: ADMIN_TERMINAL, target: "_blank", rel: "noopener", id: "adminTermLink", text: ADMIN_TERMINAL, style: "overflow-wrap:anywhere" }),
+      h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" }, copy, share), h("div", { class: "row", style: "gap:8px;align-items:center;flex-wrap:wrap" }, sw), msg);
+  }
   function accountCard() {
     const H = window.__kwHub; if (!H) return null;
     const st = H.status(), box = h("div", { class: "card grid", id: "accountCard" });

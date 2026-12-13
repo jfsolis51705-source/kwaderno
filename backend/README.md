@@ -61,3 +61,13 @@ The install link and the Android app sign in to this project and sync the same *
 - **Accounts:** `kw-signup` creates confirmed accounts (email + password, 8+ characters), with a limit of 10 per hour per network address. Super Admin emails are refused there and must sign up with email confirmation.
 - **Tested** (SQL in a rolled-back transaction): the owner reads its own store, another store sees nothing and cannot write or claim it, anonymous users get nothing, an admin sees stores but not backups, the level filters work, and the deletion lock holds. The app's sync was tested against a stand-in server with two stores and a Super Admin: summaries went up, answers came down, an offline change went up once online, and a new phone restored a store from the encrypted backup.
 - **Open:** password reset (no email service yet); leaked-password check (paid plan); the online claude.ai version and this project are two separate networks.
+
+## KELSON reading server (migration 0008, function `kw-read`)
+
+- Signed-in phones send a logbook page or receipt photo (at most 2, ~1600 px) with the app's reading instruction; the
+  function reads it with KELSON AI and returns `{text}`. Text-only requests are refused (photos only).
+- Limits: 40 reads per account per day, 1500 per day in total (`kw_read_allowed`). The log (`private.kw_read_log`) keeps
+  only the account id, time, ok, milliseconds and tokens, for 90 days. No photo or text is stored.
+- Super Admin usage: `select * from kw_read_usage()` (reads per day, accounts, tokens, average time; Super Admins only).
+- Switch it on: Supabase dashboard → Edge Functions → Secrets → add `ANTHROPIC_API_KEY` (the owner does this; never in
+  code or chat). Without the secret the function answers `not_set` and the phones keep reading offline.

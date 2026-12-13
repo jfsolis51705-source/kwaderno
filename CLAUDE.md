@@ -53,6 +53,12 @@
   offers `sample` through that key (key kept in the phone's IndexedDB `keys` store, never synced or in code; photos
   shrunk to ~1600 px; no photo kept). Off by default; removing the key turns it off. The card warns that a free key's
   uploads may be used by the service, so real stores need a paid key. Test: `scripts/offline-edition/onlinetest.js`.
+  **KELSON reading server (owner's decision):** a phone signed in to its KELSON account, with no own key, sends logbook
+  and receipt photos to the `kw-read` function (`backend/supabase/functions/kw-read`), which reads them with KELSON AI
+  and returns only the text. Photos only (no chat), ~1600 px, at most 2; nothing kept but a usage log (account, time,
+  ok, ms, tokens: migration 0008, `kw_read_usage()` for the Super Admin); 40 reads per account and 1500 in total per day.
+  The API key is the project secret `ANTHROPIC_API_KEY`, set by the owner in the Supabase dashboard; without it the
+  phone stays offline. The same one-time notice and Settings switch apply. Test: `scripts/offline-edition/servertest.js`.
 - **Keep the stages separate.** One concern per function; pass data forward and don't reach back:
   1. image cleanup (`cleanPage`): pictures only, no OCR;
   2. text reading (`reader`/`readGroups` Tesseract, `hwReader`/`hwLines` TrOCR, `aiRead`/`aiPlace` KELSON AI on the

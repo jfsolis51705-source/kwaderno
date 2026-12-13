@@ -2260,13 +2260,13 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
         ? h("div", { class: "grid" }, h("div", { class: "small", id: "okState", text: L("✅ Naka-on: KELSON AI ang babasa ng resibo at logbook kapag may internet. Wala o mahina ang signal: ang phone mo ang babasa.", "✅ On: KELSON AI reads receipts and logbook pages when there's internet. No signal: your phone reads them.") }),
             h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
               h("button", { class: "btn sm", id: "okTest", onclick: async () => { say(L("Sinusubukan…", "Testing…")); try { await K.test(); say(L("Gumagana ✅", "Works ✅")); } catch (e) { say(claudeError(e), true); } } }, L("Subukan", "Test")),
-              h("button", { class: "btn sm", id: "okRemove", onclick: async () => { await K.remove(); say(L("Tinanggal ang key. Phone na lang ang babasa.", "Key removed. Your phone reads on its own now.")); draw(); } }, L("Tanggalin ang key", "Remove key"))))
+              h("button", { class: "btn sm", id: "okRemove", onclick: async () => { await K.remove(); say(L("Tinanggal ang key. Phone na lang ang babasa.", "Key removed. Your phone reads on its own now.")); draw(); lb.aiAt = 0; } }, L("Tanggalin ang key", "Remove key"))))
         : h("div", { class: "grid" },
             h("input", { type: "password", id: "okKey", autocomplete: "off", spellcheck: "false", placeholder: L("I-paste ang key dito", "Paste the key here"), "aria-label": L("Key", "Key") }),
             h("details", { class: "small" }, h("summary", { text: L("Iba pang setting", "More settings") }),
               h("label", { class: "small" }, L("Pangalan ng reader (model)", "Reader name (model)"), h("input", { id: "okModel", value: K.model(), onchange: (e) => { e.target.value = K.model(e.target.value.trim()); } }))),
             h("button", { class: "btn sm primary", id: "okSave", onclick: async () => { const el = document.getElementById("okKey"), v = el.value; el.value = ""; say(L("Sinusuri ang key…", "Checking the key…"));
-              try { await K.set(v); try { localStorage.setItem("kw-scanai", "on"); } catch { /* fine */ } say(L("Na-save ✅", "Saved ✅")); draw(); } catch (e) { say(claudeError(e), true); } } }, L("I-save at subukan", "Save and test"))));
+              try { await K.set(v); try { localStorage.setItem("kw-scanai", "on"); } catch { /* fine */ } say(L("Na-save ✅", "Saved ✅")); draw(); lb.aiAt = 0; if (document.getElementById("lbFullCard")) render(); } catch (e) { say(claudeError(e), true); } } }, L("I-save at subukan", "Save and test"))));
     };
     draw();
     return h("div", { class: "card grid", id: "onlineKeyCard" }, h("h2", { text: L("🌐 KELSON AI online na pagbasa", "🌐 KELSON AI online reading") }),
@@ -3589,11 +3589,11 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
         h("div", { class: "muted small", text: L3("Mas matalinong pagbasa ng sulat-kamay at litrato ng estante, at mas matalinong chat. Tumatakbo sa phone mo lang: walang litrato o tanong na ipinapadala.", "Smarter reading of handwriting and shelf photos, and a smarter chat. It runs only on your phone: no photo or question is sent anywhere.", "Membaca tulisan tangan dan foto rak lebih pintar, dan chat lebih pintar. Hanya berjalan di ponsel Anda: tidak ada foto atau pertanyaan yang dikirim.") })];
       if (!s.capable) kids.push(h("div", { class: "muted small", id: "aiWhyNot", text: L3(`Hindi kaya ng phone na ito (kailangan: 64-bit, bagong processor, 6 GB RAM; ito: ${s.ramGB} GB). Gumagana pa rin ang KELSON gaya ng dati.`, `This phone can't run it (needs: 64-bit, a newer processor, 6 GB RAM; this one: ${s.ramGB} GB). KELSON still works as before.`, `Ponsel ini tidak bisa (perlu: 64-bit, prosesor baru, RAM 6 GB; ini: ${s.ramGB} GB). KELSON tetap berjalan seperti biasa.`) }));
       else if (s.state === "ready") kids.push(h("div", { class: "pills" }, h("b", { class: "pill", text: "✓ " + L3("Naka-install", "Installed", "Terpasang") }), h("span", { class: "muted small", text: gb(s.size) })),
-        h("button", { class: "btn sm", id: "aiRemove", onclick: () => { if (confirm(L3("Burahin ang KELSON AI sa phone? Babalik sa dating pagbasa.", "Remove KELSON AI from this phone? Reading goes back to the usual reader.", "Hapus KELSON AI dari ponsel? Pembacaan kembali ke cara biasa."))) A.remove(); } }, L3("Burahin", "Remove", "Hapus")));
+        h("button", { class: "btn sm", id: "aiRemove", onclick: () => { if (confirm(L3("Burahin ang KELSON AI sa phone? Babalik sa dating pagbasa.", "Remove KELSON AI from this phone? Reading goes back to the usual reader.", "Hapus KELSON AI dari ponsel? Pembacaan kembali ke cara biasa."))) { try { localStorage.setItem("kw-ai-auto", "off"); } catch { /* fine */ } A.remove(); } } }, L3("Burahin", "Remove", "Hapus")));
       else if (s.state === "downloading") kids.push(h("progress", { max: s.total, value: s.got, style: "width:100%" }), h("div", { class: "muted small", text: `${gb(s.got)} / ${gb(s.total)}` }),
-        h("button", { class: "btn sm", onclick: () => A.cancel() }, L3("Itigil (itutuloy mamaya)", "Pause (resumes later)", "Jeda (lanjut nanti)")));
+        h("button", { class: "btn sm", onclick: () => { try { localStorage.setItem("kw-ai-auto", "off"); } catch { /* fine */ } A.cancel(); } }, L3("Itigil (itutuloy mamaya)", "Pause (resumes later)", "Jeda (lanjut nanti)")));
       else { if (s.err && s.err !== "cancelled") kids.push(h("div", { class: "muted small", text: "⚠ " + s.err }));
-        kids.push(h("button", { class: "btn", id: "aiGet", onclick: () => { let r = A.download(false);
+        kids.push(h("button", { class: "btn", id: "aiGet", onclick: () => { try { localStorage.removeItem("kw-ai-auto"); } catch { /* fine */ } let r = A.download(false);
           if (r === "metered" && confirm(L3(`Hindi Wi-Fi ito. ${gb(s.size)} ang download, gagamit ng data mo. Ituloy?`, `This isn't Wi-Fi. The download is ${gb(s.size)} and uses your mobile data. Continue?`, `Ini bukan Wi-Fi. Unduhan ${gb(s.size)} memakai kuota Anda. Lanjutkan?`))) r = A.download(true);
           if (r === "no-space") toast(L3(`Kulang ang space (kailangan ${gb(s.size)})`, `Not enough space (needs ${gb(s.size)})`, `Ruang tidak cukup (perlu ${gb(s.size)})`)); draw(); } },
           L3(`⬇ I-download (${gb(s.size)}, isang beses, mas mabuti sa Wi-Fi)`, `⬇ Download (${gb(s.size)}, one time, Wi-Fi is best)`, `⬇ Unduh (${gb(s.size)}, sekali, sebaiknya Wi-Fi)`)),
@@ -3738,6 +3738,30 @@ Transcribe ONLY the handwriting on the paper, from top to bottom, as one block o
 - Single letters or numbers that are not words: write them exactly as they appear, in their rows.
 - Write [?] for a word you cannot read. Do not translate, summarize, add headings, or split the page into sections or fields. No Markdown.
 Return JSON: {"text": string}`;
+  /* KELSON AI is the reader, automatically: on this phone when downloaded (offline), else online when there is a key / the
+     claude.ai reader. When neither is there yet, a one-time setup takes its place; nothing to choose on each photo. */
+  function aiWhoNow() { if (window.kwAI?.ready?.()) return "phone";
+    const fresh = lb.aiAt && Date.now() - lb.aiAt < 5000;
+    if (!fresh && !lb.aiChecking) { lb.aiChecking = true; scanAiReady().then((v) => { const was = lb.aiOnline; Object.assign(lb, { aiOnline: v, aiAt: Date.now(), aiChecking: false });
+      if (was !== v && document.getElementById("lbFullCard")) render(); }).catch(() => { lb.aiChecking = false; }); }
+    return lb.aiOnline ? "online" : lb.aiAt ? "" : "checking"; }
+  // the phone app downloads KELSON AI by itself, on Wi-Fi only, once; Pause or Remove in Settings stops that
+  function autoGetPhoneAI() { const A = window.kwAI; if (!A?.capable?.()) return;
+    try { if (localStorage.getItem("kw-ai-auto") === "off") return; } catch { return; }
+    const st = A.status().state; if (st === "none" || !st) A.download(false); }
+  function aiWhoLine() { autoGetPhoneAI(); const w = aiWhoNow();
+    if (w === "phone") return h("div", { class: "small", id: "lbFullWho", text: L("✅ KELSON AI sa phone ang babasa (offline).", "✅ KELSON AI on this phone reads it (offline).") });
+    if (w === "online") return h("div", { class: "small", id: "lbFullWho", text: L("✅ KELSON AI ang babasa.", "✅ KELSON AI reads it.") });
+    if (w === "checking") return h("div", { class: "small muted", id: "lbFullWho", text: "…" });
+    return kelsonAiSetup(); }
+  function kelsonAiSetup() { const A = window.kwAI, s = A?.status?.() || {}, kids = [h("b", { text: L("Buksan ang KELSON AI (isang beses lang)", "Turn on KELSON AI (one time only)") })];
+    if (A?.capable?.()) kids.push(h("div", { text: s.state === "downloading" ? L("Dina-download ang KELSON AI sa Wi-Fi. Pagkatapos, ito na ang laging babasa, offline.", "KELSON AI is downloading on Wi-Fi. After that it always reads, offline.") : L("I-download minsan. Pagkatapos, ito na ang laging babasa, offline.", "Download it once. After that it always reads, offline.") }), readerTip());
+    else if (window.kwOnlineKey) kids.push(h("div", { text: L(`Hindi kaya ng phone na ito ang KELSON AI nang offline (kailangan ng 6 GB RAM${s.ramGB ? `; ito: ${s.ramGB} GB` : ""}). I-save minsan ang KELSON AI online reading key sa ibaba: pagkatapos, KELSON AI na ang laging babasa kapag may internet.`, `This phone can't run KELSON AI offline (it needs 6 GB RAM${s.ramGB ? `; this one has ${s.ramGB} GB` : ""}). Save a KELSON AI online reading key below once: after that, KELSON AI always reads when there is internet.`) }), onlineKeyCard());
+    else if (window.claude?.use && scanAiPref() !== "on") kids.push(h("div", { text: L("Naka-off ang KELSON AI na pagbasa.", "KELSON AI reading is off.") }),
+      h("button", { class: "btn primary", id: "lbAiOn", onclick: () => { try { localStorage.setItem("kw-scanai", "on"); localStorage.removeItem("kw-scanai-ok"); } catch { /* fine */ } lb.aiAt = 0; render(); } }, L("Buksan ang KELSON AI", "Turn on KELSON AI")));
+    else if (navigator.onLine === false) kids.push(h("div", { text: L("Walang internet ngayon. Kapag may signal, KELSON AI ang babasa.", "No internet right now. When there's signal, KELSON AI reads it.") }));
+    else kids.push(h("div", { text: L("Hindi magamit ang KELSON AI dito. Buksan ang KELSON sa browser, o gamitin ang KELSON phone app.", "KELSON AI can't be used here. Open KELSON in a browser, or use the KELSON phone app.") }));
+    return h("div", { class: "banner small grid", id: "lbAiSetup" }, ...kids); }
   async function readFullPage(file) {
     if (!file) return;
     Object.assign(lb, { stage: "fullreading", full: "", fullBy: "", err: "", errDetail: "", t0: Date.now() });
@@ -3786,9 +3810,6 @@ Return JSON: {"text": string}`;
       lb.preview ? h("details", { class: "card", id: "lbFullPhoto", open: true }, h("summary", { style: "cursor:pointer;font-weight:600", text: L("Ang papel", "The paper") }), h("img", { src: lb.preview, alt: L("Litrato ng pahina", "Page photo"), style: "width:100%;max-height:45vh;object-fit:contain;background:#000;margin-top:8px;border-radius:10px;border:1px solid var(--line)" })) : null,
       h("div", { class: "card grid" },
         h("div", { class: "toolbar" }, h("h2", { text: L("Ang nabasa", "What it reads"), style: "margin-right:auto" }), by ? h("span", { class: "muted small", text: by + (lb.ms ? ` · ${(lb.ms / 1000).toFixed(1)} s` : "") }) : null),
-        lb.fullBy === "phone" ? h("div", { class: "note", id: "lbFullWeak" }, h("b", { text: L("Ito ang karaniwang pambasa, mahina ito sa sulat-kamay.", "This is the basic reader, and it is weak on handwriting.") }),
-          h("div", { text: window.kwAI?.capable?.() ? L("Para tama ang basa (offline), i-download ang KELSON AI sa ibaba, saka basahin muli.", "For a correct read (offline), download KELSON AI below, then read the page again.") : L("Para tama ang basa, buksan ang KELSON AI online na pagbasa sa Settings, o gamitin ang KELSON Android app na may KELSON AI.", "For a correct read, turn on KELSON AI online reading in Settings, or use the KELSON Android app with KELSON AI.") })) : null,
-        lb.fullBy === "phone" && window.kwAI?.capable?.() ? readerTip() : null,
         h("p", { class: "muted small", style: "margin:0", text: L("Ang [?] ay salitang hindi mabasa. Puwede mong itama ang teksto.", "[?] marks a word that couldn't be read. You can edit the text.") }),
         (() => { const t = h("textarea", { id: "lbFull", rows: 14, "aria-label": L("Teksto ng pahina", "Page text"), style: "width:100%;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:10px;border-radius:10px", oninput: (e) => { lb.full = e.target.value; } }); t.value = lb.full || ""; return t; })(),
         h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" },
@@ -3882,7 +3903,7 @@ Return JSON: {"text": string}`;
       else if (s?.capable && s.state === "downloading") kids.push(h("div", { id: "rtDl", text: L3(`⬇ Dina-download ang KELSON AI: ${gb(s.got)} / ${gb(s.total)}. Habang hinihintay, ang karaniwang pambasa ang gagamitin.`, `⬇ Downloading KELSON AI: ${gb(s.got)} / ${gb(s.total)}. Until it's done, the usual reader is used.`, `⬇ Mengunduh KELSON AI: ${gb(s.got)} / ${gb(s.total)}. Sampai selesai, pembaca biasa dipakai.`) }));
       else if (s?.capable) kids.push(h("b", { text: L3("✨ Basahin ang sulat-kamay na parang tao", "✨ Read handwriting like a person does", "✨ Baca tulisan tangan seperti manusia") }),
         h("div", { text: L3(`I-download ang KELSON AI minsan (${gb(s.size)}, mas mabuti sa Wi-Fi). Pagkatapos, offline na itong bumabasa: sa pagsubok, 5 sa 5 linya ng sulat-kamay ang tama, kumpara sa 2 sa 5 ng karaniwang pambasa.`, `Download KELSON AI once (${gb(s.size)}, Wi-Fi is best). After that it reads offline: in our test it got 5 of 5 handwritten lines right, against 2 of 5 for the usual reader.`, `Unduh KELSON AI sekali (${gb(s.size)}, sebaiknya Wi-Fi). Setelah itu membaca offline: dalam uji, 5 dari 5 baris benar, dibanding 2 dari 5 dengan pembaca biasa.`) }),
-        h("button", { class: "btn sm primary", id: "rtGet", onclick: () => { let r = A.download(false);
+        h("button", { class: "btn sm primary", id: "rtGet", onclick: () => { try { localStorage.removeItem("kw-ai-auto"); } catch { /* fine */ } let r = A.download(false);
           if (r === "metered" && confirm(L3(`Hindi Wi-Fi ito. ${gb(s.size)} ang download, gagamit ng data mo. Ituloy?`, `This isn't Wi-Fi. The download is ${gb(s.size)} and uses your mobile data. Continue?`, `Ini bukan Wi-Fi. Unduhan ${gb(s.size)} memakai kuota Anda. Lanjutkan?`))) r = A.download(true);
           if (r === "no-space") toast(L3(`Kulang ang space (kailangan ${gb(s.size)})`, `Not enough space (needs ${gb(s.size)})`, `Ruang tidak cukup (perlu ${gb(s.size)})`)); draw(); } }, L3("⬇ I-download ang KELSON AI", "⬇ Download KELSON AI", "⬇ Unduh KELSON AI")));
       kids.push(h("div", {}, h("b", { text: L3("📸 Para tama ang basa:", "📸 For a good read:", "📸 Agar terbaca benar:") }),
@@ -3944,10 +3965,7 @@ Return JSON: {"text": string}`;
         h("h2", { style: "margin:0", text: L("Basahin ang buong pahina", "Read the whole page") }),
         h("p", { class: "muted small", style: "margin:0", text: L("Ang litrato at ang nabasa: lahat ng sulat bilang isang teksto. Itama, kopyahin, o gawing benta o stock-in.", "The photo and what it reads: all the writing as one text. Edit it, copy it, or turn it into sales or stock-in.") }),
         h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" }, fullPick(true), fullPick(false)),
-        h("div", { class: "small", id: "lbFullWho", text: window.kwAI?.ready?.() ? L("✅ KELSON AI sa phone ang babasa (offline).", "✅ KELSON AI on this phone will read it (offline).")
-          : scanAiOn() && !window.__KELSON_OFFLINE_EDITION ? L("🌐 KELSON AI online ang babasa.", "🌐 KELSON AI online will read it.")
-          : window.kwAI?.capable?.() ? L("⚠️ Karaniwang pambasa lang ngayon (mahina sa sulat-kamay). I-download ang KELSON AI sa ibaba para tama ang basa.", "⚠️ Only the basic reader right now (weak on handwriting). Download KELSON AI below for a correct read.")
-          : L("⚠️ Karaniwang pambasa lang ngayon (mahina sa sulat-kamay).", "⚠️ Only the basic reader right now (weak on handwriting).") })),
+        aiWhoLine()),
       h("div", { class: "card grid" },
         h("p", { style: "margin:0", text: L("Kunan ng litrato ang pahina ng kwaderno at gagawin itong benta o stock-in. Binabasa ito sa phone mo mismo; online lang kung naka-on ang KELSON AI online na pagbasa.", "Photograph a logbook page and turn it into sales or stock-in. It is read on your phone itself; online only if KELSON AI online reading is on.") }),
         h("div", { class: "methods", style: "grid-template-columns:1fr 1fr", role: "radiogroup", "aria-label": L("Uri ng pahina", "Page type") },

@@ -11,7 +11,7 @@ const { chromium } = require('playwright'); const path = require('path');
       if (o.scanai) localStorage.setItem('kw-scanai', o.scanai); if (o.auto) localStorage.setItem('kw-ai-auto', o.auto);
       window.__dl = []; window.__key = !!o.key;
       if (o.phone) window.kwAI = { status: () => ({ capable: o.phone.capable, canTry: !!o.phone.canTry, arm64: o.phone.arm64 !== false, dotprod: o.phone.dotprod !== false, state: window.__st || o.phone.state, size: 3398849280, got: 0, total: 0, ramGB: o.phone.ram }),
-        ready: () => (window.__st || o.phone.state) === 'ready', capable: () => o.phone.capable || !!o.phone.canTry, retry() { window.__st = 'ready'; }, download(x) { window.__dl.push(x); return 'downloading'; }, cancel() {}, remove() {}, on: () => () => {}, ask: async () => 'NONE' };
+        ready: () => (window.__st || o.phone.state) === 'ready', capable: () => o.phone.capable || !!o.phone.canTry, retry() { window.__st = 'ready'; }, download(x) { window.__dl.push(x); return 'downloading'; }, cancel() {}, remove() {}, on: (f) => { (window.__subs = window.__subs || []).push(f); return () => {}; }, ask: async ({ image }) => image ? '9 Spanish Style Sardines\n8 Tuna Adobo' : 'NONE' };
       if (o.okey) window.kwOnlineKey = { has: async () => window.__key, set: async () => { window.__key = true; }, test: async () => true, remove: async () => { window.__key = false; }, model: () => 'm' };
       // "sample" (KELSON AI online) is there only with a key (phone app) or always (web app, o.web)
       const smp = Object.assign(async () => ({ text: '' }), { json: async () => ({ text: '9 Spanish Style Sardines\n8 Tuna Adobo' }), limits: async () => ({ images: true }) });
@@ -41,6 +41,15 @@ const { chromium } = require('playwright'); const path = require('path');
   T(await p.isVisible('#aiRetry'), '1d: crashed: "Try again" shown');
   await p.click('#aiRetry'); await p.waitForTimeout(800);
   T(/on this phone reads it/.test(await txt(p, '#lbFullWho')), '1d: after Try again: KELSON AI on this phone reads it', await txt(p, '#lbFullCard'));
+  await p.close();
+  // 1f. a photo while KELSON AI is still downloading: waits, then KELSON AI on the phone reads it (no basic reader)
+  p = await page({ phone: { capable: true, state: 'downloading', ram: 8 } });
+  { const [fc] = await Promise.all([p.waitForEvent('filechooser', { timeout: 8000 }).catch(() => null), p.click('#lbFullCard button:not(.primary)')]);
+    if (fc) await fc.setFiles(IMG); await p.waitForSelector('#lbWait', { timeout: 15000 }).catch(() => {}); }
+  T(await p.isVisible('#lbWait') && await p.isVisible('#lbWaitBar'), '1f: still downloading: waits with progress, keeps the photo');
+  await p.evaluate(() => { window.__st = 'ready'; (window.__subs || []).forEach((f) => f('ready')); });
+  await p.waitForSelector('#lbFull', { timeout: 15000 }).catch(() => {});
+  T((await p.inputValue('#lbFull').catch(() => '')).includes('Tuna Adobo') && /on this phone \(offline\)/.test(await txt(p, '.view')), '1f: when ready, KELSON AI on the phone reads the kept photo', await txt(p, '.view'));
   await p.close();
   // 1e. an old processor: says plainly that no download can fix it
   p = await page({ phone: { capable: false, dotprod: false, state: 'none', ram: 6 }, okey: true });

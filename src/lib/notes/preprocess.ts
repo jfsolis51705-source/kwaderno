@@ -3,6 +3,8 @@
  * size the model can use, turns it grayscale and stretches the contrast so faint pencil or
  * ballpen strokes stand out from the paper.
  */
+import type { Crop } from "./cropper";
+
 export const MAX_SIDE = 1600;
 
 /** Grayscale + contrast stretch between the 2nd and 98th brightness percentiles (in place). */
@@ -31,16 +33,20 @@ export function enhanceForHandwriting(rgba: Uint8ClampedArray) {
   return rgba;
 }
 
-export async function preparePhoto(file: Blob) {
+export async function preparePhoto(file: Blob, crop: Crop = { x: 0, y: 0, w: 1, h: 1 }) {
   const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
-  const k = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
-  const width = Math.round(bmp.width * k);
-  const height = Math.round(bmp.height * k);
+  const sx = Math.round(crop.x * bmp.width);
+  const sy = Math.round(crop.y * bmp.height);
+  const sw = Math.max(1, Math.round(crop.w * bmp.width));
+  const sh = Math.max(1, Math.round(crop.h * bmp.height));
+  const k = Math.min(1, MAX_SIDE / Math.max(sw, sh));
+  const width = Math.round(sw * k);
+  const height = Math.round(sh * k);
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-  ctx.drawImage(bmp, 0, 0, width, height);
+  ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, width, height);
   bmp.close();
   const img = ctx.getImageData(0, 0, width, height);
   enhanceForHandwriting(img.data);

@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, Copy, Download, ImageUp, Loader2, NotebookPen, Save, Square, Trash2 } from "lucide-react";
+import { Camera, Copy, Crop as CropIcon, Download, ImageUp, Loader2, NotebookPen, Save, Square, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/app/states";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { deleteNote, listNotes, saveNote, type LocalNote } from "@/lib/notes/local-notes";
+import { createCropper, FULL, type Crop } from "@/lib/notes/cropper";
 import { preparePhoto } from "@/lib/notes/preprocess";
 import { useHandwritingReader } from "@/lib/notes/use-handwriting-reader";
 
@@ -41,11 +42,19 @@ export function NoteScanner({ storeId }: { storeId: string }) {
     };
   }, [storeId]);
 
-  async function onPhoto(file: File | undefined) {
+  const [picked, setPicked] = useState<{ file: File; url: string } | null>(null);
+
+  function onPhoto(file: File | undefined) {
     if (!file) return;
     if (!file.type.startsWith("image/")) return toast.error("Choose a photo (JPG, PNG or WebP)");
+    setPicked({ file, url: URL.createObjectURL(file) });
+  }
+
+  async function readPhoto(file: File, crop: Crop) {
+    if (picked) URL.revokeObjectURL(picked.url);
+    setPicked(null);
     try {
-      const { image, preview } = await preparePhoto(file);
+      const { image, preview } = await preparePhoto(file, crop);
       const d: Draft = { id: crypto.randomUUID(), photo: preview, photoUrl: URL.createObjectURL(preview), text: "", reading: true, ms: 0 };
       setDraft(d);
       const r = await reader.read(image, (t) => setDraft((cur) => (cur?.id === d.id ? { ...cur, text: t } : cur)));
@@ -106,12 +115,14 @@ export function NoteScanner({ storeId }: { storeId: string }) {
         )}
 
         <div className="grid grid-cols-2 gap-2">
-          <Button size="lg" disabled={!ready || !!draft?.reading} onClick={() => camera.current?.click()}><Camera /> Take photo</Button>
-          <Button size="lg" variant="outline" disabled={!ready || !!draft?.reading} onClick={() => picker.current?.click()}><ImageUp /> Choose photo</Button>
+          <Button size="lg" disabled={!ready || !!draft?.reading || !!picked} onClick={() => camera.current?.click()}><Camera /> Take photo</Button>
+          <Button size="lg" variant="outline" disabled={!ready || !!draft?.reading || !!picked} onClick={() => picker.current?.click()}><ImageUp /> Choose photo</Button>
         </div>
         <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => (onPhoto(e.target.files?.[0]), (e.target.value = ""))} />
         <input ref={picker} type="file" accept="image/*" className="hidden" onChange={(e) => (onPhoto(e.target.files?.[0]), (e.target.value = ""))} />
         <p className="text-muted-foreground text-xs">Tip: lay the page flat in good light and fill the frame with it.</p>
+
+        {picked && <CropStep key={picked.url} url={picked.url} onRead={(c) => readPhoto(picked.file, c)} onCancel={() => (URL.revokeObjectURL(picked.url), setPicked(null))} />}
 
         {draft && (
           <Card>
@@ -170,5 +181,30 @@ export function NoteScanner({ storeId }: { storeId: string }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** Step between taking the photo and reading it: drag the box around just the writing. */
+function CropStep({ url, onRead, onCancel }: { url: string; onRead: (c: Crop) => void; onCancel: () => void }) {
+  const host = useRef<HTMLDivElement>(null);
+  const cropper = useRef<ReturnType<typeof createCropper> | null>(null);
+  useEffect(() => {
+    if (!host.current) return;
+    const c = createCropper(host.current, url);
+    cropper.current = c;
+    return () => c.destroy();
+  }, [url]);
+  return (
+    <Card>
+      <CardContent className="space-y-3">
+        <p className="text-sm font-medium">Drag the box around the writing. Leave out screens, hands and the table.</p>
+        <div ref={host} className="overflow-hidden rounded-md border" />
+        <div className="grid grid-cols-2 gap-2">
+          <Button size="lg" onClick={() => onRead(cropper.current?.getCrop() ?? FULL)}><CropIcon /> Read this part</Button>
+          <Button size="lg" variant="outline" onClick={() => onRead(FULL)}>Use whole photo</Button>
+        </div>
+        <Button variant="ghost" className="w-full" onClick={onCancel}><X /> Cancel</Button>
+      </CardContent>
+    </Card>
   );
 }

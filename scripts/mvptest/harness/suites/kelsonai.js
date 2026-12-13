@@ -30,7 +30,8 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   T(asked === 0, 'KELSON AI is not asked when the brain knows the answer', r0);
   r = await ask(p, Q); asked = await p.evaluate(() => window.__aiAsked);
   T(asked.length === 1 && /MOCK-AI/.test(r) && /KELSON AI on this phone/.test(r), 'unsure question → KELSON AI answers, labelled', r);
-  T(asked[0] && /never state sales, stock, credit/.test(asked[0].system) && !/₱|Rp ?\d/.test(asked[0].user), 'KELSON AI gets no store records, only how-to notes', asked[0]?.user);
+  T(asked[0] && /Never invent any other sale, stock, credit or money amount/.test(asked[0].system) && /STORE FACTS:\n/.test(asked[0].user), 'KELSON AI gets only the exact store facts the app computed, and may not invent others', asked[0]?.user);
+  T(asked[0] && !/customer/i.test((asked[0].user.split('NOTES:')[0] || '')), 'store facts carry no customer names', asked[0]?.user);
   T(asked[0] && /Reply only in English/.test(asked[0].system), 'KELSON AI is told the reply language', asked[0]?.system?.slice(0, 120));
   // a chat photo offers "Read the writing" and shows the text, pointing to the Logbook for saving
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC', 'base64');

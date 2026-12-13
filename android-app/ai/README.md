@@ -8,7 +8,7 @@ An open model, **Gemma 4 E2B** (Apache-2.0, Q4_0 + vision projector, ≈3.4 GB),
   and, through `scripts/offline-edition/ai-bridge.js`, as `window.kwAI`.
 - `test_main.cpp` — `kr_test`, the same core on a computer, used by `scripts/scanner/aipagetest.js`.
 
-Who gets it: 64-bit ARM phones with the dot-product instructions (`asimddp`) and ≥ 5 GB RAM reported (sold as 6 GB).
+Who gets it: 64-bit ARM phones with the dot-product instructions (`asimddp`) and ≥ 5 GB RAM reported (sold as 6 GB). Phones with ≥ 3.4 GB reported (sold as 4 GB) may download it too and are told it runs slower; if the phone closes the app while it reads (out of memory), a `busy` marker left in the model folder sets the state to `crashed`, KELSON AI is not used again until the owner taps Try again (`retry()`).
 The owner starts the one-time download in Settings; each file is checked against its SHA-256 before use.
 The library ships inside the APK as an asset (not `lib/`), so the APK still installs on 32-bit phones.
 

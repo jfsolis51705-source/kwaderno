@@ -36,13 +36,15 @@ public class KelsonAI {
         { "gemma-4-E2B-it-Q4_0.gguf", "2841481184", "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52" },
         { "mmproj-gemma-4-E2B-it-Q8_0.gguf", "557368096", "042cc2561806cd3b5cb5efb25cab76911e3100c43cc09d854904f921924b1429" } };
     static final long MIN_RAM = 5L << 30; // phones sold as "6 GB" report a little under 6
+    static final long MIN_TRY = 3400L << 20; // "4 GB" phones (report ~3.6): it can run, slower; a crash guard stops it if memory runs out
 
     final Context ctx; final WebView web; final File dir;
     final ExecutorService work = Executors.newSingleThreadExecutor(); // one model, one job at a time
     volatile String state = "none", err = ""; volatile long got, total; volatile boolean cancelDl;
     volatile String stopId = ""; volatile boolean libOk; boolean loaded;
 
-    KelsonAI(Context c, WebView w) { ctx = c; web = w; dir = new File(c.getFilesDir(), "kelson-ai"); dir.mkdirs(); state = haveFiles() ? "ready" : "none"; }
+    KelsonAI(Context c, WebView w) { ctx = c; web = w; dir = new File(c.getFilesDir(), "kelson-ai"); dir.mkdirs();
+        state = haveFiles() ? (new File(dir, "busy").exists() ? "crashed" : "ready") : "none"; } // "busy" left over: the phone closed the app while it read
 
     // ---- what this phone can do ----
     static boolean arm64() { for (String a : Build.SUPPORTED_ABIS) if ("arm64-v8a".equals(a)) return true; return false; }
@@ -52,12 +54,13 @@ public class KelsonAI {
         return false; }
     long ram() { ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo(); ((ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(m); return m.totalMem; }
     boolean capable() { return arm64() && dotprod() && ram() >= MIN_RAM; }
+    boolean canTry() { return arm64() && dotprod() && ram() >= MIN_TRY; } // runs, but may be slow; low-memory phones
     boolean haveFiles() { for (String[] f : FILES) { File x = new File(dir, f[0]); if (!x.exists() || x.length() != Long.parseLong(f[1])) return false; } return new File(dir, "ok").exists(); }
     long need() { long n = 0; for (String[] f : FILES) n += Long.parseLong(f[1]); return n; }
 
     @JavascriptInterface public String status() {
         try { JSONObject o = new JSONObject();
-            o.put("capable", capable()); o.put("arm64", arm64()); o.put("dotprod", dotprod()); o.put("ramGB", Math.round(ram() / 1e8) / 10.0);
+            o.put("capable", capable()); o.put("canTry", canTry()); o.put("arm64", arm64()); o.put("dotprod", dotprod()); o.put("ramGB", Math.round(ram() / 1e8) / 10.0);
             o.put("state", state); o.put("got", got); o.put("total", total > 0 ? total : need()); o.put("size", need()); o.put("err", err);
             o.put("free", dir.getUsableSpace()); o.put("metered", metered()); o.put("loaded", loaded);
             return o.toString(); } catch (Exception e) { return "{}"; } }
@@ -65,7 +68,7 @@ public class KelsonAI {
 
     // ---- one-time download (resumable, checked) ----
     @JavascriptInterface public String download(final boolean allowData) {
-        if (!capable()) return "not-capable";
+        if (!canTry()) return "not-capable";
         if ("downloading".equals(state) || "ready".equals(state)) return state;
         if (metered() && !allowData) return "metered";
         long have = 0; for (String[] f : FILES) { File p = new File(dir, f[0] + ".part"), x = new File(dir, f[0]); have += x.exists() ? x.length() : p.exists() ? p.length() : 0; }
@@ -111,7 +114,7 @@ public class KelsonAI {
 
     // ---- reading and answering ----
     boolean loadLib() {
-        if (libOk) return true; if (!capable()) return false;
+        if (libOk) return true; if (!canTry()) return false;
         try { File so = new File(ctx.getCodeCacheDir(), "libkelsonai.so"); // copied fresh from the APK each start, then read-only (Android 14+)
             so.delete();
             try (InputStream in = ctx.getAssets().open("ai/libkelsonai.so"); OutputStream o = new FileOutputStream(so)) { byte[] b = new byte[1 << 16]; int n; while ((n = in.read(b)) > 0) o.write(b, 0, n); }
@@ -123,8 +126,8 @@ public class KelsonAI {
     @JavascriptInterface public String generate(final String id, final String image, final String system, final String user, final int maxTokens) {
         if (!"ready".equals(state)) return "not-ready";
         work.execute(new Runnable() { public void run() {
-            File img = null;
-            try {
+            File img = null, busy = new File(dir, "busy");
+            try { try { new FileOutputStream(busy).close(); } catch (Exception e) { }
                 if (!loadLib()) throw new Exception(err.isEmpty() ? "this phone can't run the reader" : err);
                 if (!loaded) { ev("loading", id, ""); String e = nLoad(new File(dir, FILES[0][0]).getPath(), new File(dir, FILES[1][0]).getPath(), threads()); if (!e.isEmpty()) throw new Exception(e); loaded = true; }
                 if (image != null && image.startsWith("data:")) img = photo(image);
@@ -132,10 +135,12 @@ public class KelsonAI {
                 String out = nGenerate(id, img == null ? "" : img.getPath(), system == null ? "" : system, user == null ? "" : user, maxTokens > 0 ? Math.min(maxTokens, 1024) : 512);
                 if (out.startsWith("ERROR: ")) ev("error", id, out.substring(7)); else ev("done", id, out);
             } catch (Throwable e) { ev("error", id, String.valueOf(e.getMessage())); }
-            finally { if (img != null) img.delete(); } // the photo is not kept
+            finally { if (img != null) img.delete(); busy.delete(); } // the photo is not kept
         } });
         return "queued";
     }
+    /** after "crashed": try again (the owner closed other apps) */
+    @JavascriptInterface public void retry() { new File(dir, "busy").delete(); state = haveFiles() ? "ready" : "none"; ev("ready", "", ""); }
     @JavascriptInterface public void stop(String id) { stopId = id == null ? "" : id; }
     /** called from the reader while it writes; returning false stops it */
     boolean onPartial(String id, String text) { ev("partial", id, text); return !id.equals(stopId); }

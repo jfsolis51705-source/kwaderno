@@ -10,8 +10,8 @@ const { chromium } = require('playwright'); const path = require('path');
       localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-scanai-ok', '1');
       if (o.scanai) localStorage.setItem('kw-scanai', o.scanai); if (o.auto) localStorage.setItem('kw-ai-auto', o.auto);
       window.__dl = []; window.__key = !!o.key;
-      if (o.phone) window.kwAI = { status: () => ({ capable: o.phone.capable, state: o.phone.state, size: 3398849280, got: 0, total: 0, ramGB: o.phone.ram }),
-        ready: () => o.phone.state === 'ready', capable: () => o.phone.capable, download(x) { window.__dl.push(x); return 'downloading'; }, cancel() {}, remove() {}, on: () => () => {}, ask: async () => 'NONE' };
+      if (o.phone) window.kwAI = { status: () => ({ capable: o.phone.capable, canTry: !!o.phone.canTry, arm64: o.phone.arm64 !== false, dotprod: o.phone.dotprod !== false, state: window.__st || o.phone.state, size: 3398849280, got: 0, total: 0, ramGB: o.phone.ram }),
+        ready: () => (window.__st || o.phone.state) === 'ready', capable: () => o.phone.capable || !!o.phone.canTry, retry() { window.__st = 'ready'; }, download(x) { window.__dl.push(x); return 'downloading'; }, cancel() {}, remove() {}, on: () => () => {}, ask: async () => 'NONE' };
       if (o.okey) window.kwOnlineKey = { has: async () => window.__key, set: async () => { window.__key = true; }, test: async () => true, remove: async () => { window.__key = false; }, model: () => 'm' };
       // "sample" (KELSON AI online) is there only with a key (phone app) or always (web app, o.web)
       const smp = Object.assign(async () => ({ text: '' }), { json: async () => ({ text: '9 Spanish Style Sardines\n8 Tuna Adobo' }), limits: async () => ({ images: true }) });
@@ -31,11 +31,28 @@ const { chromium } = require('playwright'); const path = require('path');
   T(await p.evaluate(() => window.__dl.length === 0), '1b: paused by the owner: no download by itself');
   await p.close();
 
-  // 2. phone app, a phone that can't run it: the online key, once; then KELSON AI reads by itself
-  p = await page({ phone: { capable: false, state: 'none', ram: 4 }, okey: true });
-  T(await p.isVisible('#lbAiSetup #onlineKeyCard'), '2: setup shows the online reading key card');
-  T(/6 GB RAM; this one has 4 GB/.test(await txt(p, '#lbAiSetup')), '2: says why (RAM)', await txt(p, '#lbAiSetup'));
+  // 1c. a 4 GB phone: allowed now (slower), downloads by itself on Wi-Fi
+  p = await page({ phone: { capable: false, canTry: true, state: 'none', ram: 3.7 } });
+  T(await p.evaluate(() => window.__dl.length >= 1), '1c: 4 GB phone: download starts by itself');
+  T(await p.isVisible('#aiSlow'), '1c: says it works but slower');
+  await p.close();
+  // 1d. the phone closed the app while KELSON AI read (out of memory): say so, one button tries again
+  p = await page({ phone: { capable: false, canTry: true, state: 'crashed', ram: 3.7 } });
+  T(await p.isVisible('#aiRetry'), '1d: crashed: "Try again" shown');
+  await p.click('#aiRetry'); await p.waitForTimeout(800);
+  T(/on this phone reads it/.test(await txt(p, '#lbFullWho')), '1d: after Try again: KELSON AI on this phone reads it', await txt(p, '#lbFullCard'));
+  await p.close();
+  // 1e. an old processor: says plainly that no download can fix it
+  p = await page({ phone: { capable: false, dotprod: false, state: 'none', ram: 6 }, okey: true });
+  T(/processor/.test(await txt(p, '#lbAiWhy')) && await p.evaluate(() => window.__dl.length === 0), '1e: old processor: told why, no download');
+  await p.close();
+
+  // 2. phone app, not enough memory: offline can't work; the online key is the other way, once; then KELSON AI reads by itself
+  p = await page({ phone: { capable: false, state: 'none', ram: 2.8 }, okey: true });
+  T(/needs 4 GB RAM; this one has 2.8 GB/.test(await txt(p, '#lbAiWhy')), '2: says why (memory)', await txt(p, '#lbAiSetup'));
   T(await p.evaluate(() => window.__dl.length === 0), '2: no download on a phone that cannot run it');
+  await p.click('#lbAiSetup details summary');
+  T(await p.isVisible('#lbAiSetup #onlineKeyCard'), '2: the online key is offered as the other way');
   await p.fill('#okKey', 'test-key-not-real'); await p.click('#okSave'); await p.waitForTimeout(1500);
   T(/KELSON AI reads it/.test(await txt(p, '#lbFullWho')), '2: after saving the key: "KELSON AI reads it"', await txt(p, '#lbFullCard'));
   T(!(await p.isVisible('#lbAiSetup')), '2: setup gone after the key is saved');

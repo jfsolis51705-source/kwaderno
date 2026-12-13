@@ -1,4 +1,5 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body><script>/* tech look: dark + neon (Mobius style), the same as the phone app, always (an old saved "light" choice or the host's theme is ignored) */(()=>{const r=document.documentElement,on=()=>{if(!r.classList.contains("tech"))r.classList.add("tech");if(r.dataset.theme!=="dark")r.dataset.theme="dark";};on();try{localStorage.removeItem("kw-theme");}catch(e){}try{new MutationObserver(on).observe(r,{attributes:true,attributeFilter:["class","data-theme"]});}catch(e){}})();</script>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script>/* tech look: dark + neon (Mobius style), the same as the phone app, always (an old saved "light" choice or the host's theme is ignored) */(()=>{const r=document.documentElement,on=()=>{if(!r.classList.contains("tech"))r.classList.add("tech");if(r.dataset.theme!=="dark")r.dataset.theme="dark";};on();try{localStorage.removeItem("kw-theme");}catch(e){}try{new MutationObserver(on).observe(r,{attributes:true,attributeFilter:["class","data-theme"]});}catch(e){}})();</script>
 <title>KELSON</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="robots" content="noindex, nofollow, noarchive, noimageindex, noai, noimageai">
@@ -3757,7 +3758,7 @@ Return JSON: {"text": string}`;
           if (t && !/^NONE$/i.test(t)) { Object.assign(lb, { stage: "fulltext", full: t, fullBy: "phoneai", ms: Date.now() - lb.t0 }); render(); return; } } catch { /* the usual reader below */ } }
       const w = await loadOcr(); const { data } = await withTimeout(w.recognize(await prepImage(file, false)), window.__OCR_TIMEOUT || 90000);
       if (lb.stage !== "fullreading") return;
-      Object.assign(lb, { stage: "fulltext", full: String(data?.text || "").replace(/\n{3,}/g, "\n\n").trim(), fullBy: "phone", ms: Date.now() - lb.t0 });
+      Object.assign(lb, { stage: "fulltext", full: joinStrayLines(String(data?.text || "")), fullBy: "phone", ms: Date.now() - lb.t0 });
     } catch (e) {
       if (lb.stage !== "fullreading") return;
       Object.assign(lb, { stage: "fulltext", full: "", fullBy: "" });
@@ -3765,6 +3766,14 @@ Return JSON: {"text": string}`;
       lb.errDetail = String(e?.message || e || "").slice(0, 80);
     }
     render();
+  }
+  // the usual reader often puts a right-side quantity, or a speck, on a line of its own: join those to the line above
+  function joinStrayLines(t) {
+    const out = [];
+    for (const raw of t.split("\n")) { const l = raw.replace(/\s+/g, " ").trim(); if (!l) continue;
+      if (out.length && (/^\d{1,3}$/.test(l) || l.replace(/[^\p{L}\p{N}]/gu, "").length <= 2)) { if (/\d/.test(l)) out[out.length - 1] += " " + l.replace(/[^\d]/g, ""); continue; }
+      out.push(l); }
+    return out.join("\n");
   }
   function viewFullPage(head) {
     if (lb.stage === "fullreading") return h("div", { class: "view" }, head, h("div", { class: "card grid", style: "text-align:center" },
@@ -3777,6 +3786,9 @@ Return JSON: {"text": string}`;
       lb.preview ? h("details", { class: "card", id: "lbFullPhoto", open: true }, h("summary", { style: "cursor:pointer;font-weight:600", text: L("Ang papel", "The paper") }), h("img", { src: lb.preview, alt: L("Litrato ng pahina", "Page photo"), style: "width:100%;max-height:45vh;object-fit:contain;background:#000;margin-top:8px;border-radius:10px;border:1px solid var(--line)" })) : null,
       h("div", { class: "card grid" },
         h("div", { class: "toolbar" }, h("h2", { text: L("Ang nabasa", "What it reads"), style: "margin-right:auto" }), by ? h("span", { class: "muted small", text: by + (lb.ms ? ` · ${(lb.ms / 1000).toFixed(1)} s` : "") }) : null),
+        lb.fullBy === "phone" ? h("div", { class: "note", id: "lbFullWeak" }, h("b", { text: L("Ito ang karaniwang pambasa, mahina ito sa sulat-kamay.", "This is the basic reader, and it is weak on handwriting.") }),
+          h("div", { text: window.kwAI?.capable?.() ? L("Para tama ang basa (offline), i-download ang KELSON AI sa ibaba, saka basahin muli.", "For a correct read (offline), download KELSON AI below, then read the page again.") : L("Para tama ang basa, buksan ang KELSON AI online na pagbasa sa Settings, o gamitin ang KELSON Android app na may KELSON AI.", "For a correct read, turn on KELSON AI online reading in Settings, or use the KELSON Android app with KELSON AI.") })) : null,
+        lb.fullBy === "phone" && window.kwAI?.capable?.() ? readerTip() : null,
         h("p", { class: "muted small", style: "margin:0", text: L("Ang [?] ay salitang hindi mabasa. Puwede mong itama ang teksto.", "[?] marks a word that couldn't be read. You can edit the text.") }),
         (() => { const t = h("textarea", { id: "lbFull", rows: 14, "aria-label": L("Teksto ng pahina", "Page text"), style: "width:100%;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:10px;border-radius:10px", oninput: (e) => { lb.full = e.target.value; } }); t.value = lb.full || ""; return t; })(),
         h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" },
@@ -3931,7 +3943,11 @@ Return JSON: {"text": string}`;
       h("div", { class: "card grid", id: "lbFullCard" },
         h("h2", { style: "margin:0", text: L("Basahin ang buong pahina", "Read the whole page") }),
         h("p", { class: "muted small", style: "margin:0", text: L("Ang litrato at ang nabasa: lahat ng sulat bilang isang teksto. Itama, kopyahin, o gawing benta o stock-in.", "The photo and what it reads: all the writing as one text. Edit it, copy it, or turn it into sales or stock-in.") }),
-        h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" }, fullPick(true), fullPick(false))),
+        h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" }, fullPick(true), fullPick(false)),
+        h("div", { class: "small", id: "lbFullWho", text: window.kwAI?.ready?.() ? L("✅ KELSON AI sa phone ang babasa (offline).", "✅ KELSON AI on this phone will read it (offline).")
+          : scanAiOn() && !window.__KELSON_OFFLINE_EDITION ? L("🌐 KELSON AI online ang babasa.", "🌐 KELSON AI online will read it.")
+          : window.kwAI?.capable?.() ? L("⚠️ Karaniwang pambasa lang ngayon (mahina sa sulat-kamay). I-download ang KELSON AI sa ibaba para tama ang basa.", "⚠️ Only the basic reader right now (weak on handwriting). Download KELSON AI below for a correct read.")
+          : L("⚠️ Karaniwang pambasa lang ngayon (mahina sa sulat-kamay).", "⚠️ Only the basic reader right now (weak on handwriting).") })),
       h("div", { class: "card grid" },
         h("p", { style: "margin:0", text: L("Kunan ng litrato ang pahina ng kwaderno at gagawin itong benta o stock-in. Binabasa ito sa phone mo mismo; online lang kung naka-on ang KELSON AI online na pagbasa.", "Photograph a logbook page and turn it into sales or stock-in. It is read on your phone itself; online only if KELSON AI online reading is on.") }),
         h("div", { class: "methods", style: "grid-template-columns:1fr 1fr", role: "radiogroup", "aria-label": L("Uri ng pahina", "Page type") },

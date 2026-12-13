@@ -253,7 +253,7 @@
     if (!hub.s) return (srv.st = "signed_out"), false;
     if (navigator.onLine === false) return (srv.st = "offline"), false;
     if (Date.now() - srv.at < 600000 && srv.st !== "unknown") return srv.st === "ready";
-    try { const { r, j } = await srvFetch({}); srv.st = r.status === 400 ? "ready" : r.status === 503 && j.error === "not_set" ? "not_set" : r.status === 401 ? "signed_out" : "unknown"; }
+    try { const { r, j } = await srvFetch({}); srv.st = r.status === 400 ? "ready" : r.status === 503 && j.error === "not_set" ? "not_set" : r.status === 503 && j.error === "off" ? "off" : r.status === 401 ? "signed_out" : "unknown"; }
     catch { srv.st = "unknown"; }
     srv.at = Date.now(); return srv.st === "ready"; }
   async function srvCall(input, opts = {}, json = false) {
@@ -263,7 +263,7 @@
     const prompt = msgs.filter((m) => m.role !== "assistant").map((m) => String(m.content ?? "")).join("\n\n");
     const images = []; for (const img of opts.images.slice(0, 2)) { const x = await shrink(img); images.push({ mime: x.mime_type, data: x.data }); }
     let r, j; try { ({ r, j } = await srvFetch({ prompt, images, json })); } catch (e) { throw aiErr(e?.code === "signed_out" ? "unavailable" : "unavailable", "network"); }
-    if (!r.ok) { if (j.error === "not_set") { srv.st = "not_set"; srv.at = Date.now(); }
+    if (!r.ok) { if (j.error === "not_set" || j.error === "off") { srv.st = j.error; srv.at = Date.now(); }
       throw aiErr(r.status === 429 ? "rate_limited" : j.error === "refused" ? "refused" : r.status === 401 ? "unavailable" : "error", j.error || String(r.status)); }
     const text = String(j.text || ""); try { opts.onText?.({ text, delta: text }); } catch { /* page */ }
     return { text, truncated: !!j.truncated }; }

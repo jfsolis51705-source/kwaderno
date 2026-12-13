@@ -1,5 +1,6 @@
 // KELSON reading server: reads a logbook page or receipt photo with KELSON AI and sends the text back to the phone.
 // Owner's decision (see CLAUDE.md): phones without the on-phone reader can ask this server instead.
+// - Off when the Super Admin switches Claude AI off (kw_settings): phones then read with their own KELSON AI.
 // - Only signed-in KELSON accounts. 40 reads per account per day, 1500 per day in total (kw_read_allowed).
 // - At most 2 photos, each up to 4 MB, and a short instruction. Only text and photos are read: no chat use.
 // - Nothing is kept: no photo, no text. The log keeps only who, when, how long and the token count (for the Super Admin).
@@ -27,6 +28,8 @@ Deno.serve(async (req) => {
   const { data: who } = jwt ? await admin.auth.getUser(jwt) : { data: null };
   const uid = who?.user?.id;
   if (!uid) return out(401, { error: "sign_in" });
+  const { data: ai } = await admin.rpc("kw_ai_state"); // the Super Admin's "Claude AI" switch
+  if (ai && ai.claude_on === false) return out(503, { error: "off" });
 
   let prompt = "", images: { mime: string; data: string }[] = [], json = false;
   try {
@@ -40,6 +43,7 @@ Deno.serve(async (req) => {
 
   const { data: ok, error: rlErr } = await admin.rpc("kw_read_allowed", { p_uid: uid });
   if (rlErr) return out(500, { error: "server" });
+  if (ok === "off") return out(503, { error: "off" });
   if (ok !== "ok") return out(429, { error: ok === "cap" ? "busy" : "too_many" });
 
   const t0 = Date.now();

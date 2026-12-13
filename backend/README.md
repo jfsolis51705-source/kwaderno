@@ -71,3 +71,13 @@ The install link and the Android app sign in to this project and sync the same *
 - Super Admin usage: `select * from kw_read_usage()` (reads per day, accounts, tokens, average time; Super Admins only).
 - Switch it on: Supabase dashboard → Edge Functions → Secrets → add `ANTHROPIC_API_KEY` (the owner does this; never in
   code or chat). Without the secret the function answers `not_set` and the phones keep reading offline.
+
+## Super Admin terminal (migration 0009, function `kw-admin-ai`)
+
+- `kw_settings.claude_on`: the "Claude AI" switch. `kw_ai_state()` (any signed-in account) reads it; `kw_set_claude(on)`
+  (Super Admins only) changes it. Off stops `kw-read` and `kw-admin-ai`.
+- `kw_admin_overview()`: the terminal's counts (Super Admins only; counts, no names).
+- `kw-admin-ai`: Super Admin questions answered by Claude from the numbers the terminal sends; 300 answers a day
+  (`kw_admin_ai_allowed`), nothing kept. Uses the same `ANTHROPIC_API_KEY` secret.
+- Replies to store reports are written to `kw_docs` `reports/<store>` (admins may update it); the store's phone shows
+  them after its next sync.

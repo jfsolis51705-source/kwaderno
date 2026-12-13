@@ -21,6 +21,7 @@
   the optional on-phone model reader (llama.cpp + Gemma 4 E2B, see its README).
 - `scripts/scanner/`: scanner tools (`sync.py`, `make-sheets.py`, `sheettest.js`, `pagetest.js`, `aipagetest.js`).
 - `scripts/mvptest/harness/`: daily headless test suites for the app.
+- `admin-terminal/`: the Super Admin desktop terminal and its Gemma 4 desktop kit (start scripts).
 - `.claude/skills/kelson-scanner/SKILL.md`: **read it before touching the scanner.** It has the full pipeline,
   the thresholds and how to debug.
 
@@ -59,6 +60,12 @@
   ok, ms, tokens: migration 0008, `kw_read_usage()` for the Super Admin); 40 reads per account and 1500 in total per day.
   The API key is the project secret `ANTHROPIC_API_KEY`, set by the owner in the Supabase dashboard; without it the
   phone stays offline. The same one-time notice and Settings switch apply. Test: `scripts/offline-edition/servertest.js`.
+  **Super Admin "Claude AI" switch (owner's decision):** one switch (`kw_settings.claude_on`, migration 0009), in the
+  Super Admin desktop terminal (`admin-terminal/`, served at gh-pages `/admin/`) and in the phone app (Settings →
+  Super Admin terminal, admins only). Off: `kw-read` and `kw-admin-ai` stop, phones read with their own on-phone KELSON
+  AI, and the terminal answers with Gemma 4 on the Super Admin's computer (desktop kit: llama.cpp b12826 + the same
+  pinned Gemma 4 E2B file, SHA-256 checked, listening on 127.0.0.1 only). The terminal and the switch are owner-only, so
+  they may name Claude and Gemma 4; store-facing text still says KELSON AI. Tests: `admin-terminal/terminaltest.js`.
 - **Keep the stages separate.** One concern per function; pass data forward and don't reach back:
   1. image cleanup (`cleanPage`): pictures only, no OCR;
   2. text reading (`reader`/`readGroups` Tesseract, `hwReader`/`hwLines` TrOCR, `aiRead`/`aiPlace` KELSON AI on the

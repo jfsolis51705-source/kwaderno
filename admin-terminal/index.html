@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>KELSON Super Admin terminal</title>
+<style>
+:root{--bg:#070b10;--panel:#0d141c;--line:#1c2a38;--text:#d6e2ee;--muted:#7f93a8;--acc:#36d7b7;--acc2:#5ab0ff;--warn:#ffb547;--bad:#ff6b6b;--good:#5ee38b;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 var(--sans)}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:#111c27;border-radius:8px;padding:7px 12px}
+button:hover{border-color:var(--acc2)}
+button.primary{background:var(--acc);color:#04140f;border-color:var(--acc);font-weight:700}
+input,textarea{background:#0a1118;border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc2);outline-offset:1px}
+.muted{color:var(--muted)}.small{font-size:12.5px}.mono{font-family:var(--mono)}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line);background:#0a1017;position:sticky;top:0;z-index:2}
+header h1{font-size:15px;margin:0;letter-spacing:.04em}
+header .sp{flex:1}
+.badge{font:12px var(--mono);padding:4px 9px;border-radius:99px;border:1px solid var(--line)}
+.switch{display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:99px;font-weight:700}
+.switch .dot{width:10px;height:10px;border-radius:50%;background:var(--muted)}
+.switch.on{border-color:var(--acc);color:var(--acc)}.switch.on .dot{background:var(--acc);box-shadow:0 0 8px var(--acc)}
+.switch.off{border-color:var(--warn);color:var(--warn)}.switch.off .dot{background:var(--warn)}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:14px;padding:14px 16px;max-width:1500px;margin:0 auto}
+@media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+.panel h2{font-size:13px;margin:0 0 10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.tile{border:1px solid var(--line);border-radius:10px;padding:9px 10px;background:#0a1118}
+.tile b{display:block;font:600 22px var(--mono);color:var(--acc)}
+.tile span{font-size:12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}td.n{font-family:var(--mono);text-align:right}
+.rep{border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:8px;padding:8px 10px;margin-bottom:8px;background:#0a1118}
+.rep.fixed{border-left-color:var(--good);opacity:.75}
+.rep p{margin:4px 0;white-space:pre-line;overflow-wrap:anywhere}
+.rep .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.rep .row input{flex:1;min-width:160px}
+.left{display:grid;gap:14px;align-content:start;min-width:0}
+.term{display:flex;flex-direction:column;height:calc(100vh - 92px);min-height:420px}
+#log{flex:1;overflow:auto;font:13px/1.5 var(--mono);background:#05080c;border:1px solid var(--line);border-radius:10px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+#log .me{color:var(--acc2)}#log .ai{color:var(--text)}#log .sys{color:var(--muted)}#log .err{color:var(--bad)}#log .who{color:var(--acc);font-weight:700}
+.prompt{display:flex;gap:8px;margin-top:8px;align-items:center}.prompt span{font:700 14px var(--mono);color:var(--acc)}
+.signin{max-width:380px;margin:12vh auto;padding:22px}
+.signin h1{font-size:18px;margin:0 0 4px}
+.grid{display:grid;gap:10px}
+.note{border:1px dashed var(--line);border-radius:10px;padding:10px 12px;font-size:13px}
+.note ol{margin:6px 0 0 18px;padding:0}
+a{color:var(--acc2)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<!-- KELSON Super Admin desktop terminal. Super Admin accounts only. AI: Claude online (kw-admin-ai, the "Claude AI" switch on)
+     or Gemma 4 on this computer (llama-server from the desktop kit, switch off). Data comes from the KELSON hub (Supabase);
+     replies to store reports reach the store's phone. Nothing here is stored except the sign-in for this browser tab. -->
+<section id="signin" class="panel signin grid" hidden>
+  <h1>KELSON Super Admin terminal</h1>
+  <p class="muted small" style="margin:0">Sign in with your Super Admin KELSON account (the same one as on your phone).</p>
+  <form id="siForm" class="grid">
+    <input id="siEmail" type="email" autocomplete="username" placeholder="Email" required>
+    <input id="siPass" type="password" autocomplete="current-password" placeholder="Password" required>
+    <button class="primary" id="siBtn" type="submit">Sign in</button>
+  </form>
+  <div id="siMsg" class="small" role="status"></div>
+</section>
+
+<div id="app" hidden>
+  <header>
+    <h1>KELSON ▸ SUPER ADMIN</h1>
+    <span class="badge" id="who"></span>
+    <span class="sp"></span>
+    <span class="badge" id="engine" title="Who answers in the terminal"></span>
+    <button class="switch" id="claudeBtn" aria-pressed="true"><span class="dot"></span><span id="claudeTxt">Claude AI: …</span></button>
+    <button id="refreshBtn" title="Refresh the numbers">⟳</button>
+    <button id="outBtn">Sign out</button>
+  </header>
+  <main>
+    <div class="left">
+      <section class="panel"><h2>Overview <span class="small" id="ovAt"></span></h2><div class="tiles" id="tiles"></div></section>
+      <section class="panel" id="gemmaPanel"><h2>Gemma 4 on this computer <span class="badge" id="gemmaState">…</span></h2>
+        <div id="gemmaBody" class="small"></div></section>
+      <section class="panel"><h2>Store reports <span class="small" id="repCount"></span></h2><div id="reports" class="small"></div></section>
+      <section class="panel"><h2>Areas (5+ stores)</h2><div id="areas" class="small"></div></section>
+      <section class="panel"><h2>Photo reading server, 30 days</h2><div id="usage" class="small"></div></section>
+    </div>
+    <section class="panel term"><h2>Terminal <span class="small">/help for commands</span></h2>
+      <div id="log" aria-live="polite"></div>
+      <form class="prompt" id="cmdForm"><span>›</span><input id="cmd" autocomplete="off" placeholder="Ask anything about KELSON, or type /help"><button class="primary" type="submit">Send</button></form>
+    </section>
+  </main>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const HUB = { url: "https://njzuhthfvlaapzgzosbu.supabase.co", key: "sb_publishable_MQSK8Hrfm1-cY-r-ZJFvIw_jlE48Bvd" };
+  const LOCAL = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname) && location.port === "8080";
+  const GEMMA = LOCAL ? location.origin : "http://127.0.0.1:8080";
+  const KIT = "https://jfsolis51705-source.github.io/kwaderno/admin/kelson-terminal-kit.zip";
+  const $ = (s) => document.querySelector(s);
+  const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) { if (k === "text") e.textContent = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (v != null) e.setAttribute(k, v); }
+    for (const c of kids.flat()) if (c != null) e.append(c.nodeType ? c : String(c)); return e; };
+  const ss = { get: (k) => { try { return JSON.parse(sessionStorage.getItem(k) || "null"); } catch { return null; } },
+    set: (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } } };
+  const st = { s: ss.get("kw-admin-session"), ov: null, areas: [], usage: [], reports: [], claudeOn: true, gemma: "checking", chat: [], busy: false };
+
+  // ---------- KELSON hub (Supabase REST + auth) ----------
+  async function auth(path, body) {
+    const r = await fetch(HUB.url + "/auth/v1/" + path, { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.msg || j.error_description || j.message || "HTTP " + r.status); return j; }
+  function keep(t) { st.s = { access: t.access_token, refresh: t.refresh_token, exp: Date.now() + (t.expires_in || 3600) * 1000, email: t.user?.email || st.s?.email }; ss.set("kw-admin-session", st.s); }
+  async function token() { if (!st.s) throw new Error("signed out");
+    if (Date.now() > st.s.exp - 60000) keep(await auth("token?grant_type=refresh_token", { refresh_token: st.s.refresh })); return st.s.access; }
+  async function call(path, opt = {}) {
+    const r = await fetch(HUB.url + path, { ...opt, headers: { apikey: HUB.key, authorization: "Bearer " + (await token()), "content-type": "application/json", ...(opt.headers || {}) } });
+    const j = await r.json().catch(() => null); if (!r.ok) throw Object.assign(new Error((j && (j.message || j.error)) || "HTTP " + r.status), { status: r.status, body: j }); return j; }
+  const rpc = (name, args = {}) => call("/rest/v1/rpc/" + name, { method: "POST", body: JSON.stringify(args) });
+
+  // ---------- terminal log ----------
+  function log(kind, text, who) { const L = $("#log"), line = el("div", { class: kind });
+    if (who) line.append(el("span", { class: "who", text: who + " " })); line.append(String(text)); L.append(line); L.scrollTop = L.scrollHeight; return line; }
+
+  // ---------- data ----------
+  const n = (v) => (v == null ? "—" : Number(v).toLocaleString());
+  async function loadAll() {
+    const [ov, areas, usage, reps] = await Promise.allSettled([rpc("kw_admin_overview"), rpc("area_report"), rpc("kw_read_usage"),
+      call("/rest/v1/kw_docs?select=path,data,updated_at&top=eq.reports&deleted=eq.false&order=updated_at.desc&limit=200")]);
+    if (ov.status === "rejected") throw ov.reason;
+    st.ov = ov.value; st.claudeOn = st.ov.claude_on !== false;
+    st.areas = areas.status === "fulfilled" ? areas.value || [] : [];
+    st.usage = usage.status === "fulfilled" ? usage.value || [] : [];
+    st.reports = [];
+    if (reps.status === "fulfilled") for (const d of reps.value || []) for (const it of d.data?.items || [])
+      st.reports.push({ ...it, path: d.path });
+    st.reports.sort((a, b) => (a.status === "open") - (b.status === "open") || String(a.at).localeCompare(String(b.at))).reverse();
+    render(); }
+  function render() {
+    const o = st.ov || {};
+    $("#ovAt").textContent = o.at ? "updated " + new Date(o.at).toLocaleTimeString() : "";
+    $("#tiles").replaceChildren(...[["Accounts", o.accounts], ["Linked phones", o.phones], ["Phones active 7 days", o.phones_active_7d], ["Reports 7 days", o.reports_7d],
+      ["Hub stores", o.hub_stores], ["Credit waiting", o.credit_waiting], ["Photo reads today", o.reads_today], ["Reads OK today", o.reads_ok_today]]
+      .map(([k, v]) => el("div", { class: "tile" }, el("b", { text: n(v) }), el("span", { text: k }))));
+    const open = st.reports.filter((r) => r.status === "open");
+    $("#repCount").textContent = `${open.length} open · ${st.reports.length} total`;
+    $("#reports").replaceChildren(...(st.reports.length ? st.reports.slice(0, 30).map(repCard) : [el("div", { class: "muted", text: "No store reports yet." })]));
+    $("#areas").replaceChildren(st.areas.length ? table(["City", "Stores", "Sharing sales", "Sales 30 days"], st.areas.map((a) => [a.city, n(a.stores), n(a.sales_stores), n(a.sales_30d)]))
+      : el("div", { class: "muted", text: "No area has 5 or more stores yet (smaller areas stay hidden for privacy)." }));
+    $("#usage").replaceChildren(st.usage.length ? table(["Day", "Reads", "OK", "Accounts", "Tokens", "Avg s"], st.usage.map((u) => [u.day, n(u.reads), n(u.ok), n(u.accounts), n(u.tokens), u.avg_ms == null ? "—" : (u.avg_ms / 1000).toFixed(1)]))
+      : el("div", { class: "muted", text: "No photo reads yet." }));
+    renderSwitch(); }
+  const table = (head, rows) => el("table", {}, el("thead", {}, el("tr", {}, head.map((h, i) => el("th", { text: h, style: i ? "text-align:right" : null })))),
+    el("tbody", {}, rows.map((r) => el("tr", {}, r.map((c, i) => el("td", { text: String(c), class: i ? "n" : null }))))));
+  function repCard(r, i) { const inp = el("input", { placeholder: "Reply (shows in the store's chat on their phone)", "aria-label": "Reply to " + (r.store || "store") });
+    return el("div", { class: "rep" + (r.status === "open" ? "" : " fixed") },
+      el("div", {}, el("b", { text: `#${i + 1} ${r.store || "Store"}` }), el("span", { class: "muted", text: ` · ${r.at ? new Date(r.at).toLocaleString() : ""} · ${r.status === "open" ? "OPEN" : "fixed"}` })),
+      el("p", { text: String(r.text || "").slice(0, 1000) }),
+      r.reply ? el("div", { class: "muted", text: "Your reply: " + r.reply }) : null,
+      r.status === "open" ? el("div", { class: "row" }, inp, el("button", { class: "primary", onclick: () => fixReport(r, inp.value) }, "Reply + mark fixed")) : null); }
+  async function fixReport(r, reply) {
+    try { const rows = await call("/rest/v1/kw_docs?select=data&path=eq." + encodeURIComponent(r.path)); const data = rows?.[0]?.data || { items: [] };
+      const items = (data.items || []).map((x) => (x.id === r.id ? { ...x, status: "fixed", reply: String(reply || "").trim() || "Fixed — thank you for reporting it.", fixedAt: new Date().toISOString() } : x));
+      await call("/rest/v1/kw_docs?path=eq." + encodeURIComponent(r.path), { method: "PATCH", headers: { prefer: "return=minimal" }, body: JSON.stringify({ data: { ...data, items, updatedAt: new Date().toISOString() }, updated_at: new Date().toISOString() }) }).catch((e) => { if (e.status) throw e; });
+      log("sys", `Report from ${r.store || "store"} marked fixed. The store sees your reply on its phone after its next sync.`); await loadAll();
+    } catch (e) { log("err", "Couldn't save the reply: " + e.message); } }
+
+  // ---------- the Claude AI switch (shared with the phones) ----------
+  function renderSwitch() { const b = $("#claudeBtn");
+    b.className = "switch " + (st.claudeOn ? "on" : "off"); b.setAttribute("aria-pressed", String(st.claudeOn));
+    $("#claudeTxt").textContent = st.claudeOn ? "Claude AI: ON" : "Claude AI: OFF";
+    b.title = st.claudeOn ? "Click to turn Claude AI off: Gemma 4 on this computer answers here, and phones read photos with their own on-phone KELSON AI"
+      : "Click to turn Claude AI on: Claude answers here and reads photos for signed-in phones";
+    $("#engine").textContent = st.claudeOn ? "answers: Claude AI (online)" : "answers: Gemma 4 (this computer)"; }
+  async function setClaude(on) {
+    try { const r = await rpc("kw_set_claude", { p_on: on }); st.claudeOn = r?.claude_on !== false; renderSwitch();
+      log("sys", st.claudeOn ? "Claude AI is ON. Claude answers here; signed-in phones get photos read online."
+        : "Claude AI is OFF. Gemma 4 on this computer answers here; phones read photos with their own on-phone KELSON AI.");
+      if (!st.claudeOn) checkGemma(true);
+    } catch (e) { log("err", "Couldn't change the switch: " + e.message); } }
+
+  // ---------- Gemma 4 on this computer (llama-server from the desktop kit) ----------
+  async function checkGemma(say) {
+    try { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 2500);
+      const r = await fetch(GEMMA + "/v1/models", { signal: ac.signal }); clearTimeout(t); st.gemma = r.ok ? "ready" : "off"; }
+    catch { st.gemma = "off"; }
+    $("#gemmaState").textContent = st.gemma === "ready" ? "running" : "not running";
+    $("#gemmaState").style.color = st.gemma === "ready" ? "var(--good)" : "var(--warn)";
+    $("#gemmaBody").replaceChildren(st.gemma === "ready"
+      ? el("div", { text: `Gemma 4 is running on this computer (${GEMMA}). With Claude AI off, it answers in the terminal. Nothing it reads leaves this computer.` })
+      : el("div", { class: "note" }, el("b", { text: "Start Gemma 4 (one-time download, about 2.9 GB)" }),
+        el("ol", {}, el("li", {}, "Download the ", el("a", { href: KIT, text: "KELSON terminal kit" }), " and unzip it."),
+          el("li", { text: "Windows: double-click “Start KELSON terminal.bat”. Mac or Linux: run start.sh in a terminal." }),
+          el("li", { text: "It checks every file, starts Gemma 4 and opens this terminal at http://127.0.0.1:8080. Needs about 4 GB free memory." })),
+        LOCAL ? null : el("div", { class: "muted", style: "margin-top:6px", text: "Tip: open the terminal from http://127.0.0.1:8080 once Gemma 4 runs; this web copy can only reach it if your browser allows local access." })));
+    if (say && st.gemma !== "ready") log("sys", "Gemma 4 isn't running on this computer yet. See the Gemma 4 panel to start it.");
+    return st.gemma === "ready"; }
+
+  // ---------- AI ----------
+  function context() { const o = st.ov || {};
+    const reps = st.reports.slice(0, 25).map((r, i) => `#${i + 1} [${r.status}] ${r.store || "Store"} (${r.at || ""}): ${String(r.text || "").replace(/\s+/g, " ").slice(0, 300)}${r.reply ? " | reply: " + r.reply : ""}`);
+    return [`Overview (${o.at || "now"}): ` + JSON.stringify({ ...o, at: undefined }),
+      "Areas: " + JSON.stringify(st.areas), "Photo reading server, last 30 days: " + JSON.stringify(st.usage.slice(0, 30)),
+      "Store reports (newest first):\n" + (reps.join("\n") || "none")].join("\n\n"); }
+  const SYS = "You are the assistant in the KELSON Super Admin terminal. KELSON is a store app for small neighbourhood stores (sari-sari stores in the Philippines, warung in Indonesia). Answer from the data below; if it doesn't answer the question, say which command shows more (/overview, /areas, /reports, /usage). Be short: numbers first, then one or two suggestions. Never repeat customer names, phone numbers or addresses.";
+  async function askClaude(q) {
+    const r = await fetch(HUB.url + "/functions/v1/kw-admin-ai", { method: "POST", headers: { apikey: HUB.key, authorization: "Bearer " + (await token()), "content-type": "application/json" },
+      body: JSON.stringify({ context: context(), messages: [...st.chat.slice(-10), { role: "user", content: q }] }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error({ not_set: "Claude AI isn't set up yet: add ANTHROPIC_API_KEY in Supabase → Edge Functions → Secrets.", off: "Claude AI is off.", not_admin: "Super Admin accounts only.", too_many: "Today's 300 answers are used up.", busy: "Claude is busy; try again in a minute.", bad_key: "The Claude API key was refused; check the secret in Supabase." }[j.error] || "Claude didn't answer (" + (j.error || r.status) + ").");
+    return String(j.text || "").trim(); }
+  async function askGemma(q) {
+    if (!(await checkGemma(false))) throw new Error("Gemma 4 isn't running on this computer. See the Gemma 4 panel to start it.");
+    const r = await fetch(GEMMA + "/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ messages: [{ role: "system", content: SYS + "\n\n<data>\n" + context() + "\n</data>" }, ...st.chat.slice(-6), { role: "user", content: q }], temperature: 0.3, max_tokens: 900 }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error("Gemma 4 didn't answer (" + r.status + ").");
+    return String(j.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim(); }
+  async function ask(q) {
+    if (st.busy) return; st.busy = true; const name = st.claudeOn ? "Claude AI" : "Gemma 4", wait = log("sys", name + " is thinking…");
+    try { const a = (st.claudeOn ? await askClaude(q) : await askGemma(q)) || "(no answer)"; wait.remove(); log("ai", a, name + " ›");
+      st.chat.push({ role: "user", content: q }, { role: "assistant", content: a }); st.chat = st.chat.slice(-20); }
+    catch (e) { wait.remove(); log("err", e.message); } finally { st.busy = false; } }
+
+  // ---------- commands ----------
+  const HELP = `Commands:
+  /overview          the numbers at the top, as text
+  /reports           open store reports (newest first)
+  /reply N text      reply to report #N and mark it fixed (the store sees it on its phone)
+  /areas             area totals (areas with 5+ stores)
+  /usage             photo reading server, last 30 days
+  /claude on|off     the Claude AI switch (off: Gemma 4 on this computer answers, phones read offline)
+  /gemma             is Gemma 4 running on this computer?
+  /refresh           reload everything
+  /clear             clear this screen
+Anything else is a question for the AI.`;
+  async function run(line) { const t = line.trim(); if (!t) return; log("me", t, "you ›");
+    const [c, ...rest] = t.split(/\s+/), arg = rest.join(" ");
+    if (!c.startsWith("/")) return ask(t);
+    switch (c.toLowerCase()) {
+      case "/help": return log("sys", HELP);
+      case "/clear": $("#log").replaceChildren(); return;
+      case "/refresh": try { await loadAll(); log("sys", "Refreshed."); } catch (e) { log("err", e.message); } return;
+      case "/overview": return log("sys", Object.entries(st.ov || {}).filter(([k]) => k !== "at").map(([k, v]) => `${k.padEnd(18)} ${v}`).join("\n"));
+      case "/areas": return log("sys", st.areas.length ? st.areas.map((a) => `${String(a.city).padEnd(22)} stores ${a.stores}  sharing ${a.sales_stores}  sales30d ${n(a.sales_30d)}`).join("\n") : "No area has 5 or more stores yet.");
+      case "/usage": return log("sys", st.usage.length ? st.usage.map((u) => `${u.day}  reads ${u.reads}  ok ${u.ok}  accounts ${u.accounts}  tokens ${u.tokens}`).join("\n") : "No photo reads yet.");
+      case "/reports": { const open = st.reports.map((r, i) => [r, i]).filter(([r]) => r.status === "open");
+        return log("sys", open.length ? open.map(([r, i]) => `#${i + 1} ${r.store || "Store"} · ${r.at || ""}\n   ${String(r.text || "").slice(0, 300)}`).join("\n") : "No open reports."); }
+      case "/reply": { const m = arg.match(/^#?(\d+)\s+([\s\S]+)$/); const r = m && st.reports[Number(m[1]) - 1];
+        if (!r) return log("err", "Use: /reply N your reply   (N from /reports)"); if (r.status !== "open") return log("err", "That report is already fixed.");
+        return fixReport(r, m[2]); }
+      case "/claude": { const v = arg.toLowerCase(); if (v !== "on" && v !== "off") return log("sys", "Claude AI is " + (st.claudeOn ? "ON" : "OFF") + ". Use /claude on or /claude off.");
+        return setClaude(v === "on"); }
+      case "/gemma": { const ok = await checkGemma(false); return log("sys", ok ? `Gemma 4 is running at ${GEMMA}.` : "Gemma 4 isn't running. See the Gemma 4 panel to start it."); }
+      default: return log("err", "Unknown command. Type /help."); } }
+
+  // ---------- start ----------
+  async function start() {
+    $("#signin").hidden = true; $("#app").hidden = false; $("#who").textContent = st.s?.email || "";
+    log("sys", "KELSON Super Admin terminal. Type /help for commands, or ask a question.");
+    try { await loadAll(); } catch (e) {
+      if (/not allowed/i.test(e.message)) { log("err", "This account is not a Super Admin."); return; }
+      log("err", "Couldn't load the numbers: " + e.message); }
+    checkGemma(false); }
+  $("#siForm").addEventListener("submit", async (ev) => { ev.preventDefault(); const b = $("#siBtn"); b.disabled = true; $("#siMsg").textContent = "Signing in…";
+    try { keep(await auth("token?grant_type=password", { email: $("#siEmail").value.trim(), password: $("#siPass").value }));
+      $("#siPass").value = ""; $("#siMsg").textContent = ""; await start(); }
+    catch (e) { $("#siMsg").textContent = "Couldn't sign in: " + e.message; } finally { b.disabled = false; } });
+  $("#cmdForm").addEventListener("submit", (ev) => { ev.preventDefault(); const v = $("#cmd").value; $("#cmd").value = ""; run(v); });
+  $("#claudeBtn").addEventListener("click", () => setClaude(!st.claudeOn));
+  $("#refreshBtn").addEventListener("click", () => run("/refresh"));
+  $("#outBtn").addEventListener("click", () => { ss.set("kw-admin-session", null); st.s = null; location.reload(); });
+  setInterval(() => { if (st.s && !document.hidden) loadAll().catch(() => {}); }, 60000);
+  if (st.s) start(); else $("#signin").hidden = false;
+})();
+</script>
+</body>
+</html>

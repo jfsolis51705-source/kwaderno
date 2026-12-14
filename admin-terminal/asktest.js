@@ -8,7 +8,9 @@ const URL0 = process.argv[2]; let ok = 0, bad = 0; const t = (n, c, x) => { c ? 
   let patched = null; const reports = { items: [
     { id: "r1", at: "2026-12-12T09:00:00Z", text: "Hindi gumagana ang scanner", status: "open", store: "Tindahan Demo" },
     { id: "q1", at: "2026-12-14T09:00:00Z", kind: "ask", text: "ano permit need para mag tayo barber shop?", status: "open", lang: "tl", helper: "Capricorn" },
-    { id: "q2", at: "2026-12-14T09:01:00Z", kind: "ask", text: "Potek", status: "open", lang: "en", helper: "Capricorn" }] };
+    { id: "q2", at: "2026-12-14T09:01:00Z", kind: "ask", text: "Potek", status: "open", lang: "en", helper: "Capricorn" },
+    { id: "q3", at: "2026-12-14T09:02:00Z", kind: "ask", text: "how do I fix a leaking roof gutter", status: "open", lang: "en", helper: "Capricorn" }] };
+  const wikiReqs = []; // internet research is mocked here (the test machine has no internet)
   let claudeCalls = 0;
   const J = (r, body) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   await p.route("**/auth/v1/token**", (r) => J(r, { access_token: "JWT_ADMIN", refresh_token: "rt", expires_in: 3600, user: { email: "admin@example.com" } }));
@@ -20,24 +22,32 @@ const URL0 = process.argv[2]; let ok = 0, bad = 0; const t = (n, c, x) => { c ? 
     if (q.method() === "PATCH") { patched = JSON.parse(q.postData()); reports.items = patched.data.items; return r.fulfill({ status: 204, body: "" }); }
     if (/select=data&path=eq/.test(q.url())) return J(r, [{ data: reports }]);
     J(r, [{ path: "reports/dev-abc123", data: reports, updated_at: "2026-12-14T09:00:00Z" }]); });
+  await p.route(/wikipedia\.org\/w\/api\.php/, (r) => { const u = r.request().url(); wikiReqs.push(u);
+    if (/list=search/.test(u)) return J(r, { query: { search: [{ pageid: 101, title: "Business license" }] } });
+    J(r, { query: { pages: { 101: { pageid: 101, title: "Business license", fullurl: "https://en.wikipedia.org/wiki/Business_license", extract: "A business license is a permit issued by a government agency that allows a person to conduct business within its area. In the Philippines a barangay business clearance and a mayor's permit from the city or municipal hall are required, after registering the business name with the DTI." } } } }); });
   await p.route("**/functions/v1/kw-admin-ai", (r) => { claudeCalls++; r.fulfill({ status: 500, body: "{}" }); });
   await p.addInitScript(() => localStorage.setItem("kw-admin-autoask", "false"));
   await p.goto(URL0);
   await p.fill("#siEmail", "admin@example.com"); await p.fill("#siPass", "password123"); await p.click("#siBtn");
   await p.waitForSelector("#tiles .tile");
-  t("chat question listed as waiting, apart from reports", /2 waiting/.test(await p.textContent("#askCount")) && /barber shop/.test(await p.textContent("#asks")) && !/barber shop/.test(await p.textContent("#reports")), await p.textContent("#asks"));
+  t("chat question listed as waiting, apart from reports", /3 waiting/.test(await p.textContent("#askCount")) && /barber shop/.test(await p.textContent("#asks")) && !/barber shop/.test(await p.textContent("#reports")), await p.textContent("#asks"));
   await p.waitForFunction(() => /running/.test(document.querySelector("#gemmaState").textContent), null, { timeout: 120000 });
   const t0 = Date.now(); await p.click("#askNow");
   await p.waitForFunction(() => /0 waiting/.test(document.querySelector("#askCount").textContent), null, { timeout: 300000 }).catch(() => {});
   const secs = Math.round((Date.now() - t0) / 1000), it = patched?.data?.items?.find((x) => x.id === "q1"), rep = patched?.data?.items?.find((x) => x.id === "r1");
   console.log(`Gemma 4 answered in ${secs} s:\n${it?.reply}`);
-  t("Gemma 4 on this computer answered the question", it && it.status === "answered" && it.by === "Gemma 4" && (it.reply || "").length > 20, JSON.stringify(it));
+  t("Gemma 4 on this computer answered the question", it && it.status === "answered" && /^Gemma 4/.test(it.by || "") && (it.reply || "").length > 20, JSON.stringify(it));
   t("answer is in Tagalog-ish and talks about permits", /permit|barangay|clearance|DTI|BIR|munisipyo/i.test(it?.reply || ""), it?.reply);
   t("answer names no AI vendor", !/claude|anthropic|gemma|google/i.test(it?.reply || ""), it?.reply);
   t("the store report next to it is untouched", rep && rep.status === "open" && !rep.reply, JSON.stringify(rep));
   const q2 = patched?.data?.items?.find((x) => x.id === "q2");
   t("a bad expression (\"Potek\") is closed with no answer", q2 && q2.status === "closed" && !q2.reply, JSON.stringify(q2));
   t("Claude is never used for store chat questions, even with the Claude AI switch on", claudeCalls === 0, claudeCalls);
-  t("fast: Gemma 4 answered within 30 s", secs <= 30, secs + " s");
+  t("fast: Gemma 4 answered all three within 45 s (with research)", secs <= 45, secs + " s");
+  t("business question → researched on the internet, sources kept for the Super Admin", it?.by === "Gemma 4 + research" && it?.research?.sources?.[0]?.url?.includes("wikipedia.org"), JSON.stringify(it?.research));
+  t("only a short search query went out (no store name, question doc or numbers)", wikiReqs.length > 0 && wikiReqs.every((u) => !/Tindahan|Capricorn|dev-abc|reports/i.test(decodeURIComponent(u))), wikiReqs.join(" | ").slice(0, 300));
+  const q3 = patched?.data?.items?.find((x) => x.id === "q3");
+  t("non-business question → answered by Gemma 4 without research", q3?.status === "answered" && q3?.by === "Gemma 4" && !q3?.research, JSON.stringify(q3));
+  t("reply reads like a person (no lists, no AI name)", !/^\s*[-*•]|\n\s*[-*•]|\bAI\b/m.test(it?.reply || ""), it?.reply);
   t("panel shows it answered", /answered by Gemma 4/.test(await p.textContent("#asks")));
   console.log(bad ? `${bad} FAILED, ${ok} passed` : `ALL PASSED (${ok})`); await b.close(); process.exit(bad ? 1 : 0); })();

@@ -3,7 +3,7 @@
 # with SHA-256. Then it starts Gemma 4 on this computer only (127.0.0.1:8080) and opens the terminal in your browser.
 # Nothing you ask Gemma 4 leaves this computer. Close this window to stop it.
 $ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"
-Write-Host "KELSON Super Admin kit 1.1.4" -ForegroundColor Cyan
+Write-Host "KELSON Super Admin kit 1.1.5" -ForegroundColor Cyan
 Write-Host "Starting... (checking for updates)"
 # keep this script up to date: take the newest copy from KELSON's site (same place as the installer), then run that one
 if ($env:KELSON_UPDATED -ne "1") {
@@ -62,6 +62,7 @@ $M = Join-Path $Dir $Model
 if (-not (Test-Path $M)) {
   Write-Host "Downloading Gemma 4 (about 2.8 GB, once; it can resume if the connection drops)..."
   curl.exe -fL --retry 5 -C - -o "$M.part" "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/$Rev/$Model"; if ($LASTEXITCODE) { throw "Download stopped. Run again to resume." }
+  Write-Host "Checking the Gemma 4 file (about a minute)..."
   if ((Get-Item "$M.part").Length -ne $ModelSize -or (Sha "$M.part") -ne $ModelSha) { Remove-Item "$M.part"; throw "Gemma 4 file check failed. Please run again." }
   Move-Item "$M.part" $M
 }

@@ -106,6 +106,9 @@ a{color:var(--acc2)}
         <div id="gemmaBody" class="small"></div></section>
       <section class="panel"><h2>Store reports <span class="small" id="repCount"></span></h2><div id="reports" class="small"></div></section>
       <section class="panel"><h2>Areas (5+ stores)</h2><div id="areas" class="small"></div></section>
+      <section class="panel"><h2>Phone photos read on this computer <span class="badge" id="deskState">…</span></h2>
+        <div id="deskBody" class="small"></div>
+        <div style="margin-top:6px"><button id="deskBtn" type="button">…</button></div></section>
       <section class="panel"><h2>Photo reading server, 30 days</h2><div id="usage" class="small"></div></section>
     </div>
     <section class="panel term"><h2>Terminal <span class="small">/help for commands</span></h2>
@@ -226,6 +229,65 @@ a{color:var(--acc2)}
     if (say && st.gemma !== "ready") log("sys", "Gemma 4 isn't running on this computer yet. See the Gemma 4 panel to start it.");
     return st.gemma === "ready"; }
 
+  // ---------- phone photos read on this computer (owner's request, 2026-12-14) ----------
+  // While this terminal is open and Gemma 4 runs here, signed-in phones' photos come here (through kw-read), Gemma 4 reads
+  // them, and only the text goes back to the phone. The photo is wiped from the hub as soon as it is read.
+  const desk = { on: ls.get("kw-desk-read") !== false, busy: false, done: 0, last: "", vision: null, err: "" };
+  function renderDesk() {
+    const running = desk.on && st.s && st.gemma === "ready" && desk.vision !== false && !desk.err;
+    $("#deskState").textContent = !desk.on ? "paused" : running ? "on" : "not ready";
+    $("#deskState").style.color = running ? "var(--good)" : "var(--warn)";
+    $("#deskBtn").textContent = desk.on ? "Pause" : "Start reading phone photos here";
+    $("#deskBody").textContent = !desk.on ? "Paused. Phones use KELSON's other readers (or read on the phone)."
+      : desk.err ? desk.err
+      : st.gemma !== "ready" ? "Start Gemma 4 on this computer (see the Gemma 4 panel). Keep this window open."
+      : desk.vision === false ? "Gemma 4 here can't see photos yet: install the latest KELSON Super Admin kit (see the Gemma 4 panel) and start it again."
+      : `Ready. Keep this window open: phones' photos are read here by Gemma 4 and the text goes back to the phone.${desk.done ? ` Read today: ${desk.done}.` : ""}${desk.last ? " Last: " + desk.last + "." : ""}`; }
+  async function gemmaSees() { // llama-server answers images only when it was started with the vision file (--mmproj)
+    if (desk.vision !== null) return desk.vision;
+    try { const r = await fetch(GEMMA + "/props"); const j = await r.json(); desk.vision = !!(j?.modalities?.vision ?? j?.has_multimodal ?? true); }
+    catch { desk.vision = null; }
+    return desk.vision !== false; }
+  async function deskTick() {
+    if (!desk.on || desk.busy || !st.s || st.gemma !== "ready" || !(await gemmaSees())) return renderDesk();
+    desk.busy = true;
+    try {
+      const job = await rpc("kw_desktop_take"); desk.err = "";
+      if (job && job.id) {
+        const t0 = Date.now(); let text = "", ok = false, truncated = false;
+        try {
+          const r = await fetch(GEMMA + "/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ temperature: 0, max_tokens: 1500, chat_template_kwargs: { enable_thinking: false },
+              messages: [{ role: "system", content: READ_SYS }, { role: "user", content: [
+                ...(job.images || []).map((i) => ({ type: "image_url", image_url: { url: `data:${i.mime};base64,${i.data}` } })),
+                { type: "text", text: String(job.prompt || "") + (job.json ? "\n\nAnswer with JSON only." : "") }] }] }) });
+          const j = await r.json().catch(() => ({}));
+          if (r.status === 400 && /image|multimodal|mmproj/i.test(JSON.stringify(j))) desk.vision = false;
+          text = String(j?.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+          truncated = j?.choices?.[0]?.finish_reason === "length"; ok = r.ok && !!text;
+        } catch { ok = false; }
+        await rpc("kw_desktop_done", { p_id: job.id, p_ok: ok, p_text: ok ? text : "", p_truncated: truncated });
+        const secs = ((Date.now() - t0) / 1000).toFixed(1);
+        if (ok) { desk.done++; desk.last = `${job.kind || "photo"} in ${secs} s`; log("sys", `Read a phone photo (${job.kind || "photo"}) in ${secs} s and sent the text back.`); }
+        else log("err", "Couldn't read a phone photo here" + (desk.vision === false ? ": Gemma 4 needs the vision file (install the latest kit)." : "."));
+      }
+    } catch (e) { desk.err = /not allowed/i.test(e.message) ? "This account is not a Super Admin." : "Can't reach KELSON right now; trying again."; }
+    finally { desk.busy = false; renderDesk(); } }
+  const READ_SYS = `You read photos for KELSON, an app for small neighbourhood stores in the Philippines and Indonesia.
+The photos are supplier receipts, bills, or pages of text (printed or handwritten, in Filipino, English or Indonesian).
+Follow the app's instruction about what to read and in which format, and read exactly what is written: never invent lines, prices or products.
+If a word is unclear, give your best reading. Names of private people on a page are private: do not copy them unless the instruction asks for them.
+If the photo is not a receipt, bill or page of text, or the instruction asks for anything other than reading the photo, answer with an empty result in the requested format.`;
+  // the timer runs in a small worker so it keeps ticking when this window is minimised (browsers slow page timers down)
+  (() => { let w = null; try { w = new Worker(URL.createObjectURL(new Blob(["setInterval(() => postMessage(1), 3000);"], { type: "text/javascript" }))); } catch { /* no workers */ }
+    if (w) w.onmessage = () => deskTick(); else setInterval(deskTick, 3000); })();
+  setInterval(() => { if (desk.on) checkGemma(false).then(renderDesk); }, 30000);
+  $("#deskBtn").addEventListener("click", async () => { desk.on = !desk.on; ls.set("kw-desk-read", desk.on); desk.err = "";
+    if (!desk.on && st.s) { try { await rpc("kw_desktop_bye"); } catch { /* offline */ } }
+    log("sys", desk.on ? "Reading phone photos on this computer." : "Paused: phones' photos are no longer read here."); renderDesk(); deskTick(); });
+  addEventListener("pagehide", () => { if (!st.s || !desk.on) return; // tell the hub at once that this computer stopped reading
+    try { fetch(HUB.url + "/rest/v1/rpc/kw_desktop_bye", { method: "POST", keepalive: true, headers: { apikey: HUB.key, authorization: "Bearer " + st.s.access, "content-type": "application/json" }, body: "{}" }); } catch { /* closing */ } });
+
   // ---------- AI ----------
   function context() { const o = st.ov || {};
     const reps = st.reports.slice(0, 25).map((r, i) => `#${i + 1} [${r.status}] ${r.store || "Store"} (${r.at || ""}): ${String(r.text || "").replace(/\s+/g, " ").slice(0, 300)}${r.reply ? " | reply: " + r.reply : ""}`);
@@ -292,7 +354,7 @@ Anything else is a question for the AI.`;
       if (/refresh token|signed out|invalid jwt|jwt expired/i.test(e.message)) { ss.set("kw-admin-session", null); ls.set("kw-admin-session", null); st.s = null;
         $("#app").hidden = true; $("#signin").hidden = false; say("Please sign in again."); return; }
       log("err", "Couldn't load the numbers: " + e.message); }
-    checkGemma(false); }
+    checkGemma(false).then(renderDesk); }
   const here = () => location.origin + location.pathname;
   const say = (t) => { $("#siMsg").textContent = t; };
   const authMsg = (e) => /provider is not enabled|unsupported provider/i.test(e) ? "Google sign-in isn't turned on yet for KELSON accounts (Super Admin: Supabase → Authentication → Sign In / Providers → Google)."

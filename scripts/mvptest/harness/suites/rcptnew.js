@@ -23,12 +23,18 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   await p.goto('http://localhost:8765/phone-test.html#home'); await p.waitForTimeout(2500);
   await p.locator('.app', { hasText: 'Scanner' }).click(); await p.waitForSelector('#scReceipt');
   const [fc] = await Promise.all([p.waitForEvent('filechooser', { timeout: 8000 }).catch(() => null), p.click('#scReceipt')]); if (fc) await fc.setFiles(IMG);
+  // fast first: the phone's basic reader (seconds); KELSON AI on the phone only when asked, or when the basic reader read nothing
+  await p.waitForFunction(() => /Read on your phone \(offline|Read by KELSON AI on this phone/.test(document.querySelector('.view')?.textContent || ''), null, { timeout: 120000 }).catch(() => {});
+  const fast = /Read on your phone \(offline/.test(await p.textContent('.view'));
+  T(fast ? await p.isVisible('#siMore') && /\(\d+(\.\d)? s\)/.test(await p.textContent('.view')) : true, 'basic reader first, with its seconds and a "Read again with KELSON AI" button', fast ? 'fast' : 'basic read nothing, KELSON AI used');
+  if (fast) { T(!(await p.evaluate(() => window.__aiAsked.some((a) => a.image))), 'KELSON AI is not started before the person asks'); await p.click('#siMore'); }
   await p.waitForFunction(() => /Read by KELSON AI on this phone/.test(document.querySelector('.view')?.textContent || ''), null, { timeout: 20000 }).catch(() => {});
+  T(!(await p.isVisible('#siMore')), 'KELSON AI\'s reading replaces the basic one (no duplicate lines)');
   await p.waitForTimeout(1500);
   const v = await p.textContent('.view');
   T(/1 matched/.test(v) && /ArgCrndBf150/.test(v) && /Mystery Snack XL/.test(v), 'receipt read: 1 matched, 2 lines to decide', v.slice(0, 300));
-  T(!/Skip/.test(v), 'no Skip button: New stock / Additional stock instead');
-  T(await p.locator('[id^=umNew-]').count() === 2 && await p.locator('[id^=umMore-]').count() === 2, 'each line has New stock and Additional stock');
+  T(!/Skip/.test(v), 'no Skip button');
+  T(await p.locator('[id^=umPrice-]').count() === 2 && await p.locator('[id^=umMore-]').count() === 0, 'a line not in the products is new stock: the selling price is asked at once, no "Additional stock" button');
   // the math
   const txt = async (s) => (await p.textContent(s).catch(() => '')) || '';
   T(/306\.00/.test(await txt('#siTotal')), 'Total cost = 12 × 25.50 = 306.00', await txt('#siTotal'));
@@ -50,7 +56,7 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   await p.locator('[id^=umMoreAdd-]').click(); await p.waitForTimeout(500);
   T(/180\.00/.test(await txt('#sia-p015')) && /486\.00/.test(await txt('#siTotal')), 'Additional stock: 6 × 30.00 added, total 486.00', (await txt('#sia-p015')) + ' / ' + (await txt('#siTotal')));
   // New stock: just the selling price
-  await myRow.locator('[id^=umNew-]').click(); await p.waitForTimeout(1500);
+  await p.waitForTimeout(1500);
   await p.locator('[id^=umPrice-]').fill('15'); await p.locator('[id^=umAdd-]').click();
   await p.waitForSelector('#siAdded', { timeout: 10000 }).catch(() => {}); await p.waitForTimeout(2500);
   T(/Mystery Snack XL/.test(await txt('#siAdded')), 'New stock: product added with only the selling price', await txt('#siAdded'));

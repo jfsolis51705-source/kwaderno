@@ -3530,6 +3530,8 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       h("div", { class: "muted small", text: L3("Bawat basa, ibinibigay sa KELSON AI ang mga natutunan: ang mga ayos mo (nasa phone mo lang) at ang libreng learning pack ng KELSON (mga pangalan ng biller, salita sa resibo, tip), kinukuha minsan isang araw kapag may internet. Walang impormasyon ng tindahan ang ipinapadala.", "With every read, KELSON AI is given what has been learned: your own fixes (kept on this phone) and KELSON's free learning pack (biller names, receipt words, reading tips), fetched once a day when online. Nothing about your store is sent.", "Setiap membaca, KELSON AI diberi yang sudah dipelajari: koreksi Anda (tetap di ponsel ini) dan paket belajar gratis KELSON (nama penagih, kata struk, tips), diambil sekali sehari saat online. Tidak ada data toko yang dikirim.") }),
       h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "learnOn", checked: learnPref() === "on", onchange: (e) => { try { localStorage.setItem("kw-learn", e.target.checked ? "on" : "off"); } catch { /* fine */ } } }),
         L3("Kunin ang learning pack ng KELSON kapag may internet", "Get KELSON's learning pack when online", "Ambil paket belajar KELSON saat online")),
+      h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "zaiOn", checked: zaiPref() === "on", onchange: (e) => { try { localStorage.setItem("kw-zai", e.target.checked ? "on" : "off"); } catch { /* fine */ } } }),
+        L3("Sa chat: KELSON AI sa phone ang sasagot sa payo at tanong (mas matalino, ilang segundo). Ang benta, stock, utang at bayarin ay laging mula sa records mo.", "In the chat: KELSON AI on this phone answers advice and questions (smarter, takes a few seconds). Sales, stock, credit and bills always come from your records.", "Di chat: KELSON AI di ponsel ini menjawab saran dan pertanyaan (lebih pintar, beberapa detik). Penjualan, stok, utang, dan tagihan selalu dari catatan Anda.")),
       h("div", { class: "small", id: "learnShare", text: S.store && shareOf(S.store).learn
         ? L3("Naka-on ang “Tulungan matuto ang KELSON”: ang natutunan dito (pinaikling salita sa resibo at pangalan ng biller ng kuryente, tubig, internet) ay sinusuri ng KELSON bago makatulong sa ibang tindahan. Hindi kailanman ang account no., halaga o customer.", "“Help KELSON learn” is on: what KELSON AI learned here (receipt shorthand, and power, water and internet biller names) is checked by KELSON before it helps other stores. Never account numbers, amounts or customers.", "“Bantu KELSON belajar” aktif: yang dipelajari di sini (singkatan struk dan nama penagih listrik, air, internet) dicek KELSON sebelum membantu toko lain. Tidak pernah nomor pelanggan, jumlah atau pelanggan.")
         : L3("Hindi ibinabahagi ang natutunan dito (naka-off ang “Tulungan matuto ang KELSON”). Natututo pa rin ang KELSON AI sa phone mo.", "What KELSON AI learns here stays here (“Help KELSON learn” is off). It still learns on your phone.", "Yang dipelajari di sini tetap di sini (“Bantu KELSON belajar” mati). KELSON AI tetap belajar di ponsel Anda.") }),
@@ -4045,6 +4047,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   //    code or links), kept on the phone, so it keeps working offline. Settings switch kw-learn turns it off.
   // 2) this store's own fixes: receipt lines the owner matched and bills the owner saved. They stay on this phone.
   const LEARN_URL = () => window.__LEARN_URL || "https://jfsolis51705-source.github.io/kwaderno/learn/pack.json";
+  const zaiPref = () => { try { return localStorage.getItem("kw-zai") || "on"; } catch { return "on"; } };
   const learnPref = () => { try { return localStorage.getItem("kw-learn") || "on"; } catch { return "on"; } };
   const LEARN_CATS = new Set(["power", "water", "load", "rent", "other"]);
   function cleanPack(p) { // anything odd is dropped: plain short text only
@@ -5940,13 +5943,14 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const rcptVerdict = {}; // one bar per read, kept across re-renders
   const si = { supplier: "", ref: "", unmatched: [], added: [], rTotal: 0, reading: false, note: "", pay: "cash", dueDays: "7", orderId: null };
   // ---------- RECEIPT, read on the phone (offline): the phone's own reader and the product matcher ----------
-  const RC_SKIP = /\b(sub ?total|total|vat|vatable|tax|change|cash|amount due|tendered|discount|balance|items?\s*sold|no\.? of items|thank|official receipt|sales invoice|tin|permit|min|serial|cashier|terminal|card|gcash|maya|exempt|zero.rated|tunai|kembali|kembalian|jumlah|ppn|pajak|diskon|potongan|bayar|kasir|terima kasih|npwp|jl)\b/i;
+  const RC_SKIP = /\b(sub ?total|total|vat|vatable|tax|change|cash|amount due|tendered|discount|balance|items?\s*sold|no\.? of items|thank|official receipt|sales invoice|tin|permit|min|serial|cashier|terminal|card|gcash|maya|exempt|zero.rated|\w?ero.rated|rated sales|atm|debit|auth ?code|approval|order id|trans|bagger|tunai|kembali|kembalian|jumlah|ppn|pajak|diskon|potongan|bayar|kasir|terima kasih|npwp|jl)\b/i;
   // amounts: pesos "1,234.50" / "18.50", rupiah "120.000" / "3.000" (dots or commas between thousands, no decimals)
   const MONEY_RE = /\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{2})?\b|\d{1,6}[.,]\d{2}\b/g;
   const money2 = (t) => { const v = String(t).trim();
     let m = v.match(/^(\d{1,3}(?:[.,]\d{3})+)$/); if (m) return Number(m[1].replace(/[.,]/g, ""));
     m = v.match(/^(\d{1,3}(?:[.,]\d{3})*|\d{1,6})[.,](\d{2})$/); return m ? Number(m[1].replace(/[.,]/g, "") + "." + m[2]) : null; };
   /** One printed receipt line → {description, qty, unitCost, total}; null for headers, totals and blank lines. */
+  const RC_END = /\b(sub ?total|total|amount due|grand|\d+\s*items?\b|items?\s*\(s\)|item\(s\)|items? sold|bagger|tendered|change|jumlah|total bayar|kembali)/i;
   function parseReceiptLine(raw) {
     let t = String(raw || "").replace(/[₱Pp](?=\s?\d)/g, " ").replace(/\s+/g, " ").trim();
     if (!t || RC_SKIP.test(t)) return null;
@@ -5969,12 +5973,18 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   /** All lines of a receipt → supplier, ref, date and item lines (a name line followed by its numbers line is joined). */
   function parseReceipt(lines) {
     const all = lines.map((l) => String(l || "").trim()).filter(Boolean);
-    const ref = (all.join(" ").match(/\b(?:OR|SI|DR|INV(?:OICE)?|RECEIPT|REF|NOTA|STRUK|FAKTUR)\s*(?:NO\.?|#)?\s*[:#]?\s*([A-Z0-9-]{3,})/i) || [])[1] || null;
+    // a receipt number has a digit in it ("INVOICE" alone is not "OICE")
+    const ref = (all.join(" ").match(/\b(?:OR|SI|DR|INV(?:OICE)?|RECEIPT|REF|NOTA|STRUK|FAKTUR)\b\.?\s*(?:NO\b\.?|#)?\s*[:#]?\s*([A-Z0-9-]*\d[A-Z0-9-]*)\b/i) || [])[1]?.replace(/^-+/, "") || null;
     const dm = all.join(" ").match(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})\b/), date = dm ? (() => { let [a, b2] = [Number(dm[1]), Number(dm[2])]; if (a > 12 || storeCountry() === "ID") [a, b2] = [b2, a]; return `${dm[3].length === 2 ? "20" + dm[3] : dm[3]}-${String(a).padStart(2, "0")}-${String(b2).padStart(2, "0")}`; })() : null;
-    const supplier = all.slice(0, 4).find((l) => /[A-Za-z]{3,}/.test(l) && !RC_SKIP.test(l) && !/\d{2,}[.,]\d{2}/.test(l) && !/^\s*(?:OR|SI|NOTA|STRUK|FAKTUR|INV)/i.test(l)) || null;
+    // a supplier name is printed like a name: a capitalised word, 5+ letters, mostly letters (a stray "more" is not a supplier)
+    // a company line near the top wins ("SANFORD MARKETING CORPORATION" over the branch name "BASAK")
+    const supplier = all.slice(0, 8).find((l) => /\b(corp(oration)?|inc|co\.|company|marketing|trading|enterprises?|wholesale|distributors?|supermarket|mart|market|grocery|store|pt|cv|toko)\b/i.test(l) && l.replace(/[^A-Za-z]/g, "").length >= 6 && !/\d{3,}/.test(l) && !RC_SKIP.test(l))
+      || all.slice(0, 4).find((l) => /\b[A-Z][A-Za-z&'.]{2,}/.test(l) && l.replace(/[^A-Za-z]/g, "").length >= 5 && l.replace(/[^A-Za-z]/g, "").length >= l.replace(/\s/g, "").length * 0.6 && !RC_SKIP.test(l) && !/\d{2,}[.,]\d{2}/.test(l) && !/^\s*(?:OR|SI|NOTA|STRUK|FAKTUR|INV)/i.test(l)) || null;
     const items = [];
     let pending = null;
     for (const l of all) {
+      // the products end at the item count or the total: payment, card and tax lines below it are never products ("BDO ATM", "AuthCode", "Zero-Rated Sales")
+      if (items.length && RC_END.test(l)) break;
       const p = parseReceiptLine(l);
       if (!p) { pending = null; continue; }
       if (p.letters && p.total == null && p.unitCost == null) { pending = p; continue; } // a name line; its numbers follow
@@ -5985,11 +5995,12 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       if (p.letters && p.total != null) items.push(p);
       pending = null;
     }
-    return { supplier: supplier && items.some((i) => i.description === supplier) ? null : supplier, ref, date, items: items.filter((i) => i.description && i.description !== supplier).map(rcFix) };
+    return { supplier: supplier && items.some((i) => i.description === supplier) ? null : supplier, ref, date, total: rcTotalIn(all), items: items.filter((i) => i.description && i.description !== supplier).map(rcFix) };
   }
   function fillOffline(off) { // lines read on the phone → stock-in lines (matched) or lines for the owner to decide
     if (off.supplier && !si.supplier) si.supplier = String(off.supplier).slice(0, 120);
     if (off.ref && !si.ref) si.ref = String(off.ref).slice(0, 60);
+    if (off.total > 0) si.rTotal = off.total; // the receipt's printed total, so the cost check works with the basic reader too
     let matched = 0;
     for (const l of off.items) {
       const m = ocrMatch(l.description), qty = l.qty || 1, cost = l.unitCost;
@@ -6008,7 +6019,14 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       if (!lines.length) lines = String(data.text || "").split("\n");
       return parseReceipt(lines); };
     let r = await read(await prepImage(file, true));
-    if (!r.items.length || DEV.twoPass) { const g = await read(await prepImage(file, false)); if (g.items.length > r.items.length) r = g; } // strong phones always read twice
+    const sum = (x) => Math.round(x.items.reduce((a, i) => a + (i.total ?? (i.qty || 1) * (i.unitCost || 0)), 0) * 100);
+    const off = (x) => x.total ? Math.abs(sum(x) - x.total) : 0;
+    // strong phones always read twice; every phone reads again when the lines don't add up to the printed total (a misread digit)
+    if (!r.items.length || DEV.twoPass || off(r) > 100) { const g = await read(await prepImage(file, false));
+      if (g.items.length > r.items.length || (g.items.length === r.items.length && g.total && off(g) < off(r))) r = { ...g, supplier: r.supplier || g.supplier, ref: r.ref || g.ref, total: r.total || g.total };
+      else if (off(r) > 100 && g.items.length) { // one line at a time: take the other reading's amount where it makes the lines match the total
+        const T = r.total || g.total; for (let i = 0; i < r.items.length && T; i++) { const it = r.items[i], o = g.items.find((x) => x.qty === it.qty && x.total != null && x.total !== it.total && nameMatchScore(x.description, it.description) > 0.4);
+          if (o && Math.abs(sum(r) - Math.round((it.total - o.total) * 100) - T) <= 100) { r.items[i] = { ...it, total: o.total, unitCost: Math.round((o.total / (it.qty || 1)) * 100) / 100, fixed: true }; break; } } } }
     return r;
   }
   const receiptPrompt = (study) => { const catalog = activeProducts().map((p) => `${p.id}\t${p.name}`).join("\n").slice(0, 60000);
@@ -6075,21 +6093,57 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       `Dibaca KELSON AI di ponsel ini (offline): ${f.lines.length} baris, ${f.matched} cocok dengan produk Anda${si.unmatched.length ? `, ${si.unmatched.length} perlu keputusan Anda` : ""}. Periksa jumlah dan modal sebelum konfirmasi.`);
     return true;
   }
+  // KELSON AI on this phone (Gemma 4) names the receipt's shorthand lines: words only, no photo, so it takes seconds, not minutes,
+  // and runs while the person looks at the list. "NissinEggnogReg130" → "Nissin Eggnog Regular 130g". The name is a suggestion:
+  // it is shown on the line, used to find the product the store already has, and as the new product's name. Nothing leaves the phone.
+  async function rcptNamesAI() {
+    const job = si.fbKey, todo = si.unmatched.filter((u) => !u.full && !u.aiTried).slice(0, 25); if (!todo.length || !window.kwAI?.ready?.()) return;
+    todo.forEach((u) => (u.aiTried = true)); si.naming = todo.length; render();
+    const t0 = Date.now();
+    try {
+      const out = String(await window.kwAI.ask({ system: "You expand shorthand product lines from Philippine and Indonesian supplier receipts into full product names (brand, product, variant, size). Never invent: if you are not sure what a line is, answer ?.",
+        user: "Lines:\n" + todo.map((u, i) => `${i + 1}. ${u.description}`).join("\n") + "\n\nAnswer one line per item, in order, as: number. full name (or number. ?)" + learnHints("receipt"),
+        max: Math.min(700, 28 * todo.length + 20), timeout: 180000 }) || "");
+      if (si.fbKey !== job) return; // a new receipt was read meanwhile
+      for (const m of out.matchAll(/^\s*(\d{1,2})[.)]\s*(.+?)\s*$/gm)) { const u = todo[Number(m[1]) - 1], nm = m[2].replace(/^["'*]+|["'*]+$/g, "").trim();
+        if (!u || !nm || /^\?+$/.test(nm) || nm.length > 80 || /[<>{}]/.test(nm)) continue;
+        u.full = nm.slice(0, 80); u.aiName = true; u.inv = undefined; u.sug = undefined; if (u.mode === "new") u.mode = null; }
+      si.namedMs = Date.now() - t0;
+    } catch { /* the basic reader's names stay */ }
+    if (si.fbKey === job) { si.naming = 0; render(); }
+  }
+  // the read button counts the seconds, so a slow read never looks stuck
+  function readTick() { clearInterval(readTick.t); readTick.t = setInterval(() => { const b = document.getElementById("siRead"); if (!si.reading || !b) { clearInterval(readTick.t); return; }
+    const s = Math.round((Date.now() - si.t0) / 1000); b.lastChild.textContent = (si.slow ? L3("Binabasa ng KELSON AI sa phone (mas matagal, 1–3 minuto)…", "KELSON AI is reading on your phone (slower, 1–3 min)…", "KELSON AI membaca di ponsel (lebih lama, 1–3 menit)…") : L("Binabasa ang resibo sa phone mo…", "Reading the receipt on your phone…")) + ` ${s} s`; }, 1000); }
+  // the basic reader's lines are replaced by KELSON AI's reading on this phone (offline, slower); if it reads nothing, they stay
+  async function readReceiptMore() {
+    const file = lastScanFile.receipt, before = si.more; if (!file || !before || si.reading) return;
+    const keep = { lines: stockLines.map((x) => ({ ...x })), unmatched: [...si.unmatched], rTotal: si.rTotal, note: si.note, by: si.by };
+    stockLines.splice(0, stockLines.length, ...before.lines.map((x) => ({ ...x }))); si.unmatched = [...before.unmatched]; si.rTotal = before.rTotal;
+    si.reading = true; si.slow = true; si.t0 = Date.now(); render(); readTick();
+    const ok = await readReceiptPhoneAI(file);
+    if (ok) { si.more = null; si.fbKey = Date.now(); si.note += ` (${Math.round((Date.now() - si.t0) / 1000)} s)`; }
+    else { stockLines.splice(0, stockLines.length, ...keep.lines); si.unmatched = keep.unmatched; si.rTotal = keep.rTotal; si.by = keep.by;
+      si.note = keep.note + " " + L3("Walang nabasa ang KELSON AI; nandito pa rin ang basa ng phone.", "KELSON AI read nothing; the phone's reading is kept.", "KELSON AI tidak membaca apa pun; bacaan ponsel tetap ada."); }
+    si.reading = false; si.slow = false; render();
+  }
   async function readReceipt(f) {
     const file = f instanceof Blob ? f : await pickPhoto(true);
     if (!file) return;
-    si.reading = true; si.note = ""; si.by = ""; si.fbKey = Date.now(); lastScanFile.receipt = file; render();
-    // 0) KELSON AI on this phone (Android app, downloaded) reads first: offline, nothing leaves the phone
-    if (window.kwAI?.ready?.() && (await readReceiptPhoneAI(file))) { si.reading = false; render(); return; }
-    // 0b) only when the phone has no KELSON AI: KELSON AI online (study mode / reading server), when it is on and allowed
-    if ((await scanAiReady()) && (await scanAiAsk())) { si.reading = true; render(); if (await readReceiptAI(file)) { si.reading = false; render(); return; } }
-    // 1) on the phone, offline: no AI, nothing leaves the phone
+    si.reading = true; si.t0 = Date.now(); si.note = ""; si.by = ""; si.more = null; si.fbKey = Date.now(); lastScanFile.receipt = file; render(); readTick();
+    const phoneAI = !!window.kwAI?.ready?.();
+    // 0) only when the phone has no KELSON AI: KELSON AI online (study mode / reading server), when it is on and allowed
+    if (!phoneAI && (await scanAiReady()) && (await scanAiAsk())) { si.reading = true; render(); if (await readReceiptAI(file)) { si.reading = false; render(); return; } }
+    // 1) on the phone, offline, fast (a few seconds): the basic reader. KELSON AI on this phone reads better but takes minutes on a
+    //    phone's processor, so it is a button ("Read again with KELSON AI"), and is used by itself only when the basic reader found nothing.
+    const before = { lines: stockLines.map((x) => ({ ...x })), unmatched: [...si.unmatched], rTotal: si.rTotal };
     let off = null;
     try { off = await readReceiptOffline(file); } catch { off = null; }
+    if (!(off && off.items.length) && phoneAI) { si.slow = true; render(); const ok = await readReceiptPhoneAI(file); si.slow = false; if (ok) { si.reading = false; render(); return; } }
     if (off && off.items.length) {
-      const matched = fillOffline(off);
+      const matched = fillOffline(off); if (phoneAI) { si.more = before; rcptNamesAI(); }
       si.by = "phone"; si.note = L(`Binasa sa phone mo (offline, walang AI): ${off.items.length} linya, ${matched} tugma sa mga produkto mo${si.unmatched.length ? `, ${si.unmatched.length} kailangan ng desisyon mo` : ""}. Suriin ang dami at puhunan bago kumpirmahin.`,
-        `Read on your phone (offline, no AI): ${off.items.length} line(s), ${matched} matched to your products${si.unmatched.length ? `, ${si.unmatched.length} need your decision` : ""}. Check quantities and costs before confirming.`);
+        `Read on your phone (offline, no AI): ${off.items.length} line(s), ${matched} matched to your products${si.unmatched.length ? `, ${si.unmatched.length} need your decision` : ""}. Check quantities and costs before confirming.`) + ` (${Math.round((Date.now() - si.t0) / 100) / 10} s)`;
       si.reading = false; render(); return;
     }
     // 2) nothing readable on the phone: KELSON AI is the last option (Super Admin / owner), if it is available here
@@ -6173,7 +6227,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   const learnReceipt = (raw, to) => rootRef("store/ocrlearn").set({ ...S.ocrLearn, pairs: [...(S.ocrLearn?.pairs || []), { raw: fold(raw).slice(0, 60), to, at: new Date().toISOString() }].slice(-100) }).catch(() => {});
   // each line: New stock (not in the inventory yet: only the selling price) or Additional stock (a product the store has)
   function unmatchedRow(u) {
-    matchLine(u);
+    matchLine(u); if (u.mode == null) u.mode = "new"; // not in the products: it is new stock (a product it may already be is offered as a one-tap chip)
     const pct = (x) => Math.round(Math.min(1, x.s) * 100) + "%", whyTxt = (x) => x.why === "learned" ? L3("natutunan", "learned", "dipelajari") : x.why === "barcode" ? "barcode" : pct(x);
     const inv = (u.inv || []).length ? h("div", { class: "grid", style: "gap:4px", id: "umInv-" + u.key }, h("span", { class: "muted small", text: "🔎 " + L3("Nasa inventory mo na ba?", "Already in your inventory?", "Sudah ada di inventaris?") }),
       h("div", { style: "display:flex;gap:6px;flex-wrap:wrap" }, u.inv.map((x) => h("button", { type: "button", class: "zchip", "aria-pressed": String(u.mode === "more" && u.to === x.p.id),
@@ -6182,9 +6236,14 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const choose = (m) => h("button", { class: "btn sm" + (u.mode === m ? " primary" : ""), id: (m === "new" ? "umNew-" : "umMore-") + u.key, "aria-pressed": String(u.mode === m), onclick: () => { u.mode = u.mode === m ? "" : m; render(); } },
       m === "new" ? "🆕 " + L3("Bagong stock", "New stock", "Stok baru") : "➕ " + L3("Dagdag na stock", "Additional stock", "Tambahan stok"));
     return h("div", { class: "note grid", style: "gap:6px", id: "um-" + u.key },
-      h("div", { style: "display:flex;gap:8px;align-items:start" }, h("span", { class: "grow", text: `${u.description} · ${qtyFmt(u.qty)}${u.cost != null ? " × " + peso(Math.round(u.cost * 100)) : ""}` }),
+      h("div", { style: "display:flex;gap:8px;align-items:start" }, h("span", { class: "grow" }, h("span", { text: `${u.description} · ${qtyFmt(u.qty)}${u.cost != null ? " × " + peso(Math.round(u.cost * 100)) : ""}` }),
+          u.aiName ? h("span", { class: "small", id: "umName-" + u.key, style: "display:block;font-weight:600", text: "🤖 " + u.full }) : null),
+        // fewer than the receipt says (some didn't arrive, or the reader saw a wrong number): lower only, never above the receipt
+        (u.qty0 ??= Number(u.qty) || 1) > 1 || Number(u.qty) < u.qty0 ? h("span", { style: "display:flex;gap:4px;align-items:center" },
+          h("button", { class: "btn sm", type: "button", id: "umLess-" + u.key, disabled: Number(u.qty) <= 1, "aria-label": L3("Bawasan ng 1", "One less", "Kurangi 1"), onclick: () => { u.qty = Math.max(1, (Number(u.qty) || 1) - 1); render(); } }, "−"),
+          h("button", { class: "btn sm", type: "button", id: "umUndo-" + u.key, disabled: Number(u.qty) >= u.qty0, "aria-label": L3("Ibalik sa dami sa resibo", "Back to the receipt's quantity", "Kembali ke jumlah di struk"), onclick: () => { u.qty = Math.min(u.qty0, (Number(u.qty) || 1) + 1); render(); } }, "+")) : null,
         h("button", { class: "btn sm", title: L3("Alisin ang linyang ito", "Remove this line", "Hapus baris ini"), "aria-label": L3("Alisin ang linyang ito", "Remove this line", "Hapus baris ini"), onclick: () => { si.unmatched = si.unmatched.filter((x) => x.key !== u.key); render(); } }, "✕")),
-      inv, h("div", { style: "display:flex;gap:6px;flex-wrap:wrap" }, choose("new"), choose("more")),
+      inv, u.mode === "more" ? h("div", { style: "display:flex;gap:6px;flex-wrap:wrap" }, choose("new")) : null,
       u.mode === "new" ? newStockForm(u) : u.mode === "more" ? moreStockForm(u) : null);
   }
   function moreStockForm(u) {
@@ -6211,7 +6270,13 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       h("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" }, h("label", { class: "small", style: "display:flex;gap:6px;align-items:center" }, (storeCountry() === "ID" ? L3("Presyo Rp", "Selling price Rp", "Harga jual Rp") : L3("Presyo ₱", "Selling price ₱", "Harga jual ₱")), price),
         h("button", { class: "btn sm primary", id: "umAdd-" + u.key, onclick: () => addFromReceipt(u, price) }, L3("Idagdag", "Add", "Tambah"))));
   }
-  async function addFromReceipt(u, priceEl) {
+  // every waiting line becomes a new product at its typed or suggested selling price, so its cost goes to inventory and reports on Confirm
+  async function addAllFromReceipt() {
+    const todo = si.unmatched.filter((u) => u.cost != null || toCentavos(u.price || "") > 0); let n = 0;
+    for (const u of todo) { const v = u.price || markupPrice(u.cost); if (!(toCentavos(v || "") > 0)) continue; await addFromReceipt(u, { value: v, focus() {} }, true); n++; }
+    toast(L3(`${n} bagong produkto ang naidagdag. Puwede mong baguhin ang presyo sa Mga produkto.`, `${n} new products added. You can change their prices in Products.`, `${n} produk baru ditambahkan. Harga bisa diubah di Produk.`)); render();
+  }
+  async function addFromReceipt(u, priceEl, quiet) {
     const pr = toCentavos(priceEl.value || ""); if (!(pr > 0)) { priceEl.focus(); return toast(L3("Ilagay ang presyo ng benta", "Enter the selling price", "Isi harga jual")); }
     const g = (u.sug || []).find((x) => x.code === u.pick) || null, id = uid();
     const name = (g?.full || u.full || u.description).replace(/\s+/g, " ").trim().slice(0, 80);
@@ -6221,6 +6286,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       stockLines.push({ productId: id, qty: String(u.qty), cost: u.cost != null ? u.cost.toFixed(2) : "0.00", fromReceipt: u.description });
       si.unmatched = si.unmatched.filter((x) => x.key !== u.key); learnReceipt(u.description, name);
       const a = { pid: id, name, code: g?.code || "", st: "finding" }; si.added.push(a); render();
+      if (quiet) { photoForNew(id, a.code).then((st) => { a.st = st; render(); }); return; }
       a.st = await photoForNew(id, a.code); render();
       if (a.st === "none") toast(L3(`Walang nakitang litrato para sa ${name}. Kunan ito ng litrato.`, `No photo found for ${name}. Take a photo of it.`, `Foto ${name} tidak ditemukan. Silakan potret.`));
     } catch (e) { toast("Could not save: " + (e?.code || "try again")); }
@@ -6294,18 +6360,24 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
           text: `${L3("Total sa resibo", "Receipt total", "Total di struk")}: ${peso(si.rTotal)} · ` + (Math.abs(d) <= 100 ? "✓ " + L3("tugma", "matches", "cocok") : `⚠ ${L3("kulang/sobra ng", "differs by", "selisih")} ${peso(Math.abs(d))}: ${L3("tingnan ang dami at presyo", "check the qty and costs", "periksa jumlah dan harga")}`) })); }
       return stockLines.length || si.unmatched.length ? h("div", { class: "muted small grid", style: "gap:2px;margin-top:-6px", id: "siMath" }, rows) : null;
     };
+    // the basic reader starts while the person lines up the photo, so the read itself only takes seconds
+    if (!ocrReady && !si.warm) { si.warm = true; const go = () => loadOcr().catch(() => { si.warm = false; }); window.requestIdleCallback ? requestIdleCallback(go, { timeout: 3000 }) : setTimeout(go, 1500); }
     const ok = stockLines.length && stockLines.every((l) => Number(l.qty) > 0 && toCentavos(l.cost) != null);
     return h("div", { class: "view" },
       h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("products") }, "‹ Products"), h("h1", { text: "Stock-in", style: "margin-top:8px" }), h("div", { class: "muted small", text: "Record a delivery. Stock increases when you confirm." }))),
       si.orderId ? h("div", { class: "note", style: "display:flex;gap:8px;align-items:center;justify-content:space-between;background:var(--accent-soft);color:var(--fg)" }, h("b", { text: L("📥 Tinatanggap ang order — ayusin ang dami kung kulang ang dumating.", "📥 Receiving an order — change amounts if less arrived.") }),
         h("button", { class: "btn sm", onclick: () => { si.orderId = null; stockLines.length = 0; go("products", "orders"); } }, L("Kanselahin", "Cancel"))) : null,
       h("div", { class: "card grid", style: "gap:12px" },
-        h("button", { class: "btn primary", disabled: si.reading, onclick: readReceipt }, camIcon(), si.reading ? L("Binabasa ang resibo sa phone mo…", "Reading the receipt on your phone…") : L("Basahin ang litrato ng resibo", "Read receipt photo")),
+        h("button", { class: "btn primary", id: "siRead", disabled: si.reading, onclick: readReceipt }, camIcon(), h("span", { text: si.reading ? (si.slow ? L3("Binabasa ng KELSON AI sa phone (mas matagal, 1–3 minuto)…", "KELSON AI is reading on your phone (slower, 1–3 min)…", "KELSON AI membaca di ponsel (lebih lama, 1–3 menit)…") : L("Binabasa ang resibo sa phone mo…", "Reading the receipt on your phone…")) : L("Basahin ang litrato ng resibo", "Read receipt photo") })),
         si.note ? h("div", { class: "banner", text: si.note }) : null,
+        si.naming ? h("div", { class: "muted small", id: "siNaming", text: L3(`🤖 Pinapangalanan ng KELSON AI ang ${si.naming} item (sa phone, offline)…`, `🤖 KELSON AI is naming ${si.naming} item(s) on your phone (offline)…`, `🤖 KELSON AI sedang menamai ${si.naming} item di ponsel (offline)…`) }) : null,
+        si.more && !si.reading ? h("button", { class: "btn", id: "siMore", type: "button", onclick: readReceiptMore }, L3("✨ Basahin muli gamit ang KELSON AI (mas tumpak, 1–3 minuto, offline)", "✨ Read again with KELSON AI (more exact, 1–3 min, offline)", "✨ Baca ulang dengan KELSON AI (lebih tepat, 1–3 menit, offline)")) : null,
         si.note && si.by ? (rcptVerdict[si.fbKey] ??= verdictBar("receipt", si.by, { id: "rcptVerdict", fields: () => ["lines"], onWrong: () => askLetters("receipt") })) : null,
         h("div", { class: "form" }, h("label", { class: "f" }, "Supplier (optional)", h("input", { type: "text", id: "siSup", value: si.supplier, placeholder: "e.g. Super8, Suy Sing", oninput: (e) => (si.supplier = e.target.value) })), h("label", { class: "f" }, "Receipt / invoice no. (optional)", h("input", { type: "text", id: "siRef", value: si.ref, oninput: (e) => (si.ref = e.target.value) }))),
         si.unmatched.length ? h("div", { class: "grid", style: "gap:6px" }, h("b", { class: "small", text: "Not in your products yet:" }),
-          h("div", { class: "muted small", text: L3("Bagong stock: ilagay lang ang presyo (kasama ang GS1 barcode at litrato kung may tugma). Dagdag na stock: piliin ang produktong mayroon ka na.", "New stock: just add the selling price (its GS1 barcode and photo come with it when one matches). Additional stock: pick the product you already have.", "Stok baru: cukup isi harga jual (barcode GS1 dan fotonya ikut jika cocok). Tambahan stok: pilih produk yang sudah ada.") }),
+          h("div", { class: "muted small", text: L3("Bagong stock ang mga ito: ilagay lang ang presyo ng benta (kasama ang GS1 barcode at litrato kung may tugma). Kung mayroon ka na nito, i-tap ang mungkahing produkto.", "These are new stock: just add the selling price (its GS1 barcode and photo come with it when one matches). If you already have it, tap the suggested product.", "Ini stok baru: cukup isi harga jual (barcode GS1 dan fotonya ikut jika cocok). Jika sudah punya, ketuk produk yang disarankan.") }),
+          si.unmatched.filter((u) => u.cost != null).length >= 2 ? h("button", { class: "btn primary", id: "umAll", type: "button", onclick: addAllFromReceipt },
+            L3(`➕ Idagdag lahat bilang bagong stock (${si.unmatched.filter((u) => u.cost != null).length}) sa mungkahing presyo`, `➕ Add all as new stock (${si.unmatched.filter((u) => u.cost != null).length}) at the suggested prices`, `➕ Tambah semua sebagai stok baru (${si.unmatched.filter((u) => u.cost != null).length}) dengan harga saran`)) : null,
           si.unmatched.map((u) => unmatchedRow(u))) : null,
         si.added.length ? h("div", { class: "grid", style: "gap:6px", id: "siAdded" }, h("b", { class: "small", text: L3("Naidagdag mula sa resibo:", "Added from this receipt:", "Ditambahkan dari struk ini:") }), si.added.map((a) => addedRow(a))) : null,
         h("button", { class: "btn primary", id: "siScan", type: "button", onclick: stockScan }, svgIcon(IC.scan), L("I-scan ang barcode — bawat scan +1 pc", "Scan barcodes — each scan +1 pc")),
@@ -6325,6 +6397,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
             h("button", { class: "btn sm", type: "button", id: "sie-" + l.productId, onclick: () => stockEditLine(l) }, L("✎ Ayusin", "✎ Edit")),
             h("button", { class: "btn sm danger", type: "button", id: "sid-" + l.productId, "aria-label": L("Burahin", "Delete") + " " + (p?.name || ""), onclick: () => { stockLines.splice(stockLines.indexOf(l), 1); toast(L(`Binura: ${p?.name || "?"}`, `Deleted: ${p?.name || "?"}`)); render(); } }, L("🗑 Burahin", "🗑 Delete")))); })) : h("div", { class: "empty", text: L("Mag-scan o pumili ng produkto para sa delivery na ito.", "Scan or pick the products in this delivery.") }),
         h("div", { class: "total" }, h("span", { class: "muted", text: "Total cost" }), h("span", { class: "v num", id: "siTotal", style: "font-size:1.4rem", text: peso(total) })),
+        si.unmatched.length ? h("div", { class: "banner", id: "siNotYet", style: "border-color:var(--warn,#c77d00)", text: L3(`⚠ ${si.unmatched.length} linya ng resibo ang hindi pa naidadagdag: hindi pa sila kasama sa puhunan, inventory at ulat. Pindutin ang "Idagdag lahat" o Idagdag sa bawat isa.`, `⚠ ${si.unmatched.length} receipt line(s) not added yet: their cost is not in the total, inventory or reports until you add them ("Add all" or Add on each).`, `⚠ ${si.unmatched.length} baris struk belum ditambahkan: modalnya belum masuk total, inventaris dan laporan sampai ditambahkan.`) }) : null,
         costMath(total),
         h("div", { class: "grid", style: "gap:6px" }, h("div", { class: "small", style: "font-weight:600", text: "Paid with · Pinambayad" }),
           h("div", { class: "cats", role: "radiogroup", "aria-label": "Paid with", style: "flex-wrap:wrap" }, [["cash", "Cash from drawer"], ["gcash", "E-wallet"], ["later", "Pay later (supplier credit)"], ["none", "Personal money / not tracked"]].map(([k, l]) =>
@@ -7428,7 +7501,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         return [L3("Naayos ba? Pindutin ang isa:", "Did it get fixed? Tap one:", `Sudah beres? Ketuk salah satu:`), [L3("Oo, ayos na", "Yes, it's fixed", `Ya, sudah beres`), L3("Hindi pa, ipadala sa KELSON", "No, send it to KELSON", `Belum, kirim ke KELSON`)]]; }
       return null; }
     function reply(q, force) {
-      ctx.turns++;
+      ctx.turns++; ctx.src = null;
       if (!force && ctx.report) { const r = reportStep(q); if (r) return r; }
       if (!force && /(^|\b)(report|i-?report|mag-?report|ulat|may problema sa app|problem with the app|app problem|bug|lapor)\b/i.test(q) && q.trim().split(/\s+/).length <= 8) {
         ctx.report = { step: "describe", text: "", files: ctx.pendingFiles || [] }; ctx.pendingFiles = [];
@@ -7447,6 +7520,11 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
           if (hit) return [`${pick(CALM().frustrated)}\n${hit[1]}\n${L3("Kung ayaw pa rin, sabihin mo kung ano ang nakikita mo sa screen.", "If it still won't work, tell me what you see on the screen.", `Kalau masih belum bisa, ceritakan apa yang terlihat di layar.`)}`, [L3("Ok na!", "It works now!", `Sudah bisa!`)]];
           if (!/(benta|sales|utang|credit|stock|paninda)/.test(t)) return [`${pick(CALM().frustrated)} ${L3("Alin ang hindi gumagana?", "Which part isn't working?", `Bagian mana yang tidak berfungsi?`)}`, [L3("Ang scanner", "The scanner", `Pemindai`), L3("Ang boses", "The voice", `Suara`), L3("Internet / offline", "Internet / offline", `Internet / offline`), L3("Pagbasa ng resibo", "Reading receipts", `Membaca nota`)].map((x) => ({ label: x + L3(" ay hindi gumagana", " is not working", ` tidak berfungsi`), more: true }))];
         }
+        // the owner says they feel sad or tired (not about sales): kind words first, never a plain greeting
+        if (m0 === "sad" && !/(benta|sales|penjualan|jualan|bumibili|customer|tindahan|negosyo|toko|business|matumal|tumal|sepi)/i.test(q)) { ctx.src = "feel";
+          return withLang(lq0, () => [pick([L3("Naku, pasensya ka na at ganyan ang nararamdaman mo. Nandito lang ako. Gusto mo bang ikuwento kung ano ang nangyari?", "I'm sorry you're feeling this way. I'm right here. Do you want to tell me what happened?", "Aduh, maaf ya Anda merasa begitu. Saya di sini. Mau cerita apa yang terjadi?"),
+            L3("Mabigat talaga ang ganyang araw. Huminga ka muna nang malalim, hindi ka nag-iisa. Ano ang bumabagabag sa iyo?", "Days like this are heavy. Take a deep breath, you're not alone. What's on your mind?", "Hari seperti ini memang berat. Tarik napas dulu, Anda tidak sendiri. Apa yang sedang dipikirkan?")]),
+            [L3("Kumusta ang benta ngayon?", "How are sales today?", "Bagaimana penjualan hari ini?"), L3("Pahinga muna", "I'll take a break", "Istirahat dulu")]]); }
         // too vague to answer well: one focused question, not a guess
         if (/^(help|tulong|tulungan mo ako|may problema|problema|may tanong ako|question|i have a question|bantuan)\W*$/i.test(q.trim()))
           return withLang(lq0, () => [L3("Sige, tutulong ako. Tungkol saan: benta, paninda, utang, o paggamit ng app?", "Sure, I'll help. Is it about sales, stock, credit, or using the app?", `Tentu, saya bantu. Tentang penjualan, stok, utang, atau cara memakai aplikasi?`), ["sales", "restock", "utang", L3("Paano magbenta?", "How do I sell?", `Bagaimana cara berjualan?`)]]);
@@ -7499,18 +7577,18 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
             L3(`Nitong 7 araw: ${peso(w1)}`, `Last 7 days: ${peso(w1)}`, `7 hari terakhir: ${peso(w1)}`) + (ch == null ? "." : ch >= 0 ? L3(`, mas mataas nang ${ch}% kaysa noong nakaraang linggo.`, `, up ${ch}% on the week before.`, `, naik ${ch}% dari minggu sebelumnya.`) : L3(`, mas mababa nang ${-ch}% kaysa noong nakaraang linggo.`, `, down ${-ch}% on the week before.`, `, turun ${-ch}% dari minggu sebelumnya.`)),
             best ? L3(`Pinakamabenta mo ngayong linggo: ${best.name}.`, `Your best seller this week: ${best.name}.`, `Terlaris minggu ini: ${best.name}.`) : null].filter(Boolean);
           chat100(); const grow = C100.find((x) => x.n === 73), tips = grow ? c100Words(grow, 2, lq2) : [];
-          ctx.c100 = grow || null; ctx.intent = "sales";
+          ctx.c100 = grow || null; ctx.intent = "sales"; ctx.src = "numbers";
           return [`${cheer}\n\n📊 ${data.join("\n")}\n\n💡 ${L3("Subukan ito:", "Try this:", `Coba ini:`)}\n• ${tips.join("\n• ")}`, ["best", "slow", { label: L3("Ano pa?", "More tips?", `Tips lain?`), more: true }]];
         });
       }
       // 3) small talk, in the sign's character
       if (!force) { const tw = toks(q), sl = tw.some((w) => TL_W.has(w) || EN_W.has(w)) ? detectLang(q) : /\b(salamat|kumusta|kamusta|musta|paalam|magandang|sino ka|ano ka|biro|patawa|pagod|malungkot|galing|hirap)\b/i.test(q) ? "tl" : /\b(terima kasih|makasih|apa kabar|selamat|siapa|lucu|capek|lelah|bagus|mantap)\b/i.test(q) ? "id" : ctx.lang || lang;
-        const st = withLang(sl, () => smalltalk(q)); if (st) { ctx.lang = sl; return st; } }
+        const st = withLang(sl, () => smalltalk(q)); if (st) { ctx.lang = sl; ctx.src = "small"; return st; } }
       // 3) KELSON's own brain: store numbers first; a short follow-up ("kahapon?") reuses the last topic
       const decisive = toks(q).some((w) => TL_W.has(w) || EN_W.has(w)), lq = decisive ? detectLang(q) : ctx.lang || lang; ctx.lang = lq;
       const it = force ? null : intentOf(q.replace(FOLLOW_LEAD, "")), follow = !force && !it && ctx.intent && !HOWTO.test(" " + toks(q).join(" ") + " ") && (isFollow(q) || (q.trim().split(/\s+/).length <= 4 && new RegExp(TIME_RE.source, "i").test(q)));
       const topic = force || it || (follow ? ctx.intent : null);
-      if (!force && /\b(kahapon|yesterday|kemarin)\b/i.test(q) && (topic === "sales" || (!topic && /benta|sales|penjualan/i.test(q)))) { ctx.intent = "sales"; return [yesterdaySales(lq), NEXT.sales]; }
+      if (!force && /\b(kahapon|yesterday|kemarin)\b/i.test(q) && (topic === "sales" || (!topic && /benta|sales|penjualan/i.test(q)))) { ctx.intent = "sales"; ctx.src = "numbers"; return [yesterdaySales(lq), NEXT.sales]; }
       let a = brain(q, force);
       if (!force && topic && (generic(a) || follow)) { const q2 = follow ? ctx.lastQ.replace(TIME_RE, " ").replace(/\s+/g, " ").trim() + " " + q.replace(FOLLOW_LEAD, "") : q; const a2 = brain(q2, topic); if (!generic(a2)) a = a2; }
       const help = force ? { kind: "none" } : KelsonFAQ.answer(q, HELP(), [], {});
@@ -7524,7 +7602,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       const helpWins = help.kind === "faq" && help.faq && (helpExact || (((help.score || 0) >= 0.62 || c.score < 0.35) && !(c.score >= 0.4 && (help.score || 0) < 0.8)));
       const cx = c.score >= 0.35 ? c.x : null;
       if (cx && !(a && !generic(a) && own) && !helpWins) {
-        ctx.c100 = cx; ctx.ans = null; ctx.intent = cx.link || ctx.intent; ctx.lastQ = q; ctx.more = [];
+        ctx.c100 = cx; ctx.ans = null; ctx.intent = cx.link || ctx.intent; ctx.lastQ = q; ctx.more = []; ctx.src = "advice";
         const seen = (ctx.c100seen = ctx.c100seen || {}); const first = !seen[cx.n]; seen[cx.n] = (seen[cx.n] || 0) + 1;
         const words = c100Words(cx, lq === "en" ? 2 : 1, lq);
         const ownerVoice = /^(I|I'm|I've|We|My|Our)\b/.test(words[0] || "");
@@ -7536,19 +7614,21 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         return [wx ? `${wx}${words.join(" ")}` : `${lead} ${words.join(" ")}`.trim(), [...(cx.link ? [cx.link] : []), { label: withLang(lq, () => L3("Ano pa?", "More?", `Lagi?`)), more: true }, ...sib]];
       }
       if (a && !generic(a)) {
-        const ls = lines(a); ctx.ans = a; ctx.c100 = null; ctx.intent = a.intent || force || ctx.intent; ctx.lastQ = force ? (INT_LABEL[force] || q) : q; ctx.more = ls.slice(3);
+        const ls = lines(a); ctx.ans = a; ctx.c100 = null; ctx.src = "numbers"; ctx.intent = a.intent || force || ctx.intent; ctx.lastQ = force ? (INT_LABEL[force] || q) : q; ctx.more = ls.slice(3);
         const head = a.say || a.title || "", body = head && ls.length ? `${head.replace(/[.:!?]$/, "")}:\n• ${ls.slice(0, 3).join("\n• ")}` : [head, ...ls.slice(0, 3)].filter(Boolean).join(" ");
         const tail = () => ctx.more.length ? L3("\n(May iba pa — sabihin lang ang \"ano pa\".)", "\n(There's more — just say \"more\".)", `
 (Masih ada lagi — cukup bilang "lagi".)`) : "";
         return [`${withLang(lq, () => pick(OPEN_OF()))} ${body}${withLang(lq, tail)}`.trim(), NEXT[ctx.intent] || START];
       }
+      if (help.kind === "faq" && help.faq) ctx.src = "faq";
       if (help.kind === "faq" && help.faq) return [help.faq.a !== "__intro__" ? help.faq.a : L3(`Ako si ${name}, ang helper mo sa KELSON. ${z[5][0]} ako. Tanungin mo ako tungkol sa tindahan mo o kung paano gamitin ang app.`, `I'm ${name}, your KELSON helper. I'm ${z[5][1]}. Ask me about your store or how to use the app.`, `Saya ${name}, asisten KELSON Anda. Saya ${zCharID(z)}. Tanyakan tentang toko Anda atau cara memakai aplikasi.`), START];
       if (help.kind === "smalltalk") return [L3(`Walang anuman! Nandito lang si ${name}.`, `Anytime! ${name} is right here.`, `Sama-sama! ${name} selalu di sini.`), null];
       if (a && a.kind !== "none" && a.kind !== "offtopic") { const ls = lines(a); ctx.ans = a; ctx.more = ls.slice(3); return [[a.say || a.title, ...ls.slice(0, 3)].filter(Boolean).join(" "), START]; }
       // 4) close to one of the 100 questions but not sure which: ask, don't guess
-      if (!force && !helpWins && c.score >= 0.22 && !(a && !generic(a))) { const top = cm.slice(0, 2).map((m) => ({ label: lq === "tl" ? m.x.tl : m.x.q, c100: m.x.n })); ctx.pendingQ = q;
+      if (!force && !helpWins && c.score >= 0.22 && !(a && !generic(a))) { const top = cm.slice(0, 2).map((m) => ({ label: lq === "tl" ? m.x.tl : m.x.q, c100: m.x.n })); ctx.pendingQ = q; ctx.src = "unsure";
         return [withLang(lq, () => L3("Gusto kong sumagot nang tama. Alin dito ang ibig mong sabihin?", "I want to get this right. Which of these do you mean?", `Saya ingin menjawab dengan tepat. Yang mana maksud Anda?`)), top]; }
       // 5) not sure: no guess, offer what it can answer
+      ctx.src = "unsure";
       const alts = (a?.alts || []).filter((x) => x && x.label).slice(0, 2).map((x) => ({ id: x.id, label: x.label }));
       if (a?.kind === "offtopic") return [L3("Pang-tindahan lang ang alam ko. Subukan mo ang isa sa mga ito:", "I only know about your store. Try one of these:", `Saya hanya tahu tentang toko Anda. Coba salah satu ini:`), START];
       return [L3("Hindi ako sigurado diyan, kaya hindi ako manghuhula. Ito ba ang ibig mong sabihin?", "I'm not sure about that one, so I won't guess. Did you mean one of these?", `Saya tidak yakin soal itu, jadi saya tidak menebak. Apakah maksud Anda salah satu ini?`), alts.length ? alts : START];
@@ -7680,8 +7760,13 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const ask = (text, force) => { const q = String(text ?? input.value).trim(); if (!q) return; if (text == null) input.value = ""; say("me", q); chipsBox.replaceChildren(); bargeIn();
       const dots = h("div", { class: "zrow zleft zend ztyprow" }, zLogo(z, 28), h("div", { class: "zmsg zfrom ztyping" }, h("i"), h("i"), h("i"))); log.append(dots); log.scrollTop = log.scrollHeight;
       clearTimeout(typingT); typingT = setTimeout(() => { let [t, chips] = talk(q, force);
-        // KELSON's own brain wasn't sure: KELSON AI on this phone (when installed) answers how-to and advice questions
-        if (!force && UNSURE_RE.test(t) && window.kwAI?.ready?.()) { aiAnswer(q).then((a) => { dots.remove(); say("z", a, START); }).catch(() => { dots.remove(); say("z", t, chips); }); return; }
+        // KELSON AI on this phone (Gemma 4, offline) answers advice, how-to and open questions; the store's numbers
+        // (sales, stock, credit, bills) stay with KELSON's own brain, which reads them exactly from the records.
+        // The built-in answer goes to KELSON AI as a note and is shown instead if KELSON AI fails or takes too long.
+        const gem = !force && window.kwAI?.ready?.() && (UNSURE_RE.test(t) || (zaiPref() === "on" && ["advice", "faq", "unsure", "feel"].includes(ctx.src)));
+        if (gem) { const t0 = Date.now(), tick = setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); if (s >= 4) dots.querySelector(".ztyping").title = s + " s"; let n = dots.querySelector(".zthink"); if (s >= 4) { if (!n) { n = h("span", { class: "muted small zthink", style: "margin-left:6px" }); dots.append(n); } n.textContent = L3(`Nag-iisip ang KELSON AI… ${s} s`, `KELSON AI is thinking… ${s} s`, `KELSON AI sedang berpikir… ${s} d`); } }, 1000);
+          const done = () => { clearInterval(tick); dots.remove(); };
+          aiAnswer(q, UNSURE_RE.test(t) ? "" : t).then((a) => { done(); say("z", a, chips && !UNSURE_RE.test(t) ? chips : START); }).catch(() => { done(); say("z", t, chips); }); return; }
         // KELSON AI on this phone can always give a fuller answer to the same question (one tap, offline)
         if (window.kwAI?.ready?.() && !force) { GO["go:askai"] = [L3("🤖 Tanungin ang KELSON AI", "🤖 Ask KELSON AI", "🤖 Tanya KELSON AI"), () => askAI(q)]; chips = ["go:askai", ...(chips || START).filter((c) => c !== "go:askai")]; }
         dots.remove(); say("z", t, chips); }, Math.min(900, 350 + q.length * 12)); };
@@ -7699,11 +7784,11 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       const bills = billsDue(7).slice(0, 5).map((b) => `${b.name}, due ${b.due}${b.amount ? ", " + peso(b.amount) : ""}`).join("; ");
       return [`Today (${t}): ${today.length} sale(s), total ${peso(today.reduce((a, x) => a + (x.total || 0), 0))}.`, best ? `Best sellers, last 7 days: ${best}.` : "", low ? `Low stock: ${low}.` : "Low stock: none.",
         bills ? `Bills due within 7 days: ${bills}.` : "", `Products in the store: ${activeProducts().length}.`].filter(Boolean).join("\n"); } catch { return ""; } }
-    async function aiAnswer(q) {
+    async function aiAnswer(q, base) {
       const lq = lang === "id" ? "id" : detectLang(q), notes = c100Match(q).filter((m) => m.score >= 0.2).slice(0, 3).map((m) => "- " + (c100Words(m.x, 1, lq === "id" ? "en" : lq)[0] || "")).filter((x) => x.length > 3).join("\n");
       const sys = `You are ${name}, the helper inside the KELSON store app for small neighborhood stores (sari-sari stores, warungs). Reply only in ${({ tl: "Tagalog", en: "English", id: "Bahasa Indonesia" })[lq] || "English"}, in at most 4 short sentences, plain text, friendly and practical. Use the NOTES when they fit. STORE FACTS are exact numbers from the app: use them when they answer the question. Never invent any other sale, stock, credit or money amount; for anything not in the facts, tell the owner to tap the buttons below. For permits, taxes, loans, police, health or legal matters, give general guidance and tell them to check with the barangay, municipal office or the proper government office. Do not name any company, brand or app other than KELSON. If the question is not about running a store or using KELSON, say kindly that you help with the store.`;
-      const facts = storeFacts(), hist = zChat.slice(-7, -1).filter((m) => m.text && !m.img).map((m) => `${m.who === "z" ? "Helper" : "Owner"}: ${String(m.text).replace(/\n+🤖[^\n]*$/, "").slice(0, 240)}`).join("\n");
-      const a = await window.kwAI.ask({ system: sys, user: (facts ? `STORE FACTS:\n${facts}\n\n` : "") + (notes ? `NOTES:\n${notes}\n\n` : "") + (hist ? `RECENT CHAT:\n${hist}\n\n` : "") + `QUESTION: ${q}`, max: 320, timeout: 120000 });
+      const own = base ? String(base).replace(/\s+/g, " ").slice(0, 700) : "", facts = storeFacts(), hist = zChat.slice(-7, -1).filter((m) => m.text && !m.img).map((m) => `${m.who === "z" ? "Helper" : "Owner"}: ${String(m.text).replace(/\n+🤖[^\n]*$/, "").slice(0, 240)}`).join("\n");
+      const a = await window.kwAI.ask({ system: sys, user: (facts ? `STORE FACTS:\n${facts}\n\n` : "") + (notes ? `NOTES:\n${notes}\n\n` : "") + (own ? `KELSON'S OWN ANSWER (correct; explain it better, add one practical step if useful, keep its facts):\n${own}\n\n` : "") + (hist ? `RECENT CHAT:\n${hist}\n\n` : "") + `QUESTION: ${q}`, max: 320, timeout: 90000 });
       if (!a || a.length < 3) throw new Error("empty");
       return `${a}\n\n🤖 ${withLang(lq, () => L3("KELSON AI sa phone na ito · suriin bago sundin", "KELSON AI on this phone · check before acting on it", "KELSON AI di ponsel ini · periksa sebelum diikuti"))}`;
     }

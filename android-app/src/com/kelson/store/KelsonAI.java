@@ -148,15 +148,24 @@ public class KelsonAI {
             try { try { new FileOutputStream(busy).close(); } catch (Exception e) { }
                 if (!loadLib()) throw new Exception(err.isEmpty() ? "this phone can't run the reader" : err);
                 if (!loaded) { ev("loading", id, ""); String e = nLoad(new File(dir, FILES[0][0]).getPath(), new File(dir, FILES[1][0]).getPath(), threads()); if (!e.isEmpty()) throw new Exception(e); loaded = true; }
-                if (image != null && image.startsWith("data:")) img = photo(image);
+                if (image != null && image.startsWith("data:audio/")) img = recording(image); // Live talk: the owner's voice
+                else if (image != null && image.startsWith("data:")) img = photo(image);
                 stopId = "";
                 String out = nGenerate(id, img == null ? "" : img.getPath(), system == null ? "" : system, user == null ? "" : user, maxTokens > 0 ? Math.min(maxTokens, 1024) : 512);
                 if (out.startsWith("ERROR: ")) ev("error", id, out.substring(7)); else ev("done", id, out);
             } catch (Throwable e) { ev("error", id, String.valueOf(e.getMessage())); }
-            finally { if (img != null) img.delete(); busy.delete(); } // the photo is not kept
+            finally { if (img != null) img.delete(); busy.delete(); } // the photo or recording is not kept
         } });
         return "queued";
     }
+    /** Live talk: this app hands KELSON AI a short voice recording (WAV) to write down. The same pinned files hear as well as see. */
+    @JavascriptInterface public boolean hears() { return true; }
+    File recording(String dataUrl) throws Exception { // one question, at most ~30 s of 16 kHz mono (≈1 MB); deleted right after the read
+        byte[] b = Base64.decode(dataUrl.substring(dataUrl.indexOf(',') + 1), Base64.DEFAULT);
+        if (b.length < 44 || b.length > (2 << 20) || b[0] != 'R' || b[1] != 'I' || b[2] != 'F' || b[3] != 'F') throw new Exception("the recording could not be read");
+        File f = new File(ctx.getCacheDir(), "talk-" + System.nanoTime() + ".wav");
+        try (OutputStream out = new FileOutputStream(f)) { out.write(b); }
+        return f; }
     /** after "crashed": try again (the owner closed other apps) */
     @JavascriptInterface public void retry() { new File(dir, "busy").delete(); state = haveFiles() ? "ready" : "none"; ev("ready", "", ""); }
     @JavascriptInterface public void stop(String id) { stopId = id == null ? "" : id; }

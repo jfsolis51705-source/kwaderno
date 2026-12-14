@@ -145,8 +145,8 @@
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.
 - **Free database stays awake (owner's decision, 2026-12-14):** the Supabase project stays on the free plan. Signed-in phones'
-  sync keeps it active; using the chat in the phone app also sends one tiny public read at most once a day (`__kwHub.ping`, no
-  sign-in, no store data); and `.github/workflows/keepalive.yml` reads once every 3 days (runs once it is on `main`).
+  sync keeps it active; using the chat in the phone app also sends one tiny public read at most once a day (`__kwHub.ping` → `rpc/kw_ping`,
+  migration 0011: reads no table, returns true; no sign-in, no store data); and `.github/workflows/keepalive.yml` reads once every 3 days (runs once it is on `main`).
 - **POS, menus and the kitchen screen (owner's requests, 2026-12-14):** Sell is now **POS** (universal). Upright phones: a category
   rail that slides up/down (▲▼), a dock that hides (handle or swipe) into full screen (top bar and bottom menu hidden) while Scan and a
   USB/Bluetooth barcode scanner keep working; sideways: ⛶ Full screen / ⤡ Menu. Cancel, order summary with "Anything else?".

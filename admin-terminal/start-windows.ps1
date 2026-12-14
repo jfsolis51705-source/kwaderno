@@ -3,7 +3,17 @@
 # with SHA-256. Then it starts Gemma 4 on this computer only (127.0.0.1:8080) and opens the terminal in your browser.
 # Nothing you ask Gemma 4 leaves this computer. Close this window to stop it.
 $ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"
-Write-Host "KELSON Super Admin kit 1.1.2" -ForegroundColor Cyan
+Write-Host "KELSON Super Admin kit 1.1.3" -ForegroundColor Cyan
+# keep this script up to date: take the newest copy from KELSON's site (same place as the installer), then run that one
+if ($env:KELSON_UPDATED -ne "1") {
+  try {
+    $tmp = Join-Path $env:TEMP "kelson-start-latest.ps1"
+    Invoke-WebRequest -Uri "https://jfsolis51705-source.github.io/kwaderno/admin/start-windows.ps1" -OutFile $tmp -UseBasicParsing -TimeoutSec 15
+    $new = [IO.File]::ReadAllText($tmp); $old = [IO.File]::ReadAllText($PSCommandPath)
+    if ($new -match "KELSON Super Admin kit" -and $new.Trim() -ne $old.Trim()) {
+      Write-Host "Updating the KELSON terminal kit..."; Copy-Item $tmp $PSCommandPath -Force; $env:KELSON_UPDATED = "1"; & $PSCommandPath; exit }
+  } catch { }
+}
 $Tag = "b12826"
 $Rev = "2a8538c2e2d4687953a86c422c7c623cfd022880"
 $Model = "gemma-4-E2B-it-Q4_0.gguf"

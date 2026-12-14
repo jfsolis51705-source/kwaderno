@@ -276,6 +276,23 @@
   // gemma(): KELSON's own Gemma 4 server is on, so notes may be read there too (never by Claude); read(): notes only, Gemma 4 only
   window.kwReadServer = { status: () => srv.st, gemma: () => srv.st === "ready" && srv.gemma, gemmaReady: async () => (await srvReady()) && srv.gemma, check: async () => { srv.at = 0; return srvReady(); },
     read: async (prompt, image, kind) => { if (!(await srvReady()) || !srv.gemma) throw aiErr("unavailable"); return srvCall(prompt, { images: [image], kind }); } };
+  // The Super Admin's own computer (owner's request, 2026-12-14): with the admin terminal open and Gemma 4 running there, the
+  // Super Admin's own phone (same account) can have a Text Scan note read on that computer. The photo waits in the KELSON hub
+  // only until the computer takes it (erased as it is handed over); only the text comes back. Other accounts: never.
+  const desk = { at: 0, on: false };
+  async function deskRpc(name, args) {
+    const r = await hub.rest("rpc/" + name, { method: "POST", body: JSON.stringify(args || {}) }); const j = await r.json().catch(() => null);
+    if (!r.ok) { const m = String(j?.message || r.status); throw aiErr(/desk_off/.test(m) ? "unavailable" : /busy/.test(m) ? "rate_limited" : "error", m); }
+    return j; }
+  window.kwDesk = {
+    ready: async () => { if (!hub.s?.admin || navigator.onLine === false) return false; if (Date.now() - desk.at < 30000) return desk.on;
+      try { desk.on = !!(await deskRpc("kw_desk_state"))?.online; } catch { desk.on = false; } desk.at = Date.now(); return desk.on; },
+    on: () => desk.on && !!hub.s?.admin,
+    read: async (prompt, image) => { if (!(await window.kwDesk.ready())) throw aiErr("unavailable");
+      const x = await shrink(image); const id = await deskRpc("kw_desk_ask", { p_prompt: prompt, p_mime: x.mime_type, p_image: x.data }); const t0 = Date.now();
+      while (Date.now() - t0 < 180000) { await new Promise((res) => setTimeout(res, 2000)); const j = await deskRpc("kw_desk_result", { p_id: id });
+        if (j?.status === "done") return { text: String(j.text || ""), by: "desk" }; if (j?.status === "error" || j?.status === "gone") throw aiErr("error", "desk " + j.status); }
+      desk.at = 0; throw aiErr("error", "desk timeout"); } };
   const caps = { db: { doc, collection }, user, assets, downloads };
   window.claude = { use: async (name) => (name === "sample" ? ((await keyStore("get", AIK)) ? sample : (await srvReady()) ? srvSample : null) : caps[name] || null) };
   window.__KELSON_OFFLINE_EDITION = true;

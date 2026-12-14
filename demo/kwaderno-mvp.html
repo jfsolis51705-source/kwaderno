@@ -3570,12 +3570,13 @@ Transcribe all the text on the page, from top to bottom, as one block of plain t
 Return JSON: {"text": string}`;
   /* KELSON AI is the reader, automatically: on this phone when downloaded (offline), else online when there is a key / the
      claude.ai reader. When neither is there yet, a one-time setup takes its place; nothing to choose on each photo. */
-  function aiWhoNow() { return window.kwAI?.ready?.() ? "phone" : window.kwReadServer?.gemma?.() && scanAiPref() === "on" ? "server" : ""; } // never Claude for notes
+  function aiWhoNow() { return window.kwAI?.ready?.() ? "phone" : window.kwDesk?.on?.() ? "desk" : window.kwReadServer?.gemma?.() && scanAiPref() === "on" ? "server" : ""; } // never Claude for notes
   // the phone app downloads KELSON AI by itself, on Wi-Fi only, once; Pause or Remove in Settings stops that
   function autoGetPhoneAI() { const A = window.kwAI; if (!A?.capable?.()) return;
     try { if (localStorage.getItem("kw-ai-auto") === "off") return; } catch { return; }
     const st = A.status().state; if (st === "none" || !st) A.download(false); }
-  function aiWhoLine() { autoGetPhoneAI(); window.kwReadServer?.gemmaReady?.().catch?.(() => {}); const w = aiWhoNow();
+  function aiWhoLine() { autoGetPhoneAI(); window.kwReadServer?.gemmaReady?.().catch?.(() => {}); window.kwDesk?.ready?.().catch?.(() => {}); const w = aiWhoNow();
+    if (w === "desk") return h("div", { class: "small", id: "tsFullWho", text: L3("✅ KELSON AI sa computer mo ang babasa (Super Admin terminal).", "✅ KELSON AI on your computer reads it (Super Admin terminal).", "✅ KELSON AI di komputer Anda membacanya (terminal Super Admin).") });
     if (w === "server") return h("div", { class: "small", id: "tsFullWho", text: L3("✅ KELSON AI ang babasa (online, sa reading server ng KELSON).", "✅ KELSON AI reads it (online, on KELSON's reading server).", "✅ KELSON AI membacanya (online, di server baca KELSON).") });
     if (w === "phone") return h("div", { class: "small", id: "tsFullWho", text: L("✅ KELSON AI sa phone ang babasa (offline).", "✅ KELSON AI on this phone reads it (offline).") });
     return kelsonAiSetup(); }
@@ -3585,7 +3586,7 @@ Return JSON: {"text": string}`;
     return h("div", { class: "banner small grid", id: "tsAiSetup" }, ...kids); }
   async function readFullPage(file, opt = {}) {
     if (!file) return; lastScanFile.text = file;
-    Object.assign(ts, { stage: "fullreading", full: "", fullRaw: "", fixes: [], fullBy: "", srvGemma: false, srvReading: false, fbV: "", err: "", errDetail: "", aiFail: "", waiting: false, t0: Date.now() });
+    Object.assign(ts, { stage: "fullreading", full: "", fullRaw: "", fixes: [], fullBy: "", srvGemma: false, srvReading: false, deskGemma: false, deskReading: false, fbV: "", err: "", errDetail: "", aiFail: "", waiting: false, t0: Date.now() });
     try { const small = document.createElement("canvas"), bmp = await createImageBitmap(file), k = Math.min(1, 1100 / Math.max(bmp.width, bmp.height));
       small.width = Math.round(bmp.width * k); small.height = Math.round(bmp.height * k); small.getContext("2d").drawImage(bmp, 0, 0, small.width, small.height); ts.preview = small.toDataURL("image/jpeg", 0.8); } catch { ts.preview = ""; }
     render();
@@ -3603,9 +3604,20 @@ Return JSON: {"text": string}`;
           if (ts.stage !== "fullreading") return;
           if (t && !/^NONE$/i.test(t)) { Object.assign(ts, { stage: "fulltext", full: t, fullRaw: t, fullBy: "phoneai", ms: Date.now() - ts.t0 }); render(); return; }
           ts.aiFail = L("Walang nabasang sulat ang KELSON AI sa litratong ito.", "KELSON AI found no writing in this photo."); } catch (e) { ts.aiFail = String(e?.message || e || "").slice(0, 80); } }
+      // no KELSON AI on this phone: the Super Admin's own computer (Gemma 4 in the admin terminal), for the Super Admin's own phone only
+      const DK = window.kwDesk;
+      if (!window.kwAI?.ready?.() && !opt.basic && DK?.ready && navigator.onLine !== false && (await DK.ready())) {
+        ts.deskReading = true; render();
+        try { const r = await DK.read(FULL_PROMPT.replace(/Return JSON:[^\n]*$/, "Answer with the text only.") + learnHints("text"), file);
+          const t = String(r?.text || "").replace(/^```\w*\n?|```$/g, "").trim(); ts.deskReading = false;
+          if (ts.stage !== "fullreading") return;
+          if (t && !/^NONE$/i.test(t)) { Object.assign(ts, { stage: "fulltext", full: t, fullRaw: t, fullBy: "ai", deskGemma: true, ms: Date.now() - ts.t0 }); render(); return; }
+          ts.aiFail = L("Walang nabasang sulat ang KELSON AI sa litratong ito.", "KELSON AI found no writing in this photo.");
+        } catch (e) { ts.deskReading = false; ts.aiFail = L3("Hindi nabasa ng computer mo ang litrato; ang phone ang babasa.", "Your computer couldn't read it; the phone reads it instead.", "Komputer Anda tidak bisa membacanya; ponsel yang membaca.") + " (" + String(e?.message || e || "").slice(0, 40) + ")"; }
+      }
       // no KELSON AI on this phone: KELSON's own Gemma 4 reading server (signed-in phone app; never Claude), after the one-time notice
       const RS = window.kwReadServer;
-      if (!window.kwAI?.ready?.() && !opt.basic && RS?.gemmaReady && scanAiPref() === "on" && navigator.onLine !== false && (await RS.gemmaReady()) && (await scanAiAsk())) {
+      if (!ts.deskGemma && !window.kwAI?.ready?.() && !opt.basic && RS?.gemmaReady && scanAiPref() === "on" && navigator.onLine !== false && (await RS.gemmaReady()) && (await scanAiAsk())) {
         ts.srvReading = true; render();
         try { const r = await RS.read(FULL_PROMPT.replace(/Return JSON:[^\n]*$/, "Answer with the text only.") + learnHints("text"), file, "text");
           const t = String(r?.text || "").replace(/^```\w*\n?|```$/g, "").trim(); ts.srvReading = false;
@@ -3963,9 +3975,10 @@ Return JSON: {"text": string}`;
     if (ts.stage === "fullreading") return h("div", { class: "view" }, head, h("div", { class: "card grid", style: "text-align:center" },
       ts.preview ? h("img", { src: ts.preview, alt: "", style: "width:100%;max-height:300px;object-fit:contain;border-radius:12px" }) : null,
       h("div", { style: "font-weight:700", text: L("Binabasa ang buong pahina…", "Reading the whole page…") }),
+      ts.deskReading ? h("div", { class: "small muted", id: "tsDeskWait", text: L3("Binabasa ng KELSON AI sa computer mo. Mga 10–30 segundo; panatilihing bukas ang Super Admin terminal.", "KELSON AI is reading it on your computer. About 10–30 seconds; keep the Super Admin terminal open.", "KELSON AI membacanya di komputer Anda. Sekitar 10–30 detik; biarkan terminal Super Admin terbuka.") }) : "",
       ts.srvReading ? h("div", { class: "small muted", id: "tsSrvWait", text: L3("Binabasa ng KELSON AI sa reading server ng KELSON. Mga 20–60 segundo (hanggang 2 minuto kung kagigising lang).", "KELSON AI is reading it on KELSON's reading server. About 20–60 seconds (up to 2 minutes if it was asleep).", "KELSON AI membacanya di server baca KELSON. Sekitar 20–60 detik (hingga 2 menit jika baru bangun).") }) : null,
       h("button", { class: "btn", onclick: () => { Object.assign(ts, { stage: "fulltext", full: "", err: L("Kinansela.", "Cancelled.") }); render(); } }, L("Kanselahin", "Cancel"))));
-    const by = ts.fullBy === "ai" ? (ts.srvGemma ? L3("Binasa ng KELSON AI (reading server ng KELSON)", "Read by KELSON AI (KELSON's reading server)", "Dibaca KELSON AI (server baca KELSON)") : L("Binasa ng KELSON AI", "Read by KELSON AI")) : ts.fullBy === "phoneai" ? L("Binasa ng KELSON AI sa phone (offline)", "Read by KELSON AI on this phone (offline)") : ts.fullBy === "phone" ? L("Binasa ng phone (offline) — suriing mabuti", "Read by the phone (offline) — check it carefully") : "";
+    const by = ts.fullBy === "ai" ? (ts.deskGemma ? L3("Binasa ng KELSON AI sa computer mo", "Read by KELSON AI on your computer", "Dibaca KELSON AI di komputer Anda") : ts.srvGemma ? L3("Binasa ng KELSON AI (reading server ng KELSON)", "Read by KELSON AI (KELSON's reading server)", "Dibaca KELSON AI (server baca KELSON)") : L("Binasa ng KELSON AI", "Read by KELSON AI")) : ts.fullBy === "phoneai" ? L("Binasa ng KELSON AI sa phone (offline)", "Read by KELSON AI on this phone (offline)") : ts.fullBy === "phone" ? L("Binasa ng phone (offline) — suriing mabuti", "Read by the phone (offline) — check it carefully") : "";
     return h("div", { class: "view" }, head,
       ts.err ? h("div", { class: "note" }, ts.err, ts.errDetail ? h("div", { class: "small", style: "opacity:.75;margin-top:4px", text: ts.errDetail }) : null) : null,
       ts.preview ? h("details", { class: "card", id: "tsFullPhoto", open: true }, h("summary", { style: "cursor:pointer;font-weight:600", text: L("Ang papel", "The paper") }), h("img", { src: ts.preview, alt: L("Litrato ng pahina", "Page photo"), style: "width:100%;max-height:45vh;object-fit:contain;background:#000;margin-top:8px;border-radius:10px;border:1px solid var(--line)" })) : null,

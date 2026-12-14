@@ -348,11 +348,16 @@ Anything else is a question for the AI.`;
   addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEv = e; showInstall(!standalone()); });
   addEventListener("appinstalled", () => { installEv = null; showInstall(false); const h = $("#installHelp"); h.hidden = false;
     h.textContent = "Installed. Open “KELSON Super Admin” from the Start menu or your Desktop."; });
+  // the message goes inside the install box itself, so it is seen right where the person clicked
+  const barSay = (msg, btn) => { const bar = document.querySelector(".installbar"); if (!bar) return; bar.hidden = false;
+    bar.querySelector("span").textContent = msg; bar.querySelectorAll(".installBtn").forEach((x) => { x.hidden = !btn; }); };
+  const ALREADY = "KELSON Super Admin is already installed on this computer. Click “Open in app” at the right of the address bar, or open “KELSON Super Admin” from the Start menu or Desktop.";
+  const installed = async () => { try { return !!(navigator.getInstalledRelatedApps && (await navigator.getInstalledRelatedApps()).length); } catch { return false; } };
   document.querySelectorAll(".installBtn").forEach((b) => b.addEventListener("click", async () => {
     if (installEv) { installEv.prompt(); const r = await installEv.userChoice.catch(() => null); if (r?.outcome === "accepted") showInstall(false); installEv = null; return; }
-    const h = $("#installHelp"); h.hidden = false;
-    h.textContent = "In Microsoft Edge: menu ⋯ → Apps → Install this site as an app.\nIn Google Chrome: menu ⋮ → Cast, save and share → Install page as app.\nThen tick “Create Desktop shortcut” if it asks."; }));
-  if (!standalone() && !installEv) setTimeout(() => { if (!standalone() && !installEv) { const bar = document.querySelector(".installbar"); if (bar) bar.hidden = false; } }, 1500);
+    if (await installed()) return barSay(ALREADY, false);
+    barSay("If it doesn’t open an install window: it may already be installed (look for “Open in app” at the right of the address bar). Otherwise: Chrome menu ⋮ → Cast, save and share → Install page as app. Edge: menu ⋯ → Apps → Install this site as an app.", false); }));
+  if (!standalone() && !installEv) setTimeout(async () => { if (standalone() || installEv) return; if (await installed()) barSay(ALREADY, false); else barSay(document.querySelector(".installbar span")?.textContent || "", true); }, 1500);
   fromRedirect().then((done) => { if (done) return; if (st.s) start(); else $("#signin").hidden = false; });
 })();
 </script>

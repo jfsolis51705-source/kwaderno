@@ -71,6 +71,31 @@ public class MainActivity extends Activity {
             } catch (Exception e) { ev("error", id); } }
         @JavascriptInterface public void stop() { if (tts != null) tts.stop(); }
         @JavascriptInterface public boolean speaking() { return tts != null && tts.isSpeaking(); }
+        /** "fil" / "id" / "en": does this phone have that voice ready to speak (downloaded, no internet needed)? */
+        @JavascriptInterface public boolean hasVoice(String lang) {
+            if (!ttsReady || lang == null) return false;
+            try { String want = lang.startsWith("fil") || lang.startsWith("tl") ? "fil" : lang.startsWith("id") || lang.startsWith("in") ? "id" : lang.substring(0, 2);
+                for (Voice v : tts.getVoices()) { String l = v.getLocale().getLanguage(); if (l.equals("tl")) l = "fil"; if (l.equals("in")) l = "id";
+                    if (l.equals(want) && !(v.getFeatures() != null && v.getFeatures().contains("notInstalled")) && !v.isNetworkConnectionRequired()) return true; }
+            } catch (Exception e) { }
+            return false; }
+        /** open the phone's voice download screen (Android's text-to-speech settings); the voice is free and works offline once downloaded */
+        @JavascriptInterface public boolean installVoice(String lang) {
+            final Intent[] tries = { new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA), new Intent("com.android.settings.TTS_SETTINGS") };
+            for (Intent i : tries) { try { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); voiceAsked = true; return true; } catch (Exception e) { } }
+            return false; }
+    }
+    volatile boolean voiceAsked; // the owner went to get a voice: on return, restart the engine so the new voice shows up
+    void initTts() {
+        ttsReady = false; if (tts != null) { try { tts.shutdown(); } catch (Exception e) { } }
+        tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() { public void onInit(int st) {
+            ttsReady = st == TextToSpeech.SUCCESS; if (!ttsReady) return;
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override public void onStart(String id) { ev("start", id); }
+                @Override public void onDone(String id) { ev("done", id); }
+                @Override public void onError(String id) { ev("error", id); }
+                @Override public void onStop(String id, boolean interrupted) { ev("error", id); } });
+            ev("ready", ""); } });
     }
     /** The helper on the phone screen (over other apps): the page turns it on, asks for the permission, and sends it the list. */
     class Bubble {
@@ -100,14 +125,7 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setDatabaseEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false); s.setAllowFileAccess(false); s.setAllowContentAccess(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() { public void onInit(int st) {
-            ttsReady = st == TextToSpeech.SUCCESS; if (!ttsReady) return;
-            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                @Override public void onStart(String id) { ev("start", id); }
-                @Override public void onDone(String id) { ev("done", id); }
-                @Override public void onError(String id) { ev("error", id); }
-                @Override public void onStop(String id, boolean interrupted) { ev("error", id); } });
-            ev("ready", ""); } });
+        initTts();
         web.addJavascriptInterface(new Speech(), "KelsonTTS"); // the page only ever comes from this app's own files (see serve)
         ai = new KelsonAI(this, web); web.addJavascriptInterface(ai, "KelsonAI"); // on-phone reader and helper (optional download)
         web.addJavascriptInterface(new Bubble(), "KelsonBubble"); // the helper on the phone screen
@@ -197,7 +215,7 @@ public class MainActivity extends Activity {
     @Override protected void onStop() { super.onStop(); if (tts != null) tts.stop(); // no talking from the pocket
         visible = false; awayAt = System.currentTimeMillis();
         if (apk != null && apk.ready() && apk.selfInstalled()) new Thread(new Runnable() { public void run() { try { apk.install(); } catch (Throwable e) { /* next time */ } } }).start(); } // closed: the new APK installs by itself
-    @Override protected void onResume() { super.onResume(); BubbleService.setAppVisible(true); BubbleService.start(this);
+    @Override protected void onResume() { super.onResume(); if (voiceAsked) { voiceAsked = false; initTts(); } // a new voice may be there now BubbleService.setAppVisible(true); BubbleService.start(this);
         visible = true; long away = awayAt > 0 ? System.currentTimeMillis() - awayAt : 0; awayAt = 0;
         if (webReady != null && away > 3 * 60 * 1000L) applyWeb(); // back after a while: new screens are used straight away
         Intent w = ApkUpdate.Result.waiting; if (w != null) { ApkUpdate.Result.waiting = null; try { startActivity(w); } catch (Exception e) { /* next time */ } }

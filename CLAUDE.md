@@ -114,7 +114,9 @@
   (`askLetters`: "Letter i of N", KELSON's guess prefilled, Back / "This word is right" / "All the rest is right") until the owner
   confirms the text (a receipt still checks its total). Confirmed letter shapes (16×16 ink maps, not photos) are kept on the phone
   (`kw-penmem`, `penAdd`/`penGuess`) and backed up only to the owner's own store data (`store/penmanship`); Text Scan's basic
-  reader uses them for letters it is unsure of (`penApply`; it keeps the reader's upper/lower case). Shapes never go to the Super
+  reader uses them for letters it is unsure of (`penApply`; it keeps the reader's upper/lower case). Only letters with real ink are asked
+  (`inkMark`: paper grain and specks are skipped), each shown boxed in its line (`letterInLine`) with "Not a letter"; when too few
+  clear letters are found, it asks for a closer, brighter photo instead. Shapes never go to the Super
   Admin or other stores: the summary carries counts only (`learned.pen`), and confirmed single-letter mix-ups go the usual
   `learned.glyph` way. Test: `askletters.js`.
 - **Nothing is saved without the person's check.** Receipt lines go to stock-in to check, a bill goes to the bill form,

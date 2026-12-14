@@ -46,6 +46,10 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   [fc] = await Promise.all([p.waitForEvent('filechooser', { timeout: 8000 }).catch(() => null), p.click('#scText')]); if (fc) await fc.setFiles(NOTE);
   await p.waitForSelector('#tsVerdict', { timeout: 240000 }).catch(() => {});
   await p.click('#tsVerdict .vWrong'); await p.waitForSelector('#askLetter', { timeout: 240000 }).catch(() => {});
+  { const ink = await p.evaluate(() => { const im = document.querySelector('#askLetter'); if (!im || !im.naturalWidth) return 0; const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+      const x = c.getContext('2d'); x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; let k = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 90) k++; return k / (d.length / 4); });
+    T(ink > 0.03 && ink < 0.8, 'the letter shown has real ink in it (not paper grain)', ink);
+    T(await p.isVisible('#askInLine') && await p.isVisible('#askSkip'), 'the letter is shown boxed in its line, with "Not a letter"'); }
   const asked = await p.inputValue('#askInput').catch(() => ''); const said = asked === 'Z' ? 'Q' : 'Z';
   await p.fill('#askInput', said); await p.click('#askNext'); await p.waitForTimeout(150); await p.click('#askDone');
   await p.waitForSelector('#askYes', { timeout: 20000 }).catch(() => {});

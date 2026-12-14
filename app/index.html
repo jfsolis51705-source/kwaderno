@@ -3570,34 +3570,17 @@ Transcribe all the text on the page, from top to bottom, as one block of plain t
 Return JSON: {"text": string}`;
   /* KELSON AI is the reader, automatically: on this phone when downloaded (offline), else online when there is a key / the
      claude.ai reader. When neither is there yet, a one-time setup takes its place; nothing to choose on each photo. */
-  function aiWhoNow() { // KELSON AI online reads first when it can (the read order in readFullPage); the phone's own KELSON AI when offline
-    const fresh = ts.aiAt && Date.now() - ts.aiAt < 5000;
-    if (!fresh && !ts.aiChecking) { ts.aiChecking = true; scanAiReady().then((v) => { const was = ts.aiOnline; Object.assign(ts, { aiOnline: v, aiAt: Date.now(), aiChecking: false });
-      if (was !== v && document.getElementById("tsCard")) render(); }).catch(() => { ts.aiChecking = false; }); }
-    if (ts.aiOnline) return "online"; if (window.kwAI?.ready?.()) return "phone";
-    return ts.aiAt ? "" : "checking"; }
-  function readServerNote() { const st = window.kwReadServer?.status?.(); // phone app: the KELSON reading server needs the KELSON account
-    if (st === "signed_out") return h("div", { id: "tsAiSignIn" }, L("Mag-sign in sa KELSON account (Settings → KELSON account at sync) para mabasa ng KELSON AI ang litrato online.", "Sign in to your KELSON account (Settings → KELSON account and sync) so KELSON AI can read the photo online."));
-    if (st === "off") return h("div", { class: "muted", id: "tsAiSrvOff" }, L("Pinatay ng Super Admin ang KELSON AI online. Ang KELSON AI sa phone ang babasa.", "The Super Admin turned KELSON AI online off. KELSON AI on this phone reads instead."));
-    if (st === "not_set") return h("div", { class: "muted", id: "tsAiSrvOff" }, L("Hindi pa bukas ang KELSON AI online. Sabihan ang Super Admin.", "KELSON AI online isn't switched on yet. Tell the Super Admin."));
-    return ""; }
+  function aiWhoNow() { return window.kwAI?.ready?.() ? "phone" : ""; } // Text Scan reads on the phone only: KELSON AI on the phone, else the basic reader
   // the phone app downloads KELSON AI by itself, on Wi-Fi only, once; Pause or Remove in Settings stops that
   function autoGetPhoneAI() { const A = window.kwAI; if (!A?.capable?.()) return;
     try { if (localStorage.getItem("kw-ai-auto") === "off") return; } catch { return; }
     const st = A.status().state; if (st === "none" || !st) A.download(false); }
   function aiWhoLine() { autoGetPhoneAI(); const w = aiWhoNow();
     if (w === "phone") return h("div", { class: "small", id: "tsFullWho", text: L("✅ KELSON AI sa phone ang babasa (offline).", "✅ KELSON AI on this phone reads it (offline).") });
-    if (w === "online") return h("div", { class: "small", id: "tsFullWho", text: L("✅ KELSON AI ang babasa.", "✅ KELSON AI reads it.") });
-    if (w === "checking") return h("div", { class: "small muted", id: "tsFullWho", text: "…" });
     return kelsonAiSetup(); }
   function kelsonAiSetup() { const A = window.kwAI, s = A?.status?.() || {}, kids = [h("b", { text: L("Buksan ang KELSON AI (isang beses lang)", "Turn on KELSON AI (one time only)") })];
     if (A?.capable?.()) kids.push(aiSlowNote(s) || "", h("div", { text: s.state === "crashed" ? L3("Naka-download na ang KELSON AI.", "KELSON AI is downloaded.", "KELSON AI sudah terunduh.") : s.state === "downloading" ? L("Dina-download ang KELSON AI sa Wi-Fi. Pagkatapos, ito na ang laging babasa, offline.", "KELSON AI is downloading on Wi-Fi. After that it always reads, offline.") : L("I-download minsan. Pagkatapos, ito na ang laging babasa, offline.", "Download it once. After that it always reads, offline.") }), readerTip());
-    else if (window.kwOnlineKey) kids.push(readServerNote(), h("div", { id: "tsAiWhy", text: A ? aiWhy(s) : L("Ang KELSON AI nang offline ay nasa KELSON Android app.", "KELSON AI offline is in the KELSON Android app.") }),
-      h("details", { class: "small" }, h("summary", { text: L("Ibang paraan: KELSON AI online (may key)", "Other way: KELSON AI online (with a key)") }), onlineKeyCard()));
-    else if (window.claude?.use && scanAiPref() !== "on") kids.push(h("div", { text: L("Naka-off ang KELSON AI na pagbasa.", "KELSON AI reading is off.") }),
-      h("button", { class: "btn primary", id: "tsAiOn", onclick: () => { try { localStorage.setItem("kw-scanai", "on"); localStorage.removeItem("kw-scanai-ok"); } catch { /* fine */ } ts.aiAt = 0; render(); } }, L("Buksan ang KELSON AI", "Turn on KELSON AI")));
-    else if (navigator.onLine === false) kids.push(h("div", { text: L("Walang internet ngayon. Kapag may signal, KELSON AI ang babasa.", "No internet right now. When there's signal, KELSON AI reads it.") }));
-    else kids.push(h("div", { text: L("Hindi magamit ang KELSON AI dito. Buksan ang KELSON sa browser, o gamitin ang KELSON phone app.", "KELSON AI can't be used here. Open KELSON in a browser, or use the KELSON phone app.") }));
+    else kids.push(h("div", { id: "tsAiWhy", text: (A ? aiWhy(s) + " " : "") + L3("Ang mga sulat at kuwaderno ay binabasa sa phone lang: ng KELSON AI sa KELSON Android app, o ng basic reader ng phone. Hindi ipinapadala online.", "Notes and notebooks are read on the phone only: by KELSON AI in the KELSON Android app, or by the phone's basic reader. They are not sent online.", "Catatan dan buku dibaca di ponsel saja: oleh KELSON AI di aplikasi Android KELSON, atau pembaca dasar ponsel. Tidak dikirim online.") }));
     return h("div", { class: "banner small grid", id: "tsAiSetup" }, ...kids); }
   async function readFullPage(file, opt = {}) {
     if (!file) return; lastScanFile.text = file;
@@ -3619,13 +3602,7 @@ Return JSON: {"text": string}`;
           if (ts.stage !== "fullreading") return;
           if (t && !/^NONE$/i.test(t)) { Object.assign(ts, { stage: "fulltext", full: t, fullRaw: t, fullBy: "phoneai", ms: Date.now() - ts.t0 }); render(); return; }
           ts.aiFail = L("Walang nabasang sulat ang KELSON AI sa litratong ito.", "KELSON AI found no writing in this photo."); } catch (e) { ts.aiFail = String(e?.message || e || "").slice(0, 80); } }
-      // only when the phone has no KELSON AI (or it found nothing): KELSON AI online
-      if (!window.kwAI?.ready?.() && (await scanAiReady()) && (await scanAiAsk())) {
-        try { const r = await askClaudeJson(FULL_PROMPT, [file]); const t = String(r?.text || "").trim();
-          if (ts.stage !== "fullreading") return;
-          if (t) { Object.assign(ts, { stage: "fulltext", full: t, fullRaw: t, fullBy: "ai", ms: Date.now() - ts.t0 }); render(); return; }
-        } catch (e) { ts.err = claudeError(e); }
-      }
+      // notes and notebooks are never sent online (owner's decision): KELSON AI on this phone reads them, else the phone's basic reader
       const P = await pageLetters(file, "text");
       if (ts.stage !== "fullreading") return;
       const pen = penApply(P), raw = joinStrayLines(pen.text ?? P.text), fx = handFixApp(raw); // unsure letters checked against the owner's own handwriting

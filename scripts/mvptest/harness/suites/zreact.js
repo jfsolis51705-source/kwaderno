@@ -14,21 +14,23 @@ const { chromium } = require('playwright');
     return (await p.locator('#zChat .zmsg.zfrom').last().innerText()).trim(); };
   const asks = () => p.evaluate(() => [...window.__store.entries()].filter(([k]) => /^reports\//.test(k)).flatMap(([k, v]) => (v.items || []).filter((x) => x.kind === 'ask').map((x) => ({ ...x, path: k }))));
   await openChat();
+  // bad expressions and insults: no reply at all (only the quick topics), never sent anywhere
+  const silent = async (q) => { const n0 = await p.locator('#zChat .zmsg.zfrom').count(); await p.fill('#zIn', q); await p.press('#zIn', 'Enter'); await p.waitForTimeout(2200);
+    return { n: (await p.locator('#zChat .zmsg.zfrom').count()) - n0, chips: await p.locator('#zChat .zchip').count(), typing: await p.locator('#zChat .ztyping').count() }; };
+  for (const q of ['Potek', 'potek!!', 'shit', 'anjir', 'bobo mo', 'putang ina mo']) { const r = await silent(q); T(r.n === 0 && r.chips > 0 && r.typing === 0, `"${q}" → no reply (bad expression), quick topics shown`, JSON.stringify(r)); }
   const cases = [
-    ['Potek', /nangyari|bakit|problema/i, 'Tagalog curse → asks what happened, in Tagalog'],
-    ['potek!!', /nangyari|bakit|problema/i, 'with "!!" too'],
-    ['shit', /what happened|what's wrong|went wrong/i, 'English curse → English'],
-    ['anjir', /ada apa|kenapa|masalah/i, 'Indonesian → Indonesian'],
+    ['hay naku', /nangyari|bakit|problema/i, 'a mild sigh → asks what happened, in Tagalog'],
+    ['aduh', /ada apa|kenapa|masalah/i, 'Indonesian sigh → Indonesian'],
     ['hahaha 😂', /😄|😁/, 'laugh → light reply'],
     ['wkwkwk', /😄|😁/, 'wkwk → light reply'],
     ['sige', /Sige|Ayos/, 'sige → short okay, in Tagalog'],
-    ['bobo mo', /Pasensya|Aray/, 'insult → calm, no offence'],
     ['?', /question|ask/i, 'lone "?" → invites the question'],
     ['Nothing, never mind 😄', /right here|No worries/i, 'the "never mind" chip is understood'],
   ];
   for (const [q, re, m] of cases) { const r = await ask(q); T(re.test(r) && !/KELSON AI|get back to you|I don't know that one/i.test(r), `${q} → ${m}`, r); }
-  let r = await ask('Potek'); r = await ask('sales today');
-  T(!/Which part isn't working/.test(r) && /sales/i.test(r), 'after a curse, the next real question gets a real answer', r);
+  await silent('Potek'); let r = await ask('sales today');
+  T(!/Which part isn't working/.test(r) && /sales/i.test(r), 'after a bad word, the next real question gets a real answer', r);
+  r = await ask('potek ayaw gumana ng scanner'); T(/scanner|camera|lens/i.test(r), 'a real question with a bad word in it still gets its answer', r);
   r = await ask('what is bitcoin');
   T(!/KELSON AI/.test(r) && /don't know that one yet/.test(r), 'unknown question → "I don\'t know that one yet", no AI name', r);
   T((await asks()).length === 0, 'reactions are never sent anywhere');

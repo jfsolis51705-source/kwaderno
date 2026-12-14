@@ -206,7 +206,7 @@ a{color:var(--acc2)}
     } catch (e) { log("err", "Couldn't save the reply: " + e.message); } }
 
   // ---------- store chat questions: Gemma 4 on this computer answers, the answer goes back to the store's chat ----------
-  const ASK_SYS = (lang) => `You are KELSON AI, the helper inside the KELSON store app for small neighbourhood stores (sari-sari stores in the Philippines, warungs in Indonesia). A store owner asked the in-app helper this question and it didn't know the answer. Reply only in ${({ tl: "Tagalog", en: "English", id: "Bahasa Indonesia" })[lang] || "English"}, in at most 3 short sentences, plain text, friendly and practical, like a helpful friend chatting. Be concrete: give the actual steps, documents or names first, not just "ask someone". Never mention KELSON AI, Gemma, Claude or that you are an AI. You have no data about this store: never state its sales, stock, credit or money amounts; say which KELSON screen shows them (Sell, Stock, Credit, Reports, Scan, Bills). For permits, taxes, loans, police, health or legal matters give general guidance and tell them to check with the barangay, municipal office or the proper government office. Do not name any company, brand, app or AI other than KELSON. If the question is not about running a store or using KELSON, say kindly that you help with the store.`;
+  const ASK_SYS = (lang) => `You are KELSON AI, the helper inside the KELSON store app for small neighbourhood stores (sari-sari stores in the Philippines, warungs in Indonesia). A store owner asked the in-app helper this question and it didn't know the answer. Reply only in ${({ tl: "Tagalog", en: "English", id: "Bahasa Indonesia" })[lang] || "English"}, in at most 3 short sentences, plain text, warm and practical, the way a smart friend who runs a store would talk: natural everyday words (natural Taglish is fine for Tagalog, everyday Bahasa for Indonesian), no lists, no textbook tone. Be concrete: give the actual steps, documents or names first, not just "ask someone". Never mention KELSON AI, Gemma, Claude or that you are an AI. You have no data about this store: never state its sales, stock, credit or money amounts; say which KELSON screen shows them (Sell, Stock, Credit, Reports, Scan, Bills). For permits, taxes, loans, police, health or legal matters give general guidance and tell them to check with the barangay, municipal office or the proper government office. Do not name any company, brand, app or AI other than KELSON. If the question is not about running a store or using KELSON, say kindly that you help with the store.`;
   // Gemma 4 can "think" first: the answer is in content; if only reasoning came back, keep its last paragraph
   const gText = (j) => { const m = j?.choices?.[0]?.message || {}; let t = String(m.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
     if (!t && m.reasoning_content) t = String(m.reasoning_content).trim().split(/\n\s*\n/).pop() || "";
@@ -218,21 +218,40 @@ a{color:var(--acc2)}
   async function setAsk(r, patch) { const rows = await call("/rest/v1/kw_docs?select=data&path=eq." + encodeURIComponent(r.path)); const data = rows?.[0]?.data || { items: [] };
     const items = (data.items || []).map((x) => (x.id === r.id ? { ...x, ...patch } : x));
     await call("/rest/v1/kw_docs?path=eq." + encodeURIComponent(r.path), { method: "PATCH", headers: { prefer: "return=minimal" }, body: JSON.stringify({ data: { ...data, items, updatedAt: new Date().toISOString() }, updated_at: new Date().toISOString() }) }).catch((e) => { if (e.status) throw e; }); }
+  // ---------- research (owner's decision 2026-12-15): business / finance / sales / marketing questions only ----------
+  // Only a short search query made from the question goes out (no store, no names, no numbers). Source: Wikipedia (free, no key).
+  const TOPIC_RE = /(negosyo|business|benta|sales?|sell|marketing|market|promo|advertis|social media|customer|suki|presyo|price|pricing|tubo|profit|margin|puhunan|capital|kapital|utang|credit|loan|pautang|interest|tubo|gastos|expense|budget|ipon|savings?|bank|pera|money|finance|financial|accounting|kita|income|revenue|cash|tax|buwis|bir\b|permit|dti\b|supplier|wholesale|inventory|stock|paninda|franchise|competitor|brand|logo|tindahan|store|shop|penjualan|jualan|pemasaran|keuangan|modal|untung|rugi|harga|pelanggan|promosi|pajak|izin usaha|usaha|bisnis|pinjaman|hutang|tabungan|laba|omzet)/i;
+  async function gChat(messages, max_tokens) { const res = await fetch(GEMMA + "/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ messages, temperature: 0.3, max_tokens, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }) });
+    const j = await res.json().catch(() => ({})); if (!res.ok) throw new Error("Gemma 4 didn't answer (" + res.status + ")."); return gText(j); }
+  async function isBizQ(q) { if (TOPIC_RE.test(q)) return true;
+    try { return /^\s*yes/i.test(await gChat([{ role: "user", content: "Is this question about business, finance, money, sales or marketing? Answer only yes or no.\n\n" + q }], 3)); } catch { return false; } }
+  const scrubQ = (q) => String(q || "").replace(/https?:\/\/\S+/g, " ").replace(/\S+@\S+/g, " ").replace(/\d[\d\s-]{5,}\d/g, " ").replace(/\[(name|number)\]/g, " ").replace(/\s+/g, " ").trim();
+  async function wiki(lang, query) {
+    const u = `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&srlimit=2&format=json&origin=*`;
+    const sr = await (await fetch(u)).json(); const ids = (sr?.query?.search || []).map((x) => x.pageid); if (!ids.length) return [];
+    const ex = await (await fetch(`https://${lang}.wikipedia.org/w/api.php?action=query&prop=extracts|info&inprop=url&exintro=1&explaintext=1&pageids=${ids.join("|")}&format=json&origin=*`)).json();
+    return Object.values(ex?.query?.pages || {}).filter((pg) => pg.extract).map((pg) => ({ title: pg.title, url: pg.fullurl || `https://${lang}.wikipedia.org/?curid=${pg.pageid}`, text: String(pg.extract).slice(0, 1200) })); }
+  async function research(q, lang) {
+    let query = scrubQ(await gChat([{ role: "user", content: "Write one short English web search query (max 6 words) to research this store owner's question. Reply with the query only.\n\n" + scrubQ(q) }], 20).catch(() => "")).replace(/["'`]/g, "").slice(0, 80);
+    if (query.length < 3) query = scrubQ(q).slice(0, 80);
+    const tasks = [wiki("en", query)]; if (lang === "id") tasks.push(wiki("id", query)); if (lang === "tl") tasks.push(wiki("tl", query));
+    const got = (await Promise.all(tasks.map((t) => t.catch(() => [])))).flat().slice(0, 3);
+    return { query, sources: got }; }
   // store chat questions are answered by Gemma 4 on this computer only, never by Claude (owner's decision); short and fast
   async function answerAsk(r) {
     if (isBad(r.text)) { await setAsk(r, { status: "closed", closedAt: new Date().toISOString(), why: "bad expression" }); return { a: "(not answered: bad expression)", by: "closed", closed: true }; }
     if (!(await checkGemma(false))) throw new Error("Gemma 4 isn't running on this computer. Start it with the start script (KELSON Super Admin), then the questions are answered here.");
-    const res = await fetch(GEMMA + "/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ messages: [{ role: "system", content: ASK_SYS(r.lang) }, { role: "user", content: String(r.text || "") }], temperature: 0.3, max_tokens: 220, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }) });
-    const j = await res.json().catch(() => ({})); if (!res.ok) throw new Error("Gemma 4 didn't answer (" + res.status + ").");
-    let a = gText(j); const by = "Gemma 4";
+    let found = null; if (await isBizQ(String(r.text || ""))) { try { found = await research(r.text, r.lang); } catch { found = null; } }
+    const src = found?.sources?.length ? "\n\nResearch notes (from the internet; use them only if they help, in your own words, never copy, never mention them):\n" + found.sources.map((x, i) => `[${i + 1}] ${x.title}: ${x.text}`).join("\n") : "";
+    let a = await gChat([{ role: "system", content: ASK_SYS(r.lang) + src }, { role: "user", content: String(r.text || "") }], 220); const by = found?.sources?.length ? "Gemma 4 + research" : "Gemma 4";
     a = a.replace(/\s+\n/g, "\n").slice(0, 900); if (a.length < 3) throw new Error("empty answer");
-    await setAsk(r, { status: "answered", reply: a, by, answeredAt: new Date().toISOString() });
-    return { a, by }; }
+    await setAsk(r, { status: "answered", reply: a, by, answeredAt: new Date().toISOString(), ...(found ? { research: { query: found.query, sources: found.sources.map((x) => ({ title: x.title, url: x.url })) } } : {}) });
+    return { a, by, found }; }
   let askBusy = false;
   async function answerOpen(quiet) { if (askBusy) return; askBusy = true;
     try { const open = st.asks.filter((r) => r.status === "open").slice(0, 5); if (!open.length) { if (!quiet) log("sys", "No chat questions waiting."); return; }
-      let ok = 0; for (const r of open) { try { const x = await answerAsk(r); ok++; log("ai", `Q: ${r.text}\nA: ${x.a}`, x.by + " ›"); } catch (e) { log("err", "Couldn't answer a chat question: " + e.message); break; } }
+      let ok = 0; for (const r of open) { try { const x = await answerAsk(r); ok++; log("ai", `Q: ${r.text}\nA: ${x.a}` + (x.found?.sources?.length ? `\nResearched "${x.found.query}": ` + x.found.sources.map((s) => s.title + " (" + s.url + ")").join(" · ") : x.found ? `\nResearched "${x.found.query}": nothing useful found` : ""), x.by + " ›"); } catch (e) { log("err", "Couldn't answer a chat question: " + e.message); break; } }
       if (ok) { log("sys", `${ok} chat question(s) handled with Gemma 4. The stores see the answer in their chat within 15 seconds while the chat is open.`); await loadAll(); } }
     finally { askBusy = false; } }
   $("#askAuto").checked = ls.get("kw-admin-autoask") !== false;

@@ -73,7 +73,8 @@
   AI, and the terminal answers with Gemma 4 on the Super Admin's computer (desktop kit: llama.cpp b12826 + the same
   pinned Gemma 4 E2B file, SHA-256 checked, listening on 127.0.0.1 only). The terminal and the switch are owner-only, so
   they may name Claude and Gemma 4; store-facing text still says KELSON AI. Tests: `admin-terminal/terminaltest.js`, `admin-terminal/signintest.js` (Google, email link, reset).
-- **KELSON AI keeps learning (owner's decision, 2026-12-13):** no retraining and no web browsing. With each read, KELSON AI on the
+- **KELSON AI keeps learning (owner's decision, 2026-12-13):** no retraining and no web browsing on phones (the one exception is
+  the Super Admin terminal's research, below). With each read, KELSON AI on the
   phone is handed (a) KELSON's learning pack, `data/learnpack/pack.json` (public facts only: billers, receipt shorthand,
   reading tips), published by `scripts/learnpack/publish.py <gh-pages>` to `/learn/pack.json` and fetched at most once a day
   with a plain GET that sends nothing about the store, checked as data only, kept on the phone (works offline); Settings
@@ -137,7 +138,11 @@
 - **Chat "Babalikan kita" (owner's decision, 2026-12-14):** when the chat helper isn't sure, a signed-in phone (after a one-time yes;
   Settings switch `kw-zask`) sends only the question (names, numbers, links taken out; no store data) into the owner's `reports/<uid>` doc
   as `kind:"ask"` and says it will get back to them. The Super Admin terminal answers open questions with Gemma 4 on the Super Admin's
-  computer only (thinking off, short answers, checked every 15 s; **never Claude**, even with the Claude AI switch on; owner's decision 2026-12-15) and the phone shows the answer in the helper's own voice (no AI name in the chat), keeping it
+  computer only (thinking off, short answers, checked every 15 s; **never Claude**, even with the Claude AI switch on; owner's decision 2026-12-15). **Internet research (owner's decision 2026-12-15):** for business, finance, sales and marketing questions only (`TOPIC_RE`, else Gemma's
+  yes/no), the terminal makes one short search query from the question (names, numbers, links taken out; nothing about the store) and
+  reads Wikipedia (free, no key; en + tl/id) as research notes; Gemma 4 answers in its own warm, natural words (`by: "Gemma 4 + research"`,
+  sources kept in the item for the Super Admin, not shown in the store's chat). Gemma isn't retrained; "more human" comes from the
+  prompt and the notes. Phones never browse. Other questions are answered without the internet and the phone shows the answer in the helper's own voice (no AI name in the chat), keeping it
   (`kw-zlearned`) to answer the same question offline. Permit questions get the built-in steps plus extras by business type
   (`bizPermitExtra`: barber/salon, eatery, store). The desktop start scripts pick the strongest Gemma 4 the computer's memory allows
   (26B-A4B / E4B / E2B, pinned and SHA-256 checked). Tests: `zask.js`, `admin-terminal/asktest.js`.

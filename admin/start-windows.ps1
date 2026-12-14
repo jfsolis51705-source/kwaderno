@@ -3,7 +3,7 @@
 # with SHA-256. Then it starts Gemma 4 on this computer only (127.0.0.1:8080) and opens the terminal in your browser.
 # Nothing you ask Gemma 4 leaves this computer. Close this window to stop it.
 $ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"
-Write-Host "KELSON Super Admin kit 1.1.5" -ForegroundColor Cyan
+Write-Host "KELSON Super Admin kit 1.1.6" -ForegroundColor Cyan
 Write-Host "Starting... (checking for updates)"
 # keep this script up to date: take the newest copy from KELSON's site (same place as the installer), then run that one
 if ($env:KELSON_UPDATED -ne "1") {
@@ -24,6 +24,10 @@ $MMFile = "mmproj-gemma-4-E2B-it-Q8_0.gguf"
 $MMSha = "042cc2561806cd3b5cb5efb25cab76911e3100c43cc09d854904f921924b1429"
 $MMSize = 557368096
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
+# the terminal page too (it is served from this folder)
+try { $tp = Join-Path $env:TEMP "kelson-index-latest.html"
+  Invoke-WebRequest -Uri "https://jfsolis51705-source.github.io/kwaderno/admin/index.html" -OutFile $tp -UseBasicParsing -TimeoutSec 15
+  if ((Get-Item $tp).Length -gt 20000 -and [IO.File]::ReadAllText($tp) -match "KELSON Super Admin terminal") { Copy-Item $tp (Join-Path $Here "index.html") -Force } } catch { }
 # one copy at a time: a second window only points to the first one (or to the terminal if Gemma 4 already runs)
 try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:8080/v1/models" -UseBasicParsing -TimeoutSec 3
   if ($r.StatusCode -eq 200) { Write-Host "Gemma 4 is already running. Opening the terminal..." -ForegroundColor Green; Start-Process "http://127.0.0.1:8080/"; return } } catch { }

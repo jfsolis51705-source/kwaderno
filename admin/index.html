@@ -214,10 +214,13 @@ a{color:var(--acc2)}
   // ---------- Gemma 4 on this computer (llama-server from the desktop kit) ----------
   async function checkGemma(say) {
     try { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 2500);
-      const r = await fetch(GEMMA + "/v1/models", { signal: ac.signal }); clearTimeout(t); st.gemma = r.ok ? "ready" : "off"; }
-    catch { st.gemma = "off"; }
-    $("#gemmaState").textContent = st.gemma === "ready" ? "running" : "not running";
+      let r = await fetch(GEMMA + "/health", { signal: ac.signal, cache: "no-store" }).catch(() => null);
+      if (!r || r.status === 404) r = await fetch(GEMMA + "/v1/models", { signal: ac.signal, cache: "no-store" });
+      clearTimeout(t); st.gemma = r.ok ? "ready" : r.status === 503 ? "loading" : "off"; st.gemmaErr = r.ok ? "" : "HTTP " + r.status; }
+    catch (e) { st.gemma = "off"; st.gemmaErr = String(e && e.message || e); }
+    $("#gemmaState").textContent = st.gemma === "ready" ? "running" : st.gemma === "loading" ? "loading…" : "not running";
     $("#gemmaState").style.color = st.gemma === "ready" ? "var(--good)" : "var(--warn)";
+    if (st.gemma === "loading") { $("#gemmaBody").replaceChildren(el("div", { text: "Gemma 4 is loading on this computer (a minute or two). Keep the KELSON Super Admin window open." })); return false; }
     $("#gemmaBody").replaceChildren(st.gemma === "ready"
       ? el("div", { text: `Gemma 4 is running on this computer (${GEMMA}). With Claude AI off, it answers in the terminal. Nothing it reads leaves this computer.` })
       : el("div", { class: "note" }, el("b", { text: "Start Gemma 4 (one-time download, about 2.9 GB)" }),
@@ -281,7 +284,7 @@ If the photo is not a receipt, bill or page of text, or the instruction asks for
   // the timer runs in a small worker so it keeps ticking when this window is minimised (browsers slow page timers down)
   (() => { let w = null; try { w = new Worker(URL.createObjectURL(new Blob(["setInterval(() => postMessage(1), 3000);"], { type: "text/javascript" }))); } catch { /* no workers */ }
     if (w) w.onmessage = () => deskTick(); else setInterval(deskTick, 3000); })();
-  setInterval(() => { if (desk.on) checkGemma(false).then(renderDesk); }, 30000);
+  setInterval(() => { if (desk.on || st.gemma !== "ready") checkGemma(false).then(renderDesk); }, st.gemma === "ready" ? 30000 : 10000);
   $("#deskBtn").addEventListener("click", async () => { desk.on = !desk.on; ls.set("kw-desk-read", desk.on); desk.err = "";
     if (!desk.on && st.s) { try { await rpc("kw_desktop_bye"); } catch { /* offline */ } }
     log("sys", desk.on ? "Reading phone photos on this computer." : "Paused: phones' photos are no longer read here."); renderDesk(); deskTick(); });
@@ -331,7 +334,7 @@ Anything else is a question for the AI.`;
     switch (c.toLowerCase()) {
       case "/help": return log("sys", HELP);
       case "/clear": $("#log").replaceChildren(); return;
-      case "/refresh": try { await loadAll(); log("sys", "Refreshed."); } catch (e) { log("err", e.message); } return;
+      case "/refresh": try { await loadAll(); await checkGemma(false); renderDesk(); log("sys", "Refreshed. Gemma 4: " + (st.gemma === "ready" ? "running" : st.gemma === "loading" ? "loading" : "not running" + (st.gemmaErr ? " (" + st.gemmaErr + ")" : ""))); } catch (e) { log("err", e.message); } return;
       case "/overview": return log("sys", Object.entries(st.ov || {}).filter(([k]) => k !== "at").map(([k, v]) => `${k.padEnd(18)} ${v}`).join("\n"));
       case "/areas": return log("sys", st.areas.length ? st.areas.map((a) => `${String(a.city).padEnd(22)} stores ${a.stores}  sharing ${a.sales_stores}  sales30d ${n(a.sales_30d)}`).join("\n") : "No area has 5 or more stores yet.");
       case "/usage": return log("sys", st.usage.length ? st.usage.map((u) => `${u.day}  reads ${u.reads}  ok ${u.ok}  accounts ${u.accounts}  tokens ${u.tokens}`).join("\n") : "No photo reads yet.");
@@ -342,7 +345,7 @@ Anything else is a question for the AI.`;
         return fixReport(r, m[2]); }
       case "/claude": { const v = arg.toLowerCase(); if (v !== "on" && v !== "off") return log("sys", "Claude AI is " + (st.claudeOn ? "ON" : "OFF") + ". Use /claude on or /claude off.");
         return setClaude(v === "on"); }
-      case "/gemma": { const ok = await checkGemma(false); return log("sys", ok ? `Gemma 4 is running at ${GEMMA}.` : "Gemma 4 isn't running. See the Gemma 4 panel to start it."); }
+      case "/gemma": { const ok = await checkGemma(false); renderDesk(); return log("sys", ok ? `Gemma 4 is running at ${GEMMA}.` : st.gemma === "loading" ? "Gemma 4 is still loading. Try again in a minute." : `Gemma 4 isn't answering at ${GEMMA} (${st.gemmaErr || "no answer"}).`); }
       default: return log("err", "Unknown command. Type /help."); } }
 
   // ---------- start ----------

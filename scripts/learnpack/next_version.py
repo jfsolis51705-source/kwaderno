@@ -46,6 +46,14 @@ def main(path):
         if not (re.fullmatch(r"[a-z]{3,30}", f) and re.fullmatch(r"[a-z]{3,30}", t)) or f == t: refused.append(f"fix {f[:30]!r}"); continue
         if f in seen: continue
         fx.append([f, t]); seen.add(f); add["fixes"] += 1
+    cf = hand.setdefault("confuse", []); idx = {(c[0], c[1]): c for c in cf}; add["letters"] = 0
+    for c in ((net.get("hand") or {}).get("confuse") or [])[:40]:  # one letter each, answered by owners and confirmed by the total
+        if not isinstance(c, list) or len(c) < 2: continue
+        a, b, n = str(c[0]), str(c[1]), max(1, int(c[2]) if len(c) > 2 and str(c[2]).isdigit() else 1)
+        if len(a) != 1 or len(b) != 1 or a == b or unsafe(a + b) or not (a + b).strip(): refused.append(f"letter {a!r}"); continue
+        if (a, b) in idx: idx[(a, b)][2] = max(int(idx[(a, b)][2]), n); continue
+        cf.append([a, b, n]); idx[(a, b)] = cf[-1]; add["letters"] += 1
+    cf.sort(key=lambda c: -int(c[2])); del cf[40:]
     if len(p["billers"]) > 300 or len(p["words"]) > 600 or len(fx) > 400:
         print(json.dumps({"status": "refused", "v": cur, "note": "pack would be over its size limits"})); return 2
     if not any(add.values()):

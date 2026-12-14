@@ -53,7 +53,9 @@ const ROOT = process.env.ROOT || path.join(__dirname, '../../../..');
   // Bills Scan: the check dialog has the bar; changed fields are recorded on save, never the account number
   await p.evaluate(() => window.kwLearn.fb().bill({ name: 'Meralko', amount: 1500, due: '2026-12-20', account: '0410000000', category: 'power', by: 'phoneai', note: 'Read by KELSON AI on this phone (offline).' }));
   await p.waitForSelector('#bVerdict'); T(await p.isVisible('#bVerdict .vWrong'), 'Bills Scan check shows ✅ / ❌ / ✏️');
-  await p.click('#bVerdict .vWrong'); await p.fill('#bName', 'Meralco'); await p.fill('#bAmt', '1520'); await p.locator('dialog button.primary.big').click(); await p.waitForTimeout(600);
+  await p.click('#bVerdict .vWrong'); await p.waitForSelector('#askBack', { timeout: 15000 }).catch(() => {});
+  T(await p.isVisible('#askBox'), '❌ Wrong on a bill opens the letter questions (no photo here: it says so, with Back)'); await p.click('#askBack'); await p.waitForSelector('#bName');
+  await p.fill('#bName', 'Meralco'); await p.fill('#bAmt', '1520'); await p.locator('dialog button.primary.big').click(); await p.waitForTimeout(600);
   const bl = (await p.evaluate(() => window.kwLearn.fb())).list.filter((e) => e.kind === 'bill').pop();
   T(bl && bl.v === 'wrong' && bl.by === 'phoneai' && bl.fields.includes('name') && bl.fields.includes('amount') && !JSON.stringify(bl).includes('0410000000'), 'Wrong: the fixed fields are recorded, never the account number', JSON.stringify(bl));
   T(/Fields you often got wrong here/.test(await p.evaluate(() => window.kwLearn.hints('bill'))), 'KELSON AI is told which bill fields it got wrong');

@@ -103,6 +103,13 @@
   number) and word fixes. KELSON AI is handed its own past mistakes with every read (`fbHints` in `learnHints`). With "Help KELSON
   learn", only the counts go up (`learned.scan`); the Super Admin sees them in "Next version (Claude)" → Scanner checks, and the
   daily Claude build reports them. Tests: `handwrite.js`, `learnloop.js`.
+- **❌ Wrong → "What is this letter?" (owner's request, 2026-12-14):** Wrong opens `askLetters`: the phone's basic reader finds the
+  letters it was least sure of (up to 5), shows each one cut from the photo with its word (made on the phone, never uploaded), and the
+  owner answers or taps "Can't tell". KELSON reads again with the answers: a receipt is checked against its total (within ₱1), a
+  bill or a text asks "Is it right now?". Answers are kept on the phone (`kw-glyphs`) and given to KELSON AI with every read; a letter
+  is *confirmed* only when the total matches or the owner says yes, and only confirmed single letters are shared (`learned.glyph`,
+  with "Help KELSON learn"). The Super Admin approves them ("Letter … is really …") into `network/learned.hand.confuse`, which every
+  phone's KELSON AI reads; the daily Claude build merges them into the pack (`next_version.py`). Test: `askletters.js`.
 - **Nothing is saved without the person's check.** Receipt lines go to stock-in to check, a bill goes to the bill form,
   Text Scan only shows text to copy.
 - Change a matching threshold only with a before/after test run, and report the numbers.

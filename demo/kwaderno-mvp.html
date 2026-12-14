@@ -3599,7 +3599,7 @@ Return JSON: {"text": string}`;
     else kids.push(h("div", { text: L("Hindi magamit ang KELSON AI dito. Buksan ang KELSON sa browser, o gamitin ang KELSON phone app.", "KELSON AI can't be used here. Open KELSON in a browser, or use the KELSON phone app.") }));
     return h("div", { class: "banner small grid", id: "tsAiSetup" }, ...kids); }
   async function readFullPage(file, opt = {}) {
-    if (!file) return;
+    if (!file) return; lastScanFile.text = file;
     Object.assign(ts, { stage: "fullreading", full: "", fullRaw: "", fixes: [], fullBy: "", fbV: "", err: "", errDetail: "", aiFail: "", waiting: false, t0: Date.now() });
     try { const small = document.createElement("canvas"), bmp = await createImageBitmap(file), k = Math.min(1, 1100 / Math.max(bmp.width, bmp.height));
       small.width = Math.round(bmp.width * k); small.height = Math.round(bmp.height * k); small.getContext("2d").drawImage(bmp, 0, 0, small.width, small.height); ts.preview = small.toDataURL("image/jpeg", 0.8); } catch { ts.preview = ""; }
@@ -3713,7 +3713,7 @@ Return JSON: {"text": string}`;
   const SCANFB = "kw-scanfb", FB_KINDS = ["receipt", "bill", "text"], FB_BY = ["phoneai", "ai", "phone"];
   const scanFb = () => { try { const a = JSON.parse(localStorage.getItem(SCANFB) || "[]"); return Array.isArray(a) ? a.filter((e) => e && FB_KINDS.includes(e.kind)) : []; } catch { return []; } };
   function scanFbAdd(e) {
-    const x = { kind: e.kind, by: FB_BY.includes(e.by) ? e.by : "phone", v: ["ok", "wrong", "edit"].includes(e.v) ? e.v : "edit", at: Date.now(),
+    const x = { kind: e.kind, by: FB_BY.includes(e.by) ? e.by : "phone", v: ["ok", "wrong", "edit", "fix"].includes(e.v) ? e.v : "edit", at: Date.now(), // fix: word fixes from the letter questions, not a verdict
       fields: (e.fields || []).filter((f) => ["name", "amount", "due", "account", "category", "lines"].includes(f)).slice(0, 6),
       fixes: (e.fixes || []).slice(0, 20).map(([a, b]) => [String(a).slice(0, 40), String(b).slice(0, 40)]) };
     try { localStorage.setItem(SCANFB, JSON.stringify([...scanFb(), x].slice(-150))); } catch { /* full: skip */ }
@@ -3721,19 +3721,20 @@ Return JSON: {"text": string}`;
   }
   /** counts per scanner and reader: { receipt: { phoneai: {ok, wrong, edit}, … }, … }, plus which bill fields were fixed */
   function scanFbCounts(list = scanFb()) {
-    const out = {}; for (const e of list) { const k = (out[e.kind] ??= {}), b = (k[e.by] ??= { ok: 0, wrong: 0, edit: 0 }); b[e.v]++;
+    const out = {}; for (const e of list) { if (e.v === "fix") continue; const k = (out[e.kind] ??= {}), b = (k[e.by] ??= { ok: 0, wrong: 0, edit: 0 }); b[e.v]++;
       if (e.kind === "bill") for (const f of e.fields || []) if (f !== "account") { k.fields ??= {}; k.fields[f] = (k.fields[f] || 0) + 1; } }
     return out;
   }
   /** what KELSON AI on the phone is told about its own past mistakes on this phone (never leaves the phone) */
   function fbHints(kind) {
     const mine = scanFb().filter((e) => e.kind === kind).slice(-60); if (!mine.length) return "";
-    const c = mine.reduce((a, e) => (a[e.v]++, a), { ok: 0, wrong: 0, edit: 0 }), out = [`On this phone your last ${mine.length} ${kind} read(s) were checked: ${c.ok} correct, ${c.wrong} wrong, ${c.edit} edited.`];
+    const c = mine.reduce((a, e) => (e.v in a && a[e.v]++, a), { ok: 0, wrong: 0, edit: 0 }), out = [`On this phone your last ${mine.length} ${kind} read(s) were checked: ${c.ok} correct, ${c.wrong} wrong, ${c.edit} edited.`];
     const fx = [...new Map(mine.flatMap((e) => e.fixes || []).map(([a, b]) => [a, b])).entries()].slice(-25);
     if (fx.length) out.push("The owner corrected these, so read them this way: " + fx.map(([a, b]) => `"${a}" → "${b}"`).join("; ") + ".");
     const f = {}; for (const e of mine) for (const x of e.fields || []) f[x] = (f[x] || 0) + 1;
     const top = Object.entries(f).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k} (${n}×)`);
     if (top.length) out.push("Fields you often got wrong here, look twice: " + top.join(", ") + ".");
+    const gl = glyphList(false).slice(0, 12); if (gl.length) out.push("Letters misread on this phone (the owner answered): " + gl.map(([a, b, n]) => `"${a}" was really "${b}" (${n}×)`).join("; ") + ".");
     return " " + out.join(" ");
   }
   function verdictBar(kind, by, o = {}) { // o: { id, onOk(), onWrong(), onEdit(), defer: wrong/edit are recorded when the fix is saved }
@@ -3749,6 +3750,92 @@ Return JSON: {"text": string}`;
       h("button", { class: "btn sm vWrong", onclick: () => pick("wrong") }, L3("❌ Mali", "❌ Wrong", "❌ Salah")),
       h("button", { class: "btn sm vEdit", onclick: () => pick("edit") }, L3("✏️ I-edit", "✏️ Edit", "✏️ Ubah")), msg);
     return box;
+  }
+  // ❌ Wrong → KELSON shows the letters it was least sure of ("What is this letter?"), reads again with the answers, and checks the total.
+  // The photo and its crops stay on the phone. Only letter pairs (e.g. "5" was really "S") are learned, and they are shared with the
+  // Super Admin (with "Help KELSON learn") only after the re-read checks out: the receipt total matches, or the owner says it is right now.
+  const lastScanFile = {}, GLYPHS = "kw-glyphs";
+  const glyphs = () => { try { const o = JSON.parse(localStorage.getItem(GLYPHS) || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; } };
+  function glyphAdd(pairs, sure) { // pairs: [[read, right]], one character each
+    const g = glyphs(); for (const [a, b] of pairs) { if ([...a].length !== 1 || [...b].length !== 1 || a === b) continue; const k = a + "|" + b, x = (g[k] ??= { n: 0, sure: 0 }); if (sure) x.sure++; else x.n++; }
+    try { localStorage.setItem(GLYPHS, JSON.stringify(g)); } catch { /* full */ } try { queueSummary(); } catch { /* not signed in */ }
+  }
+  const glyphList = (sureOnly) => Object.entries(glyphs()).map(([k, x]) => [...k.split("|"), sureOnly ? x.sure : x.n]).filter((x) => x[2] > 0).sort((a, b) => b[2] - a[2]);
+  const fixToken = (line, map) => String(line).split(/(\s+)/).map((t) => map.get(t) ?? t).join("");
+  async function letterQuestions(file, max = 5) {
+    const w = await loadOcr(), cv = await prepImage(file, false);
+    const { data } = await withTimeout(w.recognize(cv, {}, { text: true, blocks: true }), window.__OCR_TIMEOUT || 60000);
+    const lines = (data.blocks || []).flatMap((b) => (b.paragraphs || []).flatMap((pg) => pg.lines || []));
+    const lim = window.__ASK_CONF ?? 75, qs = [];
+    for (const wd of lines.flatMap((l) => l.words || [])) {
+      if (!/[A-Za-z0-9]/.test(wd.text) || wd.confidence >= lim) continue;
+      const syms = (wd.symbols || []).map((sy, i) => ({ ...sy, i })).filter((sy) => /[A-Za-z0-9]/.test(sy.text));
+      const sy = syms.sort((a, b) => a.confidence - b.confidence)[0]; if (!sy) continue;
+      qs.push({ word: wd.text, wbox: wd.bbox, sym: sy.text, sbox: sy.bbox, i: [...wd.text].length === (wd.symbols || []).length ? sy.i : -1, conf: Math.min(wd.confidence, sy.confidence) });
+    }
+    return { cv, lines: lines.map((l) => l.text.replace(/\n$/, "")), qs: qs.sort((a, b) => a.conf - b.conf).slice(0, max) };
+  }
+  const cropUrl = (cv, b, pad, h) => { const x0 = Math.max(0, b.x0 - pad), y0 = Math.max(0, b.y0 - pad), w = Math.min(cv.width - x0, b.x1 - b.x0 + 2 * pad), hh = Math.min(cv.height - y0, b.y1 - b.y0 + 2 * pad);
+    const c = document.createElement("canvas"), k = h / Math.max(1, hh); c.width = Math.max(1, Math.round(w * k)); c.height = h; const x = c.getContext("2d"); x.imageSmoothingEnabled = false; x.drawImage(cv, x0, y0, w, hh, 0, 0, c.width, c.height); return c.toDataURL("image/png"); };
+  const rcTotalIn = (lines) => { for (const l of [...lines].reverse()) { const m = /\b(?:grand\s*)?total\b|kabuuan|jumlah/i.test(l) && String(l).replace(/,/g, "").match(/(\d+\.\d{2})\s*$/); if (m) return Math.round(Number(m[1]) * 100); } return 0; };
+  async function askLetters(kind, back) { // back: reopen what the questions replaced (the bill check)
+    const file = lastScanFile[kind], box = h("div", { class: "grid", id: "askBox" });
+    const backBtn = () => back ? h("button", { class: "btn", id: "askBack", onclick: () => back() }, L3("Bumalik", "Back", "Kembali")) : null;
+    openDialog(L3("Tulungan ang KELSON magbasa", "Help KELSON read", "Bantu KELSON membaca"), box);
+    if (!file) { box.append(h("p", { id: "askNone", text: L3("Walang litrato. Itama na lang ang basa.", "No photo here. Fix the read instead.", "Tidak ada foto. Perbaiki bacaan saja.") }), backBtn() || ""); return; }
+    box.append(h("p", { class: "muted", text: L3("Hinahanap ang mga letrang hindi sigurado ang KELSON…", "Finding the letters KELSON was unsure of…", "Mencari huruf yang KELSON ragu…") }));
+    let Q; try { Q = await letterQuestions(file); } catch { box.replaceChildren(h("p", { id: "askNone", text: L3("Hindi mabasa ngayon. Itama ang basa.", "Can't read it right now. Fix the read instead.", "Tidak bisa sekarang. Perbaiki bacaan.") }), backBtn() || ""); return; }
+    if (!Q.qs.length) { box.replaceChildren(h("p", { id: "askNone", text: L3("Sigurado ang KELSON sa bawat letra. Itama ang mali — matututo ito sa ayos mo.", "KELSON was sure of every letter. Fix what is wrong — it learns from your fix.", "KELSON yakin pada setiap huruf. Perbaiki yang salah — ia belajar dari perbaikan Anda.") }), backBtn() || ""); return; }
+    const ans = []; let n = 0;
+    const reread = () => {
+      const map = new Map(), pairs = [];
+      for (const a of ans) { const ch = [...a.word]; let fixed;
+        if (a.i >= 0) { ch[a.i] = a.ans; fixed = ch.join(""); } else fixed = a.word.replace(a.sym, a.ans);
+        if (fixed !== a.word) map.set(a.word, fixed); if ([...a.ans].length === 1 && a.ans !== a.sym) pairs.push([a.sym, a.ans]); }
+      const lines = Q.lines.map((l) => fixToken(l, map)), fixes = [...map.entries()];
+      glyphAdd(pairs, false); // what the owner answered, kept on this phone
+      let confirmed = false;
+      const done = (ok) => { if (ok && !confirmed) { confirmed = true; glyphAdd(pairs, true); }
+        if (ok) scanFbAdd({ kind, by: "phone", v: "fix", fixes: fixes.filter(([, b]) => /^\p{L}+$/u.test(b)) });
+        if (!ok && back) { back(); return; } try { dlg.close(); } catch { /* closed */ } toast(ok ? L3("Salamat! Natuto ang KELSON.", "Thanks! KELSON learned it.", "Terima kasih! KELSON belajar.") : L3("Itama ang basa.", "Fix the read.", "Perbaiki bacaan.")); render(); };
+      const head = h("div", { id: "askResult", style: "font-weight:700", text: L3(`Binasa ulit gamit ang ${ans.length} sagot mo.`, `Read again with your ${ans.length} answer(s).`, `Dibaca ulang dengan ${ans.length} jawaban Anda.`) });
+      if (kind === "receipt") {
+        const r = parseReceipt(lines), sum = r.items.reduce((a, i) => a + Math.round((i.total != null ? i.total : (i.qty || 1) * (i.unitCost || 0)) * 100), 0), tot = si.rTotal || rcTotalIn(lines), ok = !!tot && Math.abs(sum - tot) <= 100;
+        if (ok) { confirmed = true; glyphAdd(pairs, true); } // the total checks out: the answers are confirmed
+        box.replaceChildren(head, h("div", { id: "askTotal", text: `${r.items.length} ${L3("linya", "line(s)", "baris")} · ${L3("kabuuan ng linya", "lines add up to", "jumlah baris")} ${peso(sum)} · ${L3("total sa resibo", "receipt total", "total struk")} ${tot ? peso(tot) : "—"} ${ok ? "✓ " + L3("tugma", "matches", "cocok") : "⚠ " + L3("hindi tugma", "doesn't match", "tidak cocok")}` }),
+          ok ? h("div", { class: "toolbar", style: "gap:6px" }, h("button", { class: "btn primary", id: "askUse", onclick: () => { stockLines.length = 0; si.unmatched = []; fillOffline(r); si.note = L3("Binasa ulit gamit ang mga sagot mo; tugma ang total. Suriin bago kumpirmahin.", "Read again with your answers; the total matches. Check before confirming.", "Dibaca ulang dengan jawaban Anda; total cocok. Periksa sebelum konfirmasi."); done(true); } }, L3("Gamitin ang bagong basa", "Use the new read", "Pakai bacaan baru")),
+            h("button", { class: "btn", id: "askKeep", onclick: () => done(true) }, L3("Panatilihin ang sa akin", "Keep mine", "Tetap punya saya")))
+            : h("button", { class: "btn", id: "askKeep", onclick: () => done(false) }, L3("Itatama ko", "I'll fix it", "Saya perbaiki")));
+      } else if (kind === "bill") {
+        const b = tidyBill(billFromText(lines.join("\n")), lines.join("\n")), amt = Number(b.amount) > 0 ? Number(b.amount) : 0;
+        box.replaceChildren(head, h("div", { id: "askTotal", text: `${b.biller || "—"} · ${amt ? peso(Math.round(amt * 100)) : "—"} · ${b.due || "—"}` }),
+          h("div", { style: "font-weight:600", text: L3("Tama na ba ang halaga sa bill?", "Is the amount on the bill right now?", "Apakah jumlah tagihan sudah benar?") }),
+          h("div", { class: "toolbar", style: "gap:6px" }, h("button", { class: "btn primary", id: "askYes", disabled: !amt, onclick: () => { done(true); billDialog({ name: b.biller || "", amount: amt, due: b.due, account: b.account, category: b.category || "power", by: "phone", note: L3("Binasa ulit gamit ang mga sagot mo. Suriin bago i-save.", "Read again with your answers. Check it before saving.", "Dibaca ulang dengan jawaban Anda. Periksa sebelum menyimpan.") }); } }, L3("Oo, tama", "Yes, it's right", "Ya, benar")),
+            h("button", { class: "btn", id: "askNo", onclick: () => done(false) }, L3("Hindi pa", "Not yet", "Belum"))));
+      } else {
+        const fixedTs = ts.full ? fixToken(ts.full, map) : "", text = fixedTs && fixedTs !== ts.full ? fixedTs : lines.join("\n"); // the answers fit the read, or the photo's own words read again
+        box.replaceChildren(head, h("pre", { id: "askTotal", style: "white-space:pre-wrap;max-height:40vh;overflow:auto", text }),
+          h("div", { style: "font-weight:600", text: L3("Tama na ba?", "Is it right now?", "Sudah benar?") }),
+          h("div", { class: "toolbar", style: "gap:6px" }, h("button", { class: "btn primary", id: "askYes", onclick: () => { ts.full = text; done(true); } }, L3("Oo, tama", "Yes, it's right", "Ya, benar")),
+            h("button", { class: "btn", id: "askNo", onclick: () => { ts.full = text; done(false); } }, L3("Hindi pa", "Not yet", "Belum"))));
+      }
+    };
+    const step = () => {
+      if (n >= Q.qs.length) return reread();
+      const q = Q.qs[n], inp = h("input", { type: "text", id: "askInput", maxlength: 2, autocomplete: "off", autocapitalize: "off", style: "font-size:28px;width:4em;text-align:center", placeholder: q.sym });
+      const next = (skip) => { const v = inp.value.trim(); if (!skip && v) ans.push({ ...q, ans: v }); n++; step(); };
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter") next(false); });
+      box.replaceChildren(h("div", { class: "muted small", text: `${n + 1} / ${Q.qs.length}` }),
+        h("div", { style: "font-weight:700;font-size:18px", text: L3("Anong letra o numero ito?", "What is this letter?", "Huruf apa ini?") }),
+        h("img", { id: "askLetter", src: cropUrl(Q.cv, q.sbox, 4, 96), alt: L3("Isang letra mula sa litrato", "One letter from the photo", "Satu huruf dari foto"), style: "max-width:100%;border:2px solid var(--accent);border-radius:8px;background:#fff;justify-self:start" }),
+        h("div", { class: "small muted", text: L3("Sa salitang ito:", "In this word:", "Dalam kata ini:") }),
+        h("img", { src: cropUrl(Q.cv, q.wbox, 6, 48), alt: "", style: "max-width:100%;border-radius:6px;background:#fff;justify-self:start" }),
+        h("div", { class: "small", text: L3(`Basa ng KELSON: "${q.sym}" sa "${q.word}"`, `KELSON read: "${q.sym}" in "${q.word}"`, `Bacaan KELSON: "${q.sym}" dalam "${q.word}"`) }),
+        inp, h("div", { class: "toolbar", style: "gap:6px" }, h("button", { class: "btn primary", id: "askNext", onclick: () => next(false) }, L3("Susunod", "Next", "Lanjut")),
+          h("button", { class: "btn", id: "askSkip", onclick: () => next(true) }, L3("Hindi ko alam", "Can't tell", "Tidak tahu"))));
+      setTimeout(() => inp.focus(), 50);
+    };
+    step();
   }
   // word fixes between what was read and what the person kept (letters only: never numbers)
   const textFixes = (raw, fin) => [...handWordPairs([{ raw: String(raw || ""), final: String(fin || "") }])];
@@ -3813,7 +3900,7 @@ Return JSON: {"text": string}`;
           h("summary", { text: L(`Inayos ng KELSON ang ${ts.fixes.length} salita na madalas mamali sa sulat-kamay. Suriin sa litrato.`, `KELSON fixed ${ts.fixes.length} word${ts.fixes.length > 1 ? "s" : ""} that handwriting often gets wrong. Check them against the photo.`) }),
           h("div", { id: "tsFixList", text: ts.fixes.slice(0, 40).map(([a, b]) => `${a} → ${b}`).join(" · ") }),
           h("button", { class: "btn sm", id: "tsFixUndo", style: "margin-top:6px", onclick: () => { Object.assign(ts, { full: ts.fullRaw, fixes: [] }); render(); } }, L("Ibalik ang orihinal na basa", "Undo: show what the phone read"))) : null,
-        ts.full ? verdictBar("text", ts.fullBy, { id: "tsVerdict", defer: true, onOk: () => { ts.fbV = "ok"; }, onWrong: () => { ts.fbV = "wrong"; document.getElementById("tsFull")?.focus(); }, onEdit: () => { ts.fbV = "edit"; document.getElementById("tsFull")?.focus(); } }) : null,
+        ts.full ? verdictBar("text", ts.fullBy, { id: "tsVerdict", defer: true, onOk: () => { ts.fbV = "ok"; }, onWrong: () => { ts.fbV = "wrong"; askLetters("text"); }, onEdit: () => { ts.fbV = "edit"; document.getElementById("tsFull")?.focus(); } }) : null,
         (() => { const t = h("textarea", { id: "tsFull", rows: 14, "aria-label": L("Teksto ng pahina", "Page text"), style: "width:100%;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:10px;border-radius:10px", oninput: (e) => { ts.full = e.target.value; } }); t.value = ts.full || ""; return t; })(),
         h("div", { class: "grid" },
           h("button", { class: "btn primary", id: "tsFullCopy", onclick: () => (saveHandPair(), navigator.clipboard?.writeText(ts.full)).then(() => toast(L("Nakopya", "Copied")), () => toast(L("Hindi makopya dito", "Couldn't copy here"))) }, L("Kopyahin", "Copy text"))),
@@ -3892,7 +3979,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const packAll = () => { netPack ??= cleanPack(S.netLearn) || { billers: [], words: [], tips: { bill: [], receipt: [], text: [] }, hand: { words: [], fixes: [], confuse: [], study: null } };
     const tip = (k) => [...(learnPack?.tips?.[k] || []), ...(netPack.tips[k] || [])];
     return { billers: [...(learnPack?.billers || []), ...netPack.billers], words: [...(learnPack?.words || []), ...netPack.words], tips: { bill: tip("bill"), receipt: tip("receipt"), text: tip("text") },
-      handWords: [...(learnPack?.hand?.words || []), ...(netPack.hand?.words || [])], handFixes: [...(learnPack?.hand?.fixes || []), ...(netPack.hand?.fixes || [])], handConfuse: learnPack?.hand?.confuse || [], handStudy: learnPack?.hand?.study || null }; };
+      handWords: [...(learnPack?.hand?.words || []), ...(netPack.hand?.words || [])], handFixes: [...(learnPack?.hand?.fixes || []), ...(netPack.hand?.fixes || [])], handConfuse: [...(netPack.hand?.confuse || []), ...(learnPack?.hand?.confuse || [])], handStudy: learnPack?.hand?.study || null }; };
   let learnPack = (() => { try { return cleanPack(JSON.parse(localStorage.getItem("kw-learnpack") || "null")); } catch { return null; } })(), learnRx = null;
   const packBillers = () => (learnRx ??= packAll().billers.map((b) => [b.name, b.cat, new RegExp("\\b(" + b.words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s*")).join("|") + ")\\b", "i")]));
   async function fetchLearnPack(force) {
@@ -4023,7 +4110,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     } catch { return { by: "none" }; }
   }
   async function scanBill(file) {
-    scanHub.reading = "bill"; render();
+    scanHub.reading = "bill"; lastScanFile.bill = file; render();
     const r = await readBillPhoto(file); scanHub.reading = ""; render();
     const cats = new Set(EXP_CATS.map(([k]) => k)), cat = cats.has(r.category) && r.category !== "stock" ? r.category : "other";
     const amount = Number(r.amount) > 0 ? Number(r.amount) : null, due = /^\d{4}-\d{2}-\d{2}$/.test(r.due || "") ? r.due : null;
@@ -5138,10 +5225,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const acct = h("input", { type: "text", inputmode: "numeric", id: "bAcct", maxlength: 24, autocomplete: "off", placeholder: L3("Hal. CAN / account no. (opsyonal)", "e.g. CAN / account no. (optional)", "mis. ID pelanggan (opsional)"), value: pre?.account || "" });
     const cat = h("select", { id: "bCat" }, EXP_CATS.filter(([k]) => k !== "stock").map(([k, l]) => h("option", { value: k, text: l, selected: k === (pre?.category || "power") })));
     const rep = h("select", { id: "bRep" }, h("option", { value: "monthly", text: "Every month" }), h("option", { value: "none", text: "One time" }));
-    let fbV = ""; const scanned = pre?.by ? { name: pre.name || "", amount: pre.amount > 0 ? Number(pre.amount).toFixed(2) : "", due: pre.due || "", account: pre.account || "", category: pre.category || "" } : null;
+    let fbV = pre?.fbV || ""; const scanned = pre?.by ? { name: pre.name || "", amount: pre.amount > 0 ? Number(pre.amount).toFixed(2) : "", due: pre.due || "", account: pre.account || "", category: pre.category || "" } : null;
     const changed = () => !scanned ? [] : [["name", name.value.trim()], ["amount", amt.value.trim() ? Number(amt.value.replace(/,/g, "")).toFixed(2) : ""], ["due", due.value], ["account", acct.value.replace(/[^\dA-Za-z-]/g, "")], ["category", cat.value]]
       .filter(([k, v]) => String(v) !== String(scanned[k])).map(([k]) => k);
-    const vbar = scanned ? verdictBar("bill", pre.by, { id: "bVerdict", defer: true, onOk: () => { fbV = "ok"; }, onWrong: () => { fbV = "wrong"; name.focus(); }, onEdit: () => { fbV = "edit"; name.focus(); } }) : null;
+    const vbar = scanned && !fbV ? verdictBar("bill", pre.by, { id: "bVerdict", defer: true, onOk: () => { fbV = "ok"; }, onWrong: () => { askLetters("bill", () => billDialog({ ...pre, fbV: "wrong" })); }, onEdit: () => { fbV = "edit"; name.focus(); } }) : null;
     const btn = h("button", { class: "btn primary big", onclick: async () => {
       if (!name.value.trim()) return toast("Enter the bill name"); if (!due.value) return toast("Pick the due date");
       if (scanned) { const ch = changed(); if (ch.length && fbV !== "ok") scanFbAdd({ kind: "bill", by: pre.by, v: fbV === "wrong" ? "wrong" : "edit", fields: ch,
@@ -5810,6 +5897,20 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     }
     return { supplier: supplier && items.some((i) => i.description === supplier) ? null : supplier, ref, date, items: items.filter((i) => i.description && i.description !== supplier).map(rcFix) };
   }
+  function fillOffline(off) { // lines read on the phone → stock-in lines (matched) or lines for the owner to decide
+    if (off.supplier && !si.supplier) si.supplier = String(off.supplier).slice(0, 120);
+    if (off.ref && !si.ref) si.ref = String(off.ref).slice(0, 60);
+    let matched = 0;
+    for (const l of off.items) {
+      const m = ocrMatch(l.description), qty = l.qty || 1, cost = l.unitCost;
+      if (m.p) {
+        const ex = stockLines.find((x) => x.productId === m.p.id);
+        if (ex) ex.qty = String((Number(ex.qty) || 0) + qty); else stockLines.push({ productId: m.p.id, qty: String(qty), cost: cost != null ? cost.toFixed(2) : (m.p.cost / 100).toFixed(2), fromReceipt: l.description });
+        matched++;
+      } else si.unmatched.push({ key: uid(), description: l.description.slice(0, 160), qty, cost });
+    }
+    return matched;
+  }
   async function readReceiptOffline(file) {
     const w = await loadOcr();
     const read = async (cv) => { const { data } = await withTimeout(w.recognize(cv, {}, { text: true, blocks: true }), window.__OCR_TIMEOUT || 60000);
@@ -5887,7 +5988,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   async function readReceipt(f) {
     const file = f instanceof Blob ? f : await pickPhoto(true);
     if (!file) return;
-    si.reading = true; si.note = ""; si.by = ""; si.fbKey = Date.now(); render();
+    si.reading = true; si.note = ""; si.by = ""; si.fbKey = Date.now(); lastScanFile.receipt = file; render();
     // 0) KELSON AI on this phone (Android app, downloaded) reads first: offline, nothing leaves the phone
     if (window.kwAI?.ready?.() && (await readReceiptPhoneAI(file))) { si.reading = false; render(); return; }
     // 0b) only when the phone has no KELSON AI: KELSON AI online (study mode / reading server), when it is on and allowed
@@ -5896,17 +5997,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     let off = null;
     try { off = await readReceiptOffline(file); } catch { off = null; }
     if (off && off.items.length) {
-      if (off.supplier && !si.supplier) si.supplier = String(off.supplier).slice(0, 120);
-      if (off.ref && !si.ref) si.ref = String(off.ref).slice(0, 60);
-      let matched = 0;
-      for (const l of off.items) {
-        const m = ocrMatch(l.description), qty = l.qty || 1, cost = l.unitCost;
-        if (m.p) {
-          const ex = stockLines.find((x) => x.productId === m.p.id);
-          if (ex) ex.qty = String((Number(ex.qty) || 0) + qty); else stockLines.push({ productId: m.p.id, qty: String(qty), cost: cost != null ? cost.toFixed(2) : (m.p.cost / 100).toFixed(2), fromReceipt: l.description });
-          matched++;
-        } else si.unmatched.push({ key: uid(), description: l.description.slice(0, 160), qty, cost });
-      }
+      const matched = fillOffline(off);
       si.by = "phone"; si.note = L(`Binasa sa phone mo (offline, walang AI): ${off.items.length} linya, ${matched} tugma sa mga produkto mo${si.unmatched.length ? `, ${si.unmatched.length} kailangan ng desisyon mo` : ""}. Suriin ang dami at puhunan bago kumpirmahin.`,
         `Read on your phone (offline, no AI): ${off.items.length} line(s), ${matched} matched to your products${si.unmatched.length ? `, ${si.unmatched.length} need your decision` : ""}. Check quantities and costs before confirming.`);
       si.reading = false; render(); return;
@@ -6121,7 +6212,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       h("div", { class: "card grid", style: "gap:12px" },
         h("button", { class: "btn primary", disabled: si.reading, onclick: readReceipt }, camIcon(), si.reading ? L("Binabasa ang resibo sa phone mo…", "Reading the receipt on your phone…") : L("Basahin ang litrato ng resibo", "Read receipt photo")),
         si.note ? h("div", { class: "banner", text: si.note }) : null,
-        si.note && si.by ? (rcptVerdict[si.fbKey] ??= verdictBar("receipt", si.by, { id: "rcptVerdict", fields: () => ["lines"] })) : null,
+        si.note && si.by ? (rcptVerdict[si.fbKey] ??= verdictBar("receipt", si.by, { id: "rcptVerdict", fields: () => ["lines"], onWrong: () => askLetters("receipt") })) : null,
         h("div", { class: "form" }, h("label", { class: "f" }, "Supplier (optional)", h("input", { type: "text", id: "siSup", value: si.supplier, placeholder: "e.g. Super8, Suy Sing", oninput: (e) => (si.supplier = e.target.value) })), h("label", { class: "f" }, "Receipt / invoice no. (optional)", h("input", { type: "text", id: "siRef", value: si.ref, oninput: (e) => (si.ref = e.target.value) }))),
         si.unmatched.length ? h("div", { class: "grid", style: "gap:6px" }, h("b", { class: "small", text: "Not in your products yet:" }),
           h("div", { class: "muted small", text: L3("Bagong stock: ilagay lang ang presyo (kasama ang GS1 barcode at litrato kung may tugma). Dagdag na stock: piliin ang produktong mayroon ka na.", "New stock: just add the selling price (its GS1 barcode and photo come with it when one matches). Additional stock: pick the product you already have.", "Stok baru: cukup isi harga jual (barcode GS1 dan fotonya ikut jika cocok). Tambahan stok: pilih produk yang sudah ada.") }),
@@ -6737,7 +6828,8 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const hand = [...handWordPairs(handPairs())].filter(([, t]) => pub.has(t)).slice(-40);
     const tl = learnTestLast(), test = tl ? { v: Math.floor(Number(tl.v) || 0), n: tl.n | 0, better: tl.better | 0, worse: tl.worse | 0, held: !!tl.held } : null; // counts only
     const scan = scanFb().length ? scanFbCounts() : null; // counts only: how often each reader was right, wrong or edited
-    return receipt.length || billers.length || hand.length || test || scan ? { receipt: receipt.slice(-40), billers, hand, test, scan } : null;
+    const glyph = glyphList(true).slice(0, 30); // single letters only, confirmed by a matching total or the owner's yes
+    return receipt.length || billers.length || hand.length || test || scan || glyph.length ? { receipt: receipt.slice(-40), billers, hand, test, scan, glyph } : null;
   }
   function shareFilter(sh, b) {
     const out = { ...b };
@@ -9663,7 +9755,7 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
   // ---------- KELSON AI learning: each store's KELSON AI learns from the owner's fixes → the Super Admin checks it → every store ----------
   // Only from stores that chose "Help KELSON learn" (the server drops it otherwise). Nothing reaches other stores before the
   // Super Admin approves it; approved items go to network/learned, which every store's KELSON AI reads (and keeps offline).
-  const learnKey = (e) => e.kind === "receipt" ? "r|" + fold(e.from) + "|" + fold(e.to) : e.kind === "hand" ? "h|" + e.from + "|" + e.to : "b|" + fold(e.name);
+  const learnKey = (e) => e.kind === "receipt" ? "r|" + fold(e.from) + "|" + fold(e.to) : e.kind === "hand" ? "h|" + e.from + "|" + e.to : e.kind === "glyph" ? "g|" + e.from + "|" + e.to : "b|" + fold(e.name);
   function learnedFromStores() {
     const m = new Map();
     for (const st of S.storesAll || S.stores || []) { const Ld = st.learned; if (!Ld || st.sample) continue;
@@ -9674,13 +9766,16 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
       for (const [f, t] of (Array.isArray(Ld.hand) ? Ld.hand : []).slice(0, 40)) { const a = fold(f).replace(/[^a-z]/g, "").slice(0, 30), b = fold(t).replace(/[^a-z]/g, "").slice(0, 30);
         if (a.length < 3 || b.length < 3 || a === b) continue;
         const e = { kind: "hand", from: a, to: b }, k = learnKey(e); const x = m.get(k) || { ...e, k, stores: new Set() }; x.stores.add(st.id); m.set(k, x); }
+      for (const [a, b, c] of (Array.isArray(Ld.glyph) ? Ld.glyph : []).slice(0, 30)) { // one letter each, confirmed on the store's phone
+        if (typeof a !== "string" || typeof b !== "string" || [...a].length !== 1 || [...b].length !== 1 || a === b || !/[\p{L}\p{N}]/u.test(a + b)) continue;
+        const e = { kind: "glyph", from: a, to: b }, k = learnKey(e); const x = m.get(k) || { ...e, k, stores: new Set(), times: 0 }; x.times += Math.max(1, c | 0); x.stores.add(st.id); m.set(k, x); }
     }
     return [...m.values()].map((x) => ({ ...x, n: x.stores.size }));
   }
   const netLearnDoc = () => ({ v: 1, billers: [], words: [], tips: { bill: [], receipt: [] }, ...(S.netLearn || {}) });
   const learnDone = () => { const d = netLearnDoc(), out = new Set(S.learnReview?.rejected || []);
     for (const b of d.billers || []) out.add("b|" + fold(b.name)); for (const [f, t] of d.words || []) out.add("r|" + fold(f) + "|" + fold(t));
-    for (const [f, t] of d.hand?.fixes || []) out.add("h|" + f + "|" + t); return out; };
+    for (const [f, t] of d.hand?.fixes || []) out.add("h|" + f + "|" + t); for (const [f, t] of d.hand?.confuse || []) out.add("g|" + f + "|" + t); return out; };
   const learnQueue = () => { if (!isSA()) return []; const done = learnDone(), known = new Set(BILLERS.map((b) => fold(b[0])));
     return learnedFromStores().filter((e) => !done.has(e.k) && !(e.kind === "biller" && (known.has(fold(e.name)) || billerIn(e.name)))).sort((a, b) => b.n - a.n); };
   let learnReviewWatching = false;
@@ -9692,6 +9787,7 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
     try {
       if (ok) { const d = netLearnDoc();
         for (const e of items) { if (e.kind === "biller") d.billers = [...(d.billers || []).filter((b) => fold(b.name) !== fold(e.name)), { name: e.name, cat: e.cat, words: [fold(e.name)] }];
+          else if (e.kind === "glyph") d.hand = { ...(d.hand || {}), confuse: [...(d.hand?.confuse || []).filter(([f, t]) => !(f === e.from && t === e.to)), [e.from, e.to, e.times || 1]].slice(-40) };
           else if (e.kind === "hand") d.hand = { ...(d.hand || {}), fixes: [...(d.hand?.fixes || []).filter(([f]) => f !== e.from), [e.from, e.to]].slice(-400) };
           else d.words = [...(d.words || []).filter(([f, t]) => !(f === e.from && fold(t) === fold(e.to))), [e.from, fold(e.to)]]; }
         await S.db.doc("network/learned").set({ ...d, billers: d.billers.slice(-300), words: d.words.slice(-600), v: Date.now(), at: new Date().toISOString(), by: S.me || null });
@@ -9703,6 +9799,7 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
   async function learnUnshare(kind, a, b) {
     const d = netLearnDoc();
     if (kind === "biller") d.billers = (d.billers || []).filter((x) => x.name !== a);
+    else if (kind === "glyph") d.hand = { ...(d.hand || {}), confuse: (d.hand?.confuse || []).filter(([f, t]) => !(f === a && t === b)) };
     else if (kind === "hand") d.hand = { ...(d.hand || {}), fixes: (d.hand?.fixes || []).filter(([f, t]) => !(f === a && t === b)) }; else d.words = (d.words || []).filter(([f, t]) => !(f === a && t === b));
     try { await S.db.doc("network/learned").set({ ...d, v: Date.now(), at: new Date().toISOString(), by: S.me || null }); toast("Removed from all stores"); } catch (e) { toast("Could not save: " + (e?.code || "try again")); }
   }
@@ -9710,11 +9807,11 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
     watchLearnReview();
     const q = learnQueue(), d = netLearnDoc(), sharing = (S.storesAll || S.stores || []).filter((x) => x.learned && !x.sample).length;
     const row = (e) => h("li", { class: "learnRow" }, h("div", { class: "grow" },
-        h("div", { style: "font-weight:600", text: e.kind !== "biller" ? `“${e.from}” → ${e.to}` : `${e.name} (${expCat(e.cat)})` }),
-        h("div", { class: "muted small", text: (e.kind === "receipt" ? "Receipt shorthand" : e.kind === "hand" ? "Handwriting fix (Text Scan)" : "Biller name") + ` · learned in ${e.n} store${e.n > 1 ? "s" : ""}` })),
+        h("div", { style: "font-weight:600", text: e.kind === "glyph" ? `Letter “${e.from}” is really “${e.to}”` + (e.times ? ` (${e.times}×)` : "") : e.kind !== "biller" ? `“${e.from}” → ${e.to}` : `${e.name} (${expCat(e.cat)})` }),
+        h("div", { class: "muted small", text: (e.kind === "receipt" ? "Receipt shorthand" : e.kind === "hand" ? "Handwriting fix (Text Scan)" : e.kind === "glyph" ? "Letter answered by an owner, checked by the total or the owner" : "Biller name") + ` · learned in ${e.n} store${e.n > 1 ? "s" : ""}` })),
       h("button", { class: "btn sm primary learnOk", onclick: () => learnDecide([e], true) }, "Share"), h("button", { class: "btn sm learnNo", onclick: () => learnDecide([e], false) }, "Don't share"));
     const many = q.filter((e) => e.n >= 2);
-    const exportPack = async () => { const body = JSON.stringify({ v: 1, date: todayKey(), billers: d.billers || [], words: d.words || [], tips: d.tips || { bill: [], receipt: [] }, hand: { fixes: d.hand?.fixes || [] } }, null, 1);
+    const exportPack = async () => { const body = JSON.stringify({ v: 1, date: todayKey(), billers: d.billers || [], words: d.words || [], tips: d.tips || { bill: [], receipt: [] }, hand: { fixes: d.hand?.fixes || [], confuse: d.hand?.confuse || [] } }, null, 1);
       try { const dl = await window.claude?.use?.("downloads"); if (dl) { await dl.save({ filename: "kelson-learned.json", data: body }); return; } } catch { /* the plain download below */ }
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([body], { type: "application/json" })); a.download = "kelson-learned.json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
     return h("div", { class: "grid", id: "learnAdmin" },
@@ -9723,7 +9820,8 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
         many.length ? h("button", { class: "btn", id: "learnOkMany", onclick: () => learnDecide(many, true) }, `Share all learned in 2+ stores (${many.length})`) : null),
       h("div", { class: "card" }, h("h2", { text: "To check" }), q.length ? h("ul", { class: "list", id: "learnQueue" }, q.slice(0, 200).map(row)) : h("div", { class: "empty", text: "Nothing new from stores yet." })),
       h("div", { class: "card" }, h("h2", { text: "Shared with all stores" }),
-        (d.billers || []).length + (d.words || []).length + (d.hand?.fixes || []).length ? h("ul", { class: "list", id: "learnSharedList" },
+        (d.billers || []).length + (d.words || []).length + (d.hand?.fixes || []).length + (d.hand?.confuse || []).length ? h("ul", { class: "list", id: "learnSharedList" },
+          ...(d.hand?.confuse || []).map(([f, t]) => h("li", {}, h("div", { class: "grow", text: `🔤 “${f}” → “${t}”` }), h("button", { class: "btn sm", onclick: () => learnUnshare("glyph", f, t) }, "Remove"))),
           ...(d.hand?.fixes || []).map(([f, t]) => h("li", {}, h("div", { class: "grow", text: `✍ “${f}” → ${t}` }), h("button", { class: "btn sm", onclick: () => learnUnshare("hand", f, t) }, "Remove"))),
           ...(d.billers || []).map((b) => h("li", {}, h("div", { class: "grow", text: `${b.name} (${expCat(b.cat)})` }), h("button", { class: "btn sm", onclick: () => learnUnshare("biller", b.name) }, "Remove"))),
           ...(d.words || []).map(([f, t]) => h("li", {}, h("div", { class: "grow", text: `“${f}” → ${t}` }), h("button", { class: "btn sm", onclick: () => learnUnshare("word", f, t) }, "Remove"))))

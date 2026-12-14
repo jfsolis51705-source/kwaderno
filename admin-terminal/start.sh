@@ -4,6 +4,7 @@
 # with SHA-256. Then it starts Gemma 4 on this computer only (127.0.0.1:8080) and opens the terminal in your browser.
 # Nothing you ask Gemma 4 leaves this computer. Stop it with Ctrl+C.
 set -eu
+echo "KELSON Super Admin kit 1.1.2"
 TAG=b12826
 REV=2a8538c2e2d4687953a86c422c7c623cfd022880
 MODEL=gemma-4-E2B-it-Q4_0.gguf

@@ -110,6 +110,13 @@
   is *confirmed* only when the total matches or the owner says yes, and only confirmed single letters are shared (`learned.glyph`,
   with "Help KELSON learn"). The Super Admin approves them ("Letter … is really …") into `network/learned.hand.confuse`, which every
   phone's KELSON AI reads; the daily Claude build merges them into the pack (`next_version.py`). Test: `askletters.js`.
+- **Every letter, one at a time + handwriting memory (owner's request, 2026-12-14):** Wrong now walks through every letter
+  (`askLetters`: "Letter i of N", KELSON's guess prefilled, Back / "This word is right" / "All the rest is right") until the owner
+  confirms the text (a receipt still checks its total). Confirmed letter shapes (16×16 ink maps, not photos) are kept on the phone
+  (`kw-penmem`, `penAdd`/`penGuess`) and backed up only to the owner's own store data (`store/penmanship`); Text Scan's basic
+  reader uses them for letters it is unsure of (`penApply`; it keeps the reader's upper/lower case). Shapes never go to the Super
+  Admin or other stores: the summary carries counts only (`learned.pen`), and confirmed single-letter mix-ups go the usual
+  `learned.glyph` way. Test: `askletters.js`.
 - **Nothing is saved without the person's check.** Receipt lines go to stock-in to check, a bill goes to the bill form,
   Text Scan only shows text to copy.
 - Change a matching threshold only with a before/after test run, and report the numbers.

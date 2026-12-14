@@ -31,7 +31,10 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   await p.waitForSelector('#askLetter, #askNone', { timeout: 240000 }).catch(() => {});
   T(await p.isVisible('#askLetter') && /What is this letter\?/.test(await p.textContent('#askBox')), '❌ Wrong opens "What is this letter?" with one letter cut from the photo', await p.textContent('#askBox').catch(() => ''));
   const src = await p.getAttribute('#askLetter', 'src').catch(() => ''); T(/^data:image\/png/.test(src || ''), 'the letter picture is made on the phone (no upload)');
-  for (let i = 0; i < 6 && await p.isVisible('#askInput').catch(() => false); i++) { const ph = await p.getAttribute('#askInput', 'placeholder'); await p.fill('#askInput', ph); await p.click('#askNext'); await p.waitForTimeout(150); }
+  T(/Letter 1 of \d{2,}/.test(await p.textContent('#askCount').catch(() => '')), 'it goes through every letter of the page ("Letter 1 of N")', await p.textContent('#askCount').catch(() => ''));
+  for (let i = 0; i < 4; i++) { await p.click('#askNext'); await p.waitForTimeout(120); }
+  T(/Letter 5 of/.test(await p.textContent('#askCount').catch(() => '')), '✓ Right / Next moves letter by letter');
+  await p.click('#askWord'); await p.waitForTimeout(120); await p.click('#askDone');
   await p.waitForSelector('#askTotal', { timeout: 20000 }).catch(() => {});
   const tot = await p.textContent('#askTotal').catch(() => '');
   T(/516\.00/.test(tot) && /matches/.test(tot), 'KELSON reads again with the answers and checks the receipt total', tot);
@@ -43,14 +46,18 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   [fc] = await Promise.all([p.waitForEvent('filechooser', { timeout: 8000 }).catch(() => null), p.click('#scText')]); if (fc) await fc.setFiles(NOTE);
   await p.waitForSelector('#tsVerdict', { timeout: 240000 }).catch(() => {});
   await p.click('#tsVerdict .vWrong'); await p.waitForSelector('#askLetter', { timeout: 240000 }).catch(() => {});
-  let asked = null;
-  for (let i = 0; i < 6 && await p.isVisible('#askInput').catch(() => false); i++) { const ph = await p.getAttribute('#askInput', 'placeholder');
-    if (!asked && /^[A-Za-z]$/.test(ph)) { asked = ph; await p.fill('#askInput', ph === 'Z' ? 'Q' : 'Z'); } await p.click('#askNext'); await p.waitForTimeout(150); }
+  const asked = await p.inputValue('#askInput').catch(() => ''); const said = asked === 'Z' ? 'Q' : 'Z';
+  await p.fill('#askInput', said); await p.click('#askNext'); await p.waitForTimeout(150); await p.click('#askDone');
   await p.waitForSelector('#askYes', { timeout: 20000 }).catch(() => {});
-  T(asked && /Z|Q/.test(await p.textContent('#askTotal').catch(() => '')), 'the answer is put into the text read again', [asked, await p.textContent('#askTotal').catch(() => '')].join(' | '));
+  T(/^[A-Za-z]$/.test(asked) && (await p.inputValue('#askText').catch(() => '')).startsWith(said), 'the answer is put into the text read again, which can still be edited', [asked, await p.inputValue('#askText').catch(() => '')].join(' | '));
   await p.click('#askYes'); await p.waitForTimeout(400);
+  T((await p.evaluate(() => window.kwLearn.fb().pen())) >= 8, 'the confirmed letters are kept as this owner\'s handwriting memory', await p.evaluate(() => window.kwLearn.fb().pen()));
+  T((await p.evaluate(() => window.__store.get(Object.keys(Object.fromEntries(window.__store)).find((k) => /store\/penmanship$/.test(k)))?.s?.length || 0)) >= 8 || (await p.waitForTimeout(2000), (await p.evaluate(() => [...window.__store.entries()].find(([k]) => /store\/penmanship$/.test(k))?.[1]?.s?.length || 0)) >= 8), "the handwriting memory is backed up to the owner's own store data");
+  // the next read of the same handwriting uses the memory (the test treats every letter as unsure)
+  const pr = await p.evaluate(async () => { window.__PEN_CONF = 101; const r = await window.kwLearn.penRead(); window.__PEN_CONF = undefined; return r; });
+  T(pr && pr.n >= 1 && pr.text.startsWith(said), "the next read of this handwriting uses the owner's handwriting memory", JSON.stringify(pr));
   const g = await p.evaluate(() => JSON.parse(localStorage.getItem('kw-glyphs') || '{}'));
-  const gk = asked && (asked + '|' + (asked === 'Z' ? 'Q' : 'Z'));
+  const gk = asked + '|' + said;
   T(gk && g[gk]?.sure >= 1, '"Yes, it\'s right": the letter is learned on this phone', JSON.stringify(g));
   T(new RegExp(`"${asked}" was really`).test(await p.evaluate(() => window.kwLearn.hints('text'))), 'KELSON AI is told the letter with its next read');
   // 3) to the Super Admin (counts and letters only, with "Help KELSON learn"), then to every phone after approval

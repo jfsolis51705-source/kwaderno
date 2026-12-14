@@ -3,7 +3,7 @@
 # with SHA-256. Then it starts Gemma 4 on this computer only (127.0.0.1:8080) and opens the terminal in your browser.
 # Nothing you ask Gemma 4 leaves this computer. Close this window to stop it.
 $ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"
-Write-Host "KELSON Super Admin kit 1.1.6" -ForegroundColor Cyan
+Write-Host "KELSON Super Admin kit 1.1.7" -ForegroundColor Cyan
 Write-Host "Starting... (checking for updates)"
 # keep this script up to date: take the newest copy from KELSON's site (same place as the installer), then run that one
 if ($env:KELSON_UPDATED -ne "1") {
@@ -29,7 +29,7 @@ try { $tp = Join-Path $env:TEMP "kelson-index-latest.html"
   Invoke-WebRequest -Uri "https://jfsolis51705-source.github.io/kwaderno/admin/index.html" -OutFile $tp -UseBasicParsing -TimeoutSec 15
   if ((Get-Item $tp).Length -gt 20000 -and [IO.File]::ReadAllText($tp) -match "KELSON Super Admin terminal") { Copy-Item $tp (Join-Path $Here "index.html") -Force } } catch { }
 # one copy at a time: a second window only points to the first one (or to the terminal if Gemma 4 already runs)
-try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:8080/v1/models" -UseBasicParsing -TimeoutSec 3
+try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:8080/health" -UseBasicParsing -TimeoutSec 3
   if ($r.StatusCode -eq 200) { Write-Host "Gemma 4 is already running. Opening the terminal..." -ForegroundColor Green; Start-Process "http://127.0.0.1:8080/"; return } } catch { }
 $KelsonLock = New-Object System.Threading.Mutex($false, "Local\KELSON-Super-Admin-terminal")
 if (-not $KelsonLock.WaitOne(0)) { Write-Host "KELSON is already starting in another window. Keep that window open; you can close this one." -ForegroundColor Yellow; return }
@@ -83,7 +83,24 @@ if (-not (Test-Path $MM)) {
 }
 $Vision = @(); if (Test-Path $MM) { $Vision = @("--mmproj", $MM) }
 
-# 3) start Gemma 4 on this computer only, serving the terminal page from this folder
-Write-Host "Gemma 4 is starting. The terminal opens at http://127.0.0.1:8080/  (close this window to stop it)"
-Start-Job -ScriptBlock { Start-Sleep 6; Start-Process "http://127.0.0.1:8080/" } | Out-Null
-& $Server.FullName -m $M @Vision --host 127.0.0.1 --port 8080 --path $Here -c 8192 --jinja
+# 3) start Gemma 4 on this computer only, serving the terminal page from this folder; open the terminal once it is ready
+Write-Host ""
+Write-Host "Gemma 4 is loading (1-3 minutes on most computers). The KELSON terminal opens by itself when it's ready." -ForegroundColor Cyan
+Write-Host "Keep this window open (it can stay minimised). Closing it stops Gemma 4."
+$Log = Join-Path $Dir "gemma-server.log"
+$args0 = @("-m", "`"$M`"") + ($Vision | ForEach-Object { if ($_ -like "*.gguf") { "`"$_`"" } else { $_ } }) + @("--host", "127.0.0.1", "--port", "8080", "--path", "`"$Here`"", "-c", "8192", "--jinja")
+$P = Start-Process -FilePath $Server.FullName -ArgumentList $args0 -NoNewWindow -PassThru -RedirectStandardError $Log
+$t0 = Get-Date; $ready = $false
+while (-not $P.HasExited) {
+  try { $h = Invoke-WebRequest -Uri "http://127.0.0.1:8080/health" -UseBasicParsing -TimeoutSec 3; if ($h.StatusCode -eq 200) { $ready = $true; break } } catch { }
+  Write-Host ("`r  loading... {0:N0} s " -f ((Get-Date) - $t0).TotalSeconds) -NoNewline; Start-Sleep 2
+}
+Write-Host ""
+if ($ready) {
+  Write-Host "Gemma 4 is ready. Opening the KELSON Super Admin terminal..." -ForegroundColor Green
+  Start-Process "http://127.0.0.1:8080/"
+  try { Add-Type -Name W -Namespace K -MemberDefinition '[DllImport("kernel32.dll")] public static extern System.IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int c);'
+    [K.W]::ShowWindow([K.W]::GetConsoleWindow(), 6) | Out-Null } catch { }  # minimise this window
+  $P.WaitForExit()
+}
+if ($P.HasExited) { Write-Host "Gemma 4 stopped. The last lines of its log:" -ForegroundColor Red; Get-Content $Log -Tail 15 -ErrorAction SilentlyContinue }

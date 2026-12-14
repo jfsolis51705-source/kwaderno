@@ -389,6 +389,9 @@ Anything else is a question for the AI.`;
   $("#outBtn").addEventListener("click", async () => { try { await call("/auth/v1/logout", { method: "POST" }); } catch { /* offline */ }
     ss.set("kw-admin-session", null); ls.set("kw-admin-session", null); st.s = null; location.reload(); });
   setInterval(() => { if (st.s && !document.hidden) loadAll().catch(() => {}); }, 60000);
+  // keep the free database awake: when the terminal opens and every 6 h while it stays open, one call that reads no table (kw_ping)
+  const ping = () => fetch(HUB.url + "/rest/v1/rpc/kw_ping", { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: "{}", cache: "no-store" }).catch(() => {});
+  ping(); setInterval(ping, 6 * 3600e3);
   // ---------- install on this computer (browser app: no setup file, no SmartScreen) ----------
   let installEv = null;
   const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;

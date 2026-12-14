@@ -129,11 +129,6 @@
   (no own key or claude.ai reading for text). Order: KELSON AI on the phone (Gemma 4); else, for a signed-in phone, after the
   one-time notice and with `kw-scanai` on, KELSON's own Gemma 4 reading server (`kwReadServer.read`, `kind:"text"`); else the
   phone's basic reader (with the handwriting fixes and memory). Receipts and bills keep their online options.
-- **Super Admin's own computer reads their own notes (owner's request, 2026-12-14):** for the Super Admin's own phone only (same admin
-  account), Text Scan first asks Gemma 4 on their computer: the admin terminal, served by the Gemma 4 desktop kit, beats every 20 s
-  and takes jobs (`kw_desk_beat/next/done`); the phone uses `window.kwDesk` (`kw_desk_state/ask/result`, migration 0011). The photo
-  waits in `private.kw_desk_jobs` only until the computer takes it (erased on hand-over), the text until the phone collects it, and
-  everything is deleted after 10 minutes. Other accounts never reach it; never Claude. Tests: `scripts/offline-edition/desktest.js`.
 - **KELSON's Gemma 4 reading server (owner's decision, 2026-12-14):** a **private** Hugging Face Space (free CPU) built from the
   one file `backend/gemma-space/Dockerfile` (llama.cpp at a pinned commit + the same pinned Gemma 4 E2B files, SHA-256 checked;
   no photos or text kept). `kw-read` calls it first when the Supabase secrets `GEMMA_URL` (`https://<name>.hf.space` only) and

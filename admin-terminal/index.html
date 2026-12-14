@@ -216,8 +216,7 @@ a{color:var(--acc2)}
     $("#gemmaState").textContent = st.gemma === "ready" ? "running" : "not running";
     $("#gemmaState").style.color = st.gemma === "ready" ? "var(--good)" : "var(--warn)";
     $("#gemmaBody").replaceChildren(st.gemma === "ready"
-      ? el("div", {}, el("div", { text: `Gemma 4 is running on this computer (${GEMMA}). With Claude AI off, it answers in the terminal. Nothing it reads leaves this computer.` }),
-          el("div", { id: "deskLine", style: "margin-top:8px" }))
+      ? el("div", { text: `Gemma 4 is running on this computer (${GEMMA}). With Claude AI off, it answers in the terminal. Nothing it reads leaves this computer.` })
       : el("div", { class: "note" }, el("b", { text: "Start Gemma 4 (one-time download, about 2.9 GB)" }),
         el("ol", {}, el("li", {}, "Windows: download ", el("a", { href: WIN, download: "KELSON-Super-Admin-Setup.exe", text: "KELSON-Super-Admin-Setup.exe" }), " and run it (if Windows SmartScreen shows, click More info, then Run anyway). Mac or Linux: download ",
             el("a", { href: NIX, download: "install-kelson-terminal.sh", text: "install-kelson-terminal.sh" }), " and run: sh install-kelson-terminal.sh"),
@@ -226,41 +225,6 @@ a{color:var(--acc2)}
         LOCAL ? null : el("div", { class: "muted", style: "margin-top:6px", text: "Tip: open the terminal from http://127.0.0.1:8080 once Gemma 4 runs; this web copy can only reach it if your browser allows local access." })));
     if (say && st.gemma !== "ready") log("sys", "Gemma 4 isn't running on this computer yet. See the Gemma 4 panel to start it.");
     return st.gemma === "ready"; }
-
-  // ---------- your phone's Text Scan notes, read here by Gemma 4 (your own Super Admin account only) ----------
-  // The phone leaves one note photo in the KELSON hub; this computer takes it (the hub erases it as it is handed over),
-  // reads it with Gemma 4 here and sends back only the text. Nothing goes to Claude. Keep this window open while you scan.
-  const READ_SYS = `You read photos for KELSON, an app for small neighbourhood stores in the Philippines and Indonesia.
-The photos are pages of text (printed or handwritten, in Filipino, English or Indonesian).
-Follow the app's instruction about what to read and in which format, and read exactly what is written: never invent lines, prices or products.
-If a word is unclear, give your best reading.`;
-  const desk = { on: ls.get("kw-desk-on") !== false, busy: false, beatAt: 0, gemmaAt: 0, reads: 0, note: "" };
-  function renderDesk() { const d = $("#deskLine"); if (!d) return;
-    d.replaceChildren(el("b", { text: "Your phone's notes: " }), el("span", { text: desk.on ? "read here (" + desk.reads + " so far)" + (desk.note ? " · " + desk.note : "") : "off" }), " ",
-      el("button", { type: "button", onclick: () => { desk.on = !desk.on; ls.set("kw-desk-on", desk.on); desk.beatAt = 0; renderDesk(); } , text: desk.on ? "Turn off" : "Turn on" }),
-      el("div", { class: "muted small", text: "Text Scan on your own phone (signed in with this Super Admin account) sends note photos here while this window is open. Other stores' notes never come here." })); }
-  async function deskReadOne(j) {
-    const r = await fetch(GEMMA + "/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ temperature: 0, max_tokens: 1500, chat_template_kwargs: { enable_thinking: false }, messages: [{ role: "system", content: READ_SYS },
-        { role: "user", content: [{ type: "image_url", image_url: { url: `data:${j.mime};base64,${j.image}` } }, { type: "text", text: String(j.prompt || "") }] }] }) });
-    const k = await r.json().catch(() => ({})); return r.ok ? String(k.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim() : ""; }
-  async function deskTick() {
-    if (!st.s || !desk.on || desk.busy) return;
-    desk.busy = true;
-    try {
-      if (Date.now() - desk.gemmaAt > 30000) { desk.gemmaAt = Date.now(); await checkGemma(false); renderDesk(); }
-      if (st.gemma !== "ready") return;
-      if (Date.now() - desk.beatAt > 20000) { const b = await rpc("kw_desk_beat"); desk.beatAt = Date.now(); desk.reads = b?.reads || 0; renderDesk(); }
-      const j = await rpc("kw_desk_next");
-      if (j && j.id) { const t0 = Date.now(); log("sys", "Reading a note from your phone with Gemma 4…");
-        let text = ""; try { text = await deskReadOne(j); } catch { text = ""; }
-        await rpc("kw_desk_done", { p_id: j.id, p_ok: !!text, p_text: text });
-        desk.note = text ? "last one " + Math.round((Date.now() - t0) / 1000) + " s" : "last one failed";
-        log("sys", text ? `Sent the note's text back to your phone (${Math.round((Date.now() - t0) / 1000)} s).` : "Gemma 4 couldn't read that note; your phone will use its own reader.");
-        desk.beatAt = 0; renderDesk(); }
-    } catch (e) { if (/not allowed/.test(e.message)) { desk.on = false; desk.note = "Super Admin accounts only"; renderDesk(); } }
-    finally { desk.busy = false; } }
-  setInterval(deskTick, 3000);
 
   // ---------- AI ----------
   function context() { const o = st.ov || {};

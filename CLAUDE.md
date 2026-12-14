@@ -137,14 +137,16 @@
 - **Chat "Babalikan kita" (owner's decision, 2026-12-14):** when the chat helper isn't sure, a signed-in phone (after a one-time yes;
   Settings switch `kw-zask`) sends only the question (names, numbers, links taken out; no store data) into the owner's `reports/<uid>` doc
   as `kind:"ask"` and says it will get back to them. The Super Admin terminal answers open questions with Gemma 4 on the Super Admin's
-  computer (thinking off; Claude only if the Claude AI switch is on) and the phone shows the answer in the helper's own voice (no AI name in the chat), keeping it
+  computer only (thinking off, short answers, checked every 15 s; **never Claude**, even with the Claude AI switch on; owner's decision 2026-12-15) and the phone shows the answer in the helper's own voice (no AI name in the chat), keeping it
   (`kw-zlearned`) to answer the same question offline. Permit questions get the built-in steps plus extras by business type
   (`bizPermitExtra`: barber/salon, eatery, store). The desktop start scripts pick the strongest Gemma 4 the computer's memory allows
   (26B-A4B / E4B / E2B, pinned and SHA-256 checked). Tests: `zask.js`, `admin-terminal/asktest.js`.
 - **Chat talks like a person (owner's request, 2026-12-15):** the chat never names KELSON AI ("Still thinking…", "💡 More detailed
   answer", "I don't know that one yet. Want me to find out…?"). Reactions are answered, not treated as questions (`zReact`): curses
-  and sighs ("Potek", "anjir", "shit" → "What happened?"), laughs, "ok/sige/siap", "never mind", insults (calm, no offence) and a lone
-  "?"; in the same language, never sent anywhere. "Where is the answer?" (`zWaitStatus`) names the question still being
+  **Bad expressions and insults** ("Potek", "putang ina", "shit", "anjir", "bobo mo"; `BAD_RE`/`zIsBad`) get **no reply** (only the
+  quick topics), are never sent, are taken out of any question sent, and the terminal closes any that arrive (`status:"closed"`). Mild sighs
+  ("hay naku", "aduh" → "What happened?"), laughs, "ok/sige/siap", "never mind" and a lone "?" get a short reply in the same language
+  and are never sent anywhere. "Where is the answer?" (`zWaitStatus`) names the question still being
   found out (`kw-zask-wait`), how long ago, and checks again; an answer that reaches a closed chat stays unread (`zUnsee`).
   Tests: `zreact.js`, `zask.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products

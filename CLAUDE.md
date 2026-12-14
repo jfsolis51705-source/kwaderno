@@ -137,7 +137,7 @@
 - **Super Admin desktop reader (owner's request, 2026-12-14):** while the Super Admin terminal is open and Gemma 4 runs on that
   computer (`desk` loop in `admin-terminal/index.html`, a worker timer so it keeps going when minimised), `kw-read` hands a phone's
   photo to it first: `kw_job_add` → the terminal's `kw_desktop_take` (also the "I'm here" heartbeat, 40 s) → Gemma 4 with the
-  vision file (`--mmproj`, fetched once by the start scripts, SHA-256 from Hugging Face's LFS id at `REV`) → `kw_desktop_done`
+  vision file (`--mmproj`, pinned mmproj Q8_0 at `REV`, SHA-256 checked; llama.cpp falls back to the newest build when the pinned one is deleted) → `kw_desktop_done`
   (photo wiped) → text back to the phone; jobs deleted after 10 min (migration 0011). No phone change: the probe answers
   `gemma: true` while the desktop is on. Pause = `kw_desktop_bye`. The Claude AI switch now stops only Claude
   (`kw_read_allowed(uid, p_claude)`).

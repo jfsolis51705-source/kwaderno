@@ -25,11 +25,13 @@ esac
 LL="$DIR/llama-$TAG"
 if [ ! -f "$LL/.ok" ]; then
   echo "Downloading llama.cpp $TAG…"
-  # the pinned release first; llama.cpp removes old releases, so fall back to the newest one (still SHA-256 checked)
-  META=$(curl -fsSL "https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/$TAG" || { echo "Release $TAG is gone; using the newest llama.cpp release." >&2; curl -fsSL "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"; })
+  # the pinned build first; llama.cpp deletes old builds (pre-releases, so "latest" has none): else the newest build with this file
+  META=$(curl -fsSL "https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/$TAG" || echo "Build $TAG is gone; using the newest llama.cpp build." >&2)
+  META="$META
+$(curl -fsSL "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=20" || true)"
   PICK=$(printf '%s\n' "$META" | awk -v suf="$SUF" '
     /"name":/ { name=$0 } /"digest":/ { dg=$0 }
-    /"browser_download_url":/ { if (index(name, suf "\"")) { print dg; print $0; exit } }')
+    /"browser_download_url":/ { if (index(name, suf "\"") && index(name, "\"llama-") && index(dg, "sha256:")) { print dg; print $0; exit } }')
   WANT=$(printf '%s\n' "$PICK" | sed -n 's/.*"sha256:\([0-9a-f]\{64\}\)".*/\1/p' | head -1)
   URL=$(printf '%s\n' "$PICK" | sed -n 's/.*"browser_download_url": *"\([^"]*\)".*/\1/p' | head -1)
   [ -n "$WANT" ] && [ -n "$URL" ] || { echo "Couldn't find the llama.cpp file and its checksum for this computer."; exit 1; }
@@ -50,19 +52,11 @@ if [ ! -f "$DIR/$MODEL" ]; then
   mv "$DIR/$MODEL.part" "$DIR/$MODEL"
 fi
 
-# 2b) Gemma 4's vision file (mmproj), so it can read phone photos; checked against the SHA-256 Hugging Face publishes at REV
+# 2b) Gemma 4's vision file (mmproj, pinned like the model), so it can read phone photos
 MM="$DIR/gemma-4-E2B-mmproj.gguf"
 if [ ! -f "$MM" ]; then
-  echo "Downloading Gemma 4's photo reader (once)…"
-  TREE=$(curl -fsSL "https://huggingface.co/api/models/ggml-org/gemma-4-E2B-it-GGUF/tree/$REV" || true)
-  ROWS=$(printf '%s' "$TREE" | sed 's/{"type"/\
-{"type"/g' | grep '"path":"mmproj[^"]*\.gguf"' || true)
-  ROW=$(printf '%s\n' "$ROWS" | grep -i 'f16' | head -1 || true); [ -n "$ROW" ] || ROW=$(printf '%s\n' "$ROWS" | head -1)
-  MMF=""; MMS=""
-  if [ -n "$ROW" ]; then
-    MMF=$(printf '%s' "$ROW" | sed -n 's/.*"path":"\(mmproj[^"]*\.gguf\)".*/\1/p')
-    MMS=$(printf '%s' "$ROW" | sed -n 's/.*"lfs":{[^}]*"oid":"\([0-9a-f]\{64\}\)".*/\1/p')
-  fi
+  echo "Downloading Gemma 4's photo reader (about 560 MB, once)…"
+  MMF=mmproj-gemma-4-E2B-it-Q8_0.gguf; MMS=042cc2561806cd3b5cb5efb25cab76911e3100c43cc09d854904f921924b1429
   if [ -n "$MMF" ] && [ -n "$MMS" ]; then
     curl -fL --retry 5 -C - -o "$MM.part" "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/$REV/$MMF" || true
     if [ -f "$MM.part" ] && [ "$(sha "$MM.part")" = "$MMS" ]; then mv "$MM.part" "$MM"; else rm -f "$MM.part"; echo "Photo reader file check failed; phone photos won't be read here this time."; fi

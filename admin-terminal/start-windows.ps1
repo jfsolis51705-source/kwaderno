@@ -8,6 +8,9 @@ $Rev = "2a8538c2e2d4687953a86c422c7c623cfd022880"
 $Model = "gemma-4-E2B-it-Q4_0.gguf"
 $ModelSha = "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52"
 $ModelSize = 2841481184
+$MMFile = "mmproj-gemma-4-E2B-it-Q8_0.gguf"
+$MMSha = "042cc2561806cd3b5cb5efb25cab76911e3100c43cc09d854904f921924b1429"
+$MMSize = 557368096
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Dir = Join-Path $env:LOCALAPPDATA "KELSON\terminal"
 New-Item -ItemType Directory -Force -Path $Dir | Out-Null
@@ -18,13 +21,17 @@ function Sha($p) { (Get-FileHash -Algorithm SHA256 -Path $p).Hash.ToLower() }
 $LL = Join-Path $Dir "llama-$Tag"
 if (-not (Test-Path (Join-Path $LL ".ok"))) {
   Write-Host "Downloading llama.cpp $Tag..."
-  # the pinned release first; llama.cpp removes old releases, so fall back to the newest one (still SHA-256 checked)
-  try { $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/$Tag" -Headers @{ "User-Agent" = "kelson-terminal" } }
-  catch { Write-Host "Release $Tag is gone; using the newest llama.cpp release."
-    $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest" -Headers @{ "User-Agent" = "kelson-terminal" } }
-  $a = $rel.assets | Where-Object { $_.name -like "*$Suf" } | Select-Object -First 1
-  if (-not $a -or -not ($a.digest -match '^sha256:([0-9a-f]{64})$')) { throw "Couldn't find the llama.cpp file and its checksum for this computer." }
-  $want = $Matches[1]; $zip = Join-Path $Dir "llama.zip"
+  # the pinned release first; llama.cpp deletes old builds (and its builds are pre-releases, so "latest" has none),
+  # so else take the newest build that has this computer's file and its published SHA-256
+  $H = @{ "User-Agent" = "kelson-terminal"; "Accept" = "application/vnd.github+json" }
+  $rels = @(); try { $rels = @(Invoke-RestMethod -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/$Tag" -Headers $H) } catch { Write-Host "Build $Tag is gone; using the newest llama.cpp build." }
+  try { $rels += @(Invoke-RestMethod -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=20" -Headers $H) } catch { }
+  $a = $null; $want = $null
+  foreach ($r in $rels) { foreach ($x in @($r.assets)) {
+    if (-not $a -and $x.name -like "llama-*-$Suf" -and "$($x.digest)" -match '^sha256:([0-9a-f]{64})$') { $a = $x; $want = $Matches[1] } } }
+  if (-not $a) { throw "Couldn't find the llama.cpp file and its checksum for this computer (GitHub may be busy: try again in an hour)." }
+  Write-Host "llama.cpp file: $($a.name)"
+  $zip = Join-Path $Dir "llama.zip"
   curl.exe -fL --retry 3 -o $zip $a.browser_download_url; if ($LASTEXITCODE) { throw "Download failed." }
   if ((Sha $zip) -ne $want) { Remove-Item $zip; throw "llama.cpp file check failed. Please try again." }
   if (Test-Path $LL) { Remove-Item -Recurse -Force $LL }
@@ -42,18 +49,15 @@ if (-not (Test-Path $M)) {
   Move-Item "$M.part" $M
 }
 
-# 2b) Gemma 4's vision file (mmproj), so it can read phone photos; checked against the SHA-256 Hugging Face publishes at Rev
+# 2b) Gemma 4's vision file (mmproj, pinned like the model), so it can read phone photos
 $MM = Join-Path $Dir "gemma-4-E2B-mmproj.gguf"
 if (-not (Test-Path $MM)) {
   try {
-    Write-Host "Downloading Gemma 4's photo reader (once)..."
-    $tree = Invoke-RestMethod -Uri "https://huggingface.co/api/models/ggml-org/gemma-4-E2B-it-GGUF/tree/$Rev" -Headers @{ "User-Agent" = "kelson-terminal" }
-    $f = $tree | Where-Object { $_.path -like "mmproj*.gguf" -and $_.lfs } | Sort-Object { if ($_.path -match "f16") { 0 } elseif ($_.path -match "q8") { 1 } else { 2 } } | Select-Object -First 1
-    if (-not $f) { throw "not found" }
-    curl.exe -fL --retry 5 -C - -o "$MM.part" "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/$Rev/$($f.path)"; if ($LASTEXITCODE) { throw "download" }
-    if ((Sha "$MM.part") -ne $f.lfs.oid) { Remove-Item "$MM.part"; throw "check" }
+    Write-Host "Downloading Gemma 4's photo reader (about 560 MB, once)..."
+    curl.exe -fL --retry 5 -C - -o "$MM.part" "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/$Rev/$MMFile"; if ($LASTEXITCODE) { throw "download stopped" }
+    if ((Get-Item "$MM.part").Length -ne $MMSize -or (Sha "$MM.part") -ne $MMSha) { Remove-Item "$MM.part"; throw "file check failed" }
     Move-Item "$MM.part" $MM
-  } catch { Write-Host "Couldn't get Gemma 4's photo reader ($($_.Exception.Message)); phone photos won't be read here this time." -ForegroundColor Yellow }
+  } catch { Write-Host "Couldn't get Gemma 4's photo reader ($($_.Exception.Message)); phone photos won't be read here this time. Run again later." -ForegroundColor Yellow }
 }
 $Vision = @(); if (Test-Path $MM) { $Vision = @("--mmproj", $MM) }
 

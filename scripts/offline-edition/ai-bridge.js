@@ -20,9 +20,11 @@
     retry: () => N.retry?.(),
     download: (allowData) => N.download(!!allowData), cancel: () => N.cancel(), remove: () => N.remove(),
     on: (f) => { subs.add(f); return () => subs.delete(f); },
-    /** {system, user, image (data: URL or ""), max, onText, onLoading, timeout} → the answer text */
-    ask: ({ system = "", user = "", image = "", max = 512, onText, onLoading, timeout = 180000 } = {}) => new Promise((res, rej) => {
-      const id = "a" + (++seq), r = N.generate(id, image || "", system, user, max);
+    /** Live talk: this app can hand KELSON AI a voice recording (a short WAV) to write down; older apps can't */
+    hears: () => { try { return !!N.hears?.(); } catch { return false; } },
+    /** {system, user, image (data: URL or ""), audio (data:audio/wav URL, Live talk), max, onText, onLoading, timeout} → the answer text */
+    ask: ({ system = "", user = "", image = "", audio = "", max = 512, onText, onLoading, timeout = 180000 } = {}) => new Promise((res, rej) => {
+      const id = "a" + (++seq), r = N.generate(id, audio || image || "", system, user, max);
       if (r !== "queued") return rej(new Error(r));
       jobs.set(id, { res, rej, onText, onLoading, t: setTimeout(() => { if (jobs.delete(id)) { N.stop(id); rej(new Error("slow")); } }, timeout) });
     }),

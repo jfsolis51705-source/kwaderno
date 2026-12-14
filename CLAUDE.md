@@ -154,6 +154,14 @@
   and are never sent anywhere. "Where is the answer?" (`zWaitStatus`) names the question still being
   found out (`kw-zask-wait`), how long ago, and checks again; an answer that reaches a closed chat stays unread (`zUnsee`).
   Tests: `zreact.js`, `zask.js`.
+- **Live talk (owner's request, 2026-12-15):** the chat's 🎙 Live talk button opens a hands-free talk screen. KELSON AI on the phone
+  (Gemma 4 E2B: the same pinned mmproj hears as well as sees) writes down the owner's spoken question: the page records one question at a
+  time (starts on voice, stops after ~0.9 s of quiet, ≤12 s, 16 kHz WAV padded with 0.6 s of quiet) and hands it to `kwAI.ask({audio})`
+  (`KelsonAI.hears()`, APK 37+; the recording is a temp file deleted right after the read, never saved or sent). KELSON's own brain then
+  answers like a typed question (unsure questions keep the usual Gemma 4 / "Babalikan kita" path; a spoken yes/no answers "find out?"),
+  and the helper says it out loud; talking while it speaks cuts in; 30 s with no voice turns the mic off. Without KELSON AI it uses the
+  browser's voice typing where there is one, else says it needs KELSON AI. No AI name on the screen. Test: `livetalk.js` (fake mic; with
+  `LT_AUDIO` + `LT_GEMMA` the real Gemma 4 hears a real recording).
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

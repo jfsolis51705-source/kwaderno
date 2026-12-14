@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/app/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { ServiceWorkerRegister } from "@/components/app/sw-register";
+import { ScreenGuard } from "@/components/screen-guard";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -14,6 +15,9 @@ export const metadata: Metadata = {
   applicationName: "KWADERNO",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "KWADERNO", statusBarStyle: "default" },
+  // proprietary: no search indexing, no caching copies, no AI training (see LICENSE)
+  robots: { index: false, follow: false, nocache: true, noimageindex: true, googleBot: { index: false, follow: false, noimageindex: true } },
+  other: { "ai-content": "noai, noimageai", copyright: "All rights reserved. See LICENSE." },
   icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/icon-192.png", sizes: "192x192", type: "image/png" }], apple: "/apple-touch-icon.png" },
 };
 
@@ -35,6 +39,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           {children}
           <Toaster />
           <ServiceWorkerRegister />
+          <ScreenGuard />
         </ThemeProvider>
       </body>
     </html>

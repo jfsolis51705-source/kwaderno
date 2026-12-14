@@ -102,3 +102,6 @@ Legend: ✅ implemented **and** tested · 🟡 implemented, partially tested · 
 - ✅ docs/DEPLOYMENT.md, docs/PILOT.md, ai-service/README.md
 - ⏳ Real-device tests (Android/iPhone camera, torch, install to home screen, USB scanner) — see docs/PILOT.md
 - ⏳ Production hosting, real Gemini key, Redis rate limiting for multiple instances, object storage for serverless hosts
+
+## Next — build last (owner's request, 2 Dec 2026)
+- ⏳ Restaurant / fast-food setup: a self-order kiosk flow for food stores — welcome screen, dine-in or take-out, menu by category, combo with drink choice and add-ons, order summary with "anything else?" suggestions, pay cashless or at the counter, and Senior Citizen/PWD orders sent to the counter for the 20% discount check. Kitchen order screen next. (Ideas from photos of a kiosk; no brand names or designs copied.)

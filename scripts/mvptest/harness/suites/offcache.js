@@ -1,0 +1,16 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); const errs = []; let fails = 0; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 200))); if (!c) fails++; };
+  const ctx = await b.newContext(); await ctx.addInitScript(() => { try { localStorage.setItem('kw-lang', 'en'); } catch {} });
+  let withCloud = true;
+  await ctx.route('**/phone-test.html*', async (r) => { const res = await r.fetch(); let t = await res.text();
+    t = t.replace('</head><body>', withCloud ? "<script>window.__store.set('network/rules',{rate20:20,vat:12,basis:'TEST RULES v1'});window.__store.set('network/kb/items/k1',{q:'How do I add a branch?',a:'Tap Branches then plus Branch.'});</script></head><body>" : "<script>window.__store.delete('network/rules');window.__store.delete('network/kb/items/k1');</script></head><body>"); r.fulfill({ response: res, body: t }); });
+  let p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await p.goto('http://localhost:8765/phone-test.html#home'); await p.waitForTimeout(4000);
+  const saved = await p.evaluate(() => new Promise((res) => { const r = indexedDB.open('kwaderno-store'); r.onsuccess = () => { const st = r.result.transaction('docs').objectStore('docs'); const out = {}; let n = 0; for (const k of ['offcache/rules', 'offcache/kb']) st.get(k).onsuccess = (e) => { out[k] = e.target.result; if (++n === 2) res(out); }; }; r.onerror = () => res(null); }));
+  T(saved?.['offcache/rules']?.v?.basis === 'TEST RULES v1', 'rules saved on the phone', JSON.stringify(saved));
+  T((saved?.['offcache/kb']?.v || []).some((x) => x.q === 'How do I add a branch?'), 'approved answers saved on the phone');
+  await p.close(); withCloud = false;
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await p.goto('http://localhost:8765/phone-test.html#home'); await p.waitForTimeout(3000);
+  T(await p.locator('#app').count() === 1 && !/Some data could not load/.test(await p.locator('body').innerText()), 'opens fine when the cloud copy is missing');
+  T(errs.length === 0, 'no page errors', errs.join(' | ')); console.log(fails ? 'SOME FAILED' : 'ALL PASS'); await b.close(); })();

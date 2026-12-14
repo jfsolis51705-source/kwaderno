@@ -1,0 +1,15 @@
+const fs = require('fs'); const SP = process.argv[2];
+const seeds = [];
+for (const b of fs.readdirSync(SP + '/data/seed').filter((f) => /^batch\d+\.json$/.test(f))) for (const w of JSON.parse(fs.readFileSync(SP + '/data/seed/' + b))) if (w.op === 'set') seeds.push([w.collection + '/' + w.doc_id, w.data || JSON.parse(fs.readFileSync(w.file_path))]);
+for (const f of fs.readdirSync(SP + '/data/seed').filter((f) => !/^batch/.test(f))) { const m = f.match(/^(admin|customers|store)-(.+)\.json$/); if (m) seeds.push([m[1] + '/' + m[2], JSON.parse(fs.readFileSync(SP + '/data/seed/' + f))]); }
+const hdr = fs.readFileSync(SP + '/data/photo-test.html', 'utf8').split('\n').slice(0, 8).join('\n').replace(/<\/script><script>\/\/ Minimal[\s\S]*$/, '');
+const stubPart = fs.readFileSync(SP + '/data/photo-test.html', 'utf8').match(/<script>\/\/ Minimal[\s\S]*?<\/script>/)[0];
+for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(SP + '/data/samples-all.json')))) seeds.push(['stores/' + k, v]);
+for (const f of fs.readdirSync(SP + '/data/vdocs2')) seeds.push(['visual/' + f.replace(/\.json$/, ''), JSON.parse(fs.readFileSync(SP + '/data/vdocs2/' + f))]);
+seeds.push(['library/lib1', { name: 'Lucky Me Pancit Canton 60g', category: 'Noodles', photo: { id: 'libasset', url: '/_blob/libasset' } }]);
+seeds.push(['admin/directory', JSON.parse(fs.readFileSync(SP + '/data/directory.json'))]);
+seeds.push(['admin/msl', JSON.parse(fs.readFileSync(SP + '/data/msl.json'))]);
+for (const f of fs.readdirSync(SP + '/data/oexp')) seeds.push(['expiries/' + f.replace(/\.json$/, ''), JSON.parse(fs.readFileSync(SP + '/data/oexp/' + f))]);
+for (const [k, v] of seeds) if (k.startsWith('stores/sample-')) { const e = SP + '/data/sexp/' + k.slice(7) + '.json'; if (fs.existsSync(e)) Object.assign(v, JSON.parse(fs.readFileSync(e))); }
+const out = hdr + '</script>' + stubPart + `<script>(()=>{const s=window.__store;for(const [k,v] of ${JSON.stringify(seeds).replace(/</g, '\\u003c')}) s.set(k,v);})()</script></head><body>` + fs.readFileSync((process.env.APP || require('path').resolve(SP, '../../../demo/kwaderno-mvp.html')), 'utf8');
+fs.writeFileSync(SP + '/phone-test.html', out.replace('json: async (prompt) => {', 'json: async (prompt) => { if (prompt.includes("facings")) return { display: "chiller", items: [{ name: "Coca-Cola Mismo 290ml", brand: "Coca-Cola", category: "Drinks", facings: 6, box: [0.1, 0.2, 0.3, 0.2] }, { name: "Royal Tru-Orange Mismo 290ml", brand: "Royal", category: "Drinks", facings: 3, box: [0.5, 0.5, 0.2, 0.2] }], note: "Fridge" }; if (prompt.includes("shelves")) return { items: [{ name: "Lucky Me Pancit Canton", category: "Noodles" }, { name: "Kopiko Blanca", category: "Coffee & milk" }, { name: "Bad", category: "Nope" }], note: "Hanging sachets" };')); fs.writeFileSync(SP + '/merchant-test.html', out.replace('isOwner: async () => true', 'isOwner: async () => false').replace('id: async () => "tester"', 'id: async () => "merchant1"').replace(/for\(const \[k,v\] of [\s\S]*?s\.set\(k,v\);/, '')); console.log('seeded', seeds.length, seeds.map(([k]) => k.split('/')[0]).filter((v, i, a) => a.indexOf(v) === i));

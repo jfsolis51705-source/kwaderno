@@ -1,0 +1,46 @@
+const { chromium, devices } = require('playwright');
+(async () => { const b = await chromium.launch(); let fails = 0; const errors = [];
+  const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
+  const ctx = await b.newContext({ ...devices['Pixel 7'] });
+  await ctx.addInitScript(() => { sessionStorage.setItem('kw-device-test', '1'); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-stockalert', '1'); localStorage.setItem('kw-reminders', '1');
+    navigator.clipboard.writeText = async (t) => { window.__clip = t; }; });
+  const d = await ctx.newPage(); d.on('pageerror', (e) => errors.push(e.message)); d.setDefaultTimeout(12000);
+  await d.goto('http://localhost:8765/phone-test.html#home'); await d.waitForSelector('.hero');
+  check('Home has an Orders tile', await d.locator('.app', { hasText: 'Orders' }).count() === 1);
+  await d.locator('#stockAlert').waitFor({ timeout: 9000 });
+  const lowName = await d.locator('#stockAlert li > span').first().innerText();
+  await d.locator('#stockAlert').getByRole('button', { name: /Order it/ }).click(); await d.waitForTimeout(500);
+  check(`reminder → "Order it" opens a draft order with ${lowName}`, /#products-orders-/.test(await d.evaluate(() => location.hash)) && (await d.locator('#app').innerText()).includes(lowName.split(' ').slice(0, 3).join(' ')));
+  // checklist → make an order: goes into the same draft (same supplier)
+  await d.goto('http://localhost:8765/phone-test.html#products-checklist'); await d.waitForSelector('text=Restock checklist');
+  await d.getByRole('button', { name: /Make an order/ }).click(); await d.waitForTimeout(500);
+  const lines = await d.locator('#app .list li').count();
+  check(`checklist → "Make an order" adds the rest to the draft (${lines} items)`, lines >= 4);
+  await d.fill('#poSup', 'Suy Sing'); const firstQty = d.locator('[id^=poq-]').first(); await firstQty.fill('24'); await d.waitForTimeout(800);
+  await d.getByRole('button', { name: /Send to supplier/ }).click(); await d.waitForTimeout(500);
+  const clip = await d.evaluate(() => window.__clip || '');
+  check('Send copies a ready message for the supplier', /Order from/.test(clip) && /To: Suy Sing/.test(clip) && /• 24 /.test(clip), clip.slice(0, 200));
+  check('order is now Sent', /Sent/.test(await d.locator('h1').first().innerText()));
+  // orders list + badge
+  await d.goto('http://localhost:8765/phone-test.html#products'); await d.waitForTimeout(300);
+  check('Products & stock has an Orders button with the open count', /Orders\s*1/.test((await d.locator('button', { hasText: 'Orders' }).innerText()).replace(/\n/g, ' ')));
+  await d.locator('button', { hasText: 'Orders' }).click(); await d.waitForSelector('text=Suy Sing');
+  check('orders list shows the supplier, status and amount', /Suy Sing[\s\S]*Sent[\s\S]*₱/.test(await d.locator('#app').innerText()));
+  await d.locator('#app .list li', { hasText: 'Suy Sing' }).click(); await d.waitForTimeout(300);
+  const pid = await d.evaluate(() => document.querySelector('[id^=poq-]').id.slice(4));
+  const stockBefore = await d.evaluate((pid) => new Promise((res) => { const r = indexedDB.open('kwaderno-store', 1); r.onsuccess = () => { let t = 0; const c = r.result.transaction('docs').objectStore('docs').openCursor(); c.onsuccess = () => { const x = c.result; if (x) { if (x.key.startsWith('moves/') && x.value.productId === pid) t += Number(x.value.qty || 0); x.continue(); } else res(t); }; }; }), pid);
+  await d.getByRole('button', { name: /Received — stock in/ }).click(); await d.waitForSelector('text=Confirm stock-in');
+  check('Received opens Stock-in already filled (supplier and items)', (await d.inputValue('#siSup')) === 'Suy Sing' && (await d.locator('#app .list li').count()) === lines && (await d.locator('text=Receiving an order').count()) === 1);
+  await d.getByRole('button', { name: 'Confirm stock-in' }).click(); await d.waitForTimeout(900);
+  const stockAfter = await d.evaluate((pid) => new Promise((res) => { const r = indexedDB.open('kwaderno-store', 1); r.onsuccess = () => { let t = 0; const c = r.result.transaction('docs').objectStore('docs').openCursor(); c.onsuccess = () => { const x = c.result; if (x) { if (x.key.startsWith('moves/') && x.value.productId === pid) t += Number(x.value.qty || 0); x.continue(); } else res(t); }; }; }), pid);
+  check(`confirming adds the stock (+${stockAfter - stockBefore}) and marks the order Received`, stockAfter - stockBefore === 24 && await d.evaluate(() => location.hash) === '#products-orders');
+  await d.getByRole('button', { name: 'Received', exact: true }).click(); await d.waitForTimeout(200);
+  check('it shows under Received', (await d.locator('#app .list li', { hasText: 'Suy Sing' }).count()) === 1);
+  await d.screenshot({ path: process.argv[2] + '/orders-list.png' });
+  // tablet side bar shortcut
+  const t = await b.newContext({ viewport: { width: 1440, height: 900 } }); await t.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'tablet-land'); });
+  const tp = await t.newPage(); await tp.goto('http://localhost:8765/phone-test.html#home'); await tp.waitForSelector('.hero');
+  await tp.locator('#bottom a.rail-x', { hasText: 'Orders' }).click(); await tp.waitForTimeout(300);
+  check('tablet side bar has Orders', await tp.evaluate(() => location.hash) === '#products-orders');
+  const fit = await tp.evaluate(() => { const n = document.getElementById('bottom'); return n.scrollHeight <= n.clientHeight + 1; }); check('…and everything still fits in the side bar', fit);
+  console.log(`\n${fails ? fails + ' FAILED' : 'ALL PASSED'} · errors: ${errors.length ? errors.join('; ') : 'none'}`); await b.close(); })();

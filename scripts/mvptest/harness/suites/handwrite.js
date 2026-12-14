@@ -16,6 +16,8 @@ const ROOT = process.env.ROOT || path.join(__dirname, '../../../..');
   T(fx('Utang ni Rine 45') === 'Utang ni Rine 45' && fx('Hutang Mbak Sabon 5.000') === 'Hutang Mbak Sabon 5.000', 'a name after ni/Mbak/Pak… is left as written');
   T(fx('x8 = 45') === 'x8 = 45' && fx('Total 1274') === 'Total 1274' && fx('15.000') === '15.000', 'correct text is not touched');
   T(fx('sabun 2 bks') === 'sabun 2 bks', 'a known word in another language stays (sabun is Indonesian, not a misread of sabon)');
+  T(fx('Read by the phone. You can read it') === 'Read by the phone. You can read it' && fx('KELSON Kiko store') === 'KELSON Kiko store', 'everyday words and a name in the middle of a line stay (read is not bread, Kiko is not kilo)', [fx('Read by the phone. You can read it'), fx('KELSON Kiko store')].join(' | '));
+  T(fx('Kilo sardinss') === 'Kilo sardinas' && fx('2 Sardinss') === '2 Sardinas', 'store words are still fixed', [fx('Kilo sardinss'), fx('2 Sardinss')].join(' | '));
   T(handFix('sardinss 2', words).changes.length === 1, 'every change is listed for the person to check');
 
   // 2) the pack's handwriting part is read as data, and shown to the Super Admin

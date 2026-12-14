@@ -307,6 +307,9 @@ Anything else is a question for the AI.`;
       $("#siPass").value = ""; say(""); await start(); }
     catch (e) { say("Couldn't sign in: " + authMsg(e.message)); } finally { b.disabled = false; } });
   // Google: Supabase sends the browser to Google and back here with the session in the address (#access_token=…)
+  // hide "Continue with Google" while Google sign-in is not switched on in the KELSON hub (it would only fail)
+  fetch(HUB.url + "/auth/v1/settings", { headers: { apikey: HUB.key } }).then((r) => r.json()).then((j) => {
+    if (j && j.external && j.external.google === false) { $("#siGoogle").hidden = true; const o = document.querySelector(".or"); if (o) o.hidden = true; } }).catch(() => {});
   $("#siGoogle").addEventListener("click", () => { location.href = HUB.url + "/auth/v1/authorize?provider=google&redirect_to=" + encodeURIComponent(here()); });
   async function emailLink(kind) { const email = $("#siEmail").value.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { say("Type your email first."); $("#siEmail").focus(); return; }

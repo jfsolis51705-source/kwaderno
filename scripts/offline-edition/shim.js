@@ -243,7 +243,7 @@
   // KELSON reading server (owner's decision): a signed-in phone without its own key sends a receipt or bill photo to the
   // KELSON server (kw-read), which reads it with KELSON AI and sends only the text back. Photos only (no chat), ~1600 px,
   // nothing kept on the server but a usage count. The one-time notice in the app comes first; Settings can turn it off.
-  const srv = { st: "unknown", at: 0 };
+  const srv = { st: "unknown", at: 0, gemma: false };
   async function srvFetch(body) {
     const go = async () => fetch(HUB.url + "/functions/v1/kw-read", { method: "POST", credentials: "omit", referrerPolicy: "no-referrer",
       headers: { apikey: HUB.key, authorization: "Bearer " + (await hub.token()), "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -253,7 +253,7 @@
     if (!hub.s) return (srv.st = "signed_out"), false;
     if (navigator.onLine === false) return (srv.st = "offline"), false;
     if (Date.now() - srv.at < 600000 && srv.st !== "unknown") return srv.st === "ready";
-    try { const { r, j } = await srvFetch({}); srv.st = r.status === 400 ? "ready" : r.status === 503 && j.error === "not_set" ? "not_set" : r.status === 503 && j.error === "off" ? "off" : r.status === 401 ? "signed_out" : "unknown"; }
+    try { const { r, j } = await srvFetch({}); srv.gemma = r.status === 400 && j.gemma === true; srv.st = r.status === 400 ? "ready" : r.status === 503 && j.error === "not_set" ? "not_set" : r.status === 503 && j.error === "off" ? "off" : r.status === 401 ? "signed_out" : "unknown"; }
     catch { srv.st = "unknown"; }
     srv.at = Date.now(); return srv.st === "ready"; }
   async function srvCall(input, opts = {}, json = false) {
@@ -262,17 +262,20 @@
     if (navigator.onLine === false) throw aiErr("unavailable", "offline");
     const prompt = msgs.filter((m) => m.role !== "assistant").map((m) => String(m.content ?? "")).join("\n\n");
     const images = []; for (const img of opts.images.slice(0, 2)) { const x = await shrink(img); images.push({ mime: x.mime_type, data: x.data }); }
-    let r, j; try { ({ r, j } = await srvFetch({ prompt, images, json })); } catch (e) { throw aiErr(e?.code === "signed_out" ? "unavailable" : "unavailable", "network"); }
+    const kind = /^(text|receipt|bill)$/.test(String(opts.kind || "")) ? opts.kind : "";
+    let r, j; try { ({ r, j } = await srvFetch({ prompt, images, json, kind })); } catch (e) { throw aiErr(e?.code === "signed_out" ? "unavailable" : "unavailable", "network"); }
     if (!r.ok) { if (j.error === "not_set" || j.error === "off") { srv.st = j.error; srv.at = Date.now(); }
-      throw aiErr(r.status === 429 ? "rate_limited" : j.error === "refused" ? "refused" : r.status === 401 ? "unavailable" : "error", j.error || String(r.status)); }
+      throw aiErr(j.error === "waking" ? "waking" : r.status === 429 ? "rate_limited" : j.error === "refused" ? "refused" : r.status === 401 ? "unavailable" : "error", j.error || String(r.status)); }
     const text = String(j.text || ""); try { opts.onText?.({ text, delta: text }); } catch { /* page */ }
-    return { text, truncated: !!j.truncated }; }
+    return { text, truncated: !!j.truncated, by: j.by === "gemma" ? "gemma" : "claude" }; }
   const srvSample = Object.assign((input, opts) => srvCall(input, opts), {
     json: async (prompt, opts = {}) => { const { text } = await srvCall(prompt, opts, true);
       const t = text.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim(); const a = t.search(/[[{]/), b = Math.max(t.lastIndexOf("}"), t.lastIndexOf("]"));
       try { return JSON.parse(a >= 0 && b > a ? t.slice(a, b + 1) : t); } catch { throw aiErr("invalid_json"); } },
     limits: async () => ({ images: true }) });
-  window.kwReadServer = { status: () => srv.st, check: async () => { srv.at = 0; return srvReady(); } };
+  // gemma(): KELSON's own Gemma 4 server is on, so notes may be read there too (never by Claude); read(): notes only, Gemma 4 only
+  window.kwReadServer = { status: () => srv.st, gemma: () => srv.st === "ready" && srv.gemma, gemmaReady: async () => (await srvReady()) && srv.gemma, check: async () => { srv.at = 0; return srvReady(); },
+    read: async (prompt, image, kind) => { if (!(await srvReady()) || !srv.gemma) throw aiErr("unavailable"); return srvCall(prompt, { images: [image], kind }); } };
   const caps = { db: { doc, collection }, user, assets, downloads };
   window.claude = { use: async (name) => (name === "sample" ? ((await keyStore("get", AIK)) ? sample : (await srvReady()) ? srvSample : null) : caps[name] || null) };
   window.__KELSON_OFFLINE_EDITION = true;

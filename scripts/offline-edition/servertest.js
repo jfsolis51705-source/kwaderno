@@ -8,7 +8,8 @@ const URL0 = process.argv[2]; let ok = 0, bad = 0; const t = (n, c) => { c ? ok+
   await ctx.route("**/functions/v1/kw-read", async (r) => { const q = r.request(), body = JSON.parse(q.postData() || "{}");
     seen.push({ auth: q.headers()["authorization"], body });
     if (mode === "not_set" || mode === "off") return r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: mode }) });
-    if (!body.images?.length) return r.fulfill({ status: 400, contentType: "application/json", body: '{"error":"images"}' });
+    if (!body.images?.length) return r.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "images", gemma: mode === "gemma" }) });
+    if (mode === "gemma") return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ text: "555 Tuna Adobo 8", by: "gemma" }) });
     r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ text: "```json\n{\"text\":\"2 Lucky Me 30\"}\n```" }) }); });
   let claudeOn = true;
   await ctx.route("**/rest/v1/**", (r) => { const u = r.request().url();
@@ -29,6 +30,13 @@ const URL0 = process.argv[2]; let ok = 0, bad = 0; const t = (n, c) => { c ? ok+
   t("json answer parsed", r?.text === "2 Lucky Me 30");
   const last = seen[seen.length - 1];
   t("photo sent as jpeg, shrunk", last.body.images?.[0]?.mime === "image/jpeg" && last.body.images[0].data.length < 400000 && last.body.json === true);
+  t("no Gemma server: notes not sent (kwReadServer.read refused)", await p.evaluate(async () => { if (kwReadServer.gemma()) return false; try { await kwReadServer.read("x", new Blob(["x"], { type: "image/png" }), "text"); return false; } catch (e) { return e.code === "unavailable"; } }));
+  mode = "gemma"; const nB = seen.length;
+  t("Gemma server on: phone sees it", await p.evaluate(async () => (await kwReadServer.check()) && kwReadServer.gemma() && (await kwReadServer.gemmaReady())));
+  const g = await p.evaluate(async () => { const c = document.createElement("canvas"); c.width = 800; c.height = 600; c.getContext("2d").fillRect(0, 0, 10, 10);
+    const img = await new Promise((res) => c.toBlob(res, "image/png")); return kwReadServer.read("Read this note", img, "text"); });
+  const gl = seen[seen.length - 1];
+  t("note read by Gemma, sent as kind text", g?.by === "gemma" && /Tuna Adobo/.test(JSON.stringify(g)) && gl.body.kind === "text" && seen.length === nB + 2);
   mode = "not_set";
   t("server switched off: no sample, says not_set", await p.evaluate(async () => !(await kwReadServer.check()) && kwReadServer.status() === "not_set" && (await window.claude.use("sample")) === null));
   mode = "off";

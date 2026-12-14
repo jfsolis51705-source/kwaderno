@@ -18,7 +18,10 @@ function Sha($p) { (Get-FileHash -Algorithm SHA256 -Path $p).Hash.ToLower() }
 $LL = Join-Path $Dir "llama-$Tag"
 if (-not (Test-Path (Join-Path $LL ".ok"))) {
   Write-Host "Downloading llama.cpp $Tag..."
-  $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/$Tag" -Headers @{ "User-Agent" = "kelson-terminal" }
+  # the pinned release first; llama.cpp removes old releases, so fall back to the newest one (still SHA-256 checked)
+  try { $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/$Tag" -Headers @{ "User-Agent" = "kelson-terminal" } }
+  catch { Write-Host "Release $Tag is gone; using the newest llama.cpp release."
+    $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest" -Headers @{ "User-Agent" = "kelson-terminal" } }
   $a = $rel.assets | Where-Object { $_.name -like "*$Suf" } | Select-Object -First 1
   if (-not $a -or -not ($a.digest -match '^sha256:([0-9a-f]{64})$')) { throw "Couldn't find the llama.cpp file and its checksum for this computer." }
   $want = $Matches[1]; $zip = Join-Path $Dir "llama.zip"

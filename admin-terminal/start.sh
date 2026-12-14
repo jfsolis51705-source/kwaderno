@@ -25,7 +25,8 @@ esac
 LL="$DIR/llama-$TAG"
 if [ ! -f "$LL/.ok" ]; then
   echo "Downloading llama.cpp $TAG…"
-  META=$(curl -fsSL "https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/$TAG")
+  # the pinned release first; llama.cpp removes old releases, so fall back to the newest one (still SHA-256 checked)
+  META=$(curl -fsSL "https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/$TAG" || { echo "Release $TAG is gone; using the newest llama.cpp release." >&2; curl -fsSL "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"; })
   PICK=$(printf '%s\n' "$META" | awk -v suf="$SUF" '
     /"name":/ { name=$0 } /"digest":/ { dg=$0 }
     /"browser_download_url":/ { if (index(name, suf "\"")) { print dg; print $0; exit } }')

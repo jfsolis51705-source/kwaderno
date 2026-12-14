@@ -79,6 +79,7 @@ img, video { -webkit-user-drag: none; user-drag: none; pointer-events: auto; }
 .lt-state { font-size: 20px; font-weight: 600 } .lt-heard { margin: 0; font-size: 18px; line-height: 1.45; color: #bdeee6; max-width: 34em } .lt-ans { margin: 0; font-size: 19px; line-height: 1.5; max-width: 34em; white-space: pre-line; max-height: 34vh; overflow-y: auto }
 .lt-btns { margin-top: auto; display: flex; gap: 14px } .lt-btn { min-height: 48px; min-width: 120px; border-radius: 24px; border: 1px solid #2c5f63; background: #0f2a2e; color: #e6fffb; font-size: 16px; padding: 0 18px; cursor: pointer } .lt-end { background: #b91c1c; border-color: #b91c1c; color: #fff } .lt-how { margin: 0; color: #9fc9c3 }
 @media (prefers-reduced-motion: reduce) { .lt-ring, .lt-bars i { animation: none !important } }
+.zvoices { display: grid; gap: 8px; margin: 4px 0 6px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 12px } .zv-top { display: flex; align-items: center; justify-content: space-between } .zv-x { border: 0; background: none; color: inherit; font-size: 18px; min-width: 40px; min-height: 40px; cursor: pointer } .zv-row { display: flex; align-items: center; justify-content: space-between; gap: 8px } .zv-name { font-weight: 600 }
 .zlive { border: 0; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; min-height: 36px; padding: 0 12px; cursor: pointer; white-space: nowrap }
 .zchips { display: flex; gap: 6px; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px } .zchips::-webkit-scrollbar { display: none } .zchip { white-space: nowrap; border: 1px solid var(--accent); color: var(--accent); background: transparent; border-radius: 999px; padding: 5px 11px; font-size: 13px; cursor: pointer }
 
@@ -7408,6 +7409,36 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     } catch { /* no voice on this phone */ }
   }
 
+  // ---------- The helper's voices: Tagalog, English and Bahasa Indonesia, from the phone's own free voice engine ----------
+  // Gemma 4 listens but can't talk, so the helper speaks with the phone's voices (offline once downloaded). Each answer is said in
+  // its own language: English answers in an English voice, Tagalog in the Filipino voice, Indonesian in the Indonesian voice.
+  // A phone with no Filipino / Indonesian voice yet speaks English (Auto) and offers the free download: the app opens Android's
+  // voice download screen (KelsonTTS.installVoice, APK 38+) and picks the new voice up when the owner comes back.
+  const VLANG = { tl: () => L3("Tagalog", "Tagalog", "Tagalog"), en: () => "English", id: () => "Bahasa Indonesia" };
+  const VSAMPLE = { tl: "Kumusta! Ganito ang boses ko sa Tagalog. Benta mo ngayon: dalawang daang piso.", en: "Hi! This is how I sound in English.", id: "Halo! Begini suara saya dalam Bahasa Indonesia." };
+  const nativeLg = () => (lang === "id" ? "id" : "tl");
+  const canGetVoice = () => { try { return typeof window.KelsonTTS?.installVoice === "function"; } catch { return false; } };
+  function getVoice(lg) {
+    const nm = VLANG[lg](), android = /Android/i.test(navigator.userAgent);
+    if (canGetVoice()) { try { if (window.KelsonTTS.installVoice(lg === "tl" ? "fil" : lg)) { toast(L3(`Piliin ang ${lg === "tl" ? "Filipino" : nm}, i-download, tapos bumalik sa KELSON.`, `Choose ${lg === "tl" ? "Filipino" : nm}, download it, then come back to KELSON.`, `Pilih ${nm}, unduh, lalu kembali ke KELSON.`)); return true; } } catch { /* older app */ } }
+    toast(android ? L3(`Settings ng phone → Text-to-speech → I-install ang ${lg === "tl" ? "Filipino" : nm} na boses.`, `Phone Settings → Text-to-speech → install the ${lg === "tl" ? "Filipino" : nm} voice.`, `Pengaturan HP → Text-to-speech → pasang suara ${nm}.`)
+      : L3(`Magdagdag ng ${lg === "tl" ? "Filipino" : nm} na boses sa settings ng device na ito.`, `Add a ${lg === "tl" ? "Filipino" : nm} voice in this device's settings.`, `Tambahkan suara ${nm} di pengaturan perangkat ini.`));
+    return false; }
+  function voicePanel(z, opt = {}) { // each language: ready or not, Test, and Get for the missing ones
+    const box = h("div", { class: "zvoices", id: opt.id || "zVoices" });
+    const draw = () => { const nat = nativeLg(), langs = lang === "en" ? ["en", "tl", "id"] : [nat, "en"], miss = langs.filter((lg) => !hasNativeVoice(lg));
+      box.replaceChildren(
+        h("div", { class: "zv-top" }, h("b", { text: "🔊 " + L3("Mga boses ng helper", "The helper's voices", "Suara asisten") }), opt.close ? h("button", { class: "zv-x", type: "button", "aria-label": L3("Isara", "Close", "Tutup"), onclick: opt.close }, "✕") : ""),
+        miss.includes(nat) && lang !== "en" ? h("p", { class: "small", style: "margin:0", text: L3(`Wala pang ${VLANG[nat]()} na boses ang phone na ito, kaya English muna ang boses ko. Libre ang boses at gumagana kahit walang internet pag na-download na.`, `This phone has no ${VLANG[nat]()} voice yet, so I talk in English for now. The voice is free and works offline once downloaded.`, `HP ini belum punya suara ${VLANG[nat]()}, jadi saya pakai bahasa Inggris dulu. Suaranya gratis dan bisa offline setelah diunduh.`) }) : "",
+        ...langs.map((lg) => { const ok = hasNativeVoice(lg);
+          return h("div", { class: "zv-row", "data-lang": lg }, h("span", { class: "zv-name", text: (ok ? "✅ " : "⬇️ ") + VLANG[lg]() }),
+            ok ? h("button", { class: "btn sm", type: "button", onclick: () => { bargeIn(); zSpeak(VSAMPLE[lg], z, true, undefined, { keep: true }); } }, "▶ " + L3("Pakinggan", "Test", "Coba"))
+              : h("button", { class: "btn sm primary", type: "button", onclick: () => getVoice(lg) }, L3("Kunin (libre)", "Get it (free)", "Ambil (gratis)"))); })); };
+    draw(); const redraw = () => { if (!box.isConnected) return; draw(); opt.changed?.(); };
+    try { speechSynthesis.addEventListener?.("voiceschanged", redraw); } catch { /* none */ }
+    addEventListener("focus", redraw); document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(redraw, 1500); });
+    return box; }
+
   // ---------- 🎙 Speaking coach: shadowing, record & A/B compare, stress check, word check — all on this phone, no AI ----------
   // Shadowing: hear the model (normal or slow), say it, play your try next to your earlier one and see your loudness and pitch.
   // Word check: the phone's own speech-to-text hears the words and marks the missed ones (logged on this phone only).
@@ -7994,6 +8025,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         h("button", { role: "menuitem", onclick: () => { menu.hidden = true; ask(L3("I-report ang problema", "Report a problem", `Laporkan masalah`)); } }, "🛠 " + L3("I-report ang problema", "Report a problem", `Laporkan masalah`)),
         h("button", { role: "menuitem", onclick: () => { menu.hidden = true; ask(L3("Paano magbenta?", "How do I sell?", `Bagaimana cara berjualan?`)); } }, "❓ " + L3("Paano gamitin ang app", "How to use the app", `Cara memakai aplikasi`)),
         h("button", { role: "menuitem", id: "zCoach", onclick: () => { menu.hidden = true; speakingCoach(z); } }, "🎙 " + L3("Speaking coach (Tagalog · Indonesia)", "Speaking coach (Tagalog · Indonesian)", `Pelatih bicara (Tagalog · Indonesia)`)),
+        h("button", { role: "menuitem", id: "zVoicesItem", onclick: () => { menu.hidden = true; zVoiceOffer.show?.(); } }, "🔊 " + L3("Mga boses: Tagalog · English · Indonesian", "Voices: Tagalog · English · Indonesian", "Suara: Tagalog · Inggris · Indonesia")),
         vlBtn, gBtn, regBtn);
       // 🗣 talking style: Auto (mirrors you) → Polite → Casual → Street; saved on this phone
       function regLabel() { const m = regSet(); return "🗣 " + L3("Estilo", "Style", `Gaya`) + ": " + ({ auto: L3("Auto", "Auto", `Otomatis`), polite: L3("Magalang (po)", "Polite", `Sopan (baku)`), casual: L3("Kaswal", "Casual", `Santai`), street: L3("Kalye", "Street", `Gaul`) })[m]; }
@@ -8128,7 +8160,8 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       const endB = h("button", { class: "lt-btn lt-end", id: "ltEnd", type: "button", onclick: () => stop(true) }, L3("✕ Tapusin", "✕ End", "✕ Selesai"));
       const again = h("button", { class: "btn primary", id: "ltAgain", type: "button", hidden: true, onclick: () => start() }, L3("Magsalita ulit", "Talk again", "Bicara lagi"));
       const how = h("p", { class: "lt-how muted small", text: gem ? L3("Sa phone lang ito naririnig. Walang ipinapadala o sine-save na boses.", "Heard on this phone only. No voice is sent or saved.", "Didengar di HP ini saja. Suara tidak dikirim atau disimpan.") : L3("Gamit ang voice typing ng browser na ito.", "Uses this browser's voice typing.", "Memakai ketik suara dari browser ini.") });
-      const box = h("div", { class: "lt", id: "liveTalk", role: "dialog", "aria-label": "Live talk" }, h("div", { class: "lt-top" }, h("span", { class: "lt-dot" }), h("b", { text: "Live talk" }), h("span", { class: "muted small", id: "ltWho", text: name })), orb, bars, st, heard, ans, again, h("div", { class: "lt-btns" }, muteB, endB), how);
+      const vget = lang !== "en" && zVoiceLangSet() !== "en" && !hasNativeVoice(nativeLg()) ? h("button", { class: "lt-btn", id: "ltGetVoice", type: "button", onclick: () => getVoice(nativeLg()) }, "🔊 " + L3("Kunin ang Tagalog na boses (libre)", "Get my own-language voice (free)", "Ambil suara Bahasa Indonesia (gratis)")) : "";
+      const box = h("div", { class: "lt", id: "liveTalk", role: "dialog", "aria-label": "Live talk" }, h("div", { class: "lt-top" }, h("span", { class: "lt-dot" }), h("b", { text: "Live talk" }), h("span", { class: "muted small", id: "ltWho", text: name })), orb, bars, st, heard, ans, again, vget, h("div", { class: "lt-btns" }, muteB, endB), how);
       const L = live = { phase: "", muted: false, box, quiet: 0, said: 0,
         set(p, extra) { L.phase = p; box.dataset.phase = p; st.textContent = ({ starting: L3("Sandali…", "One moment…", "Sebentar…"), listening: L3("Nakikinig…", "Listening…", "Mendengarkan…"), hearing: L3("Naririnig kita…", "Hearing you…", "Mendengar…"),
           reading: L3("Isinusulat ang sinabi mo…", "Writing down what you said…", "Menulis yang Anda katakan…"), thinking: L3("Nag-iisip…", "Thinking…", "Berpikir…"), speaking: L3("Nagsasalita · magsalita para putulin", "Speaking · talk to cut in", "Berbicara · bicara untuk memotong"),
@@ -8274,10 +8307,17 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
       return `${a}\n\n${withLang(lq, () => L3("(Pakisuri muna bago sundin.)", "(Double-check before acting on it.)", "(Periksa dulu sebelum diikuti.)"))}`;
     }
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") ask(); });
+    // 🔊 the helper's voices: shown under the header while the chat's language has no voice on this phone (✕ hides it for a week)
+    function zVoiceOffer() { const slot = h("div", { id: "zVoiceSlot" }); let hide = 0; try { hide = +localStorage.getItem("kw-zvget-hide") || 0; } catch { /* fine */ }
+      const need = () => lang !== "en" && zVoiceLangSet() !== "en" && !hasNativeVoice(nativeLg());
+      const show = (force) => { if (!force && (!need() || Date.now() - hide < 7 * 864e5)) return slot.replaceChildren();
+        slot.replaceChildren(voicePanel(z, { close: () => { try { localStorage.setItem("kw-zvget-hide", String(Date.now())); } catch { /* fine */ } hide = Date.now(); slot.replaceChildren(); },
+          changed: () => { if (!need() && !force) { slot.replaceChildren(); say("z", withLang(lang, () => L3("Ayan, may Tagalog na boses na ako! 🎉", "There, I have my own voice now! 🎉", "Nah, sekarang saya punya suara Bahasa Indonesia! 🎉")), null); } } })); };
+      zVoiceOffer.show = () => show(true); setTimeout(() => show(false), 600); return slot; }
     const voiceBtn = h("button", { class: "btn sm", id: "zVoice", onclick: () => { zVoiceOn = !zVoiceOn; try { localStorage.setItem("kw-zvoice", zVoiceOn ? "1" : "0"); } catch { /* fine */ } voiceBtn.textContent = zVoiceOn ? L3("🔊 Auto voice", "🔊 Auto voice", `🔊 Suara otomatis`) : L3("🔇 Voice off", "🔇 Voice off", `🔇 Suara mati`); voiceBtn.setAttribute("aria-pressed", String(zVoiceOn)); if (!zVoiceOn) { stopClip(); try { (ttsTok++, speechSynthesis.cancel()); } catch { /* fine */ } } else if (noDeviceVoice()) { const k0 = "z_" + z[0] + "_" + lang; playClip(lang !== "en" && kwClipHas(k0) ? k0 : "z_" + z[0]); } } }, zVoiceOn ? "🔊 Auto voice" : "🔇 Voice off");
     openDialog(name, h("div", { class: "grid", id: "zChat" },
       h("div", { class: "zhead" }, h("span", { class: "zav-on" }, zLogo(z, 44), h("i")), h("div", { class: "grid", style: "gap:1px;flex:1 1 150px;min-width:0" }, h("b", {}, name, h("button", { class: "zedit", id: "zRename", "aria-label": L3("Palitan ang pangalan", "Rename", `Ganti nama`), onclick: renameHelper }, "✏️")), h("span", { class: "muted small", text: L3("Aktibo ngayon · nasa phone mo", "Active now · on your phone", `Aktif sekarang · di ponsel Anda`) })), h("div", { class: "zhead-btns" }, h("button", { class: "zlive", id: "zLive", type: "button", "aria-label": "Live talk", onclick: () => liveTalk() }, "🎙 Live talk"), voiceBtn)),
-      log, chipsBox, composer()));
+      zVoiceOffer(), log, chipsBox, composer()));
     // a different introduction every time the chat opens: time of day, the sign's own voice, and one live thing about the store
     flushReports(); flushAsks(); checkReplies(); window.__kwZRecheck = () => { if (log.isConnected) checkReplies(); };
     { const poll = setInterval(() => { if (!dlg.open || !log.isConnected) { clearInterval(poll); return; } flushAsks(); checkReplies(); }, 15000); }

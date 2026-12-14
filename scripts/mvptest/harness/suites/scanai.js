@@ -47,4 +47,10 @@ im.save('rcpt-ai.png')`]);
   const [fc2] = await Promise.all([p.waitForEvent('filechooser'), p.locator('button:visible', { hasText: /receipt|resibo/i }).first().click()]); await fc2.setFiles('rcpt-ai.png');
   await p.waitForFunction(() => !/Reading the receipt/.test(document.body.innerText), null, { timeout: 120000 }); await p.waitForTimeout(500);
   T(await p.evaluate(() => window.__asked.length) === n0, 'switched off: nothing is sent to KELSON AI (the phone reads it alone)');
+  // notes and notebooks (Text Scan) are never sent online, even with KELSON AI reading switched on
+  await p.check('#scanAiOn').catch(() => {}); await p.evaluate(() => { localStorage.setItem('kw-scanai', 'on'); localStorage.setItem('kw-scanai-ok', '1'); }); const n1 = await p.evaluate(() => window.__asked.length);
+  await p.evaluate(() => { location.hash = 'home'; }); await p.waitForTimeout(800); await p.locator('.app', { hasText: 'Scanner' }).click(); await p.waitForSelector('#scText');
+  const [fc3] = await Promise.all([p.waitForEvent('filechooser'), p.click('#scText')]); await fc3.setFiles('rcpt-ai.png');
+  await p.waitForSelector('#tsFull', { timeout: 150000 }).catch(() => {});
+  T(await p.evaluate(() => window.__asked.length) === n1 && /Read by the phone/.test(await p.locator('.view').first().innerText()), 'Text Scan: nothing sent online, the phone reads it');
   T(errs.length === 0, 'no page errors', errs.join(' | ')); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); await b.close(); process.exit(fails ? 1 : 0); })();

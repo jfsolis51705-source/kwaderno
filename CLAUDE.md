@@ -119,6 +119,9 @@
   clear letters are found, it asks for a closer, brighter photo instead. Shapes never go to the Super
   Admin or other stores: the summary carries counts only (`learned.pen`), and confirmed single-letter mix-ups go the usual
   `learned.glyph` way. Test: `askletters.js`.
+- **Notes and notebooks are read on the phone only (owner's decision, 2026-12-14):** Text Scan never uses online KELSON AI
+  (no `kw-read`, own key or claude.ai reading for text). KELSON AI on the phone (Gemma 4) reads it; without it, the phone's basic
+  reader (with the handwriting fixes and memory). Receipts and bills keep their online options.
 - **Nothing is saved without the person's check.** Receipt lines go to stock-in to check, a bill goes to the bill form,
   Text Scan only shows text to copy.
 - Change a matching threshold only with a before/after test run, and report the numbers.

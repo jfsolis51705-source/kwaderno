@@ -1,7 +1,7 @@
 """Merge what the Super Admin approved into KELSON's learning pack, for the next version of the app.
 python3 scripts/learnpack/next_version.py <export.json>   (then publish.py, the app's tests, and the site build)
 
-export.json = {"network": <kw_docs network/learned data>, "tests": [<stores/*.learned.test>], "request": <admin/nextbuild or null>}
+export.json = {"network": <kw_docs network/learned data>, "tests": [<stores/*.learned.test>], "scan": [<stores/*.learned.scan>], "request": <admin/nextbuild or null>}
 Only what the Super Admin shared with all stores is used (billers, receipt shorthand, handwriting word fixes). Anything that
 looks like an account number, phone, email, amount or link is refused. If most stores held the current pack back (it read
 their own checked work worse), nothing is published: a person looks first. Prints one JSON line: {"status": ..., ...}."""
@@ -13,6 +13,14 @@ def unsafe(t): return bool(re.search(r"\d{6,}|@|https?:|www\.|\b09\d{9}\b|[<>{}]
 def main(path):
     ex = json.loads(pathlib.Path(path).read_text(encoding="utf-8")); net = ex.get("network") or {}; tests = [t for t in ex.get("tests") or [] if isinstance(t, dict)]
     p = json.loads(SRC.read_text(encoding="utf-8")); cur = int(p["v"]); refused = []
+    scan = {}  # stores' ✅ / ❌ / ✏️ counts per scanner and reader (counts only), reported with every result
+    for x in ex.get("scan") or []:
+        for k, rd in (x or {}).items():
+            if k not in ("receipt", "bill", "text") or not isinstance(rd, dict): continue
+            for r, c in rd.items():
+                if r not in ("phoneai", "ai", "phone") or not isinstance(c, dict): continue
+                t = scan.setdefault(f"{k}/{r}", {"ok": 0, "wrong": 0, "edit": 0})
+                for v in t: t[v] += int(c.get(v) or 0)
     mine = [t for t in tests if int(t.get("v") or 0) == cur]
     held = sum(1 for t in mine if t.get("held")); worse = sum(int(t.get("worse") or 0) for t in mine); better = sum(int(t.get("better") or 0) for t in mine)
     if mine and held * 2 > len(mine):
@@ -41,9 +49,9 @@ def main(path):
     if len(p["billers"]) > 300 or len(p["words"]) > 600 or len(fx) > 400:
         print(json.dumps({"status": "refused", "v": cur, "note": "pack would be over its size limits"})); return 2
     if not any(add.values()):
-        print(json.dumps({"status": "nothing-new", "v": cur, "refused": refused[:20], "stores": len(mine), "better": better, "worse": worse})); return 0
+        print(json.dumps({"status": "nothing-new", "v": cur, "scan": scan, "refused": refused[:20], "stores": len(mine), "better": better, "worse": worse})); return 0
     p["v"] = cur + 1; p["date"] = datetime.date.today().isoformat()
     SRC.write_text(json.dumps(p, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print(json.dumps({"status": "merged", "v": p["v"], "added": add, "refused": refused[:20], "tested_on_phones": {"v": cur, "stores": len(mine), "better": better, "worse": worse, "held": held},
+    print(json.dumps({"status": "merged", "v": p["v"], "scan": scan, "added": add, "refused": refused[:20], "tested_on_phones": {"v": cur, "stores": len(mine), "better": better, "worse": worse, "held": held},
                       "request": (ex.get("request") or {}).get("note", "")[:300]})); return 0
 if __name__ == "__main__": sys.exit(main(sys.argv[1]) if len(sys.argv) > 1 else __doc__)

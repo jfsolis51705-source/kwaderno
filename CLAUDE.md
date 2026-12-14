@@ -97,6 +97,12 @@
   Claude scheduled task merges approved items with `scripts/learnpack/next_version.py` (refuses account numbers, phones, links;
   stops when most stores held the current pack back), runs the tests, and publishes the pack and the site only if they pass.
   Installed apps update their web app from the site; a new APK shell needs a new APK. Test: `learnloop.js`.
+- **✅ Correct / ❌ Wrong / ✏️ Edit after every scan (owner's request, 2026-12-14):** Receipt Scan (under the read note), Bills Scan
+  (in the check dialog) and Text Scan (above the text) show `verdictBar`. Choices and fixes are kept on the phone only (`kw-scanfb`):
+  which reader (phone KELSON AI / online KELSON AI / basic reader), the verdict, which bill fields were fixed (never the account
+  number) and word fixes. KELSON AI is handed its own past mistakes with every read (`fbHints` in `learnHints`). With "Help KELSON
+  learn", only the counts go up (`learned.scan`); the Super Admin sees them in "Next version (Claude)" → Scanner checks, and the
+  daily Claude build reports them. Tests: `handwrite.js`, `learnloop.js`.
 - **Nothing is saved without the person's check.** Receipt lines go to stock-in to check, a bill goes to the bill form,
   Text Scan only shows text to copy.
 - Change a matching threshold only with a before/after test run, and report the numbers.

@@ -3600,7 +3600,7 @@ Return JSON: {"text": string}`;
     return h("div", { class: "banner small grid", id: "tsAiSetup" }, ...kids); }
   async function readFullPage(file, opt = {}) {
     if (!file) return;
-    Object.assign(ts, { stage: "fullreading", full: "", fullRaw: "", fixes: [], fullBy: "", err: "", errDetail: "", aiFail: "", waiting: false, t0: Date.now() });
+    Object.assign(ts, { stage: "fullreading", full: "", fullRaw: "", fixes: [], fullBy: "", fbV: "", err: "", errDetail: "", aiFail: "", waiting: false, t0: Date.now() });
     try { const small = document.createElement("canvas"), bmp = await createImageBitmap(file), k = Math.min(1, 1100 / Math.max(bmp.width, bmp.height));
       small.width = Math.round(bmp.width * k); small.height = Math.round(bmp.height * k); small.getContext("2d").drawImage(bmp, 0, 0, small.width, small.height); ts.preview = small.toDataURL("image/jpeg", 0.8); } catch { ts.preview = ""; }
     render();
@@ -3616,13 +3616,13 @@ Return JSON: {"text": string}`;
       if (window.kwAI?.ready?.()) { try { const img = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(file); });
           const t = String(await window.kwAI.ask({ user: FULL_PROMPT.replace(/Return JSON:[^\n]*$/, "Answer with the text only.") + learnHints("text"), image: img, max: 700, timeout: 240000 }) || "").replace(/^```\w*\n?|```$/g, "").trim();
           if (ts.stage !== "fullreading") return;
-          if (t && !/^NONE$/i.test(t)) { Object.assign(ts, { stage: "fulltext", full: t, fullBy: "phoneai", ms: Date.now() - ts.t0 }); render(); return; }
+          if (t && !/^NONE$/i.test(t)) { Object.assign(ts, { stage: "fulltext", full: t, fullRaw: t, fullBy: "phoneai", ms: Date.now() - ts.t0 }); render(); return; }
           ts.aiFail = L("Walang nabasang sulat ang KELSON AI sa litratong ito.", "KELSON AI found no writing in this photo."); } catch (e) { ts.aiFail = String(e?.message || e || "").slice(0, 80); } }
       // only when the phone has no KELSON AI (or it found nothing): KELSON AI online
       if (!window.kwAI?.ready?.() && (await scanAiReady()) && (await scanAiAsk())) {
         try { const r = await askClaudeJson(FULL_PROMPT, [file]); const t = String(r?.text || "").trim();
           if (ts.stage !== "fullreading") return;
-          if (t) { Object.assign(ts, { stage: "fulltext", full: t, fullBy: "ai", ms: Date.now() - ts.t0 }); render(); return; }
+          if (t) { Object.assign(ts, { stage: "fulltext", full: t, fullRaw: t, fullBy: "ai", ms: Date.now() - ts.t0 }); render(); return; }
         } catch (e) { ts.err = claudeError(e); }
       }
       const w = await loadOcr(); const { data } = await withTimeout(w.recognize(await prepImage(file, false, DEV.photoMax, true)), window.__OCR_TIMEOUT || 90000);
@@ -3707,8 +3707,54 @@ Return JSON: {"text": string}`;
   // Text Scan notes the person copied (what the phone read, and the text they kept). Private: only on this phone, never sent.
   const HANDPAIRS = "kw-handpairs";
   const handPairs = () => { try { const a = JSON.parse(localStorage.getItem(HANDPAIRS) || "[]"); return Array.isArray(a) ? a.filter((p) => p && typeof p.raw === "string" && typeof p.final === "string") : []; } catch { return []; } };
+  // ✅ Correct / ❌ Wrong / ✏️ Edit after every scan read (Receipt, Bills, Text). Kept on this phone only (kw-scanfb): KELSON AI on the
+  // phone is handed its own past mistakes with each new read, so it fixes them itself. With "Help KELSON learn" only the counts go to
+  // the Super Admin (and on to Claude for the next version): never the text, names, amounts or account numbers.
+  const SCANFB = "kw-scanfb", FB_KINDS = ["receipt", "bill", "text"], FB_BY = ["phoneai", "ai", "phone"];
+  const scanFb = () => { try { const a = JSON.parse(localStorage.getItem(SCANFB) || "[]"); return Array.isArray(a) ? a.filter((e) => e && FB_KINDS.includes(e.kind)) : []; } catch { return []; } };
+  function scanFbAdd(e) {
+    const x = { kind: e.kind, by: FB_BY.includes(e.by) ? e.by : "phone", v: ["ok", "wrong", "edit"].includes(e.v) ? e.v : "edit", at: Date.now(),
+      fields: (e.fields || []).filter((f) => ["name", "amount", "due", "account", "category", "lines"].includes(f)).slice(0, 6),
+      fixes: (e.fixes || []).slice(0, 20).map(([a, b]) => [String(a).slice(0, 40), String(b).slice(0, 40)]) };
+    try { localStorage.setItem(SCANFB, JSON.stringify([...scanFb(), x].slice(-150))); } catch { /* full: skip */ }
+    try { queueSummary(); } catch { /* not signed in */ }
+  }
+  /** counts per scanner and reader: { receipt: { phoneai: {ok, wrong, edit}, … }, … }, plus which bill fields were fixed */
+  function scanFbCounts(list = scanFb()) {
+    const out = {}; for (const e of list) { const k = (out[e.kind] ??= {}), b = (k[e.by] ??= { ok: 0, wrong: 0, edit: 0 }); b[e.v]++;
+      if (e.kind === "bill") for (const f of e.fields || []) if (f !== "account") { k.fields ??= {}; k.fields[f] = (k.fields[f] || 0) + 1; } }
+    return out;
+  }
+  /** what KELSON AI on the phone is told about its own past mistakes on this phone (never leaves the phone) */
+  function fbHints(kind) {
+    const mine = scanFb().filter((e) => e.kind === kind).slice(-60); if (!mine.length) return "";
+    const c = mine.reduce((a, e) => (a[e.v]++, a), { ok: 0, wrong: 0, edit: 0 }), out = [`On this phone your last ${mine.length} ${kind} read(s) were checked: ${c.ok} correct, ${c.wrong} wrong, ${c.edit} edited.`];
+    const fx = [...new Map(mine.flatMap((e) => e.fixes || []).map(([a, b]) => [a, b])).entries()].slice(-25);
+    if (fx.length) out.push("The owner corrected these, so read them this way: " + fx.map(([a, b]) => `"${a}" → "${b}"`).join("; ") + ".");
+    const f = {}; for (const e of mine) for (const x of e.fields || []) f[x] = (f[x] || 0) + 1;
+    const top = Object.entries(f).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k} (${n}×)`);
+    if (top.length) out.push("Fields you often got wrong here, look twice: " + top.join(", ") + ".");
+    return " " + out.join(" ");
+  }
+  function verdictBar(kind, by, o = {}) { // o: { id, onOk(), onWrong(), onEdit(), defer: wrong/edit are recorded when the fix is saved }
+    const msg = h("span", { class: "muted small", role: "status" });
+    const pick = (v) => { if (box.dataset.done) return; box.dataset.done = v; if (v === "ok" || !o.defer) scanFbAdd({ kind, by, v, fields: o.fields?.() || [], fixes: o.fixes?.() || [] });
+      for (const b of box.querySelectorAll("button")) b.disabled = true;
+      msg.textContent = v === "ok" ? L3("Salamat! Tatandaan ito ng KELSON AI.", "Thanks! KELSON AI remembers this.", "Terima kasih! KELSON AI mengingatnya.")
+        : L3("Itama sa ibaba — matututo ang KELSON AI sa ayos mo.", "Fix it below — KELSON AI learns from your fix.", "Perbaiki di bawah — KELSON AI belajar dari perbaikan Anda.");
+      if (v === "ok") o.onOk?.(); if (v === "wrong") o.onWrong?.(); if (v === "edit") o.onEdit?.(); };
+    const box = h("div", { class: "toolbar verdict", id: o.id || "verdict-" + kind, style: "gap:6px;flex-wrap:wrap;align-items:center" },
+      h("span", { class: "small", style: "font-weight:600", text: L3("Tama ba ang basa?", "Was the read right?", "Bacaan benar?") }),
+      h("button", { class: "btn sm vOk", onclick: () => pick("ok") }, L3("✅ Tama", "✅ Correct", "✅ Benar")),
+      h("button", { class: "btn sm vWrong", onclick: () => pick("wrong") }, L3("❌ Mali", "❌ Wrong", "❌ Salah")),
+      h("button", { class: "btn sm vEdit", onclick: () => pick("edit") }, L3("✏️ I-edit", "✏️ Edit", "✏️ Ubah")), msg);
+    return box;
+  }
+  // word fixes between what was read and what the person kept (letters only: never numbers)
+  const textFixes = (raw, fin) => [...handWordPairs([{ raw: String(raw || ""), final: String(fin || "") }])];
   function saveHandPair() {
-    if (ts.fullBy !== "phone" || !ts.fullRaw || !ts.full) return;
+    if (!ts.fullRaw || !ts.full) return;
+    if (ts.fullRaw !== ts.full && ts.fbV !== "ok") scanFbAdd({ kind: "text", by: ts.fullBy, v: ts.fbV === "wrong" ? "wrong" : "edit", fixes: textFixes(ts.fullRaw, ts.full) });
     const p = { raw: String(ts.fullRaw).slice(0, 4000), final: String(ts.full).slice(0, 4000), at: Date.now() };
     try { localStorage.setItem(HANDPAIRS, JSON.stringify([...handPairs().filter((x) => x.raw !== p.raw), p].slice(-40))); } catch { /* full: skip */ }
   }
@@ -3767,6 +3813,7 @@ Return JSON: {"text": string}`;
           h("summary", { text: L(`Inayos ng KELSON ang ${ts.fixes.length} salita na madalas mamali sa sulat-kamay. Suriin sa litrato.`, `KELSON fixed ${ts.fixes.length} word${ts.fixes.length > 1 ? "s" : ""} that handwriting often gets wrong. Check them against the photo.`) }),
           h("div", { id: "tsFixList", text: ts.fixes.slice(0, 40).map(([a, b]) => `${a} → ${b}`).join(" · ") }),
           h("button", { class: "btn sm", id: "tsFixUndo", style: "margin-top:6px", onclick: () => { Object.assign(ts, { full: ts.fullRaw, fixes: [] }); render(); } }, L("Ibalik ang orihinal na basa", "Undo: show what the phone read"))) : null,
+        ts.full ? verdictBar("text", ts.fullBy, { id: "tsVerdict", defer: true, onOk: () => { ts.fbV = "ok"; }, onWrong: () => { ts.fbV = "wrong"; document.getElementById("tsFull")?.focus(); }, onEdit: () => { ts.fbV = "edit"; document.getElementById("tsFull")?.focus(); } }) : null,
         (() => { const t = h("textarea", { id: "tsFull", rows: 14, "aria-label": L("Teksto ng pahina", "Page text"), style: "width:100%;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:10px;border-radius:10px", oninput: (e) => { ts.full = e.target.value; } }); t.value = ts.full || ""; return t; })(),
         h("div", { class: "grid" },
           h("button", { class: "btn primary", id: "tsFullCopy", onclick: () => (saveHandPair(), navigator.clipboard?.writeText(ts.full)).then(() => toast(L("Nakopya", "Copied")), () => toast(L("Hindi makopya dito", "Couldn't copy here"))) }, L("Kopyahin", "Copy text"))),
@@ -3881,11 +3928,12 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     res.held = res.worse > res.better; res.ms = Date.now() - t0; return res;
   }
   const learnTestLast = () => { try { return JSON.parse(localStorage.getItem("kw-learn-test") || "null"); } catch { return null; } };
-  window.kwLearn = { test: (p) => learnTest(cleanPack(p)), fix: (t) => handFixApp(t), testLast: () => learnTestLast(), now: () => fetchLearnPack(true), pack: () => learnPack, all: () => packAll(), hints: (k) => learnHints(k) };
+  window.kwLearn = { test: (p) => learnTest(cleanPack(p)), fix: (t) => handFixApp(t), testLast: () => learnTestLast(), fb: () => ({ list: scanFb(), counts: scanFbCounts(), bill: (pre) => billDialog(pre) }), now: () => fetchLearnPack(true), pack: () => learnPack, all: () => packAll(), hints: (k) => learnHints(k) };
   setTimeout(() => { fetchLearnPack().catch(() => {}); }, 8000);
   try { addEventListener("online", () => { fetchLearnPack().catch(() => {}); }); } catch { /* fine */ }
   /** What KELSON AI on the phone is handed with each read: KELSON's pack plus this store's own fixes (on the phone only). */
-  function learnHints(kind) {
+  function learnHints(kind) { const a = learnHints0(kind), b = fbHints(kind).trim(); return a + (b ? "\n\nThis phone's own checks of your reads:\n- " + b : ""); }
+  function learnHints0(kind) {
     const out = [], all = packAll(), tips = all.tips[kind] || [];
     if (kind === "bill") {
       const mine = (S.expenses || []).filter((b) => b.kind === "bill" && !b.deleted).slice(0, 15).map((b) => b.name + (b.account ? ` (account ${b.account})` : ""));
@@ -3985,7 +4033,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const got = [name && r.biller ? 1 : 0, amount ? 1 : 0, due ? 1 : 0, account ? 1 : 0].reduce((a, b) => a + b, 0);
     const who = r.by === "phoneai" ? L3("KELSON AI sa phone na ito (offline)", "KELSON AI on this phone (offline)", "KELSON AI di ponsel ini (offline)") : r.by === "ai" ? "KELSON AI" : L3("ang pambasa ng phone (offline)", "the phone's reader (offline)", "pembaca ponsel (offline)");
     const miss = [!amount && L3("halaga", "amount", "jumlah"), !due && L3("due date", "due date", "jatuh tempo"), !account && L3("account no.", "account no.", "no. pelanggan")].filter(Boolean).join(", ");
-    billDialog({ name, amount, due, account, category: same?.category || cat, same,
+    billDialog({ name, amount, due, account, category: same?.category || cat, same, by: r.by === "none" ? null : r.by,
       note: r.by === "none" || !got ? L3("Hindi nabasa ang bayarin. I-type ang pangalan, halaga at due date.", "The bill couldn't be read. Type the name, amount and due date.", "Tagihan tidak terbaca. Ketik nama, jumlah dan jatuh tempo.")
         : L3(`Binasa ng ${who}. Suriin bago i-save.`, `Read by ${who}. Check it before saving.`, `Dibaca oleh ${who}. Periksa sebelum menyimpan.`)
           + (miss ? " " + L3(`Hindi nabasa: ${miss}. I-type habang tinitingnan ang bill.`, `Not read: ${miss}. Type it while looking at the bill.`, `Tidak terbaca: ${miss}. Ketik sambil melihat tagihan.`) : "")
@@ -5090,8 +5138,14 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const acct = h("input", { type: "text", inputmode: "numeric", id: "bAcct", maxlength: 24, autocomplete: "off", placeholder: L3("Hal. CAN / account no. (opsyonal)", "e.g. CAN / account no. (optional)", "mis. ID pelanggan (opsional)"), value: pre?.account || "" });
     const cat = h("select", { id: "bCat" }, EXP_CATS.filter(([k]) => k !== "stock").map(([k, l]) => h("option", { value: k, text: l, selected: k === (pre?.category || "power") })));
     const rep = h("select", { id: "bRep" }, h("option", { value: "monthly", text: "Every month" }), h("option", { value: "none", text: "One time" }));
+    let fbV = ""; const scanned = pre?.by ? { name: pre.name || "", amount: pre.amount > 0 ? Number(pre.amount).toFixed(2) : "", due: pre.due || "", account: pre.account || "", category: pre.category || "" } : null;
+    const changed = () => !scanned ? [] : [["name", name.value.trim()], ["amount", amt.value.trim() ? Number(amt.value.replace(/,/g, "")).toFixed(2) : ""], ["due", due.value], ["account", acct.value.replace(/[^\dA-Za-z-]/g, "")], ["category", cat.value]]
+      .filter(([k, v]) => String(v) !== String(scanned[k])).map(([k]) => k);
+    const vbar = scanned ? verdictBar("bill", pre.by, { id: "bVerdict", defer: true, onOk: () => { fbV = "ok"; }, onWrong: () => { fbV = "wrong"; name.focus(); }, onEdit: () => { fbV = "edit"; name.focus(); } }) : null;
     const btn = h("button", { class: "btn primary big", onclick: async () => {
       if (!name.value.trim()) return toast("Enter the bill name"); if (!due.value) return toast("Pick the due date");
+      if (scanned) { const ch = changed(); if (ch.length && fbV !== "ok") scanFbAdd({ kind: "bill", by: pre.by, v: fbV === "wrong" ? "wrong" : "edit", fields: ch,
+        fixes: ch.includes("name") && scanned.name && billerIn(name.value) ? [[scanned.name, name.value.trim()]] : [] }); else if (!fbV) scanFbAdd({ kind: "bill", by: pre.by, v: "ok" }); }
       const a = amt.value.trim() ? toCentavos(amt.value) : 0; if (a == null) return toast("Enter a valid amount");
       btn.disabled = true;
       const account = acct.value.replace(/[^\dA-Za-z-]/g, "").slice(0, 24), same = pre?.same; // the owner's own account with the biller: kept with the owner's bills only
@@ -5099,7 +5153,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         await write("expenses/" + uid(), { kind: "bill", name: name.value.trim().slice(0, 60), category: cat.value, amount: a, due: due.value, repeat: rep.value, paid: false, deleted: false, ...(account ? { account } : {}), at: new Date().toISOString(), by: S.me || null, ...(pre ? { source: "scan" } : {}) }); dlg.close(); toast("Bill added"); if (pre) go("home", "bills"); }
       catch (e) { btn.disabled = false; toast("Could not save: " + (e?.code || "try again")); }
     } }, pre?.same ? L3("I-update ang bayarin", "Update bill", "Perbarui tagihan") : "Add bill");
-    openDialog(pre ? L3("Suriin ang bayarin", "Check the bill", "Periksa tagihan") : "New bill", h("div", { class: "grid" }, pre?.note ? h("div", { class: "banner small", id: "bScanNote", text: pre.note }) : null, h("label", { class: "f" }, "Bill", name), h("label", { class: "f" }, L3("Account no.", "Account no.", "No. pelanggan"), acct), h("div", { class: "form" }, h("label", { class: "f" }, "Amount ₱", amt), h("label", { class: "f" }, "Due date", due)), h("div", { class: "form" }, h("label", { class: "f" }, "Category", cat), h("label", { class: "f" }, "Repeats", rep)), btn));
+    openDialog(pre ? L3("Suriin ang bayarin", "Check the bill", "Periksa tagihan") : "New bill", h("div", { class: "grid" }, pre?.note ? h("div", { class: "banner small", id: "bScanNote", text: pre.note }) : null, vbar, h("label", { class: "f" }, "Bill", name), h("label", { class: "f" }, L3("Account no.", "Account no.", "No. pelanggan"), acct), h("div", { class: "form" }, h("label", { class: "f" }, "Amount ₱", amt), h("label", { class: "f" }, "Due date", due)), h("div", { class: "form" }, h("label", { class: "f" }, "Category", cat), h("label", { class: "f" }, "Repeats", rep)), btn));
   }
   function payBillDialog(b) {
     const amt = h("input", { type: "text", inputmode: "decimal", id: "pbAmt", value: b.amount ? (b.amount / 100).toFixed(2) : "" });
@@ -5706,6 +5760,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     openDialog("Adjust stock — " + p.name, h("div", { class: "grid" }, h("label", { class: "f" }, "What happened?", sel), h("label", { class: "f" }, "Quantity", qty), h("label", { class: "f" }, "Reason", reason), hint, btn));
   }
   const stockLines = [];
+  const rcptVerdict = {}; // one bar per read, kept across re-renders
   const si = { supplier: "", ref: "", unmatched: [], added: [], rTotal: 0, reading: false, note: "", pay: "cash", dueDays: "7", orderId: null };
   // ---------- RECEIPT, read on the phone (offline): the phone's own reader and the product matcher ----------
   const RC_SKIP = /\b(sub ?total|total|vat|vatable|tax|change|cash|amount due|tendered|discount|balance|items?\s*sold|no\.? of items|thank|official receipt|sales invoice|tin|permit|min|serial|cashier|terminal|card|gcash|maya|exempt|zero.rated|tunai|kembali|kembalian|jumlah|ppn|pajak|diskon|potongan|bayar|kasir|terima kasih|npwp|jl)\b/i;
@@ -5781,7 +5836,7 @@ ${catalog}` + (study ? `\n\nAlso add to the JSON: "sure": boolean on each line, 
     let r; try { r = await askClaudeJson(receiptPrompt(true), [file]); } catch (e) { si.note = claudeError(e); return false; }
     const { lines, matched, unsure, aiPids } = fillReceipt(r);
     if (!lines.length) return false;
-    si.note = L(`Binasa ng KELSON AI: ${lines.length} linya, ${matched} tugma sa mga produkto mo${si.unmatched.length ? `, ${si.unmatched.length} kailangan ng desisyon mo` : ""}${unsure ? `, ${unsure} hindi sigurado (tingnan)` : ""}. Suriin ang dami at puhunan bago kumpirmahin.`,
+    si.by = "ai"; si.note = L(`Binasa ng KELSON AI: ${lines.length} linya, ${matched} tugma sa mga produkto mo${si.unmatched.length ? `, ${si.unmatched.length} kailangan ng desisyon mo` : ""}${unsure ? `, ${unsure} hindi sigurado (tingnan)` : ""}. Suriin ang dami at puhunan bago kumpirmahin.`,
       `Read by KELSON AI: ${lines.length} line(s), ${matched} matched to your products${si.unmatched.length ? `, ${si.unmatched.length} need your decision` : ""}${unsure ? `, ${unsure} unsure (check them)` : ""}. Check quantities and costs before confirming.`);
     const id = uid(); si.studyId = id;
     offP.then((off) => scanStudyAdd({ id, at: new Date().toISOString(), kind: "receipt", ms: Date.now() - t0, ai: lines.map((l) => studyLine(l.description)), aiPids,
@@ -5823,7 +5878,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   // KELSON AI on this phone reads the receipt (offline). The store's products are matched on the phone afterwards.
   async function readReceiptPhoneAI(file) {
     let r; try { r = jsonIn(await window.kwAI.ask({ user: RECEIPT_PHONE + learnHints("receipt"), image: await fileUrl(file), max: 900, timeout: 240000 })); } catch { return false; }
-    const f = fillReceipt(r); if (!f.lines.length) return false;
+    const f = fillReceipt(r); if (!f.lines.length) return false; si.by = "phoneai";
     si.note = L3(`Binasa ng KELSON AI sa phone na ito (offline): ${f.lines.length} linya, ${f.matched} tugma sa mga produkto mo${si.unmatched.length ? `, ${si.unmatched.length} kailangan ng desisyon mo` : ""}. Suriin ang dami at puhunan bago kumpirmahin.`,
       `Read by KELSON AI on this phone (offline): ${f.lines.length} line(s), ${f.matched} matched to your products${si.unmatched.length ? `, ${si.unmatched.length} need your decision` : ""}. Check quantities and costs before confirming.`,
       `Dibaca KELSON AI di ponsel ini (offline): ${f.lines.length} baris, ${f.matched} cocok dengan produk Anda${si.unmatched.length ? `, ${si.unmatched.length} perlu keputusan Anda` : ""}. Periksa jumlah dan modal sebelum konfirmasi.`);
@@ -5832,7 +5887,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   async function readReceipt(f) {
     const file = f instanceof Blob ? f : await pickPhoto(true);
     if (!file) return;
-    si.reading = true; si.note = ""; render();
+    si.reading = true; si.note = ""; si.by = ""; si.fbKey = Date.now(); render();
     // 0) KELSON AI on this phone (Android app, downloaded) reads first: offline, nothing leaves the phone
     if (window.kwAI?.ready?.() && (await readReceiptPhoneAI(file))) { si.reading = false; render(); return; }
     // 0b) only when the phone has no KELSON AI: KELSON AI online (study mode / reading server), when it is on and allowed
@@ -5852,7 +5907,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
           matched++;
         } else si.unmatched.push({ key: uid(), description: l.description.slice(0, 160), qty, cost });
       }
-      si.note = L(`Binasa sa phone mo (offline, walang AI): ${off.items.length} linya, ${matched} tugma sa mga produkto mo${si.unmatched.length ? `, ${si.unmatched.length} kailangan ng desisyon mo` : ""}. Suriin ang dami at puhunan bago kumpirmahin.`,
+      si.by = "phone"; si.note = L(`Binasa sa phone mo (offline, walang AI): ${off.items.length} linya, ${matched} tugma sa mga produkto mo${si.unmatched.length ? `, ${si.unmatched.length} kailangan ng desisyon mo` : ""}. Suriin ang dami at puhunan bago kumpirmahin.`,
         `Read on your phone (offline, no AI): ${off.items.length} line(s), ${matched} matched to your products${si.unmatched.length ? `, ${si.unmatched.length} need your decision` : ""}. Check quantities and costs before confirming.`);
       si.reading = false; render(); return;
     }
@@ -6066,6 +6121,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       h("div", { class: "card grid", style: "gap:12px" },
         h("button", { class: "btn primary", disabled: si.reading, onclick: readReceipt }, camIcon(), si.reading ? L("Binabasa ang resibo sa phone mo…", "Reading the receipt on your phone…") : L("Basahin ang litrato ng resibo", "Read receipt photo")),
         si.note ? h("div", { class: "banner", text: si.note }) : null,
+        si.note && si.by ? (rcptVerdict[si.fbKey] ??= verdictBar("receipt", si.by, { id: "rcptVerdict", fields: () => ["lines"] })) : null,
         h("div", { class: "form" }, h("label", { class: "f" }, "Supplier (optional)", h("input", { type: "text", id: "siSup", value: si.supplier, placeholder: "e.g. Super8, Suy Sing", oninput: (e) => (si.supplier = e.target.value) })), h("label", { class: "f" }, "Receipt / invoice no. (optional)", h("input", { type: "text", id: "siRef", value: si.ref, oninput: (e) => (si.ref = e.target.value) }))),
         si.unmatched.length ? h("div", { class: "grid", style: "gap:6px" }, h("b", { class: "small", text: "Not in your products yet:" }),
           h("div", { class: "muted small", text: L3("Bagong stock: ilagay lang ang presyo (kasama ang GS1 barcode at litrato kung may tugma). Dagdag na stock: piliin ang produktong mayroon ka na.", "New stock: just add the selling price (its GS1 barcode and photo come with it when one matches). Additional stock: pick the product you already have.", "Stok baru: cukup isi harga jual (barcode GS1 dan fotonya ikut jika cocok). Tambahan stok: pilih produk yang sudah ada.") }),
@@ -6680,7 +6736,8 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const pub = new Set([...HAND_NOTE, ...OCR_SEED.flat(), ...packAll().handWords].flatMap((w) => String(w).toLowerCase().split(/[^a-z]+/)).filter((w) => w.length >= 3));
     const hand = [...handWordPairs(handPairs())].filter(([, t]) => pub.has(t)).slice(-40);
     const tl = learnTestLast(), test = tl ? { v: Math.floor(Number(tl.v) || 0), n: tl.n | 0, better: tl.better | 0, worse: tl.worse | 0, held: !!tl.held } : null; // counts only
-    return receipt.length || billers.length || hand.length || test ? { receipt: receipt.slice(-40), billers, hand, test } : null;
+    const scan = scanFb().length ? scanFbCounts() : null; // counts only: how often each reader was right, wrong or edited
+    return receipt.length || billers.length || hand.length || test || scan ? { receipt: receipt.slice(-40), billers, hand, test, scan } : null;
   }
   function shareFilter(sh, b) {
     const out = { ...b };
@@ -9683,6 +9740,12 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
       + (d.hand?.fixes || []).filter(([f, t]) => !inSite.h.has(f + "|" + t)).length;
     const by = new Map(); for (const st of S.storesAll || S.stores || []) { const t = st.learned?.test; if (!t || st.sample || !(t.v > 0)) continue;
       const x = by.get(t.v) || { v: t.v, stores: 0, n: 0, better: 0, worse: 0, held: 0 }; x.stores++; x.n += t.n | 0; x.better += t.better | 0; x.worse += t.worse | 0; x.held += t.held ? 1 : 0; by.set(t.v, x); }
+    const sc = {}; for (const st of S.storesAll || S.stores || []) { const x = st.learned?.scan; if (!x || st.sample || typeof x !== "object") continue;
+      for (const k of FB_KINDS) for (const r of FB_BY) { const c = x[k]?.[r]; if (!c) continue; const t = ((sc[k] ??= {})[r] ??= { ok: 0, wrong: 0, edit: 0, stores: 0 });
+        t.ok += c.ok | 0; t.wrong += c.wrong | 0; t.edit += c.edit | 0; t.stores++; } }
+    const rName = { phoneai: "KELSON AI on the phone (Gemma 4)", ai: "KELSON AI online (Claude)", phone: "Basic reader" }, kName = { receipt: "Receipt Scan", bill: "Bills Scan", text: "Text Scan" };
+    const scRows = FB_KINDS.flatMap((k) => FB_BY.filter((r) => sc[k]?.[r]).map((r) => { const t = sc[k][r], n = t.ok + t.wrong + t.edit;
+      return [kName[k], rName[r], t.ok, t.wrong, t.edit, n ? Math.round((t.ok / n) * 100) + "%" : "—", t.stores]; }));
     const tests = [...by.values()].sort((a, b) => b.v - a.v).slice(0, 5), bl = S.buildLog, nb = S.nextBuild, when = (iso) => (iso ? new Date(iso).toLocaleString() : "—");
     const note = h("textarea", { id: "nextNote", rows: 2, maxlength: 300, placeholder: "Note for Claude (optional), e.g. “more Visayas biller names”", style: "width:100%" });
     const pending = nb?.at && (!bl?.at || bl.at < nb.at);
@@ -9692,6 +9755,10 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
       tests.length ? h("table", { class: "small", id: "nextTests", style: "width:100%" }, h("tr", {}, ...["Pack", "Stores", "Checks", "Better", "Worse", "Held back"].map((x) => h("th", { text: x, style: "text-align:left" }))),
         ...tests.map((t) => h("tr", {}, ...[`#${t.v}`, t.stores, t.n, t.better, t.worse, t.held].map((x) => h("td", { text: String(x) })))))
         : h("div", { class: "empty", text: "No store has tested a pack yet (it needs “Help KELSON learn”)." }),
+      h("h3", { text: "Scanner checks from stores (✅ / ❌ / ✏️)", style: "margin:6px 0 0" }),
+      scRows.length ? h("table", { class: "small", id: "scanChecks", style: "width:100%" }, h("tr", {}, ...["Scanner", "Reader", "✅", "❌", "✏️", "Right", "Stores"].map((x) => h("th", { text: x, style: "text-align:left" }))),
+        ...scRows.map((r) => h("tr", {}, ...r.map((x) => h("td", { text: String(x) })))))
+        : h("div", { class: "empty", text: "No checks from stores yet. Owners tap ✅ Correct, ❌ Wrong or ✏️ Edit after each scan." }),
       h("div", { class: "small", id: "nextLog", text: bl ? `Last build: ${when(bl.at)} · ${bl.ok ? "✅ published" : "⛔ not published"}${bl.v ? ` · pack #${bl.v}` : ""}${bl.site ? ` · site ${bl.site}` : ""}${bl.note ? " · " + String(bl.note).slice(0, 300) : ""}` : "No build by Claude yet." }),
       h("div", { class: "small", id: "nextReq", text: nb?.at ? `Requested ${when(nb.at)}${pending ? " — waiting for Claude's next daily run" : " — done"}` : "" }),
       note, h("button", { class: "btn primary", id: "nextSend", onclick: async () => {

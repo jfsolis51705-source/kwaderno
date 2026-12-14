@@ -27,6 +27,8 @@ const { chromium } = require('playwright');
   served = { ...base, v: 7, hand: { words: [], fixes: [['utg', 'utang']] } };
   T((await p.evaluate(() => window.kwLearn.now())) === 'new' && (await p.evaluate(() => window.kwLearn.pack()?.v)) === 7, 'the pack that tested better is used');
   // shared with the Super Admin only with "Help KELSON learn": counts, and fixes to store words only
+  await p.evaluate(() => localStorage.setItem('kw-scanfb', JSON.stringify([{ kind: 'receipt', by: 'phoneai', v: 'ok', fields: [], fixes: [] }, { kind: 'receipt', by: 'phoneai', v: 'wrong', fields: ['lines'], fixes: [] },
+    { kind: 'text', by: 'phone', v: 'edit', fields: [], fixes: [['Rnia', 'Rina']] }])));
   await db(async (db) => { const prof = (await db.doc('store/profile').get()).data() || {}; await db.doc('store/profile').set({ ...prof, share: { learn: true, sales: false, at: new Date().toISOString() } }); });
   await p.waitForTimeout(4500);
   const L = (await summary())?.learned;
@@ -34,6 +36,7 @@ const { chromium } = require('playwright');
   T(L && !/rina|rnia/i.test(JSON.stringify(L)), 'a person\'s name is never shared', JSON.stringify(L));
   T(L && L.test && L.test.v === 7 && L.test.n >= 2 && Object.keys(L.test).sort().join() === 'better,held,n,v,worse', 'the phone\'s pack test is shared as counts only', JSON.stringify(L?.test));
   T(!JSON.stringify(L).includes('utg 3'), 'the notes themselves never leave the phone');
+  T(L && L.scan?.receipt?.phoneai?.ok === 1 && L.scan.receipt.phoneai.wrong === 1 && L.scan.text?.phone?.edit === 1, 'the ✅ / ❌ / ✏️ counts are shared', JSON.stringify(L?.scan));
   await db(async (db) => db.doc('stores/zzstore3').set({ name: 'Third store', country: 'PH', share: { learn: true }, learned: { hand: [['sukil', 'sukli']], test: { v: 7, n: 9, better: 4, worse: 1, held: false } } }));
   await db(async (db) => db.doc('admin/buildlog').set({ at: '2026-12-13T10:00:00Z', ok: true, v: 7, site: 'v48', note: 'tests passed' }));
   // Super Admin
@@ -42,6 +45,7 @@ const { chromium } = require('playwright');
   T(/sukil/.test(q) && /Handwriting fix/.test(q), 'the Super Admin sees handwriting fixes to check', q);
   const nt = await p.textContent('#nextTests').catch(() => '');
   T(/#7/.test(nt) && /2/.test(nt), 'the Super Admin sees how each pack tested on stores\' phones', nt);
+  T(/Receipt Scan/.test(await p.textContent('#scanChecks').catch(() => '')) && /Gemma 4/.test(await p.textContent('#scanChecks').catch(() => '')) && /50%/.test(await p.textContent('#scanChecks').catch(() => '')), 'the Super Admin sees each reader\'s ✅ / ❌ / ✏️ counts', await p.textContent('#scanChecks').catch(() => ''));
   T(/published/.test(await p.textContent('#nextLog').catch(() => '')) && /v48/.test(await p.textContent('#nextLog').catch(() => '')), "Claude's last build is shown");
   await p.locator('.learnRow', { hasText: 'sukil' }).locator('.learnOk').click(); await p.waitForTimeout(900);
   const net = await p.evaluate(() => window.__store.get('network/learned'));

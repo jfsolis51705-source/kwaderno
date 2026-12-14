@@ -44,6 +44,19 @@ const ROOT = process.env.ROOT || path.join(__dirname, '../../../..');
   T(await p.isVisible('#tsFixes') && /Check them against the photo/.test(await p.textContent('#tsFixes')), 'Text Scan: says how many words KELSON fixed, to check against the photo');
   await p.click('#tsFixes summary'); await p.click('#tsFixUndo'); await p.waitForTimeout(400);
   T(/sardinss/.test(await p.inputValue('#tsFull')) && !(await p.isVisible('#tsFixes')), 'Undo shows exactly what the phone read', await p.inputValue('#tsFull'));
+  // 4) ✅ / ❌ / ✏️ after the read: an edit is kept on the phone and handed to KELSON AI with its next read
+  T(await p.isVisible('#tsVerdict .vOk') && await p.isVisible('#tsVerdict .vWrong') && await p.isVisible('#tsVerdict .vEdit'), 'Text Scan shows ✅ Correct, ❌ Wrong and ✏️ Edit');
+  await p.click('#tsVerdict .vEdit'); await p.fill('#tsFull', (await p.inputValue('#tsFull')).replace('sardinss', 'sardinas')); await p.click('#tsFullCopy'); await p.waitForTimeout(300);
+  const fb = await p.evaluate(() => window.kwLearn.fb());
+  T(fb.list.some((e) => e.kind === 'text' && e.v === 'edit' && e.fixes.some(([a, c]) => a === 'sardinss' && c === 'sardinas')), 'Edit: the fix is kept on this phone', JSON.stringify(fb.list));
+  T(/"sardinss" → "sardinas"/.test(await p.evaluate(() => window.kwLearn.hints('text'))), "KELSON AI is handed the owner's fix with its next read");
+  // Bills Scan: the check dialog has the bar; changed fields are recorded on save, never the account number
+  await p.evaluate(() => window.kwLearn.fb().bill({ name: 'Meralko', amount: 1500, due: '2026-12-20', account: '0410000000', category: 'power', by: 'phoneai', note: 'Read by KELSON AI on this phone (offline).' }));
+  await p.waitForSelector('#bVerdict'); T(await p.isVisible('#bVerdict .vWrong'), 'Bills Scan check shows ✅ / ❌ / ✏️');
+  await p.click('#bVerdict .vWrong'); await p.fill('#bName', 'Meralco'); await p.fill('#bAmt', '1520'); await p.locator('dialog button.primary.big').click(); await p.waitForTimeout(600);
+  const bl = (await p.evaluate(() => window.kwLearn.fb())).list.filter((e) => e.kind === 'bill').pop();
+  T(bl && bl.v === 'wrong' && bl.by === 'phoneai' && bl.fields.includes('name') && bl.fields.includes('amount') && !JSON.stringify(bl).includes('0410000000'), 'Wrong: the fixed fields are recorded, never the account number', JSON.stringify(bl));
+  T(/Fields you often got wrong here/.test(await p.evaluate(() => window.kwLearn.hints('bill'))), 'KELSON AI is told which bill fields it got wrong');
   T(!errs.length, 'no page errors', errs.join(' | '));
   await b.close(); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

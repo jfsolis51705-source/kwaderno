@@ -1,0 +1,37 @@
+// Store chat questions in the Super Admin terminal: real Gemma 4 on this computer (run start.sh first) + mocked KELSON hub.
+// A waiting question from a store's chat is answered by Gemma 4 and written back to that store's reports doc.
+// Usage: node admin-terminal/asktest.js http://127.0.0.1:8080/
+const { chromium } = require("playwright");
+const URL0 = process.argv[2]; let ok = 0, bad = 0; const t = (n, c, x) => { c ? ok++ : bad++; console.log((c ? "PASS " : "FAIL ") + n + (c ? "" : " | " + String(x || "").slice(0, 300))); };
+(async () => {
+  const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1400, height: 900 } });
+  let patched = null; const reports = { items: [
+    { id: "r1", at: "2026-12-12T09:00:00Z", text: "Hindi gumagana ang scanner", status: "open", store: "Tindahan Demo" },
+    { id: "q1", at: "2026-12-14T09:00:00Z", kind: "ask", text: "ano permit need para mag tayo barber shop?", status: "open", lang: "tl", helper: "Capricorn" }] };
+  const J = (r, body) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  await p.route("**/auth/v1/token**", (r) => J(r, { access_token: "JWT_ADMIN", refresh_token: "rt", expires_in: 3600, user: { email: "admin@example.com" } }));
+  await p.route("**/auth/v1/settings", (r) => J(r, { external: { google: false } }));
+  await p.route("**/rest/v1/rpc/kw_admin_overview", (r) => J(r, { accounts: 1, phones: 1, claude_on: false, at: new Date().toISOString() }));
+  await p.route("**/rest/v1/rpc/area_report", (r) => J(r, []));
+  await p.route("**/rest/v1/rpc/kw_read_usage", (r) => J(r, []));
+  await p.route("**/rest/v1/kw_docs**", async (r) => { const q = r.request();
+    if (q.method() === "PATCH") { patched = JSON.parse(q.postData()); reports.items = patched.data.items; return r.fulfill({ status: 204, body: "" }); }
+    if (/select=data&path=eq/.test(q.url())) return J(r, [{ data: reports }]);
+    J(r, [{ path: "reports/dev-abc123", data: reports, updated_at: "2026-12-14T09:00:00Z" }]); });
+  await p.route("**/functions/v1/kw-admin-ai", (r) => r.fulfill({ status: 500, body: "{}" }));
+  await p.addInitScript(() => localStorage.setItem("kw-admin-autoask", "false"));
+  await p.goto(URL0);
+  await p.fill("#siEmail", "admin@example.com"); await p.fill("#siPass", "password123"); await p.click("#siBtn");
+  await p.waitForSelector("#tiles .tile");
+  t("chat question listed as waiting, apart from reports", /1 waiting/.test(await p.textContent("#askCount")) && /barber shop/.test(await p.textContent("#asks")) && !/barber shop/.test(await p.textContent("#reports")), await p.textContent("#asks"));
+  await p.waitForFunction(() => /running/.test(document.querySelector("#gemmaState").textContent), null, { timeout: 120000 });
+  const t0 = Date.now(); await p.click("#askNow");
+  await p.waitForFunction(() => /0 waiting/.test(document.querySelector("#askCount").textContent), null, { timeout: 300000 }).catch(() => {});
+  const secs = Math.round((Date.now() - t0) / 1000), it = patched?.data?.items?.find((x) => x.id === "q1"), rep = patched?.data?.items?.find((x) => x.id === "r1");
+  console.log(`Gemma 4 answered in ${secs} s:\n${it?.reply}`);
+  t("Gemma 4 on this computer answered the question", it && it.status === "answered" && it.by === "Gemma 4" && (it.reply || "").length > 20, JSON.stringify(it));
+  t("answer is in Tagalog-ish and talks about permits", /permit|barangay|clearance|DTI|BIR|munisipyo/i.test(it?.reply || ""), it?.reply);
+  t("answer names no AI vendor", !/claude|anthropic|gemma|google/i.test(it?.reply || ""), it?.reply);
+  t("the store report next to it is untouched", rep && rep.status === "open" && !rep.reply, JSON.stringify(rep));
+  t("panel shows it answered", /answered by Gemma 4/.test(await p.textContent("#asks")));
+  console.log(bad ? `${bad} FAILED, ${ok} passed` : `ALL PASSED (${ok})`); await b.close(); process.exit(bad ? 1 : 0); })();

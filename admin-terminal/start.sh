@@ -1,14 +1,23 @@
 #!/bin/sh
 # KELSON Super Admin terminal with Gemma 4 on this computer (Mac or Linux).
-# First run downloads, once: llama.cpp (MIT, release b12826) and Gemma 4 E2B (Apache-2.0, about 2.8 GB), both checked
-# with SHA-256. Then it starts Gemma 4 on this computer only (127.0.0.1:8080) and opens the terminal in your browser.
+# First run downloads, once: llama.cpp (MIT, release b12826) and the strongest Gemma 4 (Apache-2.0) this computer's memory
+# can run: 26B-A4B (14.6 GB, 24 GB+ memory), E4B (4.6 GB, 10 GB+) or E2B (2.8 GB). KELSON_MODEL=26b|e4b|e2b chooses it.
+# Each file is checked with SHA-256 at a pinned revision. Then it starts Gemma 4 on this computer only (127.0.0.1:8080) and opens the terminal in your browser.
 # Nothing you ask Gemma 4 leaves this computer. Stop it with Ctrl+C.
 set -eu
 TAG=b12826
-REV=2a8538c2e2d4687953a86c422c7c623cfd022880
-MODEL=gemma-4-E2B-it-Q4_0.gguf
-MODEL_SHA=8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52
-MODEL_SIZE=2841481184
+if [ -r /proc/meminfo ]; then MEMGB=$(awk '/MemTotal/ { print int($2 / 1048576) }' /proc/meminfo); else MEMGB=$(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1073741824 )); fi
+PICKM=${KELSON_MODEL:-}
+if [ -z "$PICKM" ]; then if [ "$MEMGB" -ge 24 ]; then PICKM=26b; elif [ "$MEMGB" -ge 10 ]; then PICKM=e4b; else PICKM=e2b; fi; fi
+case "$PICKM" in
+  26b) REPO=gemma-4-26B-A4B-it-GGUF; REV=1ca99aae748b4b01f609fa51eb23682ee5f00b85; MODEL=gemma-4-26B-A4B-it-Q4_0.gguf
+       MODEL_SHA=d208665ab1cd3a69f7a9a4bc59430e8448c8093d9b06334f566ac59d6d504a03; MODEL_SIZE=14618145824; MNAME="Gemma 4 26B-A4B (14.6 GB)" ;;
+  e4b) REPO=gemma-4-E4B-it-GGUF; REV=8903cb408c7df39cde2ed15fac397e6d7be92951; MODEL=gemma-4-E4B-it-Q4_0.gguf
+       MODEL_SHA=a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2; MODEL_SIZE=4590807392; MNAME="Gemma 4 E4B (4.6 GB)" ;;
+  *)   REPO=gemma-4-E2B-it-GGUF; REV=2a8538c2e2d4687953a86c422c7c623cfd022880; MODEL=gemma-4-E2B-it-Q4_0.gguf
+       MODEL_SHA=8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52; MODEL_SIZE=2841481184; MNAME="Gemma 4 E2B (2.8 GB)" ;;
+esac
+echo "This computer has about ${MEMGB} GB of memory: using $MNAME."
 HERE=$(cd "$(dirname "$0")" && pwd)
 DIR=${KELSON_HOME:-"$HOME/.kelson-terminal"}
 mkdir -p "$DIR"
@@ -40,10 +49,10 @@ SERVER=$(find "$LL" -type f -name llama-server | head -1)
 [ -n "$SERVER" ] || { echo "llama-server not found in the download."; exit 1; }
 chmod +x "$SERVER"
 
-# 2) Gemma 4 E2B, checked against KELSON's pinned SHA-256 (same file as the KELSON phone app)
+# 2) Gemma 4, checked against KELSON's pinned SHA-256 and size
 if [ ! -f "$DIR/$MODEL" ]; then
-  echo "Downloading Gemma 4 (about 2.8 GB, once; it can resume if the connection drops)…"
-  curl -fL --retry 5 -C - -o "$DIR/$MODEL.part" "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/$REV/$MODEL"
+  echo "Downloading $MNAME, once; it can resume if the connection drops…"
+  curl -fL --retry 5 -C - -o "$DIR/$MODEL.part" "https://huggingface.co/ggml-org/$REPO/resolve/$REV/$MODEL"
   SZ=$(wc -c < "$DIR/$MODEL.part" | tr -d ' ')
   if [ "$SZ" != "$MODEL_SIZE" ] || [ "$(sha "$DIR/$MODEL.part")" != "$MODEL_SHA" ]; then rm -f "$DIR/$MODEL.part"; echo "Gemma 4 file check failed. Please run again."; exit 1; fi
   mv "$DIR/$MODEL.part" "$DIR/$MODEL"

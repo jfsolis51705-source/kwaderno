@@ -134,6 +134,16 @@
   no photos or text kept). `kw-read` calls it first when the Supabase secrets `GEMMA_URL` (`https://<name>.hf.space` only) and
   `HF_TOKEN` (a read token, set by the owner in the dashboard, never in code or chat) are set; Claude is only a backup for
   receipts and bills. The probe answers `{gemma, claude}`; a sleeping Space answers "waking". Test: `backend/gemma-space/kwreadtest.ts`.
+- **Chat "Babalikan kita" (owner's decision, 2026-12-14):** when the chat helper isn't sure, a signed-in phone (after a one-time yes;
+  Settings switch `kw-zask`) sends only the question (names, numbers, links taken out; no store data) into the owner's `reports/<uid>` doc
+  as `kind:"ask"` and says it will get back to them. The Super Admin terminal answers open questions with Gemma 4 on the Super Admin's
+  computer (thinking off; Claude only if the Claude AI switch is on) and the phone shows the answer labelled "KELSON AI", keeping it
+  (`kw-zlearned`) to answer the same question offline. Permit questions get the built-in steps plus extras by business type
+  (`bizPermitExtra`: barber/salon, eatery, store). The desktop start scripts pick the strongest Gemma 4 the computer's memory allows
+  (26B-A4B / E4B / E2B, pinned and SHA-256 checked). Tests: `zask.js`, `admin-terminal/asktest.js`.
+- **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
+  asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
+  branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.
 - **Nothing is saved without the person's check.** Receipt lines go to stock-in to check, a bill goes to the bill form,
   Text Scan only shows text to copy.
 - Change a matching threshold only with a before/after test run, and report the numbers.

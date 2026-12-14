@@ -1142,7 +1142,9 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     const collection = (path) => ({ path, doc: (id) => doc(path + "/" + (id || uid())),
       get: async () => { await load(); return snapCol(path); },
       onSnapshot: (cb) => { const sb = { kind: "col", path, cb }; subs.add(sb); load().then(() => subs.has(sb) && cb(snapCol(path))); return () => subs.delete(sb); } });
-    return { doc, collection, load,
+    const delMany = async (keys) => { await load(); for (const k of keys) { mem.delete(k); changed(k); } const db = await open().catch(() => null); if (!db) return;
+      await new Promise((res) => { const tx = db.transaction("docs", "readwrite"), st = tx.objectStore("docs"); for (const k of keys) st.delete(k); tx.oncomplete = res; tx.onerror = res; tx.onabort = res; }); };
+    return { doc, collection, load, delMany,
       // everything under a prefix: for backups, counts and the move from the old online copy
       entries: async (prefix) => { await load(); return [...mem.entries()].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k, clone(v)]); },
       putMany: async (pairs) => { await load(); for (const [k, v] of pairs) { mem.set(k, clone(v)); changed(k); } const db = await open().catch(() => null); if (!db) return;
@@ -2722,7 +2724,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     const long = [...B].filter((w) => !w.startsWith("~") && w.length >= 5);
     return qt.some((t) => t.length >= 5 && long.some((w) => Math.abs(w.length - t.length) <= 1 && lev(w, t) <= 1)) ? null : "unrelated";
   }
-  const HOWTO = /\b(paano|pano|how(?!\s+(much|many))|bakit|why|tips?|payo|advice|paraan|ideas?|ideya|gagawin|dapat ba|tulong|help|suggest|mungkahi|diskarte|strategy|ways? to)\b/;
+  const HOWTO = /\b(paano|pano|gaano kadalas|kadalas|how often|seberapa sering|berapa kali|kapan sebaiknya|kailan dapat|when should|should i|dapat ba|how(?!\s+(much|many))|bakit|why|tips?|payo|advice|paraan|ideas?|ideya|gagawin|dapat ba|tulong|help|suggest|mungkahi|diskarte|strategy|ways? to)\b/;
   const noSales = (title) => ({ title, lines: [L("Wala pang naitalang benta sa app, kaya hindi ako makapagbigay ng maaasahang sagot.", "No sales are recorded in the app yet, so I can't give a reliable answer.")], evidence: [], assumptions: [], action: L("Mag-record muna ng benta sa Sell.", "Record sales in Sell first."), confidence: "low" });
   const sumTotal = (arr) => arr.reduce((x, y) => x + y.total, 0);
   // Each answer returns: title, lines (the answer), evidence, assumptions, action, and optionally confidence.
@@ -3532,6 +3534,8 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
         L3("Kunin ang learning pack ng KELSON kapag may internet", "Get KELSON's learning pack when online", "Ambil paket belajar KELSON saat online")),
       h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "zaiOn", checked: zaiPref() === "on", onchange: (e) => { try { localStorage.setItem("kw-zai", e.target.checked ? "on" : "off"); } catch { /* fine */ } } }),
         L3("Sa chat: KELSON AI sa phone ang sasagot sa payo at tanong (mas matalino, ilang segundo). Ang benta, stock, utang at bayarin ay laging mula sa records mo.", "In the chat: KELSON AI on this phone answers advice and questions (smarter, takes a few seconds). Sales, stock, credit and bills always come from your records.", "Di chat: KELSON AI di ponsel ini menjawab saran dan pertanyaan (lebih pintar, beberapa detik). Penjualan, stok, utang, dan tagihan selalu dari catatan Anda.")),
+      h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "zaskOn", checked: (() => { try { return localStorage.getItem("kw-zask") !== "off"; } catch { return true; } })(), onchange: (e) => { try { localStorage.setItem("kw-zask", e.target.checked ? "on" : "off"); } catch { /* fine */ } } }),
+        L3("Sa chat: kapag hindi alam ng helper, ipasa ang tanong sa KELSON (KELSON AI ang sasagot, babalikan ka sa chat). Ang tanong lang ang ipinapasa: walang pangalan, numero o datos ng tindahan.", "In the chat: when the helper doesn't know, send the question to KELSON (KELSON AI answers and the helper gets back to you). Only the question is sent: no names, numbers or store data.", "Di chat: kalau helper tidak tahu, kirim pertanyaan ke KELSON (KELSON AI menjawab, helper mengabari Anda). Hanya pertanyaannya yang dikirim: tanpa nama, angka, atau data toko.")),
       h("div", { class: "small", id: "learnShare", text: S.store && shareOf(S.store).learn
         ? L3("Naka-on ang “Tulungan matuto ang KELSON”: ang natutunan dito (pinaikling salita sa resibo at pangalan ng biller ng kuryente, tubig, internet) ay sinusuri ng KELSON bago makatulong sa ibang tindahan. Hindi kailanman ang account no., halaga o customer.", "“Help KELSON learn” is on: what KELSON AI learned here (receipt shorthand, and power, water and internet biller names) is checked by KELSON before it helps other stores. Never account numbers, amounts or customers.", "“Bantu KELSON belajar” aktif: yang dipelajari di sini (singkatan struk dan nama penagih listrik, air, internet) dicek KELSON sebelum membantu toko lain. Tidak pernah nomor pelanggan, jumlah atau pelanggan.")
         : L3("Hindi ibinabahagi ang natutunan dito (naka-off ang “Tulungan matuto ang KELSON”). Natututo pa rin ang KELSON AI sa phone mo.", "What KELSON AI learns here stays here (“Help KELSON learn” is off). It still learns on your phone.", "Yang dipelajari di sini tetap di sini (“Bantu KELSON belajar” mati). KELSON AI tetap belajar di ponsel Anda.") }),
@@ -5146,8 +5150,30 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       let data; try { data = JSON.parse(await f.text()); } catch { return toast(L("Hindi mabasa ang file", "That file couldn't be read")); }
       if (data?.app !== "kwaderno" || !Array.isArray(data.docs)) return toast(L("Hindi ito KWADERNO backup", "This isn't a KWADERNO backup"));
       if (!(await askYes(L("I-restore ang backup?", "Restore the backup?"), L(`${data.docs.length} record mula ${data.at?.slice(0, 10) || "?"}${data.store ? " (" + data.store + ")" : ""}. Papalitan ang parehong record sa device na ito; hindi mabubura ang iba.`, `${data.docs.length} records from ${data.at?.slice(0, 10) || "?"}${data.store ? " (" + data.store + ")" : ""}. Matching records on this device are replaced; others are kept.`), L("I-restore", "Restore")))) return;
-      await LDB.putMany(data.docs.filter(([k]) => typeof k === "string" && !k.startsWith("stores/") && !SHARED_RE.test(k.replace(/^branches\/[^/]+\//, ""))).map(([k, v]) => [S.rootBase + k, v]));
-      toast(L("Na-restore ang backup", "Backup restored")); subscribeStore(); go("home");
+      const incoming = data.docs.filter(([k]) => typeof k === "string" && !k.startsWith("stores/") && !SHARED_RE.test(k.replace(/^branches\/[^/]+\//, "")));
+      // this phone already has its own main store: offer to keep it as a separate branch, so the two stores don't mix
+      const KEEP_ROOT = /^(branches\/|store\/(branches|branchsum|ocrlearn|penmanship)$)/;
+      const mine = (await LDB.entries(S.rootBase)).map(([k, v]) => [k.slice(S.rootBase.length), v]).filter(([k]) => !KEEP_ROOT.test(k) && !SHARED_RE.test(k) && !k.startsWith("stores/"));
+      const myProducts = mine.filter(([k]) => k.startsWith("products/")).length;
+      let asBranch = null;
+      if (myProducts) await new Promise((r) => setTimeout(r, 150)); // let the first dialog finish closing
+      if (myProducts && (await askYes(L("Gawing branch ang tindahan sa phone na ito?", "Keep this phone's store as a branch?"),
+        L(`May ${myProducts} paninda na sa phone na ito. Gagawin itong hiwalay na branch (Branch ${(S.branches?.length || 0) + 2}), at ang backup ang magiging pangunahing tindahan. Walang mabubura.`, `This phone already has ${myProducts} products. They become a separate branch (Branch ${(S.branches?.length || 0) + 2}), and the backup becomes the main store. Nothing is deleted.`),
+        L("Gawing branch", "Make it a branch")))) {
+        const id = "b" + uid().replace(/-/g, "").slice(0, 8), now = new Date().toISOString(), old = mine.find(([k]) => k === "store/profile")?.[1] || {};
+        asBranch = { id, name: `Branch ${(S.branches?.length || 0) + 2} · ${old.name || L("phone na ito", "this phone")}`.slice(0, 60), address: old.address || null, createdAt: now, lock: null, fromPhone: true };
+        await LDB.putMany(mine.map(([k, v]) => [S.rootBase + `branches/${id}/` + k, k === "store/profile" ? { ...v, name: asBranch.name, branchOf: S.me || null } : v]));
+        if (!mine.some(([k]) => k === "store/profile")) await LDB.putMany([[S.rootBase + `branches/${id}/store/profile`, { name: asBranch.name, bizType: S.store.bizType || "retail", createdAt: now, branchOf: S.me || null }]]);
+        await LDB.delMany(mine.map(([k]) => S.rootBase + k)); }
+      const myList = S.branches || [];
+      await LDB.putMany(incoming.map(([k, v]) => [S.rootBase + k, v]));
+      const inList = incoming.find(([k]) => k === "store/branches")?.[1]?.list || [];
+      if (asBranch || inList.length) { const ids = new Set(), list = [...inList, ...myList, ...(asBranch ? [asBranch] : [])].filter((x) => x?.id && !ids.has(x.id) && ids.add(x.id));
+        const bd = { ...(S.branchDoc || {}), ...(incoming.find(([k]) => k === "store/branches")?.[1] || {}), list };
+        if (!bd.ownerLock && S.branchDoc?.ownerLock) bd.ownerLock = S.branchDoc.ownerLock;
+        await LDB.putMany([[S.rootBase + "store/branches", bd]]); S.branchDoc = bd; S.branches = list; }
+      if (asBranch) { S.branch = ""; try { localStorage.setItem("kw-branch:" + (S.me || "owner"), ""); } catch { /* ignore */ } }
+      toast(asBranch ? L(`Na-restore. Ang dating tindahan sa phone ay ${asBranch.name} na.`, `Restored. This phone's old store is now ${asBranch.name}.`) : L("Na-restore ang backup", "Backup restored")); subscribeStore(); go("home");
     });
     const delOnline = async (btn) => {
       if (!(await askYes(L("Burahin ang lumang kopya online?", "Delete the old online copy?"), L("Mananatili ang lahat sa device na ito. Ang mga tanong sa Kwaderno at ang buod para sa KELSON ay hindi kasama.", "Everything stays on this device. Kwaderno questions and the summary for KELSON are not touched."), L("Burahin online", "Delete online")))) return;
@@ -7406,7 +7432,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       if (/^(👍|👌|🙏|❤️|❤|😊)\s*$/u.test(q.trim())) return [pick([L3("👍 Ayos! May iba pa?", "👍 Got it! Anything else?", `👍 Siap! Ada lagi?`), L3("Salamat din! Nandito lang ako. 😊", "Thanks to you too! I'm right here. 😊", `Terima kasih juga! Saya selalu di sini. 😊`)]), null];
       if (/^(salamat|thanks|thank you|ty|tnx|thx|terima kasih|makasih)\b/.test(t)) return [pick([L3(`Walang anuman! Nandito lang si ${name}.`, `Anytime! ${name} is right here.`, `Sama-sama! ${name} selalu di sini.`), L3("Walang problema! May iba pa?", "No problem! Anything else?", `Tidak masalah! Ada lagi?`)]), null];
       if (/^(bye|paalam|sige na|ok bye|see you|babay|dadah)\b/.test(t)) return [L3("Sige, ingat! Balik ka lang kapag may tanong.", "Okay, take care! Come back anytime.", `Baik, hati-hati ya! Kembali kapan saja.`), null];
-      if (/(sino ka|who are you|what are you|what is your name|what's your name|whats your name|anong pangalan mo|ano pangalan mo|siapa nama|ano ka|robot ka|are you (a )?(robot|ai|bot|human)|tao ka ba|siapa kamu)/.test(t)) return [L3(`Ako si ${name}, ang chat helper ng KELSON. Tumatakbo ako sa phone mo mismo at ang sagot ko ay galing sa sariling talino ng KELSON at sa records ng tindahan mo.`, `I'm ${name}, KELSON's chat helper. I run right on your phone, and my answers come from KELSON's own brain and your store's records.`, `Saya ${name}, asisten chat KELSON. Saya berjalan langsung di ponsel Anda, dan jawaban saya berasal dari otak KELSON sendiri dan catatan toko Anda.`), START];
+      if (/(^|[^a-z])(sino ka|who are you|what are you|what is your name|what's your name|whats your name|anong pangalan mo|ano pangalan mo|siapa nama|ano ka|robot ka|are you (a )?(robot|ai|bot|human)|tao ka ba|siapa kamu)(?![a-z])/.test(t)) return [L3(`Ako si ${name}, ang chat helper ng KELSON. Tumatakbo ako sa phone mo mismo at ang sagot ko ay galing sa sariling talino ng KELSON at sa records ng tindahan mo.`, `I'm ${name}, KELSON's chat helper. I run right on your phone, and my answers come from KELSON's own brain and your store's records.`, `Saya ${name}, asisten chat KELSON. Saya berjalan langsung di ponsel Anda, dan jawaban saya berasal dari otak KELSON sendiri dan catatan toko Anda.`), START];
       if (/(horoscope|hula|ramalan|zodiac|zodiak|swerte|lucky)/.test(t)) { const hs = storeHoroscope(z); return [`🔮 ${hs.text}\n(${hs.note})`, START]; }
       if (/(joke|biro|patawa|lucu)/.test(t)) return [pick([L3("Bakit hindi nalulugi ang tindahang may KELSON? Kasi bawat piso, naka-lista! 😄", "Why doesn't a KELSON store lose money? Because every peso is written down! 😄", `Kenapa toko KELSON tidak rugi? Karena setiap rupiah tercatat! 😄`), L3("Anong sabi ng sardinas sa corned beef? 'Lata tayong dalawa!' 😄", "What did the sardines say to the corned beef? 'We're both canned!' 😄", `Apa kata sarden kepada kornet? 'Kita sama-sama kalengan!' 😄`)]), ["sales"]];
       if (/(pagod|tired|stress|malungkot|sad|hirap|capek|lelah)/.test(t) && t.split(" ").length <= 5) return [L3("Kaya mo 'yan! Isa-isa lang. Gusto mo bang tingnan natin kung ano ang pinakamahalagang gawin ngayon?", "You've got this! One step at a time. Want me to check what matters most today?", `Anda pasti bisa! Satu langkah demi satu langkah. Mau saya cek apa yang paling penting hari ini?`), ["restock", "utang"]];
@@ -7575,11 +7601,12 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       let [text, chips] = r0;
       // humour budget: no playful opener when the owner is stressed, sad or on a serious topic; a calm lead instead
       if (mood === "frustrated" || mood === "serious" || mood === "sad") {
-        for (const o of [...OPEN_OF(), L3("Okay, heto:", "Okay, here it is:", `Oke, ini dia:`), L3("Magandang tanong!", "Good question!", `Pertanyaan bagus!`)].filter(Boolean)) if (text.startsWith(o + " ")) { text = text.slice(o.length + 1); break; }
-        if ((mood === "frustrated" || mood === "serious") && !/^(Sorry|Pasensya|Naiintindihan|This one|Mahalaga|Let's take|Seryosohin|I hear|Huwag|Kapit|Don't)/.test(text)) text = `${pick(CALM()[mood])} ${text}`;
+        for (const o of withLang(ctx.lang || lang, () => [...OPEN_OF(), L3("Okay, heto:", "Okay, here it is:", `Oke, ini dia:`), L3("Magandang tanong!", "Good question!", `Pertanyaan bagus!`)]).filter(Boolean)) if (text.startsWith(o + " ")) { text = text.slice(o.length + 1); break; }
+        if (m0 && (mood === "frustrated" || mood === "serious")) { for (let k = 0; k < 2; k++) text = text.replace(/^(Magandang tanong!|Good question!|Pertanyaan bagus!) +/, "").replace(/^[^.!?:\n]{3,48}: +/, ""); }
+        if (m0 && (mood === "frustrated" || mood === "serious") && !/^(Sorry|Pasensya|Naiintindihan|This one|Mahalaga|Let's take|Seryosohin|I hear|Huwag|Kapit|Don't)/.test(text)) text = `${withLang(ctx.lang || lang, () => pick(CALM()[mood]))} ${text}`;
       }
-      const safe = safetyLine(q);
-      if (safe && /Which of these do you mean|Alin dito ang ibig mong sabihin|not sure about that|Hindi ako sigurado/.test(text)) text = `⚠️ ${safe}\n\n${L3("Para sa iba pang tulong, pumili:", "For more help, pick one:", `Untuk bantuan lain, pilih salah satu:`)}`;
+      const safe = withLang(ctx.lang || lang, () => safetyLine(q));
+      if (safe && /Which of these do you mean|Alin dito ang ibig mong sabihin|not sure about that|Hindi ako sigurado/.test(text)) text = `⚠️ ${safe}\n\n${withLang(ctx.lang || lang, () => L3("Para sa iba pang tulong, pumili:", "For more help, pick one:", `Untuk bantuan lain, pilih salah satu:`))}`;
       else if (safe && !text.includes(safe)) text += `\n\n⚠️ ${safe}`;
       const praise = earned(ctx.intent); if (praise && mood !== "frustrated") text += `\n\n${praise}`;
       if (/(gaano ka na kagaling|how smart are you|practice|nag-?practice|score mo|your score|how good are you)/i.test(q)) { const pl = practiceLine(); if (pl) text = pl; }
@@ -7629,13 +7656,15 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       if (!force && /\b(kahapon|yesterday|kemarin)\b/i.test(q) && (topic === "sales" || (!topic && /benta|sales|penjualan/i.test(q)))) { ctx.intent = "sales"; ctx.src = "numbers"; return [yesterdaySales(lq), NEXT.sales]; }
       let a = brain(q, force);
       if (!force && topic && (generic(a) || follow)) { const q2 = follow ? ctx.lastQ.replace(TIME_RE, " ").replace(/\s+/g, " ").trim() + " " + q.replace(FOLLOW_LEAD, "") : q; const a2 = brain(q2, topic); if (!generic(a2)) a = a2; }
-      const help = force ? { kind: "none" } : KelsonFAQ.answer(q, HELP(), [], {});
+      // permits, taxes, registration: government steps (the 100 questions), never an app how-to that only shares a word ("barber shop" ≠ Online shop)
+      const legalQ = /(permit|business permit|mayor'?s|clearance|dti|bir\b|tax|buwis|rehistro|register|registration|lisensya|license|izin usaha|nib\b|npwp|pajak)/i.test(q);
+      const help = force || legalQ ? { kind: "none" } : KelsonFAQ.answer(q, HELP(), [], {});
       // the 100 sari-sari questions: a general question ("how do you collect utang?") gets one of its 10 wordings, never the same twice in a row.
       // A question about this store's own numbers ("benta ko", "my best seller") still goes to the store's records first.
       const cm = force ? [] : c100Match(q), c = cm[0] || { score: 0 };
       const own = /\b(ko|my|me|akin|namin|ngayon|today|kahapon|yesterday|this week|this month|saya|toko saya)\b/i.test(q) || (it && q.trim().split(/\s+/).length <= 4);
       const norm = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9ñ ]/g, "").replace(/\s+/g, " ").trim(), qn = norm(q);
-      const helpExactF = force ? null : HELP().find((f) => [f.q, ...(f.alt || [])].some((p) => { const pn = norm(p); return pn && (qn === pn || (pn.length >= 8 && qn.includes(pn))); }));
+      const helpExactF = force || legalQ ? null : HELP().find((f) => [f.q, ...(f.alt || [])].some((p) => { const pn = norm(p); return pn && (qn === pn || (pn.length >= 8 && qn.includes(pn))); }));
       const helpExact = !!helpExactF; if (helpExactF) { help.kind = "faq"; help.faq = helpExactF; help.score = 1; }
       const helpWins = help.kind === "faq" && help.faq && (helpExact || (((help.score || 0) >= 0.62 || c.score < 0.35) && !(c.score >= 0.4 && (help.score || 0) < 0.8)));
       const cx = c.score >= 0.35 ? c.x : null;
@@ -7751,7 +7780,11 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     // KELSON's team answered a report: the helper tells the owner in the chat
     async function checkReplies() { if (!S.db || !S.me) return; try { const d = await S.db.doc("reports/" + S.me).get(); const items = d.exists ? d.data().items || [] : [];
       let seen = {}; try { seen = JSON.parse(localStorage.getItem("kw-report-seen") || "{}"); } catch { seen = {}; }
-      for (const it of items) if (it.reply && !seen[it.id]) { seen[it.id] = 1; setTimeout(() => say("z", L3(`📩 Sagot ng KELSON sa ulat mo ("${it.text.slice(0, 40)}…"): ${it.reply}`, `📩 KELSON's team answered your report ("${it.text.slice(0, 40)}…"): ${it.reply}`, `📩 Tim KELSON membalas laporan Anda ("${it.text.slice(0, 40)}…"): ${it.reply}`), START), 1200); }
+      for (const it of items) if (it.kind === "ask" && it.reply && !seen[it.id]) { seen[it.id] = 1; const lg = it.lang || ctx.lang || lang, qs = String(it.text || "").slice(0, 60);
+          try { const kept = zLearned().filter((x) => x.q !== it.text); kept.push({ q: it.text, a: it.reply, lang: lg }); localStorage.setItem("kw-zlearned", JSON.stringify(kept.slice(-100))); } catch { /* fine */ }
+          setTimeout(() => say("z", withLang(lg, () => pick([L3(`📩 Heto na ang sagot sa tanong mo kanina ("${qs}"):`, `📩 Here's the answer to your question ("${qs}"):`, `📩 Ini jawaban pertanyaan Anda tadi ("${qs}"):`),
+            L3(`📩 Balik ako! Tungkol sa "${qs}":`, `📩 I'm back! About "${qs}":`, `📩 Saya kembali! Soal "${qs}":`), L3(`📩 Nakuha ko na ang sagot sa "${qs}":`, `📩 Got the answer to "${qs}":`, `📩 Sudah dapat jawaban untuk "${qs}":`)])) + `\n${it.reply}\n\n🤖 ${withLang(lg, () => L3("Sagot ng KELSON AI · suriin bago sundin", "Answered by KELSON AI · check before acting on it", "Dijawab KELSON AI · periksa sebelum diikuti"))}`, START), 1200); }
+      for (const it of items) if (it.kind !== "ask" && it.reply && !seen[it.id]) { seen[it.id] = 1; setTimeout(() => say("z", L3(`📩 Sagot ng KELSON sa ulat mo ("${it.text.slice(0, 40)}…"): ${it.reply}`, `📩 KELSON's team answered your report ("${it.text.slice(0, 40)}…"): ${it.reply}`, `📩 Tim KELSON membalas laporan Anda ("${it.text.slice(0, 40)}…"): ${it.reply}`), START), 1200); }
       localStorage.setItem("kw-report-seen", JSON.stringify(seen)); } catch { /* later */ } }
     let typingT = 0;
     // ---------- Mobius Talk: how the helper talks back (register + particles), understands shortcuts, and recasts gently ----------
@@ -7810,12 +7843,72 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         if (gem) { const t0 = Date.now(), tick = setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); if (s >= 4) dots.querySelector(".ztyping").title = s + " s"; let n = dots.querySelector(".zthink"); if (s >= 4) { if (!n) { n = h("span", { class: "muted small zthink", style: "margin-left:6px" }); dots.append(n); } n.textContent = L3(`Nag-iisip ang KELSON AI… ${s} s`, `KELSON AI is thinking… ${s} s`, `KELSON AI sedang berpikir… ${s} d`); } }, 1000);
           const done = () => { clearInterval(tick); dots.remove(); };
           aiAnswer(q, UNSURE_RE.test(t) ? "" : t).then((a) => { done(); say("z", a, chips && !UNSURE_RE.test(t) ? chips : START); }).catch(() => { done(); say("z", t, chips); }); return; }
+        // KELSON AI already answered this question for this store before (through the Super Admin): answer it right away, offline
+        if (!force && ctx.src === "unsure") { const m = zLearnedMatch(q); if (m) { dots.remove(); say("z", `${m.a}\n\n🤖 ${withLang(ctx.lang || lang, () => L3("Natutunan mula sa KELSON AI", "Learned from KELSON AI", "Dipelajari dari KELSON AI"))}`, START); return; } }
+        // not sure, no KELSON AI on this phone: the question goes to KELSON (Gemma 4 on the Super Admin's computer) and the answer comes back here
+        if (!force && ctx.src === "unsure" && /(permit|clearance|dti|bir\b|tax|buwis|rehistro|register|lisensya|license|izin usaha|nib\b|npwp|pajak)/i.test(q)) { const lg = ctx.lang || lang;
+          const pm = c100Match("paano mag apply ng business permit")[0], steps = pm ? withLang(lg, () => c100Words(pm.x, 1, lg)[0] || "") : "";
+          const extra = withLang(lg, () => bizPermitExtra(q));
+          if (steps) t = `${withLang(lg, () => L3("Ang karaniwang hakbang para sa anumang maliit na negosyo:", "The usual steps for any small business:", "Langkah umum untuk usaha kecil apa pun:"))} ${steps}${extra ? "\n\n" + extra : ""}\n\n⚠️ ${withLang(lg, () => L3("Iba-iba ang patakaran bawat lungsod; kumpirmahin sa barangay o munisipyo.", "Rules differ by city; confirm with your barangay or city hall.", "Aturan berbeda di tiap daerah; pastikan ke kelurahan atau kantor pemerintah setempat."))}`; }
+        // any permit answer (built-in or not): add what this kind of business needs on top (barber shop, eatery, store)
+        if (!force && /(permit|clearance|dti|bir\b|lisensya|license|izin usaha|nib\b)/i.test(q)) { const ex = withLang(ctx.lang || lang, () => bizPermitExtra(q)); if (ex && !t.includes(ex.slice(0, 30))) t = /\n\n⚠️/.test(t) ? t.replace(/\n\n⚠️/, "\n\n" + ex + "\n\n⚠️") : t + "\n\n" + ex; }
+        if (!force && ctx.src === "unsure" && S.db && S.me && zaskPref() !== "off") t = t.replace(/\s*(Did you mean one of these\?|Ito ba ang ibig mong sabihin\?|Apakah maksud Anda[^?]*\?)\s*$/, "");
+        if (!force && ctx.src === "unsure" && S.db && S.me && zaskPref() !== "off") { const lg = ctx.lang || lang, pre = /^(Ang karaniwang hakbang|The usual steps|Langkah umum)/.test(t) ? t + "\n\n" : "";
+          if (zaskPref() === "on") { zAskQueue(q, lg); t = pre + withLang(lg, () => pick(GETBACK())); }
+          else { t = `${t}\n\n${withLang(lg, () => L3("Gusto mo bang ipasa ko ang tanong na ito sa KELSON? Sasagutin ito ng KELSON AI at babalikan kita dito. Ang tanong lang ang ipapasa, walang pangalan, numero o datos ng tindahan.", "Shall I pass this question to KELSON? KELSON AI will answer it and I'll get back to you here. Only the question is sent: no names, numbers or store data.", "Mau saya teruskan pertanyaan ini ke KELSON? KELSON AI akan menjawab dan saya kabari di sini. Hanya pertanyaannya yang dikirim, tanpa nama, angka, atau data toko."))}`;
+            GO["go:zask-yes"] = [withLang(lg, () => L3("📨 Oo, ipasa", "📨 Yes, send it", "📨 Ya, kirim")), () => { setZask("on"); zAskQueue(q, lg); chipsBox.replaceChildren(); say("z", withLang(lg, () => pick(GETBACK())), START); }];
+            GO["go:zask-no"] = [withLang(lg, () => L3("Huwag na", "No thanks", "Tidak usah")), () => { setZask("off"); chipsBox.replaceChildren(); say("z", withLang(lg, () => L3("Sige, hindi ko ipapasa. Puwede mo itong i-on sa Settings.", "Okay, I won't send questions. You can turn it on in Settings.", "Baik, tidak saya kirim. Bisa dinyalakan di Pengaturan.")), START); }];
+            chips = ["go:zask-yes", "go:zask-no"]; } }
         // KELSON AI on this phone can always give a fuller answer to the same question (one tap, offline)
         if (window.kwAI?.ready?.() && !force) { GO["go:askai"] = [L3("🤖 Tanungin ang KELSON AI", "🤖 Ask KELSON AI", "🤖 Tanya KELSON AI"), () => askAI(q)]; chips = ["go:askai", ...(chips || START).filter((c) => c !== "go:askai")]; }
         dots.remove(); say("z", t, chips); }, Math.min(900, 350 + q.length * 12)); };
     function askAI(q) { chipsBox.replaceChildren(); const dots = h("div", { class: "zrow zleft zend ztyprow" }, zLogo(z, 28), h("div", { class: "zmsg zfrom ztyping" }, h("i"), h("i"), h("i"))); log.append(dots); log.scrollTop = log.scrollHeight;
       aiAnswer(q).then((a) => { dots.remove(); say("z", a, START); }).catch(() => { dots.remove(); say("z", L3("Hindi nakasagot ang KELSON AI ngayon. Subukan ulit.", "KELSON AI couldn't answer right now. Try again.", "KELSON AI belum bisa menjawab. Coba lagi."), START); }); }
-    const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak yakin soal itu|I only know about your store|Pang-tindahan lang ang alam ko|Saya hanya tahu tentang toko/;
+    // ---------- "Babalikan kita": questions the helper can't answer go to KELSON and the answer comes back ----------
+    // Only the question (names after Aling/Mang/si/Pak…, long numbers, phones, emails and links taken out) goes, with "ask" in the
+    // owner's own reports doc; nothing about the store. Gemma 4 on the Super Admin's computer (admin terminal) answers; the phone
+    // checks while the chat is open and keeps each answer, so the same question is answered offline next time. Settings: kw-zask.
+    const GETBACK = () => [L3("Hmm, hindi pa ako sigurado diyan. Aalamin ko muna, babalikan kita dito. 🙂", "Hmm, I'm not sure about that yet. Let me find out and I'll get back to you here. 🙂", "Hmm, saya belum yakin. Saya cari tahu dulu, nanti saya kabari di sini. 🙂"),
+      L3("Magandang tanong! Itatanong ko muna sa KELSON AI. Babalikan kita maya-maya. ⏳", "Good question! Let me ask KELSON AI. I'll get back to you in a while. ⏳", "Pertanyaan bagus! Saya tanyakan ke KELSON AI dulu. Nanti saya kabari. ⏳"),
+      L3("Teka lang, aalamin ko 'yan. Lalabas dito ang sagot kapag handa na. 📨", "Hold on, I'll look into it. The answer will show up here when it's ready. 📨", "Sebentar, saya cek dulu. Jawabannya muncul di sini kalau sudah siap. 📨"),
+      L3("Sandali, ipapasa ko sa KELSON AI. Babalikan kita, promise! 🤝", "One moment, I'm passing it to KELSON AI. I'll get back to you, promise! 🤝", "Sebentar, saya teruskan ke KELSON AI. Nanti saya kabari, janji! 🤝"),
+      L3("Ay, bago sa akin 'yan! Hahanapan ko ng sagot at babalikan kita. 🔎", "Ooh, that's new to me! I'll find the answer and get back to you. 🔎", "Wah, itu baru buat saya! Saya carikan jawabannya, nanti saya kabari. 🔎"),
+      L3("Hindi ako manghuhula diyan. Itatanong ko muna, tapos babalik ako dito. 🙂", "I won't guess on that one. I'll ask first, then come back here. 🙂", "Saya tidak mau menebak. Saya tanyakan dulu, lalu kembali ke sini. 🙂"),
+      L3("Sige, aalamin ko 'yan para sa'yo. Silipin mo ulit ang chat mamaya. ⏳", "Sure, I'll find that out for you. Check the chat again in a little while. ⏳", "Oke, saya carikan untuk Anda. Cek chat lagi sebentar lagi ya. ⏳"),
+      L3("Tanong 'yan na dapat masagot nang tama. Babalikan kita dito. ✍️", "That deserves a proper answer. I'll get back to you here. ✍️", "Itu perlu dijawab dengan benar. Nanti saya kabari di sini. ✍️")];
+    const zaskPref = () => { try { return localStorage.getItem("kw-zask"); } catch { return null; } };
+    const setZask = (v) => { try { localStorage.setItem("kw-zask", v); } catch { /* fine */ } };
+    const zScrub = (q) => String(q).replace(/\b(aling|mang|ate|kuya|si|kay|ni|nina|pak|bu|bapak|ibu|mbak|mas|mr|mrs|ms|miss)\.? +[A-Z][\w'-]*( [A-Z][\w'-]*)?/gi, (m0, w) => `${w} [name]`)
+      .replace(/\S+@\S+/g, "[email]").replace(/https?:\/\/\S+|www\.\S+/gi, "[link]").replace(/\+?\d[\d\s-]{6,}\d/g, "[number]").replace(/\b\d{4,}\b/g, "[number]").replace(/\s+/g, " ").trim().slice(0, 300);
+    function zAskQueue(q, lg) { let qd = []; try { qd = JSON.parse(localStorage.getItem("kw-zask-queue") || "[]"); } catch { qd = []; }
+      const text = zScrub(q); if (text.length < 3 || qd.some((x) => x.text === text)) return; qd.push({ id: uid(), at: new Date().toISOString(), text, lang: lg });
+      try { localStorage.setItem("kw-zask-queue", JSON.stringify(qd.slice(-20))); } catch { /* fine */ } flushAsks(); }
+    async function flushAsks() { let qd = []; try { qd = JSON.parse(localStorage.getItem("kw-zask-queue") || "[]"); } catch { qd = []; } if (!qd.length || !S.db || !S.me || !navigator.onLine) return;
+      try { const ref = S.db.doc("reports/" + S.me), d = await ref.get(), prev = d.exists ? d.data().items || [] : [];
+        const items = [...prev, ...qd.map((x) => ({ ...x, kind: "ask", status: "open", helper: name }))].slice(-30);
+        await ref.set({ ...(d.exists ? d.data() : {}), items, updatedAt: new Date().toISOString() }); localStorage.setItem("kw-zask-queue", "[]"); } catch { /* next time */ } }
+    const zLearned = () => { try { return JSON.parse(localStorage.getItem("kw-zlearned") || "[]"); } catch { return []; } };
+    function zLearnedMatch(q) { const qt = new Set(c100Toks(q)); if (qt.size < 2) return null; let best = null;
+      for (const x of zLearned()) { const xt = c100Toks(x.q); if (!xt.length) continue; const hit = xt.filter((w) => qt.has(w)).length, sc = hit / Math.max(xt.length, qt.size);
+        if (sc >= 0.6 && (!best || sc > best.sc)) best = { ...x, sc }; } return best; }
+    // extra permits for common kinds of small business (general guidance; the city or barangay has the final word)
+const bizPermitExtra = (q) => {
+  const x = String(q || "").toLowerCase();
+  if (/(barber|barbero|gupit|salon|parlor|parlour|beauty|spa|nail|kuko|pangkukulot|pangkulay|cukur|pangkas|potong rambut)/.test(x)) return L3(
+    "💈 Para sa barber shop o salon, dagdag pa ang: Sanitary Permit mula sa City/Municipal Health Office, Health Certificate (health card) ng bawat barbero, at Fire Safety Inspection Certificate (FSIC) mula sa BFP. Malaking tulong din ang TESDA NC II sa Barbering o Hairdressing ng mga barbero. Kadalasan, ang Sanitary Permit at FSIC ay kinukuha kasabay ng Mayor's Permit sa iisang business one-stop shop ng munisipyo.",
+    "💈 For a barber shop or salon, add: a Sanitary Permit from the City/Municipal Health Office, a Health Certificate (health card) for each barber, and a Fire Safety Inspection Certificate (FSIC) from the fire bureau (BFP). A TESDA NC II in Barbering or Hairdressing for the barbers also helps. The Sanitary Permit and FSIC are usually done together with the Mayor's Permit at the city's one-stop business office.",
+    "💈 Untuk barbershop atau salon: daftar NIB lewat OSS, lalu cek izin kesehatan/sanitasi dan aturan dari pemda setempat; pastikan alat dibersihkan dan tukang cukur sehat.");
+  if (/(karinderya|carinderia|kainan|eatery|food|pagkain|lutong|resto|kantin|warung makan|makanan|milk ?tea|bakery|panaderya)/.test(x)) return L3(
+    "🍲 Para sa kainan o pagkain, dagdag pa ang: Sanitary Permit mula sa Health Office, Health Certificate ng bawat tagaluto at tagasilbi, at Fire Safety Inspection Certificate (FSIC) mula sa BFP.",
+    "🍲 For food or an eatery, add: a Sanitary Permit from the Health Office, a Health Certificate for every cook and server, and a Fire Safety Inspection Certificate (FSIC) from the fire bureau (BFP).",
+    "🍲 Untuk usaha makanan: selain NIB, urus Sertifikat Laik Higiene Sanitasi dari dinas kesehatan, dan PIRT bila menjual makanan kemasan buatan sendiri.");
+  if (/(sari-?sari|tindahan|store|grocery|toko|warung)/.test(x)) return L3(
+    "🏪 Para sa sari-sari store, puwede ring magparehistro bilang BMBE (Barangay Micro Business Enterprise) sa DTI o munisipyo para sa ilang benepisyo sa buwis.",
+    "🏪 For a sari-sari store, you can also register as a BMBE (Barangay Micro Business Enterprise) with DTI or the city hall for some tax benefits.",
+    "🏪 Untuk warung atau toko kelontong, NIB dari OSS biasanya cukup untuk mulai; tanyakan aturan tambahan ke kelurahan.");
+  return "";
+};
+const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak yakin soal itu|I only know about your store|Pang-tindahan lang ang alam ko|Saya hanya tahu tentang toko/;
     // Grounded on KELSON's own answers to the 100 store questions and on a few exact facts the app computes from the
     // store's records (today's sales, best sellers, low stock, bills due; never customer names), plus the last turns of
     // this chat. Runs on the phone (KELSON AI, offline); nothing is sent.
@@ -7841,7 +7934,8 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       h("div", { class: "zhead" }, h("span", { class: "zav-on" }, zLogo(z, 44), h("i")), h("div", { class: "grid", style: "gap:1px;flex:1" }, h("b", {}, name, h("button", { class: "zedit", id: "zRename", "aria-label": L3("Palitan ang pangalan", "Rename", `Ganti nama`), onclick: renameHelper }, "✏️")), h("span", { class: "muted small", text: L3("Aktibo ngayon · nasa phone mo", "Active now · on your phone", `Aktif sekarang · di ponsel Anda`) })), voiceBtn),
       log, chipsBox, composer()));
     // a different introduction every time the chat opens: time of day, the sign's own voice, and one live thing about the store
-    flushReports(); checkReplies();
+    flushReports(); flushAsks(); checkReplies();
+    { const poll = setInterval(() => { if (!dlg.open || !document.getElementById("zChat")) { clearInterval(poll); return; } flushAsks(); checkReplies(); }, 30000); }
     const last = zChat[zChat.length - 1];
     setTimeout(() => { try { chatPractice(); } catch { /* practice again tomorrow */ } }, 1500);
     if (!last || Date.now() - (last.at || 0) > 2 * 60000) { draw(); setTimeout(() => say("z", zIntro(z), START), zChat.length ? 300 : 0); } else { draw(); showChips(NEXT[ctx.intent] || START); }

@@ -49,10 +49,31 @@ if [ ! -f "$DIR/$MODEL" ]; then
   mv "$DIR/$MODEL.part" "$DIR/$MODEL"
 fi
 
+# 2b) Gemma 4's vision file (mmproj), so it can read phone photos; checked against the SHA-256 Hugging Face publishes at REV
+MM="$DIR/gemma-4-E2B-mmproj.gguf"
+if [ ! -f "$MM" ]; then
+  echo "Downloading Gemma 4's photo reader (once)…"
+  TREE=$(curl -fsSL "https://huggingface.co/api/models/ggml-org/gemma-4-E2B-it-GGUF/tree/$REV" || true)
+  ROWS=$(printf '%s' "$TREE" | sed 's/{"type"/\
+{"type"/g' | grep '"path":"mmproj[^"]*\.gguf"' || true)
+  ROW=$(printf '%s\n' "$ROWS" | grep -i 'f16' | head -1 || true); [ -n "$ROW" ] || ROW=$(printf '%s\n' "$ROWS" | head -1)
+  MMF=""; MMS=""
+  if [ -n "$ROW" ]; then
+    MMF=$(printf '%s' "$ROW" | sed -n 's/.*"path":"\(mmproj[^"]*\.gguf\)".*/\1/p')
+    MMS=$(printf '%s' "$ROW" | sed -n 's/.*"lfs":{[^}]*"oid":"\([0-9a-f]\{64\}\)".*/\1/p')
+  fi
+  if [ -n "$MMF" ] && [ -n "$MMS" ]; then
+    curl -fL --retry 5 -C - -o "$MM.part" "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/$REV/$MMF" || true
+    if [ -f "$MM.part" ] && [ "$(sha "$MM.part")" = "$MMS" ]; then mv "$MM.part" "$MM"; else rm -f "$MM.part"; echo "Photo reader file check failed; phone photos won't be read here this time."; fi
+  else echo "Couldn't find Gemma 4's photo reader file; phone photos won't be read here this time."; fi
+fi
+VISION=""; [ -f "$MM" ] && VISION="--mmproj $MM"
+
 # 3) start Gemma 4 on this computer only, serving the terminal page from this folder
 URL0=http://127.0.0.1:8080/
 ( sleep 6; if command -v open >/dev/null 2>&1; then open "$URL0"; elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$URL0"; fi ) >/dev/null 2>&1 &
 echo "Gemma 4 is starting. The terminal opens at $URL0  (Ctrl+C stops it)"
 LIBDIR=$(dirname "$SERVER")
 export LD_LIBRARY_PATH="$LIBDIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" DYLD_LIBRARY_PATH="$LIBDIR"
-exec "$SERVER" -m "$DIR/$MODEL" --host 127.0.0.1 --port 8080 --path "$HERE" -c 8192 --jinja
+# shellcheck disable=SC2086
+exec "$SERVER" -m "$DIR/$MODEL" $VISION --host 127.0.0.1 --port 8080 --path "$HERE" -c 8192 --jinja

@@ -127,7 +127,7 @@ exec sh "$APP/start.sh"
 '''
 
 
-VER = "1.0.0"  # Windows setup version (Settings > Apps)
+VER = "1.1.0"  # Windows setup version (Settings > Apps)
 
 
 def main(out):

@@ -1,6 +1,8 @@
 // KELSON reading server: reads a receipt, bill or text photo with KELSON AI and sends the text back to the phone.
 // Owner's decision (see CLAUDE.md): phones without the on-phone reader can ask this server instead.
-// - First reader: Gemma 4 on KELSON's own private Hugging Face Space (owner's decision, 2026-12-14), when the project
+// - First reader: the Super Admin terminal open on the owner's computer (owner's request, 2026-12-14): the photo waits in
+//   private.kw_read_jobs until Gemma 4 on that computer reads it (up to 75 s), then it is wiped (migration 0011).
+// - Next reader: Gemma 4 on KELSON's own private Hugging Face Space (owner's decision, 2026-12-14), when the project
 //   secrets GEMMA_URL and HF_TOKEN are set. Notes and notebooks (kind "text") are read by Gemma 4 only, never by Claude.
 // - Backup for receipts and bills only: Claude, when ANTHROPIC_API_KEY is set and the Super Admin's "Claude AI" switch is on.
 // - Only signed-in KELSON accounts. 40 reads per account per day, 1500 per day in total (kw_read_allowed).
@@ -24,8 +26,6 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return out(405, { error: "method" });
   const key = Deno.env.get("ANTHROPIC_API_KEY"), gemmaUrl = (Deno.env.get("GEMMA_URL") || "").replace(/\/+$/, ""), hfToken = Deno.env.get("HF_TOKEN") || "";
   const gemma = /^https:\/\/[a-z0-9-]+\.hf\.space$/.test(gemmaUrl) && !!hfToken;
-  if (!key && !gemma) return out(503, { error: "not_set" });
-
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
   const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   const { data: who } = jwt ? await admin.auth.getUser(jwt) : { data: null };
@@ -33,28 +33,49 @@ Deno.serve(async (req) => {
   if (!uid) return out(401, { error: "sign_in" });
   const { data: ai } = await admin.rpc("kw_ai_state"); // the Super Admin's "Claude AI" switch
   const claude = !!key && !(ai && ai.claude_on === false);
-  if (!claude && !gemma) return out(503, { error: "off" });
+  const { data: desk } = await admin.rpc("kw_desktop_online"); // the Super Admin terminal is open and reading
+  const desktop = desk === true;
+  if (!key && !gemma && !desktop) return out(503, { error: "not_set" });
+  if (!claude && !gemma && !desktop) return out(503, { error: "off" });
 
   let prompt = "", images: { mime: string; data: string }[] = [], json = false, kind = "";
   try {
     const b = await req.json();
     prompt = String(b.prompt || ""); json = !!b.json; kind = String(b.kind || "");
-    if (!b.images) return out(400, { error: "images", gemma, claude }); // the phone's "is it on?" check: which readers are on
+    if (!b.images) return out(400, { error: "images", gemma: gemma || desktop, claude, desktop }); // the phone's "is it on?" check: which readers are on
     images = (Array.isArray(b.images) ? b.images : []).map((i: { mime?: string; data?: string }) => ({ mime: String(i?.mime || ""), data: String(i?.data || "") }));
   } catch { return out(400, { error: "bad_request" }); }
   if (!images.length || images.length > 2) return out(400, { error: "images" }); // reading only: a photo is required
   if (images.some((i) => !MIMES.has(i.mime) || !i.data || i.data.length > 5_600_000)) return out(400, { error: "image" });
   if (!prompt.trim() || prompt.length > 12000) return out(400, { error: "prompt" });
 
-  const { data: ok, error: rlErr } = await admin.rpc("kw_read_allowed", { p_uid: uid });
+  const { data: ok, error: rlErr } = await admin.rpc("kw_read_allowed", { p_uid: uid, p_claude: !gemma && !desktop });
   if (rlErr) return out(500, { error: "server" });
   if (ok === "off") return out(503, { error: "off" });
   if (ok !== "ok") return out(429, { error: ok === "cap" ? "busy" : "too_many" });
 
   const t0 = Date.now();
+  if (desktop) { // Gemma 4 on the Super Admin's computer: wait for the terminal to read it, then wipe the job
+    const { data: id } = await admin.rpc("kw_job_add", { p_uid: uid, p_kind: kind, p_prompt: prompt, p_json: json, p_images: images });
+    if (id) {
+      for (let waited = 0; waited < 75_000; waited += 1500) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const { data: j } = await admin.rpc("kw_job_get", { p_id: id });
+        if (!j || j.status === "failed") break;
+        if (j.status === "done" && String(j.text || "").trim()) {
+          await admin.rpc("kw_job_drop", { p_id: id });
+          await admin.rpc("kw_read_done", { p_uid: uid, p_ok: true, p_ms: Date.now() - t0, p_tokens: 0 });
+          return out(200, { text: String(j.text), truncated: !!j.truncated, by: "gemma", where: "desktop" });
+        }
+        if (j.status === "waiting" && waited >= 20_000) break; // nobody took it: the terminal was closed
+      }
+      await admin.rpc("kw_job_drop", { p_id: id });
+    }
+    if (!gemma && !(claude && kind !== "text")) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 }); return out(502, { error: "error" }); }
+  }
   if (gemma) { // Gemma 4 on KELSON's private Space: the photo goes in, only text comes back
     try {
-      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 150_000);
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), Math.max(20_000, 140_000 - (Date.now() - t0)));
       const r = await fetch(gemmaUrl + "/v1/chat/completions", { method: "POST", signal: ac.signal,
         headers: { "content-type": "application/json", authorization: "Bearer " + hfToken },
         body: JSON.stringify({ temperature: 0, max_tokens: 1500, chat_template_kwargs: { enable_thinking: false },

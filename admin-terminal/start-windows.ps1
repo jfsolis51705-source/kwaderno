@@ -39,7 +39,22 @@ if (-not (Test-Path $M)) {
   Move-Item "$M.part" $M
 }
 
+# 2b) Gemma 4's vision file (mmproj), so it can read phone photos; checked against the SHA-256 Hugging Face publishes at Rev
+$MM = Join-Path $Dir "gemma-4-E2B-mmproj.gguf"
+if (-not (Test-Path $MM)) {
+  try {
+    Write-Host "Downloading Gemma 4's photo reader (once)..."
+    $tree = Invoke-RestMethod -Uri "https://huggingface.co/api/models/ggml-org/gemma-4-E2B-it-GGUF/tree/$Rev" -Headers @{ "User-Agent" = "kelson-terminal" }
+    $f = $tree | Where-Object { $_.path -like "mmproj*.gguf" -and $_.lfs } | Sort-Object { if ($_.path -match "f16") { 0 } elseif ($_.path -match "q8") { 1 } else { 2 } } | Select-Object -First 1
+    if (-not $f) { throw "not found" }
+    curl.exe -fL --retry 5 -C - -o "$MM.part" "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/$Rev/$($f.path)"; if ($LASTEXITCODE) { throw "download" }
+    if ((Sha "$MM.part") -ne $f.lfs.oid) { Remove-Item "$MM.part"; throw "check" }
+    Move-Item "$MM.part" $MM
+  } catch { Write-Host "Couldn't get Gemma 4's photo reader ($($_.Exception.Message)); phone photos won't be read here this time." -ForegroundColor Yellow }
+}
+$Vision = @(); if (Test-Path $MM) { $Vision = @("--mmproj", $MM) }
+
 # 3) start Gemma 4 on this computer only, serving the terminal page from this folder
 Write-Host "Gemma 4 is starting. The terminal opens at http://127.0.0.1:8080/  (close this window to stop it)"
 Start-Job -ScriptBlock { Start-Sleep 6; Start-Process "http://127.0.0.1:8080/" } | Out-Null
-& $Server.FullName -m $M --host 127.0.0.1 --port 8080 --path $Here -c 8192 --jinja
+& $Server.FullName -m $M @Vision --host 127.0.0.1 --port 8080 --path $Here -c 8192 --jinja

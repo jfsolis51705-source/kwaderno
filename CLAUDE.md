@@ -134,6 +134,13 @@
   no photos or text kept). `kw-read` calls it first when the Supabase secrets `GEMMA_URL` (`https://<name>.hf.space` only) and
   `HF_TOKEN` (a read token, set by the owner in the dashboard, never in code or chat) are set; Claude is only a backup for
   receipts and bills. The probe answers `{gemma, claude}`; a sleeping Space answers "waking". Test: `backend/gemma-space/kwreadtest.ts`.
+- **Super Admin desktop reader (owner's request, 2026-12-14):** while the Super Admin terminal is open and Gemma 4 runs on that
+  computer (`desk` loop in `admin-terminal/index.html`, a worker timer so it keeps going when minimised), `kw-read` hands a phone's
+  photo to it first: `kw_job_add` → the terminal's `kw_desktop_take` (also the "I'm here" heartbeat, 40 s) → Gemma 4 with the
+  vision file (`--mmproj`, fetched once by the start scripts, SHA-256 from Hugging Face's LFS id at `REV`) → `kw_desktop_done`
+  (photo wiped) → text back to the phone; jobs deleted after 10 min (migration 0011). No phone change: the probe answers
+  `gemma: true` while the desktop is on. Pause = `kw_desktop_bye`. The Claude AI switch now stops only Claude
+  (`kw_read_allowed(uid, p_claude)`).
 - **Nothing is saved without the person's check.** Receipt lines go to stock-in to check, a bill goes to the bill form,
   Text Scan only shows text to copy.
 - Change a matching threshold only with a before/after test run, and report the numbers.

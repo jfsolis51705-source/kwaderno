@@ -104,11 +104,12 @@ a{color:var(--acc2)}
       <section class="panel"><h2>Overview <span class="small" id="ovAt"></span></h2><div class="tiles" id="tiles"></div></section>
       <section class="panel" id="gemmaPanel"><h2>Gemma 4 on this computer <span class="badge" id="gemmaState">…</span></h2>
         <div id="gemmaBody" class="small"></div></section>
+      <section class="panel"><h2>Store chat questions <span class="small" id="askCount"></span></h2>
+        <div class="small muted">Questions the phone helper couldn't answer. Gemma 4 on this computer answers them and the answer goes back to the store's chat. Only the question comes here (names and numbers taken out on the phone).</div>
+        <label class="small" style="display:flex;gap:6px;align-items:center;margin:6px 0"><input type="checkbox" id="askAuto"> Answer automatically while this terminal is open</label>
+        <button id="askNow">Answer open questions now</button><div id="asks" class="small"></div></section>
       <section class="panel"><h2>Store reports <span class="small" id="repCount"></span></h2><div id="reports" class="small"></div></section>
       <section class="panel"><h2>Areas (5+ stores)</h2><div id="areas" class="small"></div></section>
-      <section class="panel"><h2>Phone photos read on this computer <span class="badge" id="deskState">…</span></h2>
-        <div id="deskBody" class="small"></div>
-        <div style="margin-top:6px"><button id="deskBtn" type="button">…</button></div></section>
       <section class="panel"><h2>Photo reading server, 30 days</h2><div id="usage" class="small"></div></section>
     </div>
     <section class="panel term"><h2>Terminal <span class="small">/help for commands</span></h2>
@@ -134,7 +135,7 @@ a{color:var(--acc2)}
     set: (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } } };
   const ls = { get: (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } },
     set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } } };
-  const st = { s: ss.get("kw-admin-session") || ls.get("kw-admin-session"), ov: null, areas: [], usage: [], reports: [], claudeOn: true, gemma: "checking", chat: [], busy: false };
+  const st = { s: ss.get("kw-admin-session") || ls.get("kw-admin-session"), ov: null, areas: [], usage: [], reports: [], asks: [], claudeOn: true, gemma: "checking", chat: [], busy: false };
 
   // ---------- KELSON hub (Supabase REST + auth) ----------
   async function auth(path, body) {
@@ -163,9 +164,10 @@ a{color:var(--acc2)}
     st.ov = ov.value; st.claudeOn = st.ov.claude_on !== false;
     st.areas = areas.status === "fulfilled" ? areas.value || [] : [];
     st.usage = usage.status === "fulfilled" ? usage.value || [] : [];
-    st.reports = [];
+    st.reports = []; st.asks = [];
     if (reps.status === "fulfilled") for (const d of reps.value || []) for (const it of d.data?.items || [])
-      st.reports.push({ ...it, path: d.path });
+      (it.kind === "ask" ? st.asks : st.reports).push({ ...it, path: d.path });
+    st.asks.sort((a, b) => String(a.at).localeCompare(String(b.at)));
     st.reports.sort((a, b) => (a.status === "open") - (b.status === "open") || String(a.at).localeCompare(String(b.at))).reverse();
     render(); }
   function render() {
@@ -174,6 +176,11 @@ a{color:var(--acc2)}
     $("#tiles").replaceChildren(...[["Accounts", o.accounts], ["Linked phones", o.phones], ["Phones active 7 days", o.phones_active_7d], ["Reports 7 days", o.reports_7d],
       ["Hub stores", o.hub_stores], ["Credit waiting", o.credit_waiting], ["Photo reads today", o.reads_today], ["Reads OK today", o.reads_ok_today]]
       .map(([k, v]) => el("div", { class: "tile" }, el("b", { text: n(v) }), el("span", { text: k }))));
+    const openAsk = st.asks.filter((r) => r.status === "open");
+    $("#askCount").textContent = `${openAsk.length} waiting · ${st.asks.length} total`;
+    $("#asks").replaceChildren(...(st.asks.length ? st.asks.slice(-20).reverse().map((r) => el("div", { class: "rep" + (r.status === "open" ? "" : " fixed") },
+      el("div", { class: "muted", text: `${r.at ? new Date(r.at).toLocaleString() : ""} · ${r.lang || ""} · ${r.status === "open" ? "WAITING" : "answered by " + (r.by || "Super Admin")}` }),
+      el("p", { text: String(r.text || "").slice(0, 300) }), r.reply ? el("div", { text: "Answer: " + r.reply }) : null)) : [el("div", { class: "muted", text: "No chat questions yet." })]));
     const open = st.reports.filter((r) => r.status === "open");
     $("#repCount").textContent = `${open.length} open · ${st.reports.length} total`;
     $("#reports").replaceChildren(...(st.reports.length ? st.reports.slice(0, 30).map(repCard) : [el("div", { class: "muted", text: "No store reports yet." })]));
@@ -197,6 +204,41 @@ a{color:var(--acc2)}
       log("sys", `Report from ${r.store || "store"} marked fixed. The store sees your reply on its phone after its next sync.`); await loadAll();
     } catch (e) { log("err", "Couldn't save the reply: " + e.message); } }
 
+  // ---------- store chat questions: Gemma 4 on this computer answers, the answer goes back to the store's chat ----------
+  const ASK_SYS = (lang) => `You are KELSON AI, the helper inside the KELSON store app for small neighbourhood stores (sari-sari stores in the Philippines, warungs in Indonesia). A store owner asked the in-app helper this question and it didn't know the answer. Reply only in ${({ tl: "Tagalog", en: "English", id: "Bahasa Indonesia" })[lang] || "English"}, in at most 4 short sentences, plain text, friendly and practical. You have no data about this store: never state its sales, stock, credit or money amounts; say which KELSON screen shows them (Sell, Stock, Credit, Reports, Scan, Bills). For permits, taxes, loans, police, health or legal matters give general guidance and tell them to check with the barangay, municipal office or the proper government office. Do not name any company, brand, app or AI other than KELSON. If the question is not about running a store or using KELSON, say kindly that you help with the store.`;
+  // Gemma 4 can "think" first: the answer is in content; if only reasoning came back, keep its last paragraph
+  const gText = (j) => { const m = j?.choices?.[0]?.message || {}; let t = String(m.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+    if (!t && m.reasoning_content) t = String(m.reasoning_content).trim().split(/\n\s*\n/).pop() || "";
+    return t.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/^#+\s*/gm, "").trim(); };
+  async function answerAsk(r) {
+    let a = "", by = "";
+    if (await checkGemma(false)) {
+      const res = await fetch(GEMMA + "/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ messages: [{ role: "system", content: ASK_SYS(r.lang) }, { role: "user", content: String(r.text || "") }], temperature: 0.3, max_tokens: 500, chat_template_kwargs: { enable_thinking: false } }) });
+      const j = await res.json().catch(() => ({})); if (!res.ok) throw new Error("Gemma 4 didn't answer (" + res.status + ").");
+      a = gText(j); by = "Gemma 4";
+    } else if (st.claudeOn) { a = await askClaudeRaw(ASK_SYS(r.lang) + "\n\nQuestion from the store owner:\n" + String(r.text || "")); by = "Claude"; }
+    else throw new Error("Gemma 4 isn't running on this computer (and the Claude AI switch is off).");
+    a = a.replace(/\s+\n/g, "\n").slice(0, 900); if (a.length < 3) throw new Error("empty answer");
+    const rows = await call("/rest/v1/kw_docs?select=data&path=eq." + encodeURIComponent(r.path)); const data = rows?.[0]?.data || { items: [] };
+    const items = (data.items || []).map((x) => (x.id === r.id ? { ...x, status: "answered", reply: a, by, answeredAt: new Date().toISOString() } : x));
+    await call("/rest/v1/kw_docs?path=eq." + encodeURIComponent(r.path), { method: "PATCH", headers: { prefer: "return=minimal" }, body: JSON.stringify({ data: { ...data, items, updatedAt: new Date().toISOString() }, updated_at: new Date().toISOString() }) }).catch((e) => { if (e.status) throw e; });
+    return { a, by }; }
+  async function askClaudeRaw(prompt) {
+    const r = await fetch(HUB.url + "/functions/v1/kw-admin-ai", { method: "POST", headers: { apikey: HUB.key, authorization: "Bearer " + (await token()), "content-type": "application/json" },
+      body: JSON.stringify({ context: "", messages: [{ role: "user", content: prompt }] }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error("Claude AI didn't answer (" + (j.error || r.status) + ")."); return String(j.text || "").trim(); }
+  let askBusy = false;
+  async function answerOpen(quiet) { if (askBusy) return; askBusy = true;
+    try { const open = st.asks.filter((r) => r.status === "open").slice(0, 5); if (!open.length) { if (!quiet) log("sys", "No chat questions waiting."); return; }
+      let ok = 0; for (const r of open) { try { const x = await answerAsk(r); ok++; log("ai", `Q: ${r.text}\nA: ${x.a}`, x.by + " ›"); } catch (e) { log("err", "Couldn't answer a chat question: " + e.message); break; } }
+      if (ok) { log("sys", `${ok} chat question(s) answered. The stores see the answer in their chat within a minute while the chat is open.`); await loadAll(); } }
+    finally { askBusy = false; } }
+  $("#askAuto").checked = ls.get("kw-admin-autoask") !== false;
+  $("#askAuto").addEventListener("change", () => ls.set("kw-admin-autoask", $("#askAuto").checked));
+  $("#askNow").addEventListener("click", () => answerOpen(false));
+  setInterval(async () => { if (!st.s || $("#app").hidden || !$("#askAuto").checked) return; try { await loadAll(); } catch { return; } answerOpen(true); }, 60000);
+
   // ---------- the Claude AI switch (shared with the phones) ----------
   function renderSwitch() { const b = $("#claudeBtn");
     b.className = "switch " + (st.claudeOn ? "on" : "off"); b.setAttribute("aria-pressed", String(st.claudeOn));
@@ -214,82 +256,20 @@ a{color:var(--acc2)}
   // ---------- Gemma 4 on this computer (llama-server from the desktop kit) ----------
   async function checkGemma(say) {
     try { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 2500);
-      let r = await fetch(GEMMA + "/health", { signal: ac.signal, cache: "no-store" }).catch(() => null);
-      if (!r || r.status === 404) r = await fetch(GEMMA + "/v1/models", { signal: ac.signal, cache: "no-store" });
-      clearTimeout(t); st.gemma = r.ok ? "ready" : r.status === 503 ? "loading" : "off"; st.gemmaErr = r.ok ? "" : "HTTP " + r.status; }
-    catch (e) { st.gemma = "off"; st.gemmaErr = String(e && e.message || e); }
-    $("#gemmaState").textContent = st.gemma === "ready" ? "running" : st.gemma === "loading" ? "loading…" : "not running";
+      const r = await fetch(GEMMA + "/v1/models", { signal: ac.signal }); clearTimeout(t); st.gemma = r.ok ? "ready" : "off"; }
+    catch { st.gemma = "off"; }
+    $("#gemmaState").textContent = st.gemma === "ready" ? "running" : "not running";
     $("#gemmaState").style.color = st.gemma === "ready" ? "var(--good)" : "var(--warn)";
-    if (st.gemma === "loading") { $("#gemmaBody").replaceChildren(el("div", { text: "Gemma 4 is loading on this computer (a minute or two). Keep the KELSON Super Admin window open." })); return false; }
     $("#gemmaBody").replaceChildren(st.gemma === "ready"
       ? el("div", { text: `Gemma 4 is running on this computer (${GEMMA}). With Claude AI off, it answers in the terminal. Nothing it reads leaves this computer.` })
       : el("div", { class: "note" }, el("b", { text: "Start Gemma 4 (one-time download, about 2.9 GB)" }),
         el("ol", {}, el("li", {}, "Windows: download ", el("a", { href: WIN, download: "KELSON-Super-Admin-Setup.exe", text: "KELSON-Super-Admin-Setup.exe" }), " and run it (if Windows SmartScreen shows, click More info, then Run anyway). Mac or Linux: download ",
             el("a", { href: NIX, download: "install-kelson-terminal.sh", text: "install-kelson-terminal.sh" }), " and run: sh install-kelson-terminal.sh"),
           el("li", { text: "It installs a “KELSON Super Admin” icon on your Desktop and starts it. Next time, just double-click the icon." }),
-          el("li", { text: "It checks every file, starts Gemma 4 and opens this terminal at http://127.0.0.1:8080. Needs about 4 GB free memory." })),
+          el("li", { text: "It checks every file, starts Gemma 4 and opens this terminal at http://127.0.0.1:8080. It picks the strongest Gemma 4 your memory allows: 26B-A4B (24 GB+), E4B (10 GB+) or E2B." })),
         LOCAL ? null : el("div", { class: "muted", style: "margin-top:6px", text: "Tip: open the terminal from http://127.0.0.1:8080 once Gemma 4 runs; this web copy can only reach it if your browser allows local access." })));
     if (say && st.gemma !== "ready") log("sys", "Gemma 4 isn't running on this computer yet. See the Gemma 4 panel to start it.");
     return st.gemma === "ready"; }
-
-  // ---------- phone photos read on this computer (owner's request, 2026-12-14) ----------
-  // While this terminal is open and Gemma 4 runs here, signed-in phones' photos come here (through kw-read), Gemma 4 reads
-  // them, and only the text goes back to the phone. The photo is wiped from the hub as soon as it is read.
-  const desk = { on: ls.get("kw-desk-read") !== false, busy: false, done: 0, last: "", vision: null, err: "" };
-  function renderDesk() {
-    const running = desk.on && st.s && st.gemma === "ready" && desk.vision !== false && !desk.err;
-    $("#deskState").textContent = !desk.on ? "paused" : running ? "on" : "not ready";
-    $("#deskState").style.color = running ? "var(--good)" : "var(--warn)";
-    $("#deskBtn").textContent = desk.on ? "Pause" : "Start reading phone photos here";
-    $("#deskBody").textContent = !desk.on ? "Paused. Phones use KELSON's other readers (or read on the phone)."
-      : desk.err ? desk.err
-      : st.gemma !== "ready" ? "Start Gemma 4 on this computer (see the Gemma 4 panel). Keep this window open."
-      : desk.vision === false ? "Gemma 4 here can't see photos yet: install the latest KELSON Super Admin kit (see the Gemma 4 panel) and start it again."
-      : `Ready. Keep this window open: phones' photos are read here by Gemma 4 and the text goes back to the phone.${desk.done ? ` Read today: ${desk.done}.` : ""}${desk.last ? " Last: " + desk.last + "." : ""}`; }
-  async function gemmaSees() { // llama-server answers images only when it was started with the vision file (--mmproj)
-    if (desk.vision !== null) return desk.vision;
-    try { const r = await fetch(GEMMA + "/props"); const j = await r.json(); desk.vision = !!(j?.modalities?.vision ?? j?.has_multimodal ?? true); }
-    catch { desk.vision = null; }
-    return desk.vision !== false; }
-  async function deskTick() {
-    if (!desk.on || desk.busy || !st.s || st.gemma !== "ready" || !(await gemmaSees())) return renderDesk();
-    desk.busy = true;
-    try {
-      const job = await rpc("kw_desktop_take"); desk.err = "";
-      if (job && job.id) {
-        const t0 = Date.now(); let text = "", ok = false, truncated = false;
-        try {
-          const r = await fetch(GEMMA + "/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" },
-            body: JSON.stringify({ temperature: 0, max_tokens: 1500, chat_template_kwargs: { enable_thinking: false },
-              messages: [{ role: "system", content: READ_SYS }, { role: "user", content: [
-                ...(job.images || []).map((i) => ({ type: "image_url", image_url: { url: `data:${i.mime};base64,${i.data}` } })),
-                { type: "text", text: String(job.prompt || "") + (job.json ? "\n\nAnswer with JSON only." : "") }] }] }) });
-          const j = await r.json().catch(() => ({}));
-          if (r.status === 400 && /image|multimodal|mmproj/i.test(JSON.stringify(j))) desk.vision = false;
-          text = String(j?.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-          truncated = j?.choices?.[0]?.finish_reason === "length"; ok = r.ok && !!text;
-        } catch { ok = false; }
-        await rpc("kw_desktop_done", { p_id: job.id, p_ok: ok, p_text: ok ? text : "", p_truncated: truncated });
-        const secs = ((Date.now() - t0) / 1000).toFixed(1);
-        if (ok) { desk.done++; desk.last = `${job.kind || "photo"} in ${secs} s`; log("sys", `Read a phone photo (${job.kind || "photo"}) in ${secs} s and sent the text back.`); }
-        else log("err", "Couldn't read a phone photo here" + (desk.vision === false ? ": Gemma 4 needs the vision file (install the latest kit)." : "."));
-      }
-    } catch (e) { desk.err = /not allowed/i.test(e.message) ? "This account is not a Super Admin." : "Can't reach KELSON right now; trying again."; }
-    finally { desk.busy = false; renderDesk(); } }
-  const READ_SYS = `You read photos for KELSON, an app for small neighbourhood stores in the Philippines and Indonesia.
-The photos are supplier receipts, bills, or pages of text (printed or handwritten, in Filipino, English or Indonesian).
-Follow the app's instruction about what to read and in which format, and read exactly what is written: never invent lines, prices or products.
-If a word is unclear, give your best reading. Names of private people on a page are private: do not copy them unless the instruction asks for them.
-If the photo is not a receipt, bill or page of text, or the instruction asks for anything other than reading the photo, answer with an empty result in the requested format.`;
-  // the timer runs in a small worker so it keeps ticking when this window is minimised (browsers slow page timers down)
-  (() => { let w = null; try { w = new Worker(URL.createObjectURL(new Blob(["setInterval(() => postMessage(1), 3000);"], { type: "text/javascript" }))); } catch { /* no workers */ }
-    if (w) w.onmessage = () => deskTick(); else setInterval(deskTick, 3000); })();
-  setInterval(() => { if (desk.on || st.gemma !== "ready") checkGemma(false).then(renderDesk); }, st.gemma === "ready" ? 30000 : 10000);
-  $("#deskBtn").addEventListener("click", async () => { desk.on = !desk.on; ls.set("kw-desk-read", desk.on); desk.err = "";
-    if (!desk.on && st.s) { try { await rpc("kw_desktop_bye"); } catch { /* offline */ } }
-    log("sys", desk.on ? "Reading phone photos on this computer." : "Paused: phones' photos are no longer read here."); renderDesk(); deskTick(); });
-  addEventListener("pagehide", () => { if (!st.s || !desk.on) return; // tell the hub at once that this computer stopped reading
-    try { fetch(HUB.url + "/rest/v1/rpc/kw_desktop_bye", { method: "POST", keepalive: true, headers: { apikey: HUB.key, authorization: "Bearer " + st.s.access, "content-type": "application/json" }, body: "{}" }); } catch { /* closing */ } });
 
   // ---------- AI ----------
   function context() { const o = st.ov || {};
@@ -307,9 +287,9 @@ If the photo is not a receipt, bill or page of text, or the instruction asks for
   async function askGemma(q) {
     if (!(await checkGemma(false))) throw new Error("Gemma 4 isn't running on this computer. See the Gemma 4 panel to start it.");
     const r = await fetch(GEMMA + "/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ messages: [{ role: "system", content: SYS + "\n\n<data>\n" + context() + "\n</data>" }, ...st.chat.slice(-6), { role: "user", content: q }], temperature: 0.3, max_tokens: 900 }) });
+      body: JSON.stringify({ messages: [{ role: "system", content: SYS + "\n\n<data>\n" + context() + "\n</data>" }, ...st.chat.slice(-6), { role: "user", content: q }], temperature: 0.3, max_tokens: 900, chat_template_kwargs: { enable_thinking: false } }) });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error("Gemma 4 didn't answer (" + r.status + ").");
-    return String(j.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim(); }
+    return gText(j); }
   async function ask(q) {
     if (st.busy) return; st.busy = true; const name = st.claudeOn ? "Claude AI" : "Gemma 4", wait = log("sys", name + " is thinking…");
     try { const a = (st.claudeOn ? await askClaude(q) : await askGemma(q)) || "(no answer)"; wait.remove(); log("ai", a, name + " ›");
@@ -325,6 +305,7 @@ If the photo is not a receipt, bill or page of text, or the instruction asks for
   /usage             photo reading server, last 30 days
   /claude on|off     the Claude AI switch (off: Gemma 4 on this computer answers, phones read offline)
   /gemma             is Gemma 4 running on this computer?
+  /asks             answer the store chat questions that are waiting (Gemma 4 on this computer)
   /refresh           reload everything
   /clear             clear this screen
 Anything else is a question for the AI.`;
@@ -334,7 +315,8 @@ Anything else is a question for the AI.`;
     switch (c.toLowerCase()) {
       case "/help": return log("sys", HELP);
       case "/clear": $("#log").replaceChildren(); return;
-      case "/refresh": try { await loadAll(); await checkGemma(false); renderDesk(); log("sys", "Refreshed. Gemma 4: " + (st.gemma === "ready" ? "running" : st.gemma === "loading" ? "loading" : "not running" + (st.gemmaErr ? " (" + st.gemmaErr + ")" : ""))); } catch (e) { log("err", e.message); } return;
+      case "/asks": return answerOpen(false);
+      case "/refresh": try { await loadAll(); log("sys", "Refreshed."); } catch (e) { log("err", e.message); } return;
       case "/overview": return log("sys", Object.entries(st.ov || {}).filter(([k]) => k !== "at").map(([k, v]) => `${k.padEnd(18)} ${v}`).join("\n"));
       case "/areas": return log("sys", st.areas.length ? st.areas.map((a) => `${String(a.city).padEnd(22)} stores ${a.stores}  sharing ${a.sales_stores}  sales30d ${n(a.sales_30d)}`).join("\n") : "No area has 5 or more stores yet.");
       case "/usage": return log("sys", st.usage.length ? st.usage.map((u) => `${u.day}  reads ${u.reads}  ok ${u.ok}  accounts ${u.accounts}  tokens ${u.tokens}`).join("\n") : "No photo reads yet.");
@@ -345,7 +327,7 @@ Anything else is a question for the AI.`;
         return fixReport(r, m[2]); }
       case "/claude": { const v = arg.toLowerCase(); if (v !== "on" && v !== "off") return log("sys", "Claude AI is " + (st.claudeOn ? "ON" : "OFF") + ". Use /claude on or /claude off.");
         return setClaude(v === "on"); }
-      case "/gemma": { const ok = await checkGemma(false); renderDesk(); return log("sys", ok ? `Gemma 4 is running at ${GEMMA}.` : st.gemma === "loading" ? "Gemma 4 is still loading. Try again in a minute." : `Gemma 4 isn't answering at ${GEMMA} (${st.gemmaErr || "no answer"}).`); }
+      case "/gemma": { const ok = await checkGemma(false); return log("sys", ok ? `Gemma 4 is running at ${GEMMA}.` : "Gemma 4 isn't running. See the Gemma 4 panel to start it."); }
       default: return log("err", "Unknown command. Type /help."); } }
 
   // ---------- start ----------
@@ -357,7 +339,7 @@ Anything else is a question for the AI.`;
       if (/refresh token|signed out|invalid jwt|jwt expired/i.test(e.message)) { ss.set("kw-admin-session", null); ls.set("kw-admin-session", null); st.s = null;
         $("#app").hidden = true; $("#signin").hidden = false; say("Please sign in again."); return; }
       log("err", "Couldn't load the numbers: " + e.message); }
-    checkGemma(false).then(renderDesk); }
+    checkGemma(false); }
   const here = () => location.origin + location.pathname;
   const say = (t) => { $("#siMsg").textContent = t; };
   const authMsg = (e) => /provider is not enabled|unsupported provider/i.test(e) ? "Google sign-in isn't turned on yet for KELSON accounts (Super Admin: Supabase → Authentication → Sign In / Providers → Google)."

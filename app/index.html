@@ -7682,10 +7682,14 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const generic = (a) => !a || ["none", "offtopic", "smalltalk", "faq", "kb", "human"].includes(a.kind);
     // ---------- reading the room: frustrated, serious, sad, casual or exploring; remembered for a couple of turns ----------
     // a reaction, not a question ("Potek", "haha", "ok", "bobo mo", "?"): answer like a person would, in the same language
-    function zReact(q) { const raw = q.trim(), te = raw.toLowerCase().replace(/[\s!?.…,~]+$/g, "").replace(/(.)\1{2,}/g, "$1$1").trim(),
+    // bad expressions and insults: not answered and never sent anywhere (owner's decision)
+    const BAD_RE = /\b(potek|putek|pucha|putcha|puchang? ?gala|puta|putang ?ina|tang ?ina|tangina|pakshet|pakshit|punyeta|lintik|leche|letse|gago|gaga|ulol|tarantado|bwisit|buwisit|bobo|tanga|engot|inutil|shit|damn|dammit|fuck\w*|wtf|bitch|asshole|stupid|dumb|idiot|anjir|anjing|anjay|anjrit|bangsat|kampret|tai|bodoh|goblok|tolol|sialan|sial|kontol|memek)\b/i;
+    const zIsBad = (q) => { const t = q.toLowerCase().replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, "").replace(/[^\p{L}\s']/gu, " ").replace(/\s+/g, " ").trim();
+      if (!t || !BAD_RE.test(t)) return false; const rest = t.replace(new RegExp(BAD_RE.source, "gi"), " ").replace(/\b(mo|ka|you|kamu|banget|talaga|naman|na|ang|ng|ito|this|lu|lo|ya|deh|kayo|po|oh|ah|ay|hay|naku)\b/gi, " ").trim(); return rest.length === 0; };
+    function zReact(q) { if (zIsBad(q)) return [null, START]; const raw = q.trim(), te = raw.toLowerCase().replace(/[\s!?.…,~]+$/g, "").replace(/(.)\1{2,}/g, "$1$1").trim(),
         t = te.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, "").replace(/[,.!?…~]+/g, " ").replace(/\s+/g, " ").trim();
       const one = (re) => new RegExp("^(?:" + re + ")(?:[\\s!?.…,~]+(?:" + re + "))*$", "i").test(t);
-      const CURSE_TL = "potek|putek|pucha|putcha|puchang? ?gala|pakshet|pakshit|punyeta|lintik|leche|letse|bwisit|buwisit|hay ?naku|ay ?naku|naku|grabe|hala|ay|hay|haist|hays|hayst|haay|haysss|shet|syet|tsk|ugh|argh|ano ba yan|ano ba 'yan|kainis|nakakainis",
+      const CURSE_TL = "hay ?naku|ay ?naku|naku|grabe|hala|ay|hay|haist|hays|hayst|haay|haysss|shet|syet|tsk|ugh|argh|ano ba yan|ano ba 'yan|kainis|nakakainis",
         CURSE_EN = "shit|damn|dammit|ugh|argh|wtf|oh no|ugh no|jeez|geez|fudge|ouch|oops|uh oh",
         CURSE_ID = "anjir|anjay|anjrit|astaga|astagfirullah|aduh|waduh|duh|sial|sialan|ya ampun|yaampun|ampun|haduh|hadeh|capek deh|kesel",
         LAUGH = "(?:ha)+h?|(?:he)+h?|(?:hi)+h?|hoho|lol|lmao|(?:wk)+w?|(?:kw)+k?|xd|😂+|🤣+|😆+|😄+|😁+",
@@ -7714,7 +7718,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     // "Where is the answer?": say which question it's still finding out about, and look for the answer again right now
     function zWaitStatus(q) { const t = q.toLowerCase().trim();
       if (!/(where('?s| is) (the |my )?(answer|reply)|any (answer|reply|news) yet|still waiting|did you find (out|it)|answer (yet|na)\b|nasaan (na )?(ang )?sagot|asan (na )?(ang )?sagot|nasan (na )?(ang )?sagot|ano na( ang sagot)?\W*$|wala pa(ng)? sagot|may sagot na|sagot (mo|na)\b|jawabannya mana|mana jawabannya|sudah ada jawaban|belum (di)?jawab|udah dapet jawaban)/.test(t)) return null;
-      let w = []; try { w = JSON.parse(localStorage.getItem("kw-zask-wait") || "[]"); } catch { w = []; }
+      let w = []; try { w = JSON.parse(localStorage.getItem("kw-zask-wait") || "[]").filter((x) => !zIsBad(x.text)); } catch { w = []; }
       let unsent = []; try { unsent = JSON.parse(localStorage.getItem("kw-zask-queue") || "[]"); } catch { unsent = []; }
       setTimeout(() => { try { flushAsks(); checkReplies(); } catch { /* later */ } }, 300);
       if (!w.length) return [L3("Wala akong hinihintay na sagot ngayon. Itanong mo ulit at susubukan ko. 🙂", "I'm not waiting on any answer right now. Ask me again and I'll give it a go. 🙂", "Saat ini tidak ada jawaban yang saya tunggu. Tanyakan lagi, saya coba bantu. 🙂"), START];
@@ -7808,7 +7812,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
           ctx.mood = null; ctx.moodLeft = 0;
           return withLang(lq0, () => [pick([L3("Ayos! Magaling ang ginawa mo. Hakbang-hakbang, lumalakas ang tindahan mo.", "Nice work! That's real progress. Step by step, your store gets stronger.", `Kerja bagus! Itu kemajuan nyata. Langkah demi langkah, toko Anda makin kuat.`), L3("Yan ang gusto ko! Salamat sa tiyaga mo. May susunod pa ba tayong aayusin?", "That's what I like to see! Thanks for sticking with it. Anything else to sort out?", `Begitu yang saya suka! Terima kasih sudah sabar. Ada lagi yang perlu dibereskan?`)]), NEXT[ctx.intent] || START]); }
         // something in the app isn't working: real steps for that part, or one question to find out which part
-        if (mood === "frustrated") { const t = q.toLowerCase(), TS = fixSteps();
+        if (m0 === "frustrated") { const t = q.toLowerCase(), TS = fixSteps(); // only for the message that says it, not the next unrelated one
           const hit = TS.find(([re]) => re.test(t));
           if (hit) return [`${pick(CALM().frustrated)}\n${hit[1]}\n${L3("Kung ayaw pa rin, sabihin mo kung ano ang nakikita mo sa screen.", "If it still won't work, tell me what you see on the screen.", `Kalau masih belum bisa, ceritakan apa yang terlihat di layar.`)}`, [L3("Ok na!", "It works now!", `Sudah bisa!`)]];
           if (!/(benta|sales|utang|credit|stock|paninda)/.test(t)) return [`${pick(CALM().frustrated)} ${L3("Alin ang hindi gumagana?", "Which part isn't working?", `Bagian mana yang tidak berfungsi?`)}`, [L3("Ang scanner", "The scanner", `Pemindai`), L3("Ang boses", "The voice", `Suara`), L3("Internet / offline", "Internet / offline", `Internet / offline`), L3("Pagbasa ng resibo", "Reading receipts", `Membaca nota`)].map((x) => ({ label: x + L3(" ay hindi gumagana", " is not working", ` tidak berfungsi`), more: true }))];
@@ -8011,6 +8015,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const zUnsee = (id) => { try { const sn = JSON.parse(localStorage.getItem("kw-report-seen") || "{}"); delete sn[id]; localStorage.setItem("kw-report-seen", JSON.stringify(sn)); } catch { /* fine */ } setTimeout(() => window.__kwZRecheck?.(), 50); };
     async function checkReplies() { if (!S.db || !S.me || !log.isConnected || !dlg.open) return; try { const d = await S.db.doc("reports/" + S.me).get(); const items = d.exists ? d.data().items || [] : []; if (!log.isConnected || !dlg.open) return; // an older, closed chat must not take the answer
       let seen = {}; try { seen = JSON.parse(localStorage.getItem("kw-report-seen") || "{}"); } catch { seen = {}; }
+      { let w = []; try { w = JSON.parse(localStorage.getItem("kw-zask-wait") || "[]"); } catch { w = []; } const shut = new Set(items.filter((x) => x.kind === "ask" && x.status === "closed").map((x) => x.text)); const w2 = w.filter((x) => !shut.has(x.text) && !zIsBad(x.text)); if (w2.length !== w.length) try { localStorage.setItem("kw-zask-wait", JSON.stringify(w2)); } catch { /* fine */ } }
       for (const it of items) if (it.kind === "ask" && it.reply && !seen[it.id]) { seen[it.id] = 1; try { localStorage.setItem("kw-zask-wait", JSON.stringify(JSON.parse(localStorage.getItem("kw-zask-wait") || "[]").filter((x) => x.text !== it.text))); } catch { /* fine */ } const lg = it.lang || ctx.lang || lang, qs = String(it.text || "").slice(0, 60);
           try { const kept = zLearned().filter((x) => x.q !== it.text); kept.push({ q: it.text, a: it.reply, lang: lg }); localStorage.setItem("kw-zlearned", JSON.stringify(kept.slice(-100))); } catch { /* fine */ }
           setTimeout(() => !log.isConnected ? zUnsee(it.id) : say("z", withLang(lg, () => pick([L3(`📩 Heto na ang sagot sa tanong mo kanina ("${qs}"):`, `📩 Here's the answer to your question ("${qs}"):`, `📩 Ini jawaban pertanyaan Anda tadi ("${qs}"):`),
@@ -8060,13 +8065,13 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       // a one- or two-word "slow sales" ("tumal", "matumal", "sepi", "slow day") is the slow-sales talk, not an unknown word
       if (!force && /^(ang |sobrang |super |lagi |sangat |slow )?(tumal|matumal|mahina|sepi|lesu|slow|walang benta|walang bumibili|no sales|tidak laku|ga laku|gak laku)( (talaga|ngayon|today|hari ini|banget|day|days|ngayong araw))?\W*$/i.test(n.text.trim()))
         n.text = /sepi|lesu|tidak|ga |gak /i.test(n.text) ? "penjualan sepi" : /slow|no sales/i.test(n.text) ? "sales are slow" : "matumal ang benta";
-      const r = reply(n.text, force); if (!r) return r; let [text, chips] = r; const lg = ctx.lang || lang; ctx.enVoice = lang !== "en" ? englishOf(text) : null;
+      const r = reply(n.text, force); if (!r) return r; if (r[0] === null) return r; let [text, chips] = r; const lg = ctx.lang || lang; ctx.enVoice = lang !== "en" ? englishOf(text) : null;
       ctx.hist = [...(ctx.hist || []), { q: n.text, at: Date.now() }].slice(-10); // rolling 10-turn memory
       if (!force) text = registerize(text, lg, registerOf(q, lg));
       const rc = recastLine(n, lg); if (rc && !/^(Ah,|Oh,)/.test(text)) text = `${rc} ${text}`; return [text, chips]; }
     const ask = (text, force) => { const q = String(text ?? input.value).trim(); if (!q) return; if (text == null) input.value = ""; say("me", q); try { window.__kwHub?.ping?.(); } catch { /* not the phone app */ } chipsBox.replaceChildren(); bargeIn();
       const dots = h("div", { class: "zrow zleft zend ztyprow" }, zLogo(z, 28), h("div", { class: "zmsg zfrom ztyping" }, h("i"), h("i"), h("i"))); log.append(dots); log.scrollTop = log.scrollHeight;
-      clearTimeout(typingT); typingT = setTimeout(() => { let [t, chips] = talk(q, force);
+      clearTimeout(typingT); typingT = setTimeout(() => { let [t, chips] = talk(q, force); if (t === null) { dots.remove(); showChips(chips); return; }
         // KELSON AI on this phone (Gemma 4, offline) answers advice, how-to and open questions; the store's numbers
         // (sales, stock, credit, bills) stay with KELSON's own brain, which reads them exactly from the records.
         // The built-in answer goes to KELSON AI as a note and is shown instead if KELSON AI fails or takes too long.
@@ -8112,7 +8117,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const zScrub = (q) => String(q).replace(/\b(aling|mang|ate|kuya|si|kay|ni|nina|pak|bu|bapak|ibu|mbak|mas|mr|mrs|ms|miss)\.? +[A-Z][\w'-]*( [A-Z][\w'-]*)?/gi, (m0, w) => `${w} [name]`)
       .replace(/\S+@\S+/g, "[email]").replace(/https?:\/\/\S+|www\.\S+/gi, "[link]").replace(/\+?\d[\d\s-]{6,}\d/g, "[number]").replace(/\b\d{4,}\b/g, "[number]").replace(/\s+/g, " ").trim().slice(0, 300);
     function zAskQueue(q, lg) { let qd = []; try { qd = JSON.parse(localStorage.getItem("kw-zask-queue") || "[]"); } catch { qd = []; }
-      const text = zScrub(q); if (text.length < 3 || qd.some((x) => x.text === text)) return; qd.push({ id: uid(), at: new Date().toISOString(), text, lang: lg });
+      if (zIsBad(q)) return; const text = zScrub(q).replace(new RegExp(BAD_RE.source, "gi"), "").replace(/\s+/g, " ").trim(); if (text.length < 3 || qd.some((x) => x.text === text)) return; qd.push({ id: uid(), at: new Date().toISOString(), text, lang: lg });
       try { const w = JSON.parse(localStorage.getItem("kw-zask-wait") || "[]").filter((x) => x.text !== text); w.push({ text, at: Date.now() }); localStorage.setItem("kw-zask-wait", JSON.stringify(w.slice(-10))); } catch { /* fine */ }
       try { localStorage.setItem("kw-zask-queue", JSON.stringify(qd.slice(-20))); } catch { /* fine */ } flushAsks(); }
     async function flushAsks() { let qd = []; try { qd = JSON.parse(localStorage.getItem("kw-zask-queue") || "[]"); } catch { qd = []; } if (!qd.length || !S.db || !S.me || !navigator.onLine) return;
@@ -8167,7 +8172,7 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
       log, chipsBox, composer()));
     // a different introduction every time the chat opens: time of day, the sign's own voice, and one live thing about the store
     flushReports(); flushAsks(); checkReplies(); window.__kwZRecheck = () => { if (log.isConnected) checkReplies(); };
-    { const poll = setInterval(() => { if (!dlg.open || !log.isConnected) { clearInterval(poll); return; } flushAsks(); checkReplies(); }, 30000); }
+    { const poll = setInterval(() => { if (!dlg.open || !log.isConnected) { clearInterval(poll); return; } flushAsks(); checkReplies(); }, 15000); }
     const last = zChat[zChat.length - 1];
     setTimeout(() => { try { chatPractice(); } catch { /* practice again tomorrow */ } }, 1500);
     if (!last || Date.now() - (last.at || 0) > 2 * 60000) { draw(); setTimeout(() => say("z", zIntro(z), START), zChat.length ? 300 : 0); } else { draw(); showChips(NEXT[ctx.intent] || START); }

@@ -63,7 +63,8 @@ a{color:var(--acc2)}
 </style>
 </head>
 <body>
-<!-- KELSON Super Admin desktop terminal. Super Admin accounts only. AI: Claude online (kw-admin-ai, the "Claude AI" switch on)
+<!-- KELSON Super Admin desktop terminal. Super Admin accounts only. Store chat questions: Gemma 4 on this computer only, never Claude.
+     Your own terminal chat: Claude online (kw-admin-ai, the "Claude AI" switch on)
      or Gemma 4 on this computer (llama-server from the desktop kit, switch off). Data comes from the KELSON hub (Supabase);
      replies to store reports reach the store's phone. Nothing here is stored except the sign-in for this browser tab. -->
 <section id="signin" class="panel signin grid" hidden>
@@ -205,39 +206,39 @@ a{color:var(--acc2)}
     } catch (e) { log("err", "Couldn't save the reply: " + e.message); } }
 
   // ---------- store chat questions: Gemma 4 on this computer answers, the answer goes back to the store's chat ----------
-  const ASK_SYS = (lang) => `You are KELSON AI, the helper inside the KELSON store app for small neighbourhood stores (sari-sari stores in the Philippines, warungs in Indonesia). A store owner asked the in-app helper this question and it didn't know the answer. Reply only in ${({ tl: "Tagalog", en: "English", id: "Bahasa Indonesia" })[lang] || "English"}, in at most 4 short sentences, plain text, friendly and practical. You have no data about this store: never state its sales, stock, credit or money amounts; say which KELSON screen shows them (Sell, Stock, Credit, Reports, Scan, Bills). For permits, taxes, loans, police, health or legal matters give general guidance and tell them to check with the barangay, municipal office or the proper government office. Do not name any company, brand, app or AI other than KELSON. If the question is not about running a store or using KELSON, say kindly that you help with the store.`;
+  const ASK_SYS = (lang) => `You are KELSON AI, the helper inside the KELSON store app for small neighbourhood stores (sari-sari stores in the Philippines, warungs in Indonesia). A store owner asked the in-app helper this question and it didn't know the answer. Reply only in ${({ tl: "Tagalog", en: "English", id: "Bahasa Indonesia" })[lang] || "English"}, in at most 3 short sentences, plain text, friendly and practical, like a helpful friend chatting. Be concrete: give the actual steps, documents or names first, not just "ask someone". Never mention KELSON AI, Gemma, Claude or that you are an AI. You have no data about this store: never state its sales, stock, credit or money amounts; say which KELSON screen shows them (Sell, Stock, Credit, Reports, Scan, Bills). For permits, taxes, loans, police, health or legal matters give general guidance and tell them to check with the barangay, municipal office or the proper government office. Do not name any company, brand, app or AI other than KELSON. If the question is not about running a store or using KELSON, say kindly that you help with the store.`;
   // Gemma 4 can "think" first: the answer is in content; if only reasoning came back, keep its last paragraph
   const gText = (j) => { const m = j?.choices?.[0]?.message || {}; let t = String(m.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
     if (!t && m.reasoning_content) t = String(m.reasoning_content).trim().split(/\n\s*\n/).pop() || "";
     return t.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/^#+\s*/gm, "").trim(); };
+  // bad expressions and insults are not answered: the question is closed with no reply (owner's decision)
+  const BAD_RE = /\b(potek|putek|pucha|putcha|puta|putang ?ina|tang ?ina|tangina|pakshet|pakshit|punyeta|lintik|leche|letse|gago|gaga|ulol|tarantado|bwisit|buwisit|bobo|tanga|engot|inutil|shit|damn|dammit|fuck\w*|wtf|bitch|asshole|stupid|dumb|idiot|anjir|anjing|anjay|anjrit|bangsat|kampret|tai|bodoh|goblok|tolol|sialan|sial|kontol|memek)\b/i;
+  const isBad = (q) => { const t = String(q || "").toLowerCase().replace(/[^\p{L}\s']/gu, " ").replace(/\s+/g, " ").trim(); if (!t || !BAD_RE.test(t)) return false;
+    return !t.replace(new RegExp(BAD_RE.source, "gi"), " ").replace(/\b(mo|ka|you|kamu|banget|talaga|naman|na|ang|ng|ito|this|lu|lo|ya|deh|kayo|po|oh|ah|ay|hay|naku)\b/gi, " ").trim(); };
+  async function setAsk(r, patch) { const rows = await call("/rest/v1/kw_docs?select=data&path=eq." + encodeURIComponent(r.path)); const data = rows?.[0]?.data || { items: [] };
+    const items = (data.items || []).map((x) => (x.id === r.id ? { ...x, ...patch } : x));
+    await call("/rest/v1/kw_docs?path=eq." + encodeURIComponent(r.path), { method: "PATCH", headers: { prefer: "return=minimal" }, body: JSON.stringify({ data: { ...data, items, updatedAt: new Date().toISOString() }, updated_at: new Date().toISOString() }) }).catch((e) => { if (e.status) throw e; }); }
+  // store chat questions are answered by Gemma 4 on this computer only, never by Claude (owner's decision); short and fast
   async function answerAsk(r) {
-    let a = "", by = "";
-    if (await checkGemma(false)) {
-      const res = await fetch(GEMMA + "/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ messages: [{ role: "system", content: ASK_SYS(r.lang) }, { role: "user", content: String(r.text || "") }], temperature: 0.3, max_tokens: 500, chat_template_kwargs: { enable_thinking: false } }) });
-      const j = await res.json().catch(() => ({})); if (!res.ok) throw new Error("Gemma 4 didn't answer (" + res.status + ").");
-      a = gText(j); by = "Gemma 4";
-    } else if (st.claudeOn) { a = await askClaudeRaw(ASK_SYS(r.lang) + "\n\nQuestion from the store owner:\n" + String(r.text || "")); by = "Claude"; }
-    else throw new Error("Gemma 4 isn't running on this computer (and the Claude AI switch is off).");
+    if (isBad(r.text)) { await setAsk(r, { status: "closed", closedAt: new Date().toISOString(), why: "bad expression" }); return { a: "(not answered: bad expression)", by: "closed", closed: true }; }
+    if (!(await checkGemma(false))) throw new Error("Gemma 4 isn't running on this computer. Start it with the start script (KELSON Super Admin), then the questions are answered here.");
+    const res = await fetch(GEMMA + "/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ messages: [{ role: "system", content: ASK_SYS(r.lang) }, { role: "user", content: String(r.text || "") }], temperature: 0.3, max_tokens: 220, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }) });
+    const j = await res.json().catch(() => ({})); if (!res.ok) throw new Error("Gemma 4 didn't answer (" + res.status + ").");
+    let a = gText(j); const by = "Gemma 4";
     a = a.replace(/\s+\n/g, "\n").slice(0, 900); if (a.length < 3) throw new Error("empty answer");
-    const rows = await call("/rest/v1/kw_docs?select=data&path=eq." + encodeURIComponent(r.path)); const data = rows?.[0]?.data || { items: [] };
-    const items = (data.items || []).map((x) => (x.id === r.id ? { ...x, status: "answered", reply: a, by, answeredAt: new Date().toISOString() } : x));
-    await call("/rest/v1/kw_docs?path=eq." + encodeURIComponent(r.path), { method: "PATCH", headers: { prefer: "return=minimal" }, body: JSON.stringify({ data: { ...data, items, updatedAt: new Date().toISOString() }, updated_at: new Date().toISOString() }) }).catch((e) => { if (e.status) throw e; });
+    await setAsk(r, { status: "answered", reply: a, by, answeredAt: new Date().toISOString() });
     return { a, by }; }
-  async function askClaudeRaw(prompt) {
-    const r = await fetch(HUB.url + "/functions/v1/kw-admin-ai", { method: "POST", headers: { apikey: HUB.key, authorization: "Bearer " + (await token()), "content-type": "application/json" },
-      body: JSON.stringify({ context: "", messages: [{ role: "user", content: prompt }] }) });
-    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error("Claude AI didn't answer (" + (j.error || r.status) + ")."); return String(j.text || "").trim(); }
   let askBusy = false;
   async function answerOpen(quiet) { if (askBusy) return; askBusy = true;
     try { const open = st.asks.filter((r) => r.status === "open").slice(0, 5); if (!open.length) { if (!quiet) log("sys", "No chat questions waiting."); return; }
       let ok = 0; for (const r of open) { try { const x = await answerAsk(r); ok++; log("ai", `Q: ${r.text}\nA: ${x.a}`, x.by + " ›"); } catch (e) { log("err", "Couldn't answer a chat question: " + e.message); break; } }
-      if (ok) { log("sys", `${ok} chat question(s) answered. The stores see the answer in their chat within a minute while the chat is open.`); await loadAll(); } }
+      if (ok) { log("sys", `${ok} chat question(s) handled with Gemma 4. The stores see the answer in their chat within 15 seconds while the chat is open.`); await loadAll(); } }
     finally { askBusy = false; } }
   $("#askAuto").checked = ls.get("kw-admin-autoask") !== false;
   $("#askAuto").addEventListener("change", () => ls.set("kw-admin-autoask", $("#askAuto").checked));
   $("#askNow").addEventListener("click", () => answerOpen(false));
-  setInterval(async () => { if (!st.s || $("#app").hidden || !$("#askAuto").checked) return; try { await loadAll(); } catch { return; } answerOpen(true); }, 60000);
+  setInterval(async () => { if (!st.s || $("#app").hidden || !$("#askAuto").checked) return; try { await loadAll(); } catch { return; } answerOpen(true); }, 15000);
 
   // ---------- the Claude AI switch (shared with the phones) ----------
   function renderSwitch() { const b = $("#claudeBtn");

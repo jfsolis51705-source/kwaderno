@@ -1160,7 +1160,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     await ref(path).set(body);
   }
   // ---------- one-time move: old online copy of the store → this device ----------
-  const STORE_DOCS = ["store/profile", "store/branches", "store/branchsum", "store/ocrlearn"];
+  const STORE_DOCS = ["store/profile", "store/branches", "store/branchsum", "store/ocrlearn", "store/penmanship"];
   const cloudCol = (path) => new Promise((res) => {
     let done = false, un = null; const t = setTimeout(() => { done = true; try { un?.(); } catch { /* ignore */ } res([]); }, 8000);
     un = S.db.collection(path).onSnapshot((snap) => { if (done || snap.metadata?.fromCache) return; done = true; clearTimeout(t); queueMicrotask(() => { try { un?.(); } catch { /* ignore */ } }); res(snap.docs.map((d) => [path + "/" + d.id, d.data()])); },
@@ -1223,6 +1223,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     db.doc("network/rules").onSnapshot((d) => { S.rules = d.exists ? d.data() : null; offKeep("rules", S.rules); render(); }, () => {});
     db.doc("network/learned").onSnapshot((d) => { S.netLearn = d.exists ? d.data() : null; netPack = null; learnRx = null; offKeep("learned", S.netLearn); if (view === "admin") render(); }, () => {});
     db.doc("network/ocr").onSnapshot((d) => { S.ocrDict = d.exists ? { entries: [], ...d.data() } : { entries: [] }; offKeep("ocr", S.ocrDict); if (view === "admin") render(); }, () => {});
+    rootRef("store/penmanship").onSnapshot((d) => { if (d.exists) penMerge(d.data()?.s); }, () => {});
     rootRef("store/ocrlearn").onSnapshot((d) => { S.ocrLearn = d.exists ? { pairs: [], ...d.data() } : { pairs: [] }; queueSummary(); }, () => {});
     db.collection("network/kb/items").onSnapshot((snap) => { S.kbDb = snap.docs.map((d) => ({ id: d.id, ...d.data() })); kbIdx = null; bizSet = null; offKeep("kb", S.kbDb); if (view === "home" || view === "admin") render(); }, () => {});
     if (isSA()) db.doc("admin/kbmeta").onSnapshot((d) => { S.kbMeta = d.exists ? { dismissed: [], ...d.data() } : { dismissed: [] }; scheduleAuto(); if (view === "admin") render(); }, () => {});
@@ -3625,10 +3626,10 @@ Return JSON: {"text": string}`;
           if (t) { Object.assign(ts, { stage: "fulltext", full: t, fullRaw: t, fullBy: "ai", ms: Date.now() - ts.t0 }); render(); return; }
         } catch (e) { ts.err = claudeError(e); }
       }
-      const w = await loadOcr(); const { data } = await withTimeout(w.recognize(await prepImage(file, false, DEV.photoMax, true)), window.__OCR_TIMEOUT || 90000);
+      const P = await pageLetters(file, "text");
       if (ts.stage !== "fullreading") return;
-      const raw = joinStrayLines(String(data?.text || "")), fx = handFixApp(raw);
-      Object.assign(ts, { stage: "fulltext", full: fx.text, fullRaw: raw, fixes: fx.changes, fullBy: "phone", ms: Date.now() - ts.t0 });
+      const pen = penApply(P), raw = joinStrayLines(pen.text ?? P.text), fx = handFixApp(raw); // unsure letters checked against the owner's own handwriting
+      Object.assign(ts, { stage: "fulltext", full: fx.text, fullRaw: raw, fixes: fx.changes, penN: pen.n, fullBy: "phone", ms: Date.now() - ts.t0 });
     } catch (e) {
       if (ts.stage !== "fullreading") return;
       Object.assign(ts, { stage: "fulltext", full: "", fullBy: "" });
@@ -3762,78 +3763,131 @@ Return JSON: {"text": string}`;
   }
   const glyphList = (sureOnly) => Object.entries(glyphs()).map(([k, x]) => [...k.split("|"), sureOnly ? x.sure : x.n]).filter((x) => x[2] > 0).sort((a, b) => b[2] - a[2]);
   const fixToken = (line, map) => String(line).split(/(\s+)/).map((t) => map.get(t) ?? t).join("");
-  async function letterQuestions(file, max = 5) {
-    const w = await loadOcr(), cv = await prepImage(file, false);
-    const { data } = await withTimeout(w.recognize(cv, {}, { text: true, blocks: true }), window.__OCR_TIMEOUT || 60000);
-    const lines = (data.blocks || []).flatMap((b) => (b.paragraphs || []).flatMap((pg) => pg.lines || []));
-    const lim = window.__ASK_CONF ?? 75, qs = [];
-    for (const wd of lines.flatMap((l) => l.words || [])) {
-      if (!/[A-Za-z0-9]/.test(wd.text) || wd.confidence >= lim) continue;
-      const syms = (wd.symbols || []).map((sy, i) => ({ ...sy, i })).filter((sy) => /[A-Za-z0-9]/.test(sy.text));
-      const sy = syms.sort((a, b) => a.confidence - b.confidence)[0]; if (!sy) continue;
-      qs.push({ word: wd.text, wbox: wd.bbox, sym: sy.text, sbox: sy.bbox, i: [...wd.text].length === (wd.symbols || []).length ? sy.i : -1, conf: Math.min(wd.confidence, sy.confidence) });
-    }
-    return { cv, lines: lines.map((l) => l.text.replace(/\n$/, "")), qs: qs.sort((a, b) => a.conf - b.conf).slice(0, max) };
+  // Handwriting memory: every letter the owner confirms is kept as a tiny 16×16 shape with its answer, on the phone (kw-penmem), and
+  // backed up to the owner's own store data (store/penmanship: owner-only, like the rest of the store). The basic reader then checks the
+  // letters it is unsure of against this owner's own handwriting. It never goes to other stores or to the Super Admin (handwriting can
+  // identify a person): the Super Admin sees counts only, and the confirmed letter mix-ups ("5" was really "S").
+  const PENMEM = "kw-penmem", PEN_MAX = 1500, PEN_PER = 40;
+  let penCache = null;
+  const penLoad = () => (penCache ??= (() => { try { const o = JSON.parse(localStorage.getItem(PENMEM) || "null"); return Array.isArray(o?.s) ? o.s.filter((x) => Array.isArray(x) && typeof x[0] === "string" && /^[0-9a-f]{64}$/.test(x[1])) : []; } catch { return []; } })());
+  let penSyncT = 0;
+  function penSave(list) {
+    penCache = list.slice(-PEN_MAX); try { localStorage.setItem(PENMEM, JSON.stringify({ v: 1, s: penCache })); } catch { /* full */ }
+    clearTimeout(penSyncT); penSyncT = setTimeout(() => { try { if (S.db && S.store) rootRef("store/penmanship").set({ v: 1, s: penCache, at: new Date().toISOString() }).catch(() => {}); } catch { /* offline */ } }, 1500);
+    try { queueSummary(); } catch { /* not signed in */ }
+  }
+  function penAdd(samples) { // [[label, hex]]
+    const per = {}, out = []; for (const x of [...penLoad(), ...samples].reverse()) { const k = x[0]; if ((per[k] = (per[k] || 0) + 1) <= PEN_PER) out.push(x); }
+    penSave(out.reverse());
+  }
+  function penMerge(remote) { // the backup from another phone of the same owner
+    if (!Array.isArray(remote)) return; const have = new Set(penLoad().map((x) => x[0] + x[1]));
+    const add = remote.filter((x) => Array.isArray(x) && typeof x[0] === "string" && x[0].length <= 3 && /^[0-9a-f]{64}$/.test(x[1]) && !have.has(x[0] + x[1]));
+    if (add.length) { penCache = [...penLoad(), ...add].slice(-PEN_MAX); try { localStorage.setItem(PENMEM, JSON.stringify({ v: 1, s: penCache })); } catch { /* full */ } }
+  }
+  /** a letter's shape: its ink, centred and scaled into 16×16, as 64 hex digits */
+  function glyphVec(cv, b) {
+    const x0 = Math.max(0, Math.floor(b.x0)), y0 = Math.max(0, Math.floor(b.y0)), w = Math.min(cv.width - x0, Math.ceil(b.x1 - b.x0)), hh = Math.min(cv.height - y0, Math.ceil(b.y1 - b.y0));
+    if (w < 2 || hh < 2) return null;
+    const d = cv.getContext("2d", { willReadFrequently: true }).getImageData(x0, y0, w, hh).data; let lo = 255, hi = 0; const g = new Uint8Array(w * hh);
+    for (let i = 0; i < w * hh; i++) { const v = (d[i * 4] * 299 + d[i * 4 + 1] * 587 + d[i * 4 + 2] * 114) / 1000; g[i] = v; if (v < lo) lo = v; if (v > hi) hi = v; }
+    if (hi - lo < 40) return null; const thr = (lo + hi) / 2, s = 15.99 / Math.max(w, hh), ox = (16 - w * s) / 2, oy = (16 - hh * s) / 2, bits = new Uint32Array(8);
+    for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) if (g[y * w + x] < thr) { const cx = Math.min(15, Math.floor(ox + x * s)), cy = Math.min(15, Math.floor(oy + y * s)), k = cy * 16 + cx; bits[k >> 5] |= 1 << (k & 31); }
+    return [...bits].map((n) => (n >>> 0).toString(16).padStart(8, "0")).join("");
+  }
+  const hexBits = (hx) => Array.from({ length: 8 }, (_, i) => parseInt(hx.slice(i * 8, i * 8 + 8), 16));
+  const pop = (n) => { n -= (n >>> 1) & 0x55555555; n = (n & 0x33333333) + ((n >>> 2) & 0x33333333); return (((n + (n >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24; };
+  /** the owner's own handwriting: which letter this shape is closest to (3 nearest must agree) */
+  function penGuess(hx) {
+    const mem = penLoad(); if (!hx || mem.length < 10) return null; const q = hexBits(hx), best = [];
+    for (const [t, sh] of mem) { const b = hexBits(sh); let dd = 0; for (let i = 0; i < 8; i++) dd += pop((q[i] ^ b[i]) >>> 0);
+      if (best.length < 3 || dd < best[2].d) { best.push({ t, d: dd }); best.sort((a, c) => a.d - c.d); best.length = Math.min(3, best.length); } }
+    // a near-copy of one taught letter is enough; otherwise the 3 nearest must mostly agree
+    const t = best[0]?.t; return t && (best[0].d <= 6 || (best[0].d <= 34 && best.filter((x) => x.t === t).length >= 2)) ? { t, d: best[0].d } : null;
+  }
+  /** the page's letters in reading order, with their boxes (the basic reader, on the phone) */
+  async function pageLetters(file, kind) {
+    const w = await loadOcr(), cv = await prepImage(file, false, DEV.photoMax, kind === "text");
+    const { data } = await withTimeout(w.recognize(cv, {}, { text: true, blocks: true }), window.__OCR_TIMEOUT || 90000);
+    const lines = (data.blocks || []).flatMap((b) => (b.paragraphs || []).flatMap((pg) => pg.lines || [])).map((l) => (l.words || []).map((wd) => ({ text: wd.text, box: wd.bbox,
+      syms: [...(wd.symbols || [])].map((sy) => ({ t: sy.text, conf: sy.confidence, box: sy.bbox })) })).filter((wd) => wd.syms.length));
+    return { cv, lines: lines.filter((l) => l.length), text: String(data.text || "") };
+  }
+  /** the basic reader's text with unsure letters checked against the owner's handwriting memory */
+  function penApply(P) {
+    if (penLoad().length < 10) return { text: null, n: 0 }; let n = 0;
+    const text = P.lines.map((l) => l.map((wd) => wd.syms.map((sy) => { if (sy.conf >= (window.__PEN_CONF ?? 90)) return sy.t; const g = penGuess(glyphVec(P.cv, sy.box)); if (g && g.t !== sy.t && g.t.toLowerCase() !== sy.t.toLowerCase()) { n++; return g.t; } return sy.t; }).join("")).join(" ")).join("\n");
+    return { text, n };
   }
   const cropUrl = (cv, b, pad, h) => { const x0 = Math.max(0, b.x0 - pad), y0 = Math.max(0, b.y0 - pad), w = Math.min(cv.width - x0, b.x1 - b.x0 + 2 * pad), hh = Math.min(cv.height - y0, b.y1 - b.y0 + 2 * pad);
     const c = document.createElement("canvas"), k = h / Math.max(1, hh); c.width = Math.max(1, Math.round(w * k)); c.height = h; const x = c.getContext("2d"); x.imageSmoothingEnabled = false; x.drawImage(cv, x0, y0, w, hh, 0, 0, c.width, c.height); return c.toDataURL("image/png"); };
   const rcTotalIn = (lines) => { for (const l of [...lines].reverse()) { const m = /\b(?:grand\s*)?total\b|kabuuan|jumlah/i.test(l) && String(l).replace(/,/g, "").match(/(\d+\.\d{2})\s*$/); if (m) return Math.round(Number(m[1]) * 100); } return 0; };
+  /** ❌ Wrong → every letter, one at a time ("What is this letter?"), until the text is right; then KELSON reads it again and checks it. */
   async function askLetters(kind, back) { // back: reopen what the questions replaced (the bill check)
     const file = lastScanFile[kind], box = h("div", { class: "grid", id: "askBox" });
     const backBtn = () => back ? h("button", { class: "btn", id: "askBack", onclick: () => back() }, L3("Bumalik", "Back", "Kembali")) : null;
     openDialog(L3("Tulungan ang KELSON magbasa", "Help KELSON read", "Bantu KELSON membaca"), box);
-    if (!file) { box.append(h("p", { id: "askNone", text: L3("Walang litrato. Itama na lang ang basa.", "No photo here. Fix the read instead.", "Tidak ada foto. Perbaiki bacaan saja.") }), backBtn() || ""); return; }
-    box.append(h("p", { class: "muted", text: L3("Hinahanap ang mga letrang hindi sigurado ang KELSON…", "Finding the letters KELSON was unsure of…", "Mencari huruf yang KELSON ragu…") }));
-    let Q; try { Q = await letterQuestions(file); } catch { box.replaceChildren(h("p", { id: "askNone", text: L3("Hindi mabasa ngayon. Itama ang basa.", "Can't read it right now. Fix the read instead.", "Tidak bisa sekarang. Perbaiki bacaan.") }), backBtn() || ""); return; }
-    if (!Q.qs.length) { box.replaceChildren(h("p", { id: "askNone", text: L3("Sigurado ang KELSON sa bawat letra. Itama ang mali — matututo ito sa ayos mo.", "KELSON was sure of every letter. Fix what is wrong — it learns from your fix.", "KELSON yakin pada setiap huruf. Perbaiki yang salah — ia belajar dari perbaikan Anda.") }), backBtn() || ""); return; }
-    const ans = []; let n = 0;
-    const reread = () => {
-      const map = new Map(), pairs = [];
-      for (const a of ans) { const ch = [...a.word]; let fixed;
-        if (a.i >= 0) { ch[a.i] = a.ans; fixed = ch.join(""); } else fixed = a.word.replace(a.sym, a.ans);
-        if (fixed !== a.word) map.set(a.word, fixed); if ([...a.ans].length === 1 && a.ans !== a.sym) pairs.push([a.sym, a.ans]); }
-      const lines = Q.lines.map((l) => fixToken(l, map)), fixes = [...map.entries()];
-      glyphAdd(pairs, false); // what the owner answered, kept on this phone
-      let confirmed = false;
-      const done = (ok) => { if (ok && !confirmed) { confirmed = true; glyphAdd(pairs, true); }
-        if (ok) scanFbAdd({ kind, by: "phone", v: "fix", fixes: fixes.filter(([, b]) => /^\p{L}+$/u.test(b)) });
-        if (!ok && back) { back(); return; } try { dlg.close(); } catch { /* closed */ } toast(ok ? L3("Salamat! Natuto ang KELSON.", "Thanks! KELSON learned it.", "Terima kasih! KELSON belajar.") : L3("Itama ang basa.", "Fix the read.", "Perbaiki bacaan.")); render(); };
-      const head = h("div", { id: "askResult", style: "font-weight:700", text: L3(`Binasa ulit gamit ang ${ans.length} sagot mo.`, `Read again with your ${ans.length} answer(s).`, `Dibaca ulang dengan ${ans.length} jawaban Anda.`) });
+    const none = (t) => box.replaceChildren(h("p", { id: "askNone", text: t }), backBtn() || "");
+    if (!file) return none(L3("Walang litrato. Itama na lang ang basa.", "No photo here. Fix the read instead.", "Tidak ada foto. Perbaiki bacaan saja."));
+    box.append(h("p", { class: "muted", text: L3("Hinahanap ang bawat letra sa litrato…", "Finding every letter in the photo…", "Mencari setiap huruf di foto…") }));
+    let P; try { P = await pageLetters(file, kind); } catch { return none(L3("Hindi mabasa ngayon. Itama ang basa.", "Can't read it right now. Fix the read instead.", "Tidak bisa sekarang. Perbaiki bacaan.")); }
+    const all = []; P.lines.forEach((l, li) => l.forEach((wd, wi) => wd.syms.forEach((sy, si2) => { const pg = penGuess(glyphVec(P.cv, sy.box)); all.push({ li, wi, si: si2, sy, wd, guess: pg && pg.t.toLowerCase() !== sy.t.toLowerCase() ? pg.t : sy.t, ans: null }); })));
+    if (!all.length) return none(L3("Walang letrang nakita sa litrato. Itama ang basa.", "No letters found in the photo. Fix the read instead.", "Tidak ada huruf di foto. Perbaiki bacaan."));
+    const MAX = window.__ASK_MAX || 400, list = all.slice(0, MAX); let n = 0;
+    const textNow = () => P.lines.map((l, li) => l.map((wd, wi) => wd.syms.map((sy, si2) => { const q = list.find((x) => x.li === li && x.wi === wi && x.si === si2); return q ? (q.ans ?? q.guess) : sy.t; }).join("")).filter(Boolean).join(" ")).join("\n");
+    const finish = () => {
+      const lines = textNow().split("\n"), pairs = [], mem = [];
+      for (const q of list) { const a = q.ans ?? q.guess; if ([...a].length === 1 && a !== q.sy.t) pairs.push([q.sy.t, a]);
+        if ([...a].length === 1 && /[\p{L}\p{N}]/u.test(a)) { const hx = glyphVec(P.cv, q.sy.box); if (hx) mem.push([a, hx]); } }
+      glyphAdd(pairs, false); let confirmed = false;
+      const done = (ok, fixedText) => { if (ok && !confirmed) { confirmed = true; glyphAdd(pairs, true); penAdd(mem); }
+        if (ok) { const before = P.text, after = fixedText ?? lines.join("\n"); scanFbAdd({ kind, by: "phone", v: "fix", fixes: textFixes(before, after) }); }
+        if (!ok && back) { back(); return; } try { dlg.close(); } catch { /* closed */ }
+        toast(ok ? L3(`Salamat! Natuto ang KELSON ng ${mem.length} letra ng sulat mo.`, `Thanks! KELSON learned ${mem.length} letters of your handwriting.`, `Terima kasih! KELSON belajar ${mem.length} huruf tulisan Anda.`) : L3("Itama ang basa.", "Fix the read.", "Perbaiki bacaan.")); render(); };
+      const head = h("div", { id: "askResult", style: "font-weight:700", text: L3("Binasa ulit gamit ang mga sagot mo.", "Read again with your answers.", "Dibaca ulang dengan jawaban Anda.") });
       if (kind === "receipt") {
         const r = parseReceipt(lines), sum = r.items.reduce((a, i) => a + Math.round((i.total != null ? i.total : (i.qty || 1) * (i.unitCost || 0)) * 100), 0), tot = si.rTotal || rcTotalIn(lines), ok = !!tot && Math.abs(sum - tot) <= 100;
-        if (ok) { confirmed = true; glyphAdd(pairs, true); } // the total checks out: the answers are confirmed
+        if (ok) { confirmed = true; glyphAdd(pairs, true); penAdd(mem); } // the total checks out: the answers are confirmed
         box.replaceChildren(head, h("div", { id: "askTotal", text: `${r.items.length} ${L3("linya", "line(s)", "baris")} · ${L3("kabuuan ng linya", "lines add up to", "jumlah baris")} ${peso(sum)} · ${L3("total sa resibo", "receipt total", "total struk")} ${tot ? peso(tot) : "—"} ${ok ? "✓ " + L3("tugma", "matches", "cocok") : "⚠ " + L3("hindi tugma", "doesn't match", "tidak cocok")}` }),
           ok ? h("div", { class: "toolbar", style: "gap:6px" }, h("button", { class: "btn primary", id: "askUse", onclick: () => { stockLines.length = 0; si.unmatched = []; fillOffline(r); si.note = L3("Binasa ulit gamit ang mga sagot mo; tugma ang total. Suriin bago kumpirmahin.", "Read again with your answers; the total matches. Check before confirming.", "Dibaca ulang dengan jawaban Anda; total cocok. Periksa sebelum konfirmasi."); done(true); } }, L3("Gamitin ang bagong basa", "Use the new read", "Pakai bacaan baru")),
             h("button", { class: "btn", id: "askKeep", onclick: () => done(true) }, L3("Panatilihin ang sa akin", "Keep mine", "Tetap punya saya")))
-            : h("button", { class: "btn", id: "askKeep", onclick: () => done(false) }, L3("Itatama ko", "I'll fix it", "Saya perbaiki")));
+            : h("div", { class: "toolbar", style: "gap:6px" }, h("button", { class: "btn primary", id: "askAgain", onclick: () => { n = 0; step(); } }, L3("Tingnan ulit ang mga letra", "Go through the letters again", "Periksa huruf lagi")),
+              h("button", { class: "btn", id: "askKeep", onclick: () => done(false) }, L3("Itatama ko", "I'll fix it", "Saya perbaiki"))));
       } else if (kind === "bill") {
         const b = tidyBill(billFromText(lines.join("\n")), lines.join("\n")), amt = Number(b.amount) > 0 ? Number(b.amount) : 0;
         box.replaceChildren(head, h("div", { id: "askTotal", text: `${b.biller || "—"} · ${amt ? peso(Math.round(amt * 100)) : "—"} · ${b.due || "—"}` }),
           h("div", { style: "font-weight:600", text: L3("Tama na ba ang halaga sa bill?", "Is the amount on the bill right now?", "Apakah jumlah tagihan sudah benar?") }),
           h("div", { class: "toolbar", style: "gap:6px" }, h("button", { class: "btn primary", id: "askYes", disabled: !amt, onclick: () => { done(true); billDialog({ name: b.biller || "", amount: amt, due: b.due, account: b.account, category: b.category || "power", by: "phone", note: L3("Binasa ulit gamit ang mga sagot mo. Suriin bago i-save.", "Read again with your answers. Check it before saving.", "Dibaca ulang dengan jawaban Anda. Periksa sebelum menyimpan.") }); } }, L3("Oo, tama", "Yes, it's right", "Ya, benar")),
-            h("button", { class: "btn", id: "askNo", onclick: () => done(false) }, L3("Hindi pa", "Not yet", "Belum"))));
+            h("button", { class: "btn", id: "askAgain", onclick: () => { n = 0; step(); } }, L3("Tingnan ulit", "Go through again", "Periksa lagi")), h("button", { class: "btn", id: "askNo", onclick: () => done(false) }, L3("Hindi pa", "Not yet", "Belum"))));
       } else {
-        const fixedTs = ts.full ? fixToken(ts.full, map) : "", text = fixedTs && fixedTs !== ts.full ? fixedTs : lines.join("\n"); // the answers fit the read, or the photo's own words read again
-        box.replaceChildren(head, h("pre", { id: "askTotal", style: "white-space:pre-wrap;max-height:40vh;overflow:auto", text }),
-          h("div", { style: "font-weight:600", text: L3("Tama na ba?", "Is it right now?", "Sudah benar?") }),
-          h("div", { class: "toolbar", style: "gap:6px" }, h("button", { class: "btn primary", id: "askYes", onclick: () => { ts.full = text; done(true); } }, L3("Oo, tama", "Yes, it's right", "Ya, benar")),
-            h("button", { class: "btn", id: "askNo", onclick: () => { ts.full = text; done(false); } }, L3("Hindi pa", "Not yet", "Belum"))));
+        const ta = h("textarea", { id: "askText", rows: 8, style: "width:100%;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace" }); ta.value = lines.join("\n");
+        box.replaceChildren(head, h("div", { class: "small muted", text: L3("Itama pa rito kung may mali, saka pindutin ang Oo.", "Fix anything still wrong here, then tap Yes.", "Perbaiki yang masih salah di sini, lalu ketuk Ya.") }), ta,
+          h("div", { style: "font-weight:600", text: L3("Tama na ba ang sulat?", "Is the text right now?", "Apakah teks sudah benar?") }),
+          h("div", { class: "toolbar", style: "gap:6px" }, h("button", { class: "btn primary", id: "askYes", onclick: () => { ts.full = ta.value; done(true, ta.value); } }, L3("Oo, tama na", "Yes, it's right", "Ya, sudah benar")),
+            h("button", { class: "btn", id: "askAgain", onclick: () => { n = 0; step(); } }, L3("Tingnan ulit ang mga letra", "Go through the letters again", "Periksa huruf lagi"))));
       }
     };
     const step = () => {
-      if (n >= Q.qs.length) return reread();
-      const q = Q.qs[n], inp = h("input", { type: "text", id: "askInput", maxlength: 2, autocomplete: "off", autocapitalize: "off", style: "font-size:28px;width:4em;text-align:center", placeholder: q.sym });
-      const next = (skip) => { const v = inp.value.trim(); if (!skip && v) ans.push({ ...q, ans: v }); n++; step(); };
-      inp.addEventListener("keydown", (e) => { if (e.key === "Enter") next(false); });
-      box.replaceChildren(h("div", { class: "muted small", text: `${n + 1} / ${Q.qs.length}` }),
-        h("div", { style: "font-weight:700;font-size:18px", text: L3("Anong letra o numero ito?", "What is this letter?", "Huruf apa ini?") }),
-        h("img", { id: "askLetter", src: cropUrl(Q.cv, q.sbox, 4, 96), alt: L3("Isang letra mula sa litrato", "One letter from the photo", "Satu huruf dari foto"), style: "max-width:100%;border:2px solid var(--accent);border-radius:8px;background:#fff;justify-self:start" }),
+      if (n >= list.length) return finish();
+      const q = list[n], inp = h("input", { type: "text", id: "askInput", maxlength: 3, autocomplete: "off", autocapitalize: "off", spellcheck: "false", style: "font-size:30px;width:4em;text-align:center" }); inp.value = q.ans ?? q.guess;
+      const go = (d) => { q.ans = inp.value; n = Math.max(0, n + d); step(); };
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter") go(1); });
+      const lineNow = textNow().split("\n")[q.li] || "";
+      box.replaceChildren(h("div", { class: "toolbar", style: "justify-content:space-between" }, h("span", { class: "muted small", id: "askCount", text: L3(`Letra ${n + 1} sa ${list.length}`, `Letter ${n + 1} of ${list.length}`, `Huruf ${n + 1} dari ${list.length}`) }),
+          h("progress", { max: list.length, value: n, style: "flex:1;margin-left:8px" })),
+        h("div", { style: "font-weight:700;font-size:18px", text: L3("Anong letra ito?", "What is this letter?", "Huruf apa ini?") }),
+        h("img", { id: "askLetter", src: cropUrl(P.cv, q.sy.box, 4, 110), alt: L3("Isang letra mula sa litrato", "One letter from the photo", "Satu huruf dari foto"), style: "max-width:100%;border:2px solid var(--accent);border-radius:8px;background:#fff;justify-self:start" }),
         h("div", { class: "small muted", text: L3("Sa salitang ito:", "In this word:", "Dalam kata ini:") }),
-        h("img", { src: cropUrl(Q.cv, q.wbox, 6, 48), alt: "", style: "max-width:100%;border-radius:6px;background:#fff;justify-self:start" }),
-        h("div", { class: "small", text: L3(`Basa ng KELSON: "${q.sym}" sa "${q.word}"`, `KELSON read: "${q.sym}" in "${q.word}"`, `Bacaan KELSON: "${q.sym}" dalam "${q.word}"`) }),
-        inp, h("div", { class: "toolbar", style: "gap:6px" }, h("button", { class: "btn primary", id: "askNext", onclick: () => next(false) }, L3("Susunod", "Next", "Lanjut")),
-          h("button", { class: "btn", id: "askSkip", onclick: () => next(true) }, L3("Hindi ko alam", "Can't tell", "Tidak tahu"))));
-      setTimeout(() => inp.focus(), 50);
+        h("img", { src: cropUrl(P.cv, q.wd.box, 6, 52), alt: "", style: "max-width:100%;border-radius:6px;background:#fff;justify-self:start" }),
+        h("div", { class: "small", id: "askLine", style: "font-family:ui-monospace,Menlo,Consolas,monospace", text: L3("Linya ngayon: ", "Line so far: ", "Baris sekarang: ") + lineNow }),
+        h("div", { class: "small muted", text: L3("Sa tingin ng KELSON: ", "KELSON thinks: ", "Menurut KELSON: ") + `"${q.guess}". ` + L3("Kung tama, pindutin ang Tama. Kung hindi, i-type ang tamang letra (o burahin kung hindi letra).", "If right, tap Right. If not, type the right letter (or clear it if it is not a letter).", "Jika benar, ketuk Benar. Jika tidak, ketik huruf yang benar (atau hapus jika bukan huruf).") }),
+        inp,
+        h("div", { class: "toolbar", style: "gap:6px;flex-wrap:wrap" },
+          h("button", { class: "btn primary", id: "askNext", onclick: () => go(1) }, L3("✓ Tama / Susunod", "✓ Right / Next", "✓ Benar / Lanjut")),
+          n ? h("button", { class: "btn", id: "askPrev", onclick: () => go(-1) }, L3("← Bumalik", "← Back", "← Kembali")) : null,
+          h("button", { class: "btn", id: "askWord", onclick: () => { q.ans = inp.value; let k = n + 1; while (k < list.length && list[k].li === q.li && list[k].wi === q.wi) k++; n = k; step(); } }, L3("Tama ang salitang ito ⏭", "This word is right ⏭", "Kata ini benar ⏭")),
+          h("button", { class: "btn", id: "askDone", onclick: () => { q.ans = inp.value; finish(); } }, L3("Tama na ang lahat ✓", "All the rest is right ✓", "Sisanya benar ✓"))));
+      setTimeout(() => { inp.focus(); inp.select(); }, 50);
     };
     step();
   }
@@ -3896,6 +3950,7 @@ Return JSON: {"text": string}`;
         h("div", { class: "toolbar" }, h("h2", { text: L("Ang nabasa", "What it reads"), style: "margin-right:auto" }), by ? h("span", { class: "muted small", text: by + (ts.ms ? ` · ${(ts.ms / 1000).toFixed(1)} s` : "") }) : null),
         ts.fullBy === "phone" ? h("div", { class: "small", id: "tsFullWhyBasic", style: "border-left:3px solid var(--accent);padding-left:8px", text: basicWhy() }) : null,
         h("p", { class: "muted small", style: "margin:0", text: L("Ang [?] ay salitang hindi mabasa. Puwede mong itama ang teksto.", "[?] marks a word that couldn't be read. You can edit the text.") }),
+        ts.fullBy === "phone" && ts.penN ? h("div", { class: "small", id: "tsPen", text: L3(`Ginamit ng KELSON ang natutunan sa sulat-kamay mo sa ${ts.penN} letra.`, `KELSON used what it learned of your handwriting for ${ts.penN} letter${ts.penN > 1 ? "s" : ""}.`, `KELSON memakai yang dipelajari dari tulisan Anda untuk ${ts.penN} huruf.`) }) : null,
         ts.fullBy === "phone" && ts.fixes?.length ? h("details", { class: "small", id: "tsFixes" },
           h("summary", { text: L(`Inayos ng KELSON ang ${ts.fixes.length} salita na madalas mamali sa sulat-kamay. Suriin sa litrato.`, `KELSON fixed ${ts.fixes.length} word${ts.fixes.length > 1 ? "s" : ""} that handwriting often gets wrong. Check them against the photo.`) }),
           h("div", { id: "tsFixList", text: ts.fixes.slice(0, 40).map(([a, b]) => `${a} → ${b}`).join(" · ") }),
@@ -4015,7 +4070,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     res.held = res.worse > res.better; res.ms = Date.now() - t0; return res;
   }
   const learnTestLast = () => { try { return JSON.parse(localStorage.getItem("kw-learn-test") || "null"); } catch { return null; } };
-  window.kwLearn = { test: (p) => learnTest(cleanPack(p)), fix: (t) => handFixApp(t), testLast: () => learnTestLast(), fb: () => ({ list: scanFb(), counts: scanFbCounts(), bill: (pre) => billDialog(pre) }), now: () => fetchLearnPack(true), pack: () => learnPack, all: () => packAll(), hints: (k) => learnHints(k) };
+  window.kwLearn = { test: (p) => learnTest(cleanPack(p)), fix: (t) => handFixApp(t), testLast: () => learnTestLast(), fb: () => ({ list: scanFb(), counts: scanFbCounts(), bill: (pre) => billDialog(pre), pen: () => penLoad().length }), penRead: async () => penApply(await pageLetters(lastScanFile.text, "text")), now: () => fetchLearnPack(true), pack: () => learnPack, all: () => packAll(), hints: (k) => learnHints(k) };
   setTimeout(() => { fetchLearnPack().catch(() => {}); }, 8000);
   try { addEventListener("online", () => { fetchLearnPack().catch(() => {}); }); } catch { /* fine */ }
   /** What KELSON AI on the phone is handed with each read: KELSON's pack plus this store's own fixes (on the phone only). */
@@ -6829,7 +6884,8 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const tl = learnTestLast(), test = tl ? { v: Math.floor(Number(tl.v) || 0), n: tl.n | 0, better: tl.better | 0, worse: tl.worse | 0, held: !!tl.held } : null; // counts only
     const scan = scanFb().length ? scanFbCounts() : null; // counts only: how often each reader was right, wrong or edited
     const glyph = glyphList(true).slice(0, 30); // single letters only, confirmed by a matching total or the owner's yes
-    return receipt.length || billers.length || hand.length || test || scan || glyph.length ? { receipt: receipt.slice(-40), billers, hand, test, scan, glyph } : null;
+    const pm = penLoad(), pen = pm.length ? { letters: pm.length, kinds: new Set(pm.map((x) => x[0])).size } : null; // counts only, never the shapes
+    return receipt.length || billers.length || hand.length || test || scan || glyph.length || pen ? { receipt: receipt.slice(-40), billers, hand, test, scan, glyph, pen } : null;
   }
   function shareFilter(sh, b) {
     const out = { ...b };
@@ -9853,6 +9909,8 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
       tests.length ? h("table", { class: "small", id: "nextTests", style: "width:100%" }, h("tr", {}, ...["Pack", "Stores", "Checks", "Better", "Worse", "Held back"].map((x) => h("th", { text: x, style: "text-align:left" }))),
         ...tests.map((t) => h("tr", {}, ...[`#${t.v}`, t.stores, t.n, t.better, t.worse, t.held].map((x) => h("td", { text: String(x) })))))
         : h("div", { class: "empty", text: "No store has tested a pack yet (it needs “Help KELSON learn”)." }),
+      (() => { const pens = (S.storesAll || S.stores || []).filter((x) => x.learned?.pen && !x.sample); const n = pens.reduce((a, x) => a + (x.learned.pen.letters | 0), 0);
+        return h("div", { class: "small", id: "penCount", text: pens.length ? `Handwriting memory: ${n} letters confirmed by owners in ${pens.length} store${pens.length > 1 ? "s" : ""} (kept on each owner's phone and backup; only letter mix-ups come here).` : "Handwriting memory: no owner has taught KELSON their handwriting yet." }); })(),
       h("h3", { text: "Scanner checks from stores (✅ / ❌ / ✏️)", style: "margin:6px 0 0" }),
       scRows.length ? h("table", { class: "small", id: "scanChecks", style: "width:100%" }, h("tr", {}, ...["Scanner", "Reader", "✅", "❌", "✏️", "Right", "Stores"].map((x) => h("th", { text: x, style: "text-align:left" }))),
         ...scRows.map((r) => h("tr", {}, ...r.map((x) => h("td", { text: String(x) })))))

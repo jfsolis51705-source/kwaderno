@@ -7418,25 +7418,38 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     function salesLead(q) {
       const sales = S.sales.filter((x) => !x.voided), d0 = new Date(); d0.setHours(0, 0, 0, 0); const t0 = d0.getTime(), DAY = 864e5;
       const tot = (a0, b0) => sales.filter((x) => { const t = new Date(x.at).getTime(); return t >= a0 && t < b0; }).reduce((v, x) => v + (x.total || 0), 0);
-      const today = tot(t0, t0 + DAY), avg = tot(t0 - 7 * DAY, t0) / 7, nToday = sales.filter((x) => new Date(x.at).getTime() >= t0).length;
+      const today = tot(t0, t0 + DAY), avg = tot(t0 - 7 * DAY, t0) / 7;
+      const asking = /\?\s*$|^(malakas ba|is it|are sales|ramai (gak|nggak|tidak)|ok ba|okay ba)/i.test(q.trim());
       const happy = /(malakas|lakas|malaki|dami|madami|marami|ok ang|okay ang|maganda|ganda|good|great|strong|busy|ramai|laris|laku|bagus|mantap|rame|congrats)/i.test(q);
       const worried = /(mahina|matumal|tumal|bagsak|konti|kaunti|slow|bad|weak|sepi|lesu|turun|sedikit)/i.test(q);
-      const up = today > 0 && (avg === 0 || today >= avg * 1.2), down = avg > 0 && today < avg * 0.6;
-      let pool;
-      if (happy && up) pool = [L3("Oo, congrats! Malakas nga ang benta ngayon. 🎉", "Yes, congrats! Sales really are strong today. 🎉", "Iya, selamat! Penjualan hari ini memang ramai. 🎉"),
-        L3("Wow, tama ka! Ramdam sa numero ang lakas ng benta. 💪", "Wow, you're right! The numbers show it. 💪", "Wah, benar! Angkanya membuktikan. 💪"),
-        L3("Ang galing! Mas mataas ngayon kaysa karaniwan mong araw. 🥳", "Amazing! Today beats your usual day. 🥳", "Hebat! Hari ini lebih tinggi dari biasanya. 🥳")];
-      else if (happy && today > 0) pool = [L3("Ayos 'yan! May benta na ngayon, tuloy-tuloy lang. 👍", "Nice! Sales are coming in today, keep it going. 👍", "Mantap! Sudah ada penjualan hari ini, terus semangat. 👍"),
-        L3("Magandang balita! Heto ang mga numero:", "Good news! Here are the numbers:", "Kabar baik! Ini angkanya:")];
-      else if (happy) pool = [L3("Ayos 'yan! Pero wala pang naka-record na benta ngayon sa app. I-tap ang Sell sa bawat benta para makita natin. Heto ang nasa records:", "Great to hear! But no sales are recorded in the app today yet. Tap Sell for each sale so we can see it. Here's what the records show:", "Senang dengarnya! Tapi belum ada penjualan tercatat hari ini. Ketuk Jual tiap ada penjualan agar terlihat. Ini catatannya:")];
-      else if (worried && up) pool = [L3("Huwag mag-alala, mas maganda pa nga ngayon kaysa karaniwan! 😊", "Don't worry, today is actually better than usual! 😊", "Jangan khawatir, hari ini malah lebih baik dari biasanya! 😊")];
-      else if (worried) pool = [L3("Naiintindihan kita. Tingnan natin ang numero nang sabay:", "I hear you. Let's look at the numbers together:", "Saya paham. Mari lihat angkanya bersama:"),
-        L3("Kapit lang. Heto ang totoong larawan:", "Hang in there. Here's the real picture:", "Bertahanlah. Ini gambaran sebenarnya:")];
-      else if (up) pool = [L3("Magandang araw ngayon! 🎉", "It's a good day today! 🎉", "Hari ini bagus! 🎉"), L3("Ganda ng takbo ngayon!", "Things are going well today!", "Hari ini lancar!"), L3("Uy, lumalakas ang benta!", "Ooh, sales are picking up!", "Wah, penjualan naik!")];
-      else if (today === 0 && nToday === 0) pool = [L3("Wala pang benta ngayon, pero heto ang buong larawan:", "No sales yet today, but here's the full picture:", "Belum ada penjualan hari ini, tapi ini gambaran lengkapnya:"), L3("Maaga pa! Heto ang records mo:", "Still early! Here are your records:", "Masih pagi! Ini catatan Anda:")];
-      else if (down) pool = [L3("Medyo mahina ngayon kumpara sa karaniwan. Heto:", "A bit slower than usual today. Here:", "Hari ini agak lebih sepi dari biasanya. Ini dia:")];
-      else pool = [L3("Heto ang benta mo:", "Here are your sales:", "Ini penjualan Anda:"), L3("Silipin natin ang numero:", "Let's look at the numbers:", "Mari lihat angkanya:"), L3("Sige, tingnan natin:", "Sure, let's check:", "Oke, kita cek:"), L3("Heto ang nasa records:", "Here's what the records say:", "Ini yang ada di catatan:")];
-      const opts = pool.length > 1 ? pool.filter((x) => x !== ctx.lastLead) : pool, lead = pick(opts.length ? opts : pool); ctx.lastLead = lead; return lead;
+      const up = today > 0 && (avg === 0 || today >= avg * 1.2), down = avg > 0 && today > 0 && today < avg * 0.6, none = today === 0;
+      const T = (a) => a.map((x) => L3(...x));
+      // parts: an opener (fits the tone), a core line (fits the real numbers), sometimes a tip, then a bridge to the numbers.
+      // Many combinations; the last 15 are remembered so the helper never sounds the same twice.
+      const OPEN_POS = T([["Ayos!", "Nice!", "Mantap!"], ["Wow!", "Wow!", "Wah!"], ["Uy!", "Ooh!", "Wih!"], ["Galing!", "Great!", "Hebat!"], ["Yes!", "Yes!", "Yes!"], ["Ang saya!", "Love it!", "Senangnya!"], ["Panalo!", "Winning!", "Juara!"], ["Sabi ko na nga ba!", "I knew it!", "Sudah kuduga!"], ["Astig!", "Awesome!", "Keren!"], ["Grabe!", "No way!", "Gila!"]]);
+      const OPEN_CALM = T([["Sige,", "Sure,", "Oke,"], ["Okay,", "Okay,", "Baik,"], ["Teka,", "Hold on,", "Sebentar,"], ["Hmm,", "Hmm,", "Hmm,"], ["Tingnan natin,", "Let's see,", "Coba kita lihat,"], ["Heto,", "Here,", "Nah,"], ["Ayun,", "Alright,", "Nah ini,"], ["Salamat sa tanong!", "Good question!", "Pertanyaan bagus!"], ["Sandali, sinilip ko,", "I just checked,", "Barusan saya cek,"], ["Ganito,", "So,", "Jadi,"]]);
+      const OPEN_SOFT = T([["Naiintindihan kita.", "I hear you.", "Saya paham."], ["Kapit lang.", "Hang in there.", "Bertahanlah."], ["Huwag mag-alala.", "Don't worry.", "Jangan khawatir."], ["Okay lang 'yan.", "It's okay.", "Tidak apa-apa."], ["Nandito ako.", "I'm here.", "Saya di sini."], ["Hinga muna.", "Breathe.", "Tarik napas dulu."]]);
+      const CORE = {
+        up: T([["malakas nga ang benta ngayon", "sales really are strong today", "penjualan hari ini memang ramai"], ["mas mataas ngayon kaysa karaniwan mong araw", "today beats your usual day", "hari ini lebih tinggi dari biasanya"], ["kita sa numero ang lakas ng benta", "the numbers show it", "angkanya membuktikan"], ["maganda ang takbo ng tindahan ngayon", "the store is doing well today", "toko sedang bagus hari ini"], ["lumalakas ang benta mo", "your sales are picking up", "penjualan Anda naik"], ["mas marami ang pasok ngayon", "more is coming in today", "pemasukan hari ini lebih banyak"]]),
+        some: T([["may benta na ngayon", "sales are coming in today", "sudah ada penjualan hari ini"], ["gumagalaw na ang benta", "sales are moving", "penjualan mulai jalan"], ["may pumapasok na ngayon", "money is coming in", "sudah ada pemasukan"], ["tuloy-tuloy lang ang benta", "sales are steady", "penjualan stabil"], ["nasa karaniwan ang benta ngayon", "today is about your usual", "hari ini kira-kira seperti biasa"]]),
+        down: T([["medyo mahina ngayon kumpara sa karaniwan", "today is a bit slower than usual", "hari ini agak lebih sepi dari biasanya"], ["mas mababa ngayon kaysa karaniwan", "today is below your usual", "hari ini di bawah biasanya"], ["mabagal ang benta ngayon, pero may araw pa", "sales are slow today, but the day isn't over", "penjualan lambat, tapi hari belum selesai"], ["kaunti pa lang ang pasok ngayon", "only a little has come in so far", "baru sedikit pemasukan hari ini"]]),
+        none: T([["wala pang naka-record na benta ngayon", "no sales are recorded yet today", "belum ada penjualan tercatat hari ini"], ["zero pa ang benta ngayon sa app", "the app shows zero sales today so far", "aplikasi masih mencatat nol penjualan hari ini"], ["hindi ko pa nakikita ang benta ngayon sa records", "I don't see today's sales in the records yet", "saya belum melihat penjualan hari ini di catatan"], ["wala pang naitalang benta ngayong araw", "nothing has been recorded today yet", "belum ada yang tercatat hari ini"], ["maaga pa, wala pang benta sa records", "it's early, no sales in the records yet", "masih pagi, belum ada penjualan di catatan"]]),
+        better: T([["mas maganda pa nga ngayon kaysa karaniwan", "today is actually better than usual", "hari ini malah lebih baik dari biasanya"], ["hindi kasing-sama ng akala mo, mataas pa nga ngayon", "it's not as bad as it feels, today is up", "tidak seburuk yang dirasa, hari ini justru naik"]]) };
+      const TIP_NONE = T([["I-tap ang Sell sa bawat benta para makita natin.", "Tap Sell for each sale so we can see it.", "Ketuk Jual tiap ada penjualan agar terlihat."], ["Kapag naitala mo sa Sell, makikita ko agad.", "Once you record it in Sell, I'll see it right away.", "Begitu dicatat di Jual, saya langsung lihat."], ["Baka hindi pa naitala? Gamitin ang Sell sa bawat benta.", "Maybe not recorded yet? Use Sell for every sale.", "Mungkin belum dicatat? Pakai Jual untuk tiap penjualan."], ["Itala sa Sell para tama ang report mo.", "Record them in Sell so your report is right.", "Catat di Jual supaya laporan Anda benar."]]);
+      const BRIDGE = T([["Heto ang records:", "Here are the records:", "Ini catatannya:"], ["Heto ang detalye:", "Here are the details:", "Ini rinciannya:"], ["Silipin natin:", "Take a look:", "Coba lihat:"], ["Heto ang numero:", "Here are the numbers:", "Ini angkanya:"], ["Ito ang nakikita ko:", "Here's what I see:", "Ini yang saya lihat:"], ["Heto ang buong larawan:", "Here's the full picture:", "Ini gambaran lengkapnya:"], ["", "", ""], ["", "", ""]]);
+      const EMO = ["🎉", "💪", "🥳", "👏", "🔥", "😊", "🙌", "✨"];
+      const cap = (x) => x ? x[0].toUpperCase() + x.slice(1) : x;
+      const kind = worried && up ? "better" : up ? "up" : none ? "none" : down ? "down" : "some";
+      const opens = kind === "none" || kind === "down" ? (worried ? OPEN_SOFT : OPEN_CALM) : kind === "better" ? OPEN_SOFT : happy || kind === "up" ? OPEN_POS : OPEN_CALM;
+      const hist = (ctx.leadHist = ctx.leadHist || []);
+      let lead = "", o = "", tries = 0;
+      do { o = pick(opens); const core = pick(CORE[kind]), yes = (happy || asking) && kind === "up" ? L3("oo, ", "yes, ", "iya, ") : "";
+        const body = /[.!?,:]$/.test(o) && !/,$/.test(o) ? `${o} ${cap(yes + core)}` : `${o} ${yes}${core}`;
+        const end = kind === "up" || kind === "better" ? `. ${pick(EMO)}` : ".";
+        const tip = kind === "none" && (happy || asking || Math.random() < 0.5) ? " " + pick(TIP_NONE) : "";
+        const br = pick(BRIDGE); lead = `${body}${end}${tip}${br ? " " + br : ""}`.replace(/\s+/g, " ").trim();
+      } while ((hist.includes(lead) || (hist.length && o && hist[hist.length - 1].startsWith(o))) && ++tries < 25);
+      hist.push(lead); if (hist.length > 15) hist.shift(); return lead;
     }
     function lines(a) { return (a.lines || []).map((x) => (typeof x === "string" ? x : x?.text || "")).filter(Boolean); }
     function brain(q, force) { // KELSON's own brain, in the language the question was asked in

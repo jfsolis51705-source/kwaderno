@@ -144,6 +144,15 @@
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.
+- **POS, menus and the kitchen screen (owner's requests, 2026-12-14):** Sell is now **POS** (universal). Upright phones: a category
+  rail that slides up/down (▲▼), a dock that hides (handle or swipe) into full screen (top bar and bottom menu hidden) while Scan and a
+  USB/Bluetooth barcode scanner keep working; sideways: ⛶ Full screen / ⤡ Menu. Cancel, order summary with "Anything else?".
+  Food stores (Settings or + Branch business type: 🍔 burger/fast food, 🍽️ restaurant/canteen, ☕ coffee shop) get their own look
+  (orange / coffee brown), Dine-in/Takeout (`sale.orderType`), "Add menu", menu items made to order (`product.menu`, no stock count),
+  and an optional generic sample menu (`SAMPLE_MENU`, no brand names). Each food sale goes to `kitchen/<saleId>` (shared path, item
+  names and counts only: no money, no customer) and shows live on the 👨‍🍳 Kitchen screen of the store's other devices (phone, tablet
+  or computer signed in to the same store; the phone app syncs every 4 s while it is open): New → Start → Done → Served.
+  Customer self-order kiosk: **Next**. Tests: `posrail.js`, `menubranch.js`, `kitchen.js`.
 - **Nothing is saved without the person's check.** Receipt lines go to stock-in to check, a bill goes to the bill form,
   Text Scan only shows text to copy.
 - Change a matching threshold only with a before/after test run, and report the numbers.

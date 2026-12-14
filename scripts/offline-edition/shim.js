@@ -88,7 +88,7 @@
     },
     /** Keep KELSON's free database awake: when the chat is used, at most once a day, one tiny public read (no sign-in, no store data, nothing written). */
     ping() { if (navigator.onLine === false) return; const k = "kelson-hub-ping", t = ls.get(k, 0); if (Date.now() - t < 20 * 3600e3) return; ls.set(k, Date.now());
-      fetch(HUB.url + "/rest/v1/kw_docs?select=path&limit=1", { headers: { apikey: HUB.key }, cache: "no-store" }).catch(() => {}); },
+      fetch(HUB.url + "/rest/v1/rpc/kw_ping", { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: "{}", cache: "no-store" }).catch(() => {}); },
     async whoami() { const r = await this.rest("rpc/kw_me", { method: "POST", body: "{}" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); },
     async signUp(email, password) {
       const r = await fetch(HUB.url + "/functions/v1/kw-signup", { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: JSON.stringify({ email, password }) });

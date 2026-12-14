@@ -52,8 +52,8 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   if (await p.locator('#zSaveBd').count()) { await p.selectOption('#bdMonth', '08'); await p.selectOption('#bdDay', '05'); await p.locator('#zSaveBd').click(); await p.waitForTimeout(1500); }
   await p.waitForTimeout(1500);
   await p.fill('#zIn', 'sales today'); await p.press('#zIn', 'Enter'); await p.waitForTimeout(2500);
-  const chip = p.locator('#zChat .zchip', { hasText: 'Ask KELSON AI' });
-  T(await chip.count() === 1, 'chat: "Ask KELSON AI" offered on a known answer');
+  const chip = p.locator('#zChat .zchip', { hasText: 'More detailed answer' });
+  T(await chip.count() === 1, 'chat: "More detailed answer" offered on a known answer');
   const n0 = await p.evaluate(() => window.__aiAsked.length);
   if (await chip.count()) { await chip.click(); await p.waitForFunction(() => /MOCK-AI/.test(document.querySelector('#zChat')?.textContent || ''), null, { timeout: 15000 }).catch(() => {}); }
   const asked = await p.evaluate((n) => window.__aiAsked.slice(n), n0);

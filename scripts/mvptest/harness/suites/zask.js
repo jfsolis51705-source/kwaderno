@@ -17,7 +17,7 @@ const { chromium } = require('playwright');
   await openChat();
   const Q = 'how do I fix a leaking roof gutter';
   let r = await ask(Q);
-  T(/pass this question to KELSON/.test(r) && /no names, numbers or store data/.test(r), 'first time: the helper offers to send the question, says what is sent', r);
+  T(/find out and get back to you/.test(r) && /no names, numbers or store data/.test(r) && !/KELSON AI/.test(r), 'first time: the helper offers to find out (no KELSON AI named), says what is sent', r);
   T(await p.locator('#zChips .zchip', { hasText: 'Yes, send it' }).count() === 1, '"Yes, send it" chip shown');
   T((await asks()).length === 0, 'nothing is sent before the owner says yes');
   await p.locator('#zChips .zchip', { hasText: 'Yes, send it' }).click(); await p.waitForTimeout(1500);
@@ -28,6 +28,7 @@ const { chromium } = require('playwright');
   // later questions go without asking again; names and numbers are taken out
   r = await ask('Aling Nena at 09171234567 says the rain gutter is leaking again, how do I fix it');
   a = await asks(); const last = a[a.length - 1];
+  { const w = await ask('where is the answer?'); T(/(Still working on|No answer yet)/.test(w) && /min ago/.test(w), 'while waiting: "where is the answer?" names the question and when it was asked', w); }
   T(/get back to you|come back here|show up here|check the chat again|proper answer/i.test(r) && a.length === 2, 'after yes: unknown questions are sent with an "I\'ll get back to you" reply', r);
   T(last && !/Nena|0917|123456789/.test(last.text) && /\[name\]/.test(last.text) && /\[number\]/.test(last.text), 'names and long numbers are taken out before sending', last?.text);
   // Gemma 4 on the Super Admin's computer answers (simulated: the terminal writes the reply into the same doc)
@@ -35,10 +36,11 @@ const { chromium } = require('playwright');
   await p.evaluate(() => document.getElementById('dlg').close()); await p.waitForTimeout(500); await openChat(); await p.waitForTimeout(2500);
   const all = await p.locator('#zChat .zmsg.zfrom').allInnerTexts();
   const got = all.find((x) => /📩/.test(x) && /gutter sealant/.test(x));
-  T(!!got && /Answered by KELSON AI/.test(got) && !/Gemma|Claude/.test(got), 'the answer comes back into the chat, labelled KELSON AI (no vendor name)', all.slice(-3).join(' || '));
+  T(!!got && /Double-check before acting/.test(got) && !/Gemma|Claude|KELSON AI/.test(got), 'the answer comes back into the chat in the helper\'s own voice (no AI name)', all.slice(-3).join(' || '));
   r = await ask(Q);
-  T(/gutter sealant/.test(r) && /Learned from KELSON AI/.test(r), 'same question again → answered at once from what was learned', r);
+  T(/gutter sealant/.test(r) && !/KELSON AI/.test(r), 'same question again → answered at once from what was learned', r);
   T((await asks()).length === 2, 'and not sent again');
+  r = await ask('where is the answer?'); T(/(not waiting on any answer|Still working on|No answer yet)/.test(r) && !/Scan button/.test(r), '"where is the answer?" → answer status, not a how-to', r);
   // Settings switch off → nothing is sent
   await p.evaluate(() => localStorage.setItem('kw-zask', 'off'));
   r = await ask('what colour should my store signboard be'); T((await asks()).length === 2 && !/get back to you/.test(r), 'switch off → not sent', r);

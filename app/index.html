@@ -7413,6 +7413,31 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       if (/(galing|ang galing|great|good job|nice|love you|bagus|mantap)/.test(t)) return [L3("Salamat! Ikaw ang tunay na magaling dito. 💪", "Thank you! You're the real star here. 💪", `Terima kasih! Andalah bintang sebenarnya di sini. 💪`), null];
       return null;
     }
+    // a different opening line before a sales answer: it fits what the owner said ("malakas benta" → congrats) and the
+    // store's real numbers (today vs the 7-day average), and never repeats the last one. It never claims sales the records don't show.
+    function salesLead(q) {
+      const sales = S.sales.filter((x) => !x.voided), d0 = new Date(); d0.setHours(0, 0, 0, 0); const t0 = d0.getTime(), DAY = 864e5;
+      const tot = (a0, b0) => sales.filter((x) => { const t = new Date(x.at).getTime(); return t >= a0 && t < b0; }).reduce((v, x) => v + (x.total || 0), 0);
+      const today = tot(t0, t0 + DAY), avg = tot(t0 - 7 * DAY, t0) / 7, nToday = sales.filter((x) => new Date(x.at).getTime() >= t0).length;
+      const happy = /(malakas|lakas|malaki|dami|madami|marami|ok ang|okay ang|maganda|ganda|good|great|strong|busy|ramai|laris|laku|bagus|mantap|rame|congrats)/i.test(q);
+      const worried = /(mahina|matumal|tumal|bagsak|konti|kaunti|slow|bad|weak|sepi|lesu|turun|sedikit)/i.test(q);
+      const up = today > 0 && (avg === 0 || today >= avg * 1.2), down = avg > 0 && today < avg * 0.6;
+      let pool;
+      if (happy && up) pool = [L3("Oo, congrats! Malakas nga ang benta ngayon. 🎉", "Yes, congrats! Sales really are strong today. 🎉", "Iya, selamat! Penjualan hari ini memang ramai. 🎉"),
+        L3("Wow, tama ka! Ramdam sa numero ang lakas ng benta. 💪", "Wow, you're right! The numbers show it. 💪", "Wah, benar! Angkanya membuktikan. 💪"),
+        L3("Ang galing! Mas mataas ngayon kaysa karaniwan mong araw. 🥳", "Amazing! Today beats your usual day. 🥳", "Hebat! Hari ini lebih tinggi dari biasanya. 🥳")];
+      else if (happy && today > 0) pool = [L3("Ayos 'yan! May benta na ngayon, tuloy-tuloy lang. 👍", "Nice! Sales are coming in today, keep it going. 👍", "Mantap! Sudah ada penjualan hari ini, terus semangat. 👍"),
+        L3("Magandang balita! Heto ang mga numero:", "Good news! Here are the numbers:", "Kabar baik! Ini angkanya:")];
+      else if (happy) pool = [L3("Ayos 'yan! Pero wala pang naka-record na benta ngayon sa app. I-tap ang Sell sa bawat benta para makita natin. Heto ang nasa records:", "Great to hear! But no sales are recorded in the app today yet. Tap Sell for each sale so we can see it. Here's what the records show:", "Senang dengarnya! Tapi belum ada penjualan tercatat hari ini. Ketuk Jual tiap ada penjualan agar terlihat. Ini catatannya:")];
+      else if (worried && up) pool = [L3("Huwag mag-alala, mas maganda pa nga ngayon kaysa karaniwan! 😊", "Don't worry, today is actually better than usual! 😊", "Jangan khawatir, hari ini malah lebih baik dari biasanya! 😊")];
+      else if (worried) pool = [L3("Naiintindihan kita. Tingnan natin ang numero nang sabay:", "I hear you. Let's look at the numbers together:", "Saya paham. Mari lihat angkanya bersama:"),
+        L3("Kapit lang. Heto ang totoong larawan:", "Hang in there. Here's the real picture:", "Bertahanlah. Ini gambaran sebenarnya:")];
+      else if (up) pool = [L3("Magandang araw ngayon! 🎉", "It's a good day today! 🎉", "Hari ini bagus! 🎉"), L3("Ganda ng takbo ngayon!", "Things are going well today!", "Hari ini lancar!"), L3("Uy, lumalakas ang benta!", "Ooh, sales are picking up!", "Wah, penjualan naik!")];
+      else if (today === 0 && nToday === 0) pool = [L3("Wala pang benta ngayon, pero heto ang buong larawan:", "No sales yet today, but here's the full picture:", "Belum ada penjualan hari ini, tapi ini gambaran lengkapnya:"), L3("Maaga pa! Heto ang records mo:", "Still early! Here are your records:", "Masih pagi! Ini catatan Anda:")];
+      else if (down) pool = [L3("Medyo mahina ngayon kumpara sa karaniwan. Heto:", "A bit slower than usual today. Here:", "Hari ini agak lebih sepi dari biasanya. Ini dia:")];
+      else pool = [L3("Heto ang benta mo:", "Here are your sales:", "Ini penjualan Anda:"), L3("Silipin natin ang numero:", "Let's look at the numbers:", "Mari lihat angkanya:"), L3("Sige, tingnan natin:", "Sure, let's check:", "Oke, kita cek:"), L3("Heto ang nasa records:", "Here's what the records say:", "Ini yang ada di catatan:")];
+      const opts = pool.length > 1 ? pool.filter((x) => x !== ctx.lastLead) : pool, lead = pick(opts.length ? opts : pool); ctx.lastLead = lead; return lead;
+    }
     function lines(a) { return (a.lines || []).map((x) => (typeof x === "string" ? x : x?.text || "")).filter(Boolean); }
     function brain(q, force) { // KELSON's own brain, in the language the question was asked in
       const lq = q && toks(q).some((w) => TL_W.has(w) || EN_W.has(w)) ? detectLang(q) : ctx.lang || lang; let a = null; try { a = withLang(lq, () => answerQuestion(q, force)); } catch { a = null; } return a;
@@ -7618,7 +7643,8 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         const head = a.say || a.title || "", body = head && ls.length ? `${head.replace(/[.:!?]$/, "")}:\n• ${ls.slice(0, 3).join("\n• ")}` : [head, ...ls.slice(0, 3)].filter(Boolean).join(" ");
         const tail = () => ctx.more.length ? L3("\n(May iba pa — sabihin lang ang \"ano pa\".)", "\n(There's more — just say \"more\".)", `
 (Masih ada lagi — cukup bilang "lagi".)`) : "";
-        return [`${withLang(lq, () => pick(OPEN_OF()))} ${body}${withLang(lq, tail)}`.trim(), NEXT[ctx.intent] || START];
+        const lead0 = ["sales", "trend", "profit"].includes(ctx.intent) ? withLang(lq, () => salesLead(q)) : null;
+        return [`${lead0 || withLang(lq, () => pick(OPEN_OF()))} ${body}${withLang(lq, tail)}`.trim(), NEXT[ctx.intent] || START];
       }
       if (help.kind === "faq" && help.faq) ctx.src = "faq";
       if (help.kind === "faq" && help.faq) return [help.faq.a !== "__intro__" ? help.faq.a : L3(`Ako si ${name}, ang helper mo sa KELSON. ${z[5][0]} ako. Tanungin mo ako tungkol sa tindahan mo o kung paano gamitin ang app.`, `I'm ${name}, your KELSON helper. I'm ${z[5][1]}. Ask me about your store or how to use the app.`, `Saya ${name}, asisten KELSON Anda. Saya ${zCharID(z)}. Tanyakan tentang toko Anda atau cara memakai aplikasi.`), START];

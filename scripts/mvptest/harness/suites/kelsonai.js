@@ -22,22 +22,34 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   const Q = 'how many legs does a spider have';
   // 1) no bridge (browser edition): nothing new appears
   let [ctx, p] = await open(false); await chat(p); let r = await ask(p, Q);
-  T(!/MOCK-AI|KELSON AI on this phone/.test(r), 'browser: the chat answers as before, no KELSON AI', r);
+  T(!/MOCK-AI|Double-check before acting/.test(r), 'browser: the chat answers as before, no phone AI', r);
   await ctx.close();
   // 2) with KELSON AI installed: an unsure question goes to it, labelled; a question the brain knows doesn't
   [ctx, p] = await open(true); await chat(p);
   const r0 = await ask(p, 'sales today'); let asked = await p.evaluate(() => window.__aiAsked.length);
   T(asked === 0, 'KELSON AI is not asked when the brain knows the answer', r0);
   r = await ask(p, Q); asked = await p.evaluate(() => window.__aiAsked);
-  T(asked.length === 1 && /MOCK-AI/.test(r) && /KELSON AI on this phone/.test(r), 'unsure question → KELSON AI answers, labelled', r);
-  T(asked[0] && /never state sales, stock, credit/.test(asked[0].system) && !/₱|Rp ?\d/.test(asked[0].user), 'KELSON AI gets no store records, only how-to notes', asked[0]?.user);
+  T(asked.length === 1 && /MOCK-AI/.test(r) && /Double-check before acting/.test(r) && !/KELSON AI/.test(r), 'unsure question → phone AI answers, with a check-first note and no AI name', r);
+  T(asked[0] && /Never invent any other sale, stock, credit or money amount/.test(asked[0].system) && /STORE FACTS:\n/.test(asked[0].user), 'KELSON AI gets only the exact store facts the app computed, and may not invent others', asked[0]?.user);
+  T(asked[0] && !/customer/i.test((asked[0].user.split('NOTES:')[0] || '')), 'store facts carry no customer names', asked[0]?.user);
   T(asked[0] && /Reply only in English/.test(asked[0].system), 'KELSON AI is told the reply language', asked[0]?.system?.slice(0, 120));
-  // a chat photo offers "Read the writing" and shows the text, pointing to the Logbook for saving
+  // advice and feelings go to KELSON AI too, with KELSON's own answer as a note; numbers never do
+  r = await ask(p, 'how do I collect utang from customers?'); asked = await p.evaluate(() => window.__aiAsked);
+  T(asked.length === 2 && /MOCK-AI/.test(r) && /KELSON'S OWN ANSWER/.test(asked[1].user), 'advice question → KELSON AI, given the built-in answer', asked[1]?.user?.slice(-400));
+  r = await ask(p, 'hi im sad'); asked = await p.evaluate(() => window.__aiAsked);
+  T(asked.length === 3 && /sorry you're feeling|heavy/i.test(asked[2].user), '"hi im sad" → kind words handed to KELSON AI, not a plain greeting', asked[2]?.user?.slice(-300));
+  r = await ask(p, 'best sellers'); asked = await p.evaluate(() => window.__aiAsked.length);
+  T(asked === 3, 'store numbers stay with the built-in brain', r);
+  await p.evaluate(() => localStorage.setItem('kw-zai', 'off'));
+  r = await ask(p, 'how do I collect utang from customers?'); asked = await p.evaluate(() => window.__aiAsked.length);
+  T(asked === 3 && !/MOCK-AI/.test(r), 'Settings switch off → advice answered by the built-in brain', r);
+  await p.evaluate(() => localStorage.removeItem('kw-zai'));
+  // a chat photo offers "Read the writing" and shows the text (nothing is saved)
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC', 'base64');
   await p.setInputFiles('#zGal', { name: 'page.png', mimeType: 'image/png', buffer: png }); await p.waitForTimeout(1500);
   const chip = p.locator('#zChips .zchip', { hasText: 'Read the writing' }); T(await chip.count() === 1, 'chat photo → "Read the writing" chip');
   if (await chip.count()) { await chip.click(); await p.waitForTimeout(1200); r = (await p.locator('#zChat .zmsg.zfrom').last().innerText()).trim();
-    T(/555 tuna adobo/.test(r) && /Logbook/.test(r), 'the writing is shown as text, saving goes through the Logbook', r); }
+    T(/555 tuna adobo/.test(r) && !/Logbook/.test(r), 'the writing is shown as text, no logbook mention', r); }
   await ctx.close();
   // 3) Settings: the KELSON AI card (download offered when not installed)
   [ctx, p] = await open(true, 'none'); await p.goto('http://localhost:8765/phone-test.html#home-settings'); await p.waitForTimeout(2500);

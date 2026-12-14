@@ -40,7 +40,7 @@ Your guide is **Mobius System · Kiko**, in the **Go live** tab: tick each step 
 - [ ] **D2. Owner sets up the store** (Store owner). Store name and area, then the owner reads the Privacy Notice and ticks I agree. Do not tick it for them.
 - [ ] **D3. Owner creates their own account** (Store owner). Their own email and their own password. You never keep their password: it is also the key to their backup.
 - [ ] **D4. Owner chooses what to share** (Store owner). Settings → Privacy and my data. Explain levels 1 and 2; the choice is theirs. Basic (store name, area, counts) is always sent.
-- [ ] **D5. First week of use** (Store owner). Handwriting sample for the logbook, products by barcode scan (photos come by themselves), then daily selling.
+- [ ] **D5. First week of use** (Store owner). Products by barcode scan (photos come by themselves), then daily selling.
 - [ ] **D6. Check Super Admin every day** (You). All stores: last active, products, low stock. Problem reports: answer them. Look for a store that stopped syncing.
 
 ## E. Grow

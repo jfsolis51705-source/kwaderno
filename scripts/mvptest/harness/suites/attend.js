@@ -19,7 +19,7 @@ const { chromium } = require('playwright'); const SP = process.argv[2];
   await d.fill('#attPin', '1234');
   const [chooser] = await Promise.all([d.waitForEvent('filechooser'), d.getByRole('button', { name: /Continue/ }).click()]);
   check('selfie uses the front camera', (await chooser.element().getAttribute('capture')) === 'user');
-  await chooser.setFiles(SP + '/logbook-Kalam.png');
+  await chooser.setFiles(SP + '/fake-receipt.png');
   await d.waitForFunction(() => [...window.__store.entries()].some(([k, v]) => /^attendance\//.test(k) && v.photo), null, { timeout: 8000 }).catch(() => {}); await d.waitForTimeout(150);
   const rec = await d.evaluate(() => [...window.__store.entries()].filter(([k]) => /^attendance\//.test(k)).map(([, v]) => v).filter((v) => !v.noPhoto));
   check('clock-in saved with the selfie', rec.length === 1 && rec[0].type === 'in' && rec[0].photo?.url, JSON.stringify(rec));

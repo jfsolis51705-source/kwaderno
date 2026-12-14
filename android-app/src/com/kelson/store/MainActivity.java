@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.speech.tts.TextToSpeech;
@@ -40,7 +41,9 @@ public class MainActivity extends Activity {
     static final String START = "https://" + HOST + "/app/index.html";
     static final String SITE = "https://jfsolis51705-source.github.io/kwaderno/app/";
     WebView web;
-    Updater updater;
+    Updater updater; ApkUpdate apk;
+    static volatile boolean visible; volatile long lastCheck, awayAt; volatile String webReady; boolean installAfterAllow;
+    final android.os.Handler loop = new android.os.Handler(android.os.Looper.getMainLooper());
     ValueCallback<Uri[]> pending; Uri shot; PermissionRequest permReq;
     TextToSpeech tts; volatile boolean ttsReady;
     KelsonAI ai;
@@ -68,20 +71,23 @@ public class MainActivity extends Activity {
             } catch (Exception e) { ev("error", id); } }
         @JavascriptInterface public void stop() { if (tts != null) tts.stop(); }
         @JavascriptInterface public boolean speaking() { return tts != null && tts.isSpeaking(); }
+        /** "fil" / "id" / "en": does this phone have that voice ready to speak (downloaded, no internet needed)? */
+        @JavascriptInterface public boolean hasVoice(String lang) {
+            if (!ttsReady || lang == null) return false;
+            try { String want = lang.startsWith("fil") || lang.startsWith("tl") ? "fil" : lang.startsWith("id") || lang.startsWith("in") ? "id" : lang.substring(0, 2);
+                for (Voice v : tts.getVoices()) { String l = v.getLocale().getLanguage(); if (l.equals("tl")) l = "fil"; if (l.equals("in")) l = "id";
+                    if (l.equals(want) && !(v.getFeatures() != null && v.getFeatures().contains("notInstalled")) && !v.isNetworkConnectionRequired()) return true; }
+            } catch (Exception e) { }
+            return false; }
+        /** open the phone's voice download screen (Android's text-to-speech settings); the voice is free and works offline once downloaded */
+        @JavascriptInterface public boolean installVoice(String lang) {
+            final Intent[] tries = { new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA), new Intent("com.android.settings.TTS_SETTINGS") };
+            for (Intent i : tries) { try { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); voiceAsked = true; return true; } catch (Exception e) { } }
+            return false; }
     }
-    void ev(final String type, final String id) { if (web == null) return; final String js = "window.__kwTTSev&&window.__kwTTSev(" + JSONObject.quote(type) + "," + JSONObject.quote(id == null ? "" : id) + ")";
-        web.post(new Runnable() { public void run() { web.evaluateJavascript(js, null); } }); }
-
-    @Override protected void onCreate(Bundle b) {
-        super.onCreate(b);
-        updater = new Updater(getFilesDir(), SITE, new Updater.Apk() { public InputStream open(String p) throws Exception { return getAssets().open("www" + p); } });
-        updater.useNewest();
-        web = new WebView(this);
-        setContentView(web);
-        WebSettings s = web.getSettings();
-        s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setDatabaseEnabled(true);
-        s.setMediaPlaybackRequiresUserGesture(false); s.setAllowFileAccess(false); s.setAllowContentAccess(true);
-        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+    volatile boolean voiceAsked; // the owner went to get a voice: on return, restart the engine so the new voice shows up
+    void initTts() {
+        ttsReady = false; if (tts != null) { try { tts.shutdown(); } catch (Exception e) { } }
         tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() { public void onInit(int st) {
             ttsReady = st == TextToSpeech.SUCCESS; if (!ttsReady) return;
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
@@ -90,13 +96,45 @@ public class MainActivity extends Activity {
                 @Override public void onError(String id) { ev("error", id); }
                 @Override public void onStop(String id, boolean interrupted) { ev("error", id); } });
             ev("ready", ""); } });
+    }
+    /** The helper on the phone screen (over other apps): the page turns it on, asks for the permission, and sends it the list. */
+    class Bubble {
+        @JavascriptInterface public boolean canDraw() { return BubbleService.canDraw(MainActivity.this); }
+        @JavascriptInterface public boolean enabled() { return BubbleService.enabled(MainActivity.this); }
+        @JavascriptInterface public void setEnabled(boolean on) { BubbleService.prefs(MainActivity.this).edit().putBoolean("on", on).apply();
+            if (on) { askNotify(); BubbleService.start(MainActivity.this); BubbleService.setAppVisible(true); } else BubbleService.stop(MainActivity.this); }
+        @JavascriptInterface public void askPermission() { askNotify();
+            try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); }
+            catch (Exception e) { try { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (Exception x) { /* no settings app */ } } }
+        @JavascriptInterface public void update(String json, boolean fresh) { if (json != null && json.length() < 20000) BubbleService.update(MainActivity.this, json, fresh); }
+    }
+    void askNotify() { if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[] { "android.permission.POST_NOTIFICATIONS" }, 11); }
+    /** Only the app's own screens: #home, #products-checklist … */
+    static String route(Intent i) { String r = i == null ? null : i.getStringExtra("route"); return r != null && r.matches("[a-z0-9-]{1,40}") ? r : null; }
+
+    void ev(final String type, final String id) { if (web == null) return; final String js = "window.__kwTTSev&&window.__kwTTSev(" + JSONObject.quote(type) + "," + JSONObject.quote(id == null ? "" : id) + ")";
+        web.post(new Runnable() { public void run() { web.evaluateJavascript(js, null); } }); }
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        updater = new Updater(getFilesDir(), SITE, new Updater.Apk() { public InputStream open(String p) throws Exception { return getAssets().open("www" + p); } });
+        updater.useNewest(); apk = new ApkUpdate(this);
+        web = new WebView(this);
+        setContentView(web);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setDatabaseEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false); s.setAllowFileAccess(false); s.setAllowContentAccess(true);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        initTts();
         web.addJavascriptInterface(new Speech(), "KelsonTTS"); // the page only ever comes from this app's own files (see serve)
         ai = new KelsonAI(this, web); web.addJavascriptInterface(ai, "KelsonAI"); // on-phone reader and helper (optional download)
+        web.addJavascriptInterface(new Bubble(), "KelsonBubble"); // the helper on the phone screen
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return serve(r.getUrl()); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
-                if (HOST.equals(u.getHost())) { if ("/__update".equals(u.getPath())) { updater.useNewest(); v.loadUrl(START); return true; } return false; }
+                if (HOST.equals(u.getHost())) { if ("/__update".equals(u.getPath())) { applyWeb(); return true; }
+                    if ("/__apkinstall".equals(u.getPath())) { installApk(); return true; } return false; }
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException e) { /* no browser */ }
                 return true; // other sites open in the phone's browser
             }
@@ -116,7 +154,7 @@ public class MainActivity extends Activity {
                 Intent pick = p.createIntent(); pick.addCategory(Intent.CATEGORY_OPENABLE);
                 Intent chooser = Intent.createChooser(pick, "KELSON");
                 boolean wantsImage = false; for (String t : p.getAcceptTypes()) if (t == null || t.isEmpty() || t.startsWith("image")) wantsImage = true;
-                if (wantsImage && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { // full-size camera photo, e.g. a logbook page
+                if (wantsImage && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { // full-size camera photo, e.g. a receipt
                     File f = new File(PhotoProvider.dir(MainActivity.this), "shot-" + System.currentTimeMillis() + ".jpg");
                     shot = Uri.parse("content://com.kelson.store.photos/" + f.getName());
                     Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, shot)
@@ -128,17 +166,32 @@ public class MainActivity extends Activity {
             }
         });
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[] { Manifest.permission.CAMERA }, 8);
-        if (b != null) web.restoreState(b); else web.loadUrl(START);
-        new Thread(new Runnable() { public void run() { try { Thread.sleep(8000); checkUpdate(); } catch (Throwable e) { /* offline or no update: try next start */ } } }).start();
+        String r0 = route(getIntent());
+        if (b != null) web.restoreState(b); else web.loadUrl(START + (r0 != null ? "#" + r0 : ""));
+        loop.postDelayed(new Runnable() { public void run() { checkSoon(); loop.postDelayed(this, 3 * 3600 * 1000L); } }, 8000); // at start, then every 3 hours while open
     }
 
-    void checkUpdate() throws Exception {
-        if (updater.check() == null) return;
+    /** Looks for new app screens and a new APK, at most every 20 minutes (start, coming back to the app, every 3 hours). */
+    void checkSoon() { if (System.currentTimeMillis() - lastCheck < 20 * 60 * 1000L) return; lastCheck = System.currentTimeMillis();
+        new Thread(new Runnable() { public void run() {
+            try { String v = updater.check(); if (v != null) { webReady = v; if (visible) banner("kwUpd", "May bagong KELSON / New KELSON version ready", "Update", "/__update"); } } catch (Throwable e) { /* offline: next time */ }
+            try { if (apk.check()) { if (!visible && apk.selfInstalled()) apk.install(); else if (visible) apkBanner(); } } catch (Throwable e) { /* offline or not on Wi-Fi: next time */ }
+        } }).start(); }
+    /** switch to the new app screens, staying on the same screen */
+    void applyWeb() { updater.useNewest(); webReady = null; String u = web.getUrl(); int h = u == null ? -1 : u.indexOf('#');
+        String r = h < 0 ? "" : u.substring(h + 1); web.loadUrl(START + (r.matches("[A-Za-z0-9_-]{1,60}") ? "#" + r : "")); }
+    void apkBanner() { banner("kwApk", "Bagong KELSON app " + apk.name + " / New KELSON app " + apk.name, "Install", "/__apkinstall"); }
+    void installApk() {
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) { // one time: allow KELSON to install its own updates
+            installAfterAllow = true;
+            try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); return; } catch (Exception e) { installAfterAllow = false; } }
+        new Thread(new Runnable() { public void run() { try { apk.install(); } catch (Throwable e) { /* try again next time */ } } }).start(); }
+    void banner(final String id, final String text, final String btn, final String href) {
         runOnUiThread(new Runnable() { public void run() { web.evaluateJavascript(
-            "(function(){if(document.getElementById('kwUpd'))return;var d=document.createElement('div');d.id='kwUpd';"
+            "(function(){if(document.getElementById(" + JSONObject.quote(id) + "))return;var d=document.createElement('div');d.id=" + JSONObject.quote(id) + ";"
             + "d.style.cssText='position:fixed;left:12px;right:12px;bottom:84px;z-index:99999;background:#0e7c86;color:#fff;padding:12px 14px;border-radius:12px;font:15px system-ui;display:flex;gap:10px;align-items:center;box-shadow:0 4px 18px rgba(0,0,0,.35)';"
-            + "var t=document.createElement('span');t.style.flex='1';t.textContent='May bagong KELSON / New KELSON version ready';"
-            + "var b=document.createElement('button');b.textContent='Update';b.style.cssText='background:#fff;color:#0e7c86;border:0;border-radius:8px;padding:8px 12px;font-weight:700';b.onclick=function(){location.href='/__update';};"
+            + "var t=document.createElement('span');t.style.flex='1';t.textContent=" + JSONObject.quote(text) + ";"
+            + "var b=document.createElement('button');b.textContent=" + JSONObject.quote(btn) + ";b.style.cssText='background:#fff;color:#0e7c86;border:0;border-radius:8px;padding:8px 12px;font-weight:700';b.onclick=function(){d.remove();location.href=" + JSONObject.quote(href) + ";};"
             + "var x=document.createElement('button');x.textContent='Later';x.style.cssText='background:transparent;color:#fff;border:1px solid #fff;border-radius:8px;padding:8px 10px';x.onclick=function(){d.remove();};"
             + "d.append(t,b,x);document.body.appendChild(d);})()", null); } });
     }
@@ -159,7 +212,20 @@ public class MainActivity extends Activity {
         }
         pending.onReceiveValue(out); pending = null;
     }
-    @Override protected void onStop() { super.onStop(); if (tts != null) tts.stop(); } // no talking from the pocket
+    @Override protected void onStop() { super.onStop(); if (tts != null) tts.stop(); // no talking from the pocket
+        visible = false; awayAt = System.currentTimeMillis();
+        if (apk != null && apk.ready() && apk.selfInstalled()) new Thread(new Runnable() { public void run() { try { apk.install(); } catch (Throwable e) { /* next time */ } } }).start(); } // closed: the new APK installs by itself
+    @Override protected void onResume() { super.onResume(); if (voiceAsked) { voiceAsked = false; initTts(); } // a new voice may be there now BubbleService.setAppVisible(true); BubbleService.start(this);
+        visible = true; long away = awayAt > 0 ? System.currentTimeMillis() - awayAt : 0; awayAt = 0;
+        if (webReady != null && away > 3 * 60 * 1000L) applyWeb(); // back after a while: new screens are used straight away
+        Intent w = ApkUpdate.Result.waiting; if (w != null) { ApkUpdate.Result.waiting = null; try { startActivity(w); } catch (Exception e) { /* next time */ } }
+        if (installAfterAllow) { installAfterAllow = false; if (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls()) installApk(); }
+        else if (apk != null && apk.ready()) apkBanner();
+        if (loop != null && lastCheck > 0) checkSoon();
+        if (web != null) web.evaluateJavascript("window.__kwBubbleBack&&window.__kwBubbleBack()", null); }
+    @Override protected void onPause() { BubbleService.setAppVisible(false); super.onPause(); }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); final String r = route(i);
+        if (r != null && web != null) web.evaluateJavascript("location.hash=" + JSONObject.quote("#" + r), null); }
     @Override protected void onDestroy() { if (tts != null) tts.shutdown(); if (ai != null) ai.release(); super.onDestroy(); }
     @Override public void onTrimMemory(int level) { super.onTrimMemory(level); if (ai != null && (level >= TRIM_MEMORY_COMPLETE || level == TRIM_MEMORY_RUNNING_CRITICAL)) ai.release(); }
     @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }

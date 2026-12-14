@@ -86,6 +86,9 @@
       if (r.status === 401 && retry) { this.s.exp = 0; return this.rest(path, opt, false); }
       return r;
     },
+    /** Keep KELSON's free database awake: when the chat is used, at most once a day, one tiny public read (no sign-in, no store data, nothing written). */
+    ping() { if (navigator.onLine === false) return; const k = "kelson-hub-ping", t = ls.get(k, 0); if (Date.now() - t < 20 * 3600e3) return; ls.set(k, Date.now());
+      fetch(HUB.url + "/rest/v1/rpc/kw_ping", { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: "{}", cache: "no-store" }).catch(() => {}); },
     async whoami() { const r = await this.rest("rpc/kw_me", { method: "POST", body: "{}" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); },
     async signUp(email, password) {
       const r = await fetch(HUB.url + "/functions/v1/kw-signup", { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: JSON.stringify({ email, password }) });
@@ -199,8 +202,85 @@
   const assets = { upload: async (blob) => ({ id: "local-" + Date.now(), url: await new Promise((r, j) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.onerror = j; fr.readAsDataURL(blob); }), sizeBytes: blob.size, contentType: blob.type }),
     list: async () => ({ assets: [], usage: {} }), delete: async () => {} };
   const downloads = { save: async ({ filename, data }) => { const b = data instanceof Blob ? data : new Blob([data]); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = filename || "kelson.csv"; document.body.append(a); a.click(); a.remove(); } };
+  // KELSON AI online reading (opt-in, owner's own key): off until the owner saves a key in Settings. The key stays in this
+  // phone's app storage (never synced, never in the app's code). Each read sends only that request's text and photos.
+  const AIK = "online:key", AIM = "kelson-online-model", AIHOST = "https://generativelanguage.googleapis.com/v1beta/models/";
+  const aiModel = () => ls.get(AIM, "") || "gemini-2.5-flash";
+  const aiErr = (code, message) => Object.assign(new Error(message || code), { code, message: message || code });
+  const shrink = async (blob, max = 1600) => { // a phone photo is 3–12 MB: send a ~1600 px JPEG instead
+    try { const bm = await createImageBitmap(blob), k = Math.min(1, max / Math.max(bm.width, bm.height)), c = document.createElement("canvas");
+      c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext("2d").drawImage(bm, 0, 0, c.width, c.height); bm.close?.();
+      const out = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85)); if (out) blob = out; } catch { /* send as it is */ }
+    return { mime_type: blob.type || "image/jpeg", data: b64(new Uint8Array(await blob.arrayBuffer())) }; };
+  async function aiCall(input, opts = {}, json = false, keyOverride) {
+    const key = keyOverride || (await keyStore("get", AIK)); if (!key) throw aiErr("unavailable");
+    if (navigator.onLine === false) throw aiErr("unavailable", "offline");
+    const msgs = typeof input === "string" ? [{ role: "user", content: input }] : Array.isArray(input) ? input : [];
+    if (!msgs.length || msgs[msgs.length - 1].role !== "user") throw aiErr("invalid_input");
+    const contents = msgs.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: String(m.content ?? "") }] }));
+    for (const img of opts.images || []) contents[contents.length - 1].parts.push({ inline_data: await shrink(img) });
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), 90000); opts.signal?.addEventListener?.("abort", () => ac.abort());
+    let r; try { r = await fetch(AIHOST + encodeURIComponent(aiModel()) + ":generateContent", { method: "POST", signal: ac.signal,
+        headers: { "content-type": "application/json", "x-goog-api-key": key }, credentials: "omit", referrerPolicy: "no-referrer",
+        body: JSON.stringify({ contents, generationConfig: { temperature: 0, ...(json ? { responseMimeType: "application/json" } : {}) } }) }); }
+    catch { throw aiErr(ac.signal.aborted ? "timeout" : "unavailable", "network"); } finally { clearTimeout(t); }
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) { const m = String(body?.error?.message || r.status);
+      throw aiErr(r.status === 429 ? "rate_limited" : r.status === 400 && /key/i.test(m) ? "bad_key" : r.status === 401 || r.status === 403 ? "bad_key" : r.status === 404 ? "bad_model" : r.status === 400 && /image|inline/i.test(m) ? "image_rejected" : "error", m.slice(0, 200)); }
+    const cand = body?.candidates?.[0], text = (cand?.content?.parts || []).map((p) => p.text || "").join("");
+    if (!text && body?.promptFeedback?.blockReason) throw aiErr("refused", body.promptFeedback.blockReason);
+    try { opts.onText?.({ text, delta: text }); } catch { /* page */ }
+    return { text, truncated: cand?.finishReason === "MAX_TOKENS" };
+  }
+  const sample = Object.assign((input, opts) => aiCall(input, opts), {
+    json: async (prompt, opts = {}) => { const { text } = await aiCall(prompt, opts, true);
+      const t = text.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
+      try { return JSON.parse(t); } catch { throw aiErr("invalid_json"); } },
+    limits: async () => ({ images: true }) });
+  window.kwOnlineKey = { // for the Settings card only: the page can save, test or remove the key, never read it back
+    has: async () => !!(await keyStore("get", AIK)),
+    set: async (k) => { k = String(k || "").trim(); if (!/^[\w-]{20,200}$/.test(k)) throw aiErr("bad_key"); await aiCall("Reply with the word OK.", {}, false, k); await keyStore("put", AIK, k); return true; },
+    test: async () => (await aiCall("Reply with the word OK.")).text.trim().length > 0,
+    remove: async () => { await keyStore("del", AIK); return true; },
+    model: (m) => { if (m !== undefined) ls.set(AIM, /^[\w.-]{3,60}$/.test(String(m)) ? String(m) : null); return aiModel(); } };
+  // KELSON reading server (owner's decision): a signed-in phone without its own key sends a receipt or bill photo to the
+  // KELSON server (kw-read), which reads it with KELSON AI and sends only the text back. Photos only (no chat), ~1600 px,
+  // nothing kept on the server but a usage count. The one-time notice in the app comes first; Settings can turn it off.
+  const srv = { st: "unknown", at: 0, gemma: false };
+  async function srvFetch(body) {
+    const go = async () => fetch(HUB.url + "/functions/v1/kw-read", { method: "POST", credentials: "omit", referrerPolicy: "no-referrer",
+      headers: { apikey: HUB.key, authorization: "Bearer " + (await hub.token()), "content-type": "application/json" }, body: JSON.stringify(body) });
+    let r = await go(); if (r.status === 401 && hub.s) { hub.s.exp = 0; r = await go(); }
+    return { r, j: await r.json().catch(() => ({})) }; }
+  async function srvReady() { // asks the server once every 10 minutes whether reading is switched on (no photo, nothing counted)
+    if (!hub.s) return (srv.st = "signed_out"), false;
+    if (navigator.onLine === false) return (srv.st = "offline"), false;
+    if (Date.now() - srv.at < 600000 && srv.st !== "unknown") return srv.st === "ready";
+    try { const { r, j } = await srvFetch({}); srv.gemma = r.status === 400 && j.gemma === true; srv.st = r.status === 400 ? "ready" : r.status === 503 && j.error === "not_set" ? "not_set" : r.status === 503 && j.error === "off" ? "off" : r.status === 401 ? "signed_out" : "unknown"; }
+    catch { srv.st = "unknown"; }
+    srv.at = Date.now(); return srv.st === "ready"; }
+  async function srvCall(input, opts = {}, json = false) {
+    const msgs = typeof input === "string" ? [{ role: "user", content: input }] : Array.isArray(input) ? input : [];
+    if (!(opts.images || []).length) throw aiErr("unavailable", "photos only"); // the server only reads photos
+    if (navigator.onLine === false) throw aiErr("unavailable", "offline");
+    const prompt = msgs.filter((m) => m.role !== "assistant").map((m) => String(m.content ?? "")).join("\n\n");
+    const images = []; for (const img of opts.images.slice(0, 2)) { const x = await shrink(img); images.push({ mime: x.mime_type, data: x.data }); }
+    const kind = /^(text|receipt|bill)$/.test(String(opts.kind || "")) ? opts.kind : "";
+    let r, j; try { ({ r, j } = await srvFetch({ prompt, images, json, kind })); } catch (e) { throw aiErr(e?.code === "signed_out" ? "unavailable" : "unavailable", "network"); }
+    if (!r.ok) { if (j.error === "not_set" || j.error === "off") { srv.st = j.error; srv.at = Date.now(); }
+      throw aiErr(j.error === "waking" ? "waking" : r.status === 429 ? "rate_limited" : j.error === "refused" ? "refused" : r.status === 401 ? "unavailable" : "error", j.error || String(r.status)); }
+    const text = String(j.text || ""); try { opts.onText?.({ text, delta: text }); } catch { /* page */ }
+    return { text, truncated: !!j.truncated, by: j.by === "gemma" ? "gemma" : "claude" }; }
+  const srvSample = Object.assign((input, opts) => srvCall(input, opts), {
+    json: async (prompt, opts = {}) => { const { text } = await srvCall(prompt, opts, true);
+      const t = text.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim(); const a = t.search(/[[{]/), b = Math.max(t.lastIndexOf("}"), t.lastIndexOf("]"));
+      try { return JSON.parse(a >= 0 && b > a ? t.slice(a, b + 1) : t); } catch { throw aiErr("invalid_json"); } },
+    limits: async () => ({ images: true }) });
+  // gemma(): KELSON's own Gemma 4 server is on, so notes may be read there too (never by Claude); read(): notes only, Gemma 4 only
+  window.kwReadServer = { status: () => srv.st, gemma: () => srv.st === "ready" && srv.gemma, gemmaReady: async () => (await srvReady()) && srv.gemma, check: async () => { srv.at = 0; return srvReady(); },
+    read: async (prompt, image, kind) => { if (!(await srvReady()) || !srv.gemma) throw aiErr("unavailable"); return srvCall(prompt, { images: [image], kind }); } };
   const caps = { db: { doc, collection }, user, assets, downloads };
-  window.claude = { use: async (name) => caps[name] || null };
+  window.claude = { use: async (name) => (name === "sample" ? ((await keyStore("get", AIK)) ? sample : (await srvReady()) ? srvSample : null) : caps[name] || null) };
   window.__KELSON_OFFLINE_EDITION = true;
   window.__OCR_CDN = new URL("cdn", location.href).href; // the reader's language data is kept with this edition
   if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));

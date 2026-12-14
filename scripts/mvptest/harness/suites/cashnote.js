@@ -1,0 +1,22 @@
+// Cash in / Cash out: one-tap note choices (Panukli first), saved with the amount.
+const { chromium } = require('playwright');
+(async () => { let fails = 0; const errors = [];
+  const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
+  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 412, height: 860 } });
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'phone'); });
+  const d = await ctx.newPage(); d.on('pageerror', (e) => errors.push(e.message)); d.setDefaultTimeout(15000);
+  await d.goto('http://localhost:8765/phone-test.html#home-cash'); await d.getByRole('button', { name: '+ Cash in' }).click(); await d.waitForSelector('#cmPicks');
+  const chips = await d.locator('#cmPicks button').allInnerTexts();
+  check('Cash in note choices, Panukli first', chips[0] === 'Panukli (change)' && chips.length === 4, JSON.stringify(chips));
+  await d.fill('#cmAmt', '1000'); await d.locator('#cmPicks button').first().click();
+  check('tapping Panukli fills the note', (await d.inputValue('#cmNote')) === 'Panukli', await d.inputValue('#cmNote'));
+  await d.locator('#cmPicks button').nth(1).click();
+  check('Panimula also ticks "opening cash"', (await d.inputValue('#cmNote')) === 'Panimula' && await d.isChecked('#cmOpen'));
+  await d.locator('#cmPicks button').first().click();
+  check('back to Panukli unticks it', !(await d.isChecked('#cmOpen')));
+  await d.fill('#cmNote', 'Panukli — 20 x ₱50'); await d.getByRole('button', { name: 'Save cash in' }).click(); await d.waitForTimeout(500);
+  const saved = await d.evaluate(() => [...window.__store.values()].filter((e) => e.kind === 'cash_in' && e.amount === 100000).map((e) => [e.note, e.category]));
+  check('saved: ₱1,000 with the edited note', JSON.stringify(saved) === JSON.stringify([['Panukli — 20 x ₱50', 'cash_in']]), JSON.stringify(saved));
+  await d.getByRole('button', { name: '− Cash out' }).click(); await d.waitForSelector('#cmPicks');
+  check('Cash out has its own choices', /Owner took it/.test((await d.locator('#cmPicks').innerText())));
+  console.log(`\n${fails ? fails + ' FAILED' : 'ALL PASSED'} · errors: ${errors.length ? [...new Set(errors)].join('; ') : 'none'}`); await b.close(); })();

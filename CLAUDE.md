@@ -5,23 +5,26 @@
 ## What is where
 
 - `src/`, `drizzle/`, `backend/`: the Next.js merchant app with a Postgres backend (see README). Follow AGENTS.md.
-- `demo/kwaderno-mvp.html`: the **single-file KELSON app** (store app, chat, reports, scanner engines). It is the
-  master copy of the scanner engines:
-  - `<script id="kwLogbook">`: logbook reading engine;
-  - `<script id="kwPen">`: KELSON Pen.
-- **gh-pages branch** = the scanner site and the offline app:
-  - `index.html`, `app.js`: scanner screens and barcode;
-  - `logbook.js`, `pen.js`: copies of the two engines;
-  - `sw.js`: offline cache;
-  - `vendor/tesseract/`, `vendor/hw/`: reader files;
+- `demo/kwaderno-mvp.html`: the **single-file KELSON app** (store app, chat, reports, Scanner: Receipt Scan,
+  Bills Scan, Text Scan).
+- **gh-pages branch** = the barcode scanner site and the offline app:
+  - `index.html`, `app.js`: barcode scanner screens;
+  - `sw.js`: offline cache (bump `CACHE` on every site change);
   - `app/`: offline app build.
 - `scripts/offline-edition/`: builds `app/` (`build.py`), plus `shim.js` (phone bridges, e.g. native text-to-speech).
-- `android-app/`: the APK wrapper (`build.sh`, `MainActivity.java`, `KelsonAI.java`); `android-app/ai/`: KELSON AI,
+- `android-app/`: the APK wrapper (`build.sh`, `MainActivity.java`, `KelsonAI.java`, `BubbleService.java` = the helper
+  over other apps, fed by `window.KelsonBubble`: item names and counts only); `android-app/ai/`: KELSON AI,
   the optional on-phone model reader (llama.cpp + Gemma 4 E2B, see its README).
-- `scripts/scanner/`: scanner tools (`sync.py`, `make-sheets.py`, `sheettest.js`, `pagetest.js`, `aipagetest.js`).
+- **Phone updates by itself:** app screens via `Updater.java` (site `app/update.json`; checked at start, on return to the app
+  (max every 20 min) and every 3 h; used at once when the person comes back after 3+ min, else "Update"). The APK via
+  `ApkUpdate.java`: `publish_apk.py <apk> <gh-pages> <code> <name>` writes `apk/KELSON.apk` + `apk/latest.json`; the phone
+  downloads on Wi-Fi only, checks SHA-256 and package/version, and hands it to Android's installer (the first time the owner
+  allows "install unknown apps" and taps Install; once KELSON installed itself, Android 12+ updates it while it is closed).
+  Raise `VCODE` and publish the APK with every APK build.
 - `scripts/mvptest/harness/`: daily headless test suites for the app.
-- `.claude/skills/kelson-scanner/SKILL.md`: **read it before touching the scanner.** It has the full pipeline,
-  the thresholds and how to debug.
+- `admin-terminal/`: the Super Admin desktop terminal and its Gemma 4 desktop kit (start scripts);
+  `make-installers.py <out>` builds the installers for gh-pages `/admin/`: the Windows setup wizard
+  `KELSON-Super-Admin-Setup.exe` (NSIS, `installer.nsi`), a Windows .bat and a Mac/Linux .sh.
 
 ## Product rules (always)
 
@@ -36,38 +39,161 @@
 - Don't commit build artifacts to the main branch. The gh-pages branch *is* the build output, and only ships what
   the site needs.
 
-## Scanner rules (logbook and handwriting)
+## Logbook photo reader: removed for good (owner's decision, 2026-12-13)
 
-- **Offline and on-device only.** No online AI, OCR or vision API in the reading pipeline. Network use is limited to
-  one-time downloads of pinned reader files (Tesseract from the site; TrOCR library from the site and model from
-  huggingface.co at the pinned `HW_REV`; KELSON AI's Gemma files from huggingface.co at the pinned `REV` in
-  `KelsonAI.java`, SHA-256 checked). After that it must work in airplane mode.
-- **Keep the stages separate.** One concern per function; pass data forward and don't reach back:
-  1. image cleanup (`cleanPage`): pictures only, no OCR;
-  2. text reading (`reader`/`readGroups` Tesseract, `hwReader`/`hwLines` TrOCR, `aiRead`/`aiPlace` KELSON AI on the
-     Android app): candidate lines only;
-  3. KELSON Pen (`kwPen.*`): letter and digit shapes from the writer's own sample;
-  4. parsing and product matching (`parseLine`, `match`, `assignPage`, `gs1*`): picks products, never reads pixels;
-  5. review UI (`textStep` = "Check the words", `review` = "Check the lines"): the person decides.
-- A reader **adds candidate lines** (e.g. `hw2: true`). It never overwrites another reader's text or the
-  person's edits.
-- **Nothing is saved without the person's check.** Both review steps stay, and sample sheets are saved only after
-  a confirm.
-- The handwriting reader is opt-in (≈90 MB, button on the scanner camera screen), skipped for printed pages and in
-  the headless app engine.
-- **Edit the engines only in `demo/kwaderno-mvp.html`**, then run `python3 scripts/scanner/sync.py <gh-pages dir>`,
-  then bump `CACHE` in gh-pages `sw.js`. Never hand-edit `logbook.js`/`pen.js`: they would drift apart.
-- Change a confidence threshold only with a before/after test run, and report the numbers.
-- Speed matters on cheap phones: say how long a change makes a page read (e.g. TrOCR ≈27 s vs ≈12 s per page).
+- The old logbook / handwriting photo reader (the `kwLogbook` and `kwPen` engines, TrOCR, the "Logbook photo" screens,
+  `scripts/scanner/`, the `kelson-scanner` skill) was deleted from the app, the site and the tests. **Do not restore it
+  and do not reuse any of its code** (not from git history either). If a logbook scanner is ever built again, start it
+  from scratch with a new design.
+
+## Scanner rules (Receipt Scan, Bills Scan, Text Scan)
+
+- **Offline and on-device first.** Network use is limited to one-time downloads of pinned reader files (Tesseract in
+  the offline edition; KELSON AI's Gemma files from huggingface.co at the pinned `REV` in `KelsonAI.java`, SHA-256
+  checked). After that it must work in airplane mode.
+- **Exception, for now (owner's decision): KELSON AI scan study.** In the claude.ai app only, receipts are read online
+  by KELSON AI first (`readReceiptAI`), with the phone reader running beside it.
+  Rules: a one-time notice before the first online read; a Settings switch (`kw-scanai`) that stops every online read;
+  no photo kept; the study note (`store/scanstudy`, owner only) keeps both readings, the confirmed products, each
+  reader's score and KELSON AI's reading ideas, so the offline reader can learn to match it. The stock-in check stays.
+  The scanner site stays fully offline. The APK and the offline edition stay fully offline **unless the owner saves their
+  own online reading key** in Settings ("KELSON AI online reading", `onlineKeyCard`; owner's decision): then `shim.js`
+  offers `sample` through that key (key kept in the phone's IndexedDB `keys` store, never synced or in code; photos
+  shrunk to ~1600 px; no photo kept). Off by default; removing the key turns it off. The card warns that a free key's
+  uploads may be used by the service, so real stores need a paid key. Test: `scripts/offline-edition/onlinetest.js`.
+  **KELSON reading server (owner's decision):** a phone signed in to its KELSON account, with no own key, sends receipt,
+  bill and text photos to the `kw-read` function (`backend/supabase/functions/kw-read`), which reads them with KELSON AI
+  and returns only the text. Photos only (no chat), ~1600 px, at most 2; nothing kept but a usage log (account, time,
+  ok, ms, tokens: migration 0008, `kw_read_usage()` for the Super Admin); 40 reads per account and 1500 in total per day.
+  The API key is the project secret `ANTHROPIC_API_KEY`, set by the owner in the Supabase dashboard; without it the
+  phone stays offline. The same one-time notice and Settings switch apply. Test: `scripts/offline-edition/servertest.js`.
+  **Super Admin "Claude AI" switch (owner's decision):** one switch (`kw_settings.claude_on`, migration 0009), in the
+  Super Admin desktop terminal (`admin-terminal/`, served at gh-pages `/admin/`) and in the phone app (Settings →
+  Super Admin terminal, admins only). Off: `kw-read` and `kw-admin-ai` stop, phones read with their own on-phone KELSON
+  AI, and the terminal answers with Gemma 4 on the Super Admin's computer (desktop kit: llama.cpp b12826 + the same
+  pinned Gemma 4 E2B file, SHA-256 checked, listening on 127.0.0.1 only). The terminal and the switch are owner-only, so
+  they may name Claude and Gemma 4; store-facing text still says KELSON AI. Tests: `admin-terminal/terminaltest.js`, `admin-terminal/signintest.js` (Google, email link, reset).
+- **KELSON AI keeps learning (owner's decision, 2026-12-13):** no retraining and no web browsing on phones (the one exception is
+  the Super Admin terminal's research, below). With each read, KELSON AI on the
+  phone is handed (a) KELSON's learning pack, `data/learnpack/pack.json` (public facts only: billers, receipt shorthand,
+  reading tips), published by `scripts/learnpack/publish.py <gh-pages>` to `/learn/pack.json` and fetched at most once a day
+  with a plain GET that sends nothing about the store, checked as data only, kept on the phone (works offline); Settings
+  switch `kw-learn`; and (b) the store's own fixes (receipt pairs, saved bills), which never leave the phone. Raise `v` on
+  every pack change. Test: `learnpack.js`.
+- **Learning shared through the Super Admin (owner's decision, 2026-12-13):** a store's summary carries `learned` (receipt
+  shorthand → product name, power/water/internet biller names; never account numbers, amounts, customers or people), only
+  with "Help KELSON learn" (`share.learn`; the server drops it otherwise, migration 0010). The Super Admin checks it in
+  Admin → AI data → "KELSON AI learning" (Share / Don't share / Remove); shared items go to `network/learned`, which every
+  store's KELSON AI reads (kept offline). "Download for the site" exports them for `data/learnpack` (phones without an
+  account). Nothing reaches other stores without the Super Admin's approval. Test: `learnshare.js`.
+- **Handwriting study (owner's request, 2026-12-13):** `scripts/handwriting/` is new code (not the removed logbook reader). It
+  draws made-up store notes in 100 styles: 20 OFL handwriting fonts, downloaded at run time from github.com/google/fonts, × 5 mess
+  levels (`make_samples.py`). It reads them with the app's own Tesseract steps (`read_tesseract.js`) and, for comparison only, with
+  PP-OCR (`read_ppocr.py`, RapidOCR, Apache-2.0), scores them (`score.py`), and writes the results into the learning pack:
+  `hand` (note words, mix-ups, study numbers) and `tips.text` (`build_pack.py`, raises `v`). Text Scan's basic reader runs
+  `handFix`: look-alike letters in numbers, words one letter off a store word, store words run together. Names after
+  Aling/Pak/Mbak… are left alone, and every change is listed with Undo. The phone's KELSON AI gets `learnHints("text")`. The
+  Super Admin sees it in Admin → AI data → "KELSON AI learning" → Handwriting study. Samples stay outside the repo, and the
+  public pack names no AI vendor. Test: `handwrite.js`.
+- **Learning loop: phone test → Super Admin → Claude → next download (owner's decision, 2026-12-13):** a new learning pack is
+  tested inside the app before it is used (`learnTest`): old pack vs new on the store's own checked work (Text Scan notes the
+  person copied, `kw-handpairs`, kept on the phone only; receipt lines they matched; saved bills). If it reads them worse it is held
+  back (`kw-learn-test`). With "Help KELSON learn", the store's summary `learned` adds `hand` (handwriting word fixes whose kept
+  word is a known store word: letters only, never names or numbers) and `test` (counts only). The Super Admin checks them in
+  Admin → AI data → "KELSON AI learning" and "Next version (Claude)" (`admin/nextbuild` request, `admin/buildlog` result). A daily
+  Claude scheduled task merges approved items with `scripts/learnpack/next_version.py` (refuses account numbers, phones, links;
+  stops when most stores held the current pack back), runs the tests, and publishes the pack and the site only if they pass.
+  Installed apps update their web app from the site; a new APK shell needs a new APK. Test: `learnloop.js`.
+- **✅ Correct / ❌ Wrong / ✏️ Edit after every scan (owner's request, 2026-12-14):** Receipt Scan (under the read note), Bills Scan
+  (in the check dialog) and Text Scan (above the text) show `verdictBar`. Choices and fixes are kept on the phone only (`kw-scanfb`):
+  which reader (phone KELSON AI / online KELSON AI / basic reader), the verdict, which bill fields were fixed (never the account
+  number) and word fixes. KELSON AI is handed its own past mistakes with every read (`fbHints` in `learnHints`). With "Help KELSON
+  learn", only the counts go up (`learned.scan`); the Super Admin sees them in "Next version (Claude)" → Scanner checks, and the
+  daily Claude build reports them. Tests: `handwrite.js`, `learnloop.js`.
+- **❌ Wrong → "What is this letter?" (owner's request, 2026-12-14):** Wrong opens `askLetters`: the phone's basic reader finds the
+  letters it was least sure of (up to 5), shows each one cut from the photo with its word (made on the phone, never uploaded), and the
+  owner answers or taps "Can't tell". KELSON reads again with the answers: a receipt is checked against its total (within ₱1), a
+  bill or a text asks "Is it right now?". Answers are kept on the phone (`kw-glyphs`) and given to KELSON AI with every read; a letter
+  is *confirmed* only when the total matches or the owner says yes, and only confirmed single letters are shared (`learned.glyph`,
+  with "Help KELSON learn"). The Super Admin approves them ("Letter … is really …") into `network/learned.hand.confuse`, which every
+  phone's KELSON AI reads; the daily Claude build merges them into the pack (`next_version.py`). Test: `askletters.js`.
+- **Every letter, one at a time + handwriting memory (owner's request, 2026-12-14):** Wrong now walks through every letter
+  (`askLetters`: "Letter i of N", KELSON's guess prefilled, Back / "This word is right" / "All the rest is right") until the owner
+  confirms the text (a receipt still checks its total). Confirmed letter shapes (16×16 ink maps, not photos) are kept on the phone
+  (`kw-penmem`, `penAdd`/`penGuess`) and backed up only to the owner's own store data (`store/penmanship`); Text Scan's basic
+  reader uses them for letters it is unsure of (`penApply`; it keeps the reader's upper/lower case). Only letters with real ink are asked
+  (`inkMark`: paper grain and specks are skipped), each shown boxed in its line (`letterInLine`) with "Not a letter"; when too few
+  clear letters are found, it asks for a closer, brighter photo instead. Shapes never go to the Super
+  Admin or other stores: the summary carries counts only (`learned.pen`), and confirmed single-letter mix-ups go the usual
+  `learned.glyph` way. Test: `askletters.js`.
+- **Notes and notebooks are read by Gemma 4 only, never by Claude (owner's decisions, 2026-12-14):** Text Scan never uses Claude
+  (no own key or claude.ai reading for text). Order: KELSON AI on the phone (Gemma 4); else, for a signed-in phone, after the
+  one-time notice and with `kw-scanai` on, KELSON's own Gemma 4 reading server (`kwReadServer.read`, `kind:"text"`); else the
+  phone's basic reader (with the handwriting fixes and memory). Receipts and bills keep their online options.
+- **KELSON's Gemma 4 reading server (owner's decision, 2026-12-14):** a **private** Hugging Face Space (free CPU) built from the
+  one file `backend/gemma-space/Dockerfile` (llama.cpp at a pinned commit + the same pinned Gemma 4 E2B files, SHA-256 checked;
+  no photos or text kept). `kw-read` calls it first when the Supabase secrets `GEMMA_URL` (`https://<name>.hf.space` only) and
+  `HF_TOKEN` (a read token, set by the owner in the dashboard, never in code or chat) are set; Claude is only a backup for
+  receipts and bills. The probe answers `{gemma, claude}`; a sleeping Space answers "waking". Test: `backend/gemma-space/kwreadtest.ts`.
+- **Chat "Babalikan kita" (owner's decision, 2026-12-14):** when the chat helper isn't sure, a signed-in phone (after a one-time yes;
+  Settings switch `kw-zask`) sends only the question (names, numbers, links taken out; no store data) into the owner's `reports/<uid>` doc
+  as `kind:"ask"` and says it will get back to them. The Super Admin terminal answers open questions with Gemma 4 on the Super Admin's
+  computer only (thinking off, short answers, checked every 15 s; **never Claude**, even with the Claude AI switch on; owner's decision 2026-12-15). **Internet research (owner's decision 2026-12-15):** for business, finance, sales and marketing questions only (`TOPIC_RE`, else Gemma's
+  yes/no), the terminal makes one short search query from the question (names, numbers, links taken out; nothing about the store) and
+  reads Wikipedia (free, no key; en + tl/id) as research notes; Gemma 4 answers in its own warm, natural words (`by: "Gemma 4 + research"`,
+  sources kept in the item for the Super Admin, not shown in the store's chat). Gemma isn't retrained; "more human" comes from the
+  prompt and the notes. Phones never browse. Other questions are answered without the internet and the phone shows the answer in the helper's own voice (no AI name in the chat), keeping it
+  (`kw-zlearned`) to answer the same question offline. Permit questions get the built-in steps plus extras by business type
+  (`bizPermitExtra`: barber/salon, eatery, store). The desktop start scripts pick the strongest Gemma 4 the computer's memory allows
+  (26B-A4B / E4B / E2B, pinned and SHA-256 checked). Tests: `zask.js`, `admin-terminal/asktest.js`.
+- **Chat talks like a person (owner's request, 2026-12-15):** the chat never names KELSON AI ("Still thinking…", "💡 More detailed
+  answer", "I don't know that one yet. Want me to find out…?"). Reactions are answered, not treated as questions (`zReact`): curses
+  **Bad expressions and insults** ("Potek", "putang ina", "shit", "anjir", "bobo mo"; `BAD_RE`/`zIsBad`) get **no reply** (only the
+  quick topics), are never sent, are taken out of any question sent, and the terminal closes any that arrive (`status:"closed"`). Mild sighs
+  ("hay naku", "aduh" → "What happened?"), laughs, "ok/sige/siap", "never mind" and a lone "?" get a short reply in the same language
+  and are never sent anywhere. "Where is the answer?" (`zWaitStatus`) names the question still being
+  found out (`kw-zask-wait`), how long ago, and checks again; an answer that reaches a closed chat stays unread (`zUnsee`).
+  Tests: `zreact.js`, `zask.js`.
+- **Live talk (owner's request, 2026-12-15):** the chat's 🎙 Live talk button opens a hands-free talk screen. KELSON AI on the phone
+  (Gemma 4 E2B: the same pinned mmproj hears as well as sees) writes down the owner's spoken question: the page records one question at a
+  time (starts on voice, stops after ~0.9 s of quiet, ≤12 s, 16 kHz WAV padded with 0.6 s of quiet) and hands it to `kwAI.ask({audio})`
+  (`KelsonAI.hears()`, APK 37+; the recording is a temp file deleted right after the read, never saved or sent). KELSON's own brain then
+  answers like a typed question (unsure questions keep the usual Gemma 4 / "Babalikan kita" path; a spoken yes/no answers "find out?"),
+  and the helper says it out loud; talking while it speaks cuts in; 30 s with no voice turns the mic off. Without KELSON AI it uses the
+  browser's voice typing where there is one, else says it needs KELSON AI. No AI name on the screen. Test: `livetalk.js` (fake mic; with
+  `LT_AUDIO` + `LT_GEMMA` the real Gemma 4 hears a real recording).
+- **The helper's own voices (owner's request, 2026-12-15):** Gemma 4 hears but can't talk, so the helper speaks with the phone's own
+  free voice engine: each answer in its own language (English in an English voice, Tagalog in the Filipino voice, Bahasa in the
+  Indonesian voice; offline once downloaded). A Tagalog/Indonesian chat on a phone without that voice speaks English and shows the
+  voices card (`voicePanel`: ✅ ready / ⬇️ Get it (free), ▶ Test; ✕ hides it for a week, `kw-zvget-hide`; also + menu → Voices and Live
+  talk). Get opens Android's voice download (`KelsonTTS.installVoice`, APK 38+); coming back re-reads the voices and the helper says it
+  has its voice now. Browsers get the steps instead. Test: `nativevoice.js`.
+- **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
+  asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
+  branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.
+- **Free database stays awake (owner's decision, 2026-12-14):** the Supabase project stays on the free plan. Signed-in phones'
+  sync keeps it active; using the chat in the phone app also sends one tiny public read at most once a day (`__kwHub.ping` → `rpc/kw_ping`,
+  migration 0011: reads no table, returns true; no sign-in, no store data); the Super Admin terminal calls it when it opens and every 6 h; and `.github/workflows/keepalive.yml` calls it every
+  3 days (GitHub stops timed jobs after 60 days with no repo changes; re-enable in Actions).
+- **POS, menus and the kitchen screen (owner's requests, 2026-12-14):** Sell is now **POS** (universal). Upright phones: a category
+  rail that slides up/down (▲▼), a dock that hides (handle or swipe) into full screen (top bar and bottom menu hidden) while Scan and a
+  USB/Bluetooth barcode scanner keep working; sideways: ⛶ Full screen / ⤡ Menu. Cancel, order summary with "Anything else?".
+  Food stores (Settings or + Branch business type: 🍔 burger/fast food, 🍽️ restaurant/canteen, ☕ coffee shop) get their own look
+  (orange / coffee brown), Dine-in/Takeout (`sale.orderType`), "Add menu", menu items made to order (`product.menu`, no stock count),
+  and an optional generic sample menu (`SAMPLE_MENU`, no brand names). Each food sale goes to `kitchen/<saleId>` (shared path, item
+  names and counts only: no money, no customer) and shows live on the 👨‍🍳 Kitchen screen of the store's other devices (phone, tablet
+  or computer signed in to the same store; the phone app syncs every 4 s while it is open): New → Start → Done → Served.
+  Customer self-order kiosk: **Next**. Tests: `posrail.js`, `menubranch.js`, `kitchen.js`.
+- **Nothing is saved without the person's check.** Receipt lines go to stock-in to check, a bill goes to the bill form,
+  Text Scan only shows text to copy.
+- Change a matching threshold only with a before/after test run, and report the numbers.
+- Speed matters on cheap phones: say how long a change makes a photo read.
 
 ## Testing
 
-- Scanner (after `sync.py`; set `PW_CHROMIUM` if the repo's Playwright can't find its browser):
-  - `python3 scripts/scanner/make-sheets.py /tmp/sheets`
-  - `node scripts/scanner/sheettest.js <site> /tmp/sheets/syn_pairs.jpg=52 /tmp/sheets/syn_lower.jpg=26`
-  - `HW_MODELS=<local model dir> node scripts/scanner/pagetest.js <site> on|off <photo>`: compare `on` and `off`.
-  - `KR_TEST=… KR_MODEL=… KR_MMPROJ=… node scripts/scanner/aipagetest.js <site> <photo>`: the KELSON AI path.
-- App: `scripts/mvptest/harness/run.sh` (one line per suite: pass, fail, error or timeout). Next.js:
+- App: `scripts/mvptest/harness/run.sh` (one line per suite: pass, fail, error or timeout). Scanner suites:
+  `scanhub.js`, `rcptnew.js`, `billscan.js` (company, account no., amount, due date), `handwrite.js` (handwriting fixer + study card), `learnloop.js` (pack test on the phone, Super Admin, Claude hand-off), `scanai.js`. Set `READERS=<gh-pages app/>`
+  so the reader suites read offline. Next.js:
   `npm test`, `npm run lint`, `npm run typecheck`.
 - Real photos used for testing stay in a private folder outside the repo.
 - Report results as they are: say which tests ran, what failed, and what wasn't run.

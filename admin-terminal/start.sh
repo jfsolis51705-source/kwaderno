@@ -1,0 +1,67 @@
+#!/bin/sh
+# KELSON Super Admin terminal with Gemma 4 on this computer (Mac or Linux).
+# First run downloads, once: llama.cpp (MIT, release b12826) and the strongest Gemma 4 (Apache-2.0) this computer's memory
+# can run: 26B-A4B (14.6 GB, 24 GB+ memory), E4B (4.6 GB, 10 GB+) or E2B (2.8 GB). KELSON_MODEL=26b|e4b|e2b chooses it.
+# Each file is checked with SHA-256 at a pinned revision. Then it starts Gemma 4 on this computer only (127.0.0.1:8080) and opens the terminal in your browser.
+# Nothing you ask Gemma 4 leaves this computer. Stop it with Ctrl+C.
+set -eu
+TAG=b12826
+if [ -r /proc/meminfo ]; then MEMGB=$(awk '/MemTotal/ { print int($2 / 1048576) }' /proc/meminfo); else MEMGB=$(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1073741824 )); fi
+PICKM=${KELSON_MODEL:-}
+if [ -z "$PICKM" ]; then if [ "$MEMGB" -ge 24 ]; then PICKM=26b; elif [ "$MEMGB" -ge 10 ]; then PICKM=e4b; else PICKM=e2b; fi; fi
+case "$PICKM" in
+  26b) REPO=gemma-4-26B-A4B-it-GGUF; REV=1ca99aae748b4b01f609fa51eb23682ee5f00b85; MODEL=gemma-4-26B-A4B-it-Q4_0.gguf
+       MODEL_SHA=d208665ab1cd3a69f7a9a4bc59430e8448c8093d9b06334f566ac59d6d504a03; MODEL_SIZE=14618145824; MNAME="Gemma 4 26B-A4B (14.6 GB)" ;;
+  e4b) REPO=gemma-4-E4B-it-GGUF; REV=8903cb408c7df39cde2ed15fac397e6d7be92951; MODEL=gemma-4-E4B-it-Q4_0.gguf
+       MODEL_SHA=a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2; MODEL_SIZE=4590807392; MNAME="Gemma 4 E4B (4.6 GB)" ;;
+  *)   REPO=gemma-4-E2B-it-GGUF; REV=2a8538c2e2d4687953a86c422c7c623cfd022880; MODEL=gemma-4-E2B-it-Q4_0.gguf
+       MODEL_SHA=8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52; MODEL_SIZE=2841481184; MNAME="Gemma 4 E2B (2.8 GB)" ;;
+esac
+echo "This computer has about ${MEMGB} GB of memory: using $MNAME."
+HERE=$(cd "$(dirname "$0")" && pwd)
+DIR=${KELSON_HOME:-"$HOME/.kelson-terminal"}
+mkdir -p "$DIR"
+sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+case "$(uname -s)-$(uname -m)" in
+  Darwin-arm64) SUF=bin-macos-arm64.tar.gz ;;
+  Darwin-x86_64) SUF=bin-macos-x64.tar.gz ;;
+  Linux-x86_64) SUF=bin-ubuntu-x64.tar.gz ;;
+  Linux-aarch64|Linux-arm64) SUF=bin-ubuntu-arm64.tar.gz ;;
+  *) echo "This computer type isn't supported yet: $(uname -s) $(uname -m)"; exit 1 ;;
+esac
+
+# 1) llama.cpp, checked against the SHA-256 that GitHub publishes for the release file
+LL="$DIR/llama-$TAG"
+if [ ! -f "$LL/.ok" ]; then
+  echo "Downloading llama.cpp $TAG…"
+  META=$(curl -fsSL "https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/$TAG")
+  PICK=$(printf '%s\n' "$META" | awk -v suf="$SUF" '
+    /"name":/ { name=$0 } /"digest":/ { dg=$0 }
+    /"browser_download_url":/ { if (index(name, suf "\"")) { print dg; print $0; exit } }')
+  WANT=$(printf '%s\n' "$PICK" | sed -n 's/.*"sha256:\([0-9a-f]\{64\}\)".*/\1/p' | head -1)
+  URL=$(printf '%s\n' "$PICK" | sed -n 's/.*"browser_download_url": *"\([^"]*\)".*/\1/p' | head -1)
+  [ -n "$WANT" ] && [ -n "$URL" ] || { echo "Couldn't find the llama.cpp file and its checksum for this computer."; exit 1; }
+  curl -fL --retry 3 -o "$DIR/llama.tar.gz" "$URL"
+  [ "$(sha "$DIR/llama.tar.gz")" = "$WANT" ] || { rm -f "$DIR/llama.tar.gz"; echo "llama.cpp file check failed. Please try again."; exit 1; }
+  rm -rf "$LL" && mkdir -p "$LL" && tar -xzf "$DIR/llama.tar.gz" -C "$LL" && rm -f "$DIR/llama.tar.gz" && touch "$LL/.ok"
+fi
+SERVER=$(find "$LL" -type f -name llama-server | head -1)
+[ -n "$SERVER" ] || { echo "llama-server not found in the download."; exit 1; }
+chmod +x "$SERVER"
+
+# 2) Gemma 4, checked against KELSON's pinned SHA-256 and size
+if [ ! -f "$DIR/$MODEL" ]; then
+  echo "Downloading $MNAME, once; it can resume if the connection drops…"
+  curl -fL --retry 5 -C - -o "$DIR/$MODEL.part" "https://huggingface.co/ggml-org/$REPO/resolve/$REV/$MODEL"
+  SZ=$(wc -c < "$DIR/$MODEL.part" | tr -d ' ')
+  if [ "$SZ" != "$MODEL_SIZE" ] || [ "$(sha "$DIR/$MODEL.part")" != "$MODEL_SHA" ]; then rm -f "$DIR/$MODEL.part"; echo "Gemma 4 file check failed. Please run again."; exit 1; fi
+  mv "$DIR/$MODEL.part" "$DIR/$MODEL"
+fi
+
+# 3) start Gemma 4 on this computer only, serving the terminal page from this folder
+URL0=http://127.0.0.1:8080/
+( sleep 6; if command -v open >/dev/null 2>&1; then open "$URL0"; elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$URL0"; fi ) >/dev/null 2>&1 &
+echo "Gemma 4 is starting. The terminal opens at $URL0  (Ctrl+C stops it)"
+LIBDIR=$(dirname "$SERVER")
+export LD_LIBRARY_PATH="$LIBDIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" DYLD_LIBRARY_PATH="$LIBDIR"
+exec "$SERVER" -m "$DIR/$MODEL" --host 127.0.0.1 --port 8080 --path "$HERE" -c 8192 --jinja

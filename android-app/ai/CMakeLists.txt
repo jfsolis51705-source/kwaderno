@@ -20,7 +20,7 @@ if(ANDROID)
   target_link_libraries(kelsonai PRIVATE mtmd llama ggml log android)
   target_link_options(kelsonai PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384)
 else()
-  # the same reader core on a computer, for tests (scripts/scanner/aipagetest.js)
+  # the same reader core on a computer, for tests
   add_executable(kr_test kelson_reader.cpp test_main.cpp)
   target_include_directories(kr_test PRIVATE ${LLAMA_DIR}/include ${LLAMA_DIR}/ggml/include ${LLAMA_DIR}/tools/mtmd)
   target_link_libraries(kr_test PRIVATE mtmd llama ggml)

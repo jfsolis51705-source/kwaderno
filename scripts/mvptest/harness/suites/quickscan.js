@@ -21,5 +21,6 @@ const { chromium } = require('playwright');
   check('the scanned can lands in the sale', (await d.evaluate(() => window.__toasts)).some((t) => t === `+1 ${name} · 1 in the sale`), JSON.stringify(await d.evaluate(() => window.__toasts)));
   if (pop) await pop.close();
   await d.goto('http://localhost:8765/lock-test.html#home'); await d.waitForSelector('.home');
-  check('Kwaderno logbook still on Home ("Logbook photo")', (await d.getByText('Logbook photo').count()) >= 1);
+  await d.goto('http://localhost:8765/lock-test.html#sell'); await d.waitForTimeout(1200);
+  check('no logbook photo button in Sell (removed)', (await d.locator('#sellLogbook').count()) === 0);
   console.log(`\n${fails ? fails + ' FAILED' : 'ALL PASSED'} · errors: ${errors.length ? [...new Set(errors)].join('; ') : 'none'}`); await b.close(); })();

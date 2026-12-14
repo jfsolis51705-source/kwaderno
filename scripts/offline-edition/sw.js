@@ -7,6 +7,7 @@ self.addEventListener("fetch", (e) => {
   const req = e.request; if (req.method !== "GET") return;
   const url = new URL(req.url), same = url.origin === location.origin, fonts = /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname);
   if (!same && !fonts) return;
+  if (/\/learn\//.test(url.pathname)) return; // KELSON's learning pack: always the newest from the site (the app keeps its own copy)
   // the phone's copy first (fast, offline), then refresh it in the background when online
   e.respondWith(caches.open(CACHE).then((c) => c.match(req, { ignoreSearch: req.mode === "navigate" }).then((hit) => {
     const net = fetch(req).then((r) => { if (r && (r.ok || r.type === "opaque")) c.put(req, r.clone()); return r; }).catch(() => hit || (req.mode === "navigate" ? c.match("index.html") : undefined));

@@ -22,14 +22,14 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   const Q = 'how many legs does a spider have';
   // 1) no bridge (browser edition): nothing new appears
   let [ctx, p] = await open(false); await chat(p); let r = await ask(p, Q);
-  T(!/MOCK-AI|KELSON AI on this phone/.test(r), 'browser: the chat answers as before, no KELSON AI', r);
+  T(!/MOCK-AI|Double-check before acting/.test(r), 'browser: the chat answers as before, no phone AI', r);
   await ctx.close();
   // 2) with KELSON AI installed: an unsure question goes to it, labelled; a question the brain knows doesn't
   [ctx, p] = await open(true); await chat(p);
   const r0 = await ask(p, 'sales today'); let asked = await p.evaluate(() => window.__aiAsked.length);
   T(asked === 0, 'KELSON AI is not asked when the brain knows the answer', r0);
   r = await ask(p, Q); asked = await p.evaluate(() => window.__aiAsked);
-  T(asked.length === 1 && /MOCK-AI/.test(r) && /KELSON AI on this phone/.test(r), 'unsure question → KELSON AI answers, labelled', r);
+  T(asked.length === 1 && /MOCK-AI/.test(r) && /Double-check before acting/.test(r) && !/KELSON AI/.test(r), 'unsure question → phone AI answers, with a check-first note and no AI name', r);
   T(asked[0] && /Never invent any other sale, stock, credit or money amount/.test(asked[0].system) && /STORE FACTS:\n/.test(asked[0].user), 'KELSON AI gets only the exact store facts the app computed, and may not invent others', asked[0]?.user);
   T(asked[0] && !/customer/i.test((asked[0].user.split('NOTES:')[0] || '')), 'store facts carry no customer names', asked[0]?.user);
   T(asked[0] && /Reply only in English/.test(asked[0].system), 'KELSON AI is told the reply language', asked[0]?.system?.slice(0, 120));

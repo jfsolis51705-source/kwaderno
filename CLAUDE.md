@@ -162,6 +162,12 @@
   and the helper says it out loud; talking while it speaks cuts in; 30 s with no voice turns the mic off. Without KELSON AI it uses the
   browser's voice typing where there is one, else says it needs KELSON AI. No AI name on the screen. Test: `livetalk.js` (fake mic; with
   `LT_AUDIO` + `LT_GEMMA` the real Gemma 4 hears a real recording).
+- **The helper's own voices (owner's request, 2026-12-15):** Gemma 4 hears but can't talk, so the helper speaks with the phone's own
+  free voice engine: each answer in its own language (English in an English voice, Tagalog in the Filipino voice, Bahasa in the
+  Indonesian voice; offline once downloaded). A Tagalog/Indonesian chat on a phone without that voice speaks English and shows the
+  voices card (`voicePanel`: ✅ ready / ⬇️ Get it (free), ▶ Test; ✕ hides it for a week, `kw-zvget-hide`; also + menu → Voices and Live
+  talk). Get opens Android's voice download (`KelsonTTS.installVoice`, APK 38+); coming back re-reads the voices and the helper says it
+  has its voice now. Browsers get the steps instead. Test: `nativevoice.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

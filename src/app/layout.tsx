@@ -18,6 +18,7 @@ export const metadata: Metadata = {
   // proprietary: no search indexing, no caching copies, no AI training (see LICENSE)
   robots: { index: false, follow: false, nocache: true, noimageindex: true, googleBot: { index: false, follow: false, noimageindex: true } },
   other: { "ai-content": "noai, noimageai", copyright: "All rights reserved. See LICENSE." },
+  icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/icon-192.png", sizes: "192x192", type: "image/png" }], apple: "/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {

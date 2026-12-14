@@ -15,6 +15,12 @@
 - `android-app/`: the APK wrapper (`build.sh`, `MainActivity.java`, `KelsonAI.java`, `BubbleService.java` = the helper
   over other apps, fed by `window.KelsonBubble`: item names and counts only); `android-app/ai/`: KELSON AI,
   the optional on-phone model reader (llama.cpp + Gemma 4 E2B, see its README).
+- **Phone updates by itself:** app screens via `Updater.java` (site `app/update.json`; checked at start, on return to the app
+  (max every 20 min) and every 3 h; used at once when the person comes back after 3+ min, else "Update"). The APK via
+  `ApkUpdate.java`: `publish_apk.py <apk> <gh-pages> <code> <name>` writes `apk/KELSON.apk` + `apk/latest.json`; the phone
+  downloads on Wi-Fi only, checks SHA-256 and package/version, and hands it to Android's installer (the first time the owner
+  allows "install unknown apps" and taps Install; once KELSON installed itself, Android 12+ updates it while it is closed).
+  Raise `VCODE` and publish the APK with every APK build.
 - `scripts/mvptest/harness/`: daily headless test suites for the app.
 - `admin-terminal/`: the Super Admin desktop terminal and its Gemma 4 desktop kit (start scripts);
   `make-installers.py <out>` builds the installers for gh-pages `/admin/`: the Windows setup wizard

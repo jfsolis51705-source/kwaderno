@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.speech.tts.TextToSpeech;
@@ -40,7 +41,9 @@ public class MainActivity extends Activity {
     static final String START = "https://" + HOST + "/app/index.html";
     static final String SITE = "https://jfsolis51705-source.github.io/kwaderno/app/";
     WebView web;
-    Updater updater;
+    Updater updater; ApkUpdate apk;
+    static volatile boolean visible; volatile long lastCheck, awayAt; volatile String webReady; boolean installAfterAllow;
+    final android.os.Handler loop = new android.os.Handler(android.os.Looper.getMainLooper());
     ValueCallback<Uri[]> pending; Uri shot; PermissionRequest permReq;
     TextToSpeech tts; volatile boolean ttsReady;
     KelsonAI ai;
@@ -90,7 +93,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         updater = new Updater(getFilesDir(), SITE, new Updater.Apk() { public InputStream open(String p) throws Exception { return getAssets().open("www" + p); } });
-        updater.useNewest();
+        updater.useNewest(); apk = new ApkUpdate(this);
         web = new WebView(this);
         setContentView(web);
         WebSettings s = web.getSettings();
@@ -112,7 +115,8 @@ public class MainActivity extends Activity {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return serve(r.getUrl()); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
-                if (HOST.equals(u.getHost())) { if ("/__update".equals(u.getPath())) { updater.useNewest(); v.loadUrl(START); return true; } return false; }
+                if (HOST.equals(u.getHost())) { if ("/__update".equals(u.getPath())) { applyWeb(); return true; }
+                    if ("/__apkinstall".equals(u.getPath())) { installApk(); return true; } return false; }
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException e) { /* no browser */ }
                 return true; // other sites open in the phone's browser
             }
@@ -146,16 +150,30 @@ public class MainActivity extends Activity {
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[] { Manifest.permission.CAMERA }, 8);
         String r0 = route(getIntent());
         if (b != null) web.restoreState(b); else web.loadUrl(START + (r0 != null ? "#" + r0 : ""));
-        new Thread(new Runnable() { public void run() { try { Thread.sleep(8000); checkUpdate(); } catch (Throwable e) { /* offline or no update: try next start */ } } }).start();
+        loop.postDelayed(new Runnable() { public void run() { checkSoon(); loop.postDelayed(this, 3 * 3600 * 1000L); } }, 8000); // at start, then every 3 hours while open
     }
 
-    void checkUpdate() throws Exception {
-        if (updater.check() == null) return;
+    /** Looks for new app screens and a new APK, at most every 20 minutes (start, coming back to the app, every 3 hours). */
+    void checkSoon() { if (System.currentTimeMillis() - lastCheck < 20 * 60 * 1000L) return; lastCheck = System.currentTimeMillis();
+        new Thread(new Runnable() { public void run() {
+            try { String v = updater.check(); if (v != null) { webReady = v; if (visible) banner("kwUpd", "May bagong KELSON / New KELSON version ready", "Update", "/__update"); } } catch (Throwable e) { /* offline: next time */ }
+            try { if (apk.check()) { if (!visible && apk.selfInstalled()) apk.install(); else if (visible) apkBanner(); } } catch (Throwable e) { /* offline or not on Wi-Fi: next time */ }
+        } }).start(); }
+    /** switch to the new app screens, staying on the same screen */
+    void applyWeb() { updater.useNewest(); webReady = null; String u = web.getUrl(); int h = u == null ? -1 : u.indexOf('#');
+        String r = h < 0 ? "" : u.substring(h + 1); web.loadUrl(START + (r.matches("[A-Za-z0-9_-]{1,60}") ? "#" + r : "")); }
+    void apkBanner() { banner("kwApk", "Bagong KELSON app " + apk.name + " / New KELSON app " + apk.name, "Install", "/__apkinstall"); }
+    void installApk() {
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) { // one time: allow KELSON to install its own updates
+            installAfterAllow = true;
+            try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); return; } catch (Exception e) { installAfterAllow = false; } }
+        new Thread(new Runnable() { public void run() { try { apk.install(); } catch (Throwable e) { /* try again next time */ } } }).start(); }
+    void banner(final String id, final String text, final String btn, final String href) {
         runOnUiThread(new Runnable() { public void run() { web.evaluateJavascript(
-            "(function(){if(document.getElementById('kwUpd'))return;var d=document.createElement('div');d.id='kwUpd';"
+            "(function(){if(document.getElementById(" + JSONObject.quote(id) + "))return;var d=document.createElement('div');d.id=" + JSONObject.quote(id) + ";"
             + "d.style.cssText='position:fixed;left:12px;right:12px;bottom:84px;z-index:99999;background:#0e7c86;color:#fff;padding:12px 14px;border-radius:12px;font:15px system-ui;display:flex;gap:10px;align-items:center;box-shadow:0 4px 18px rgba(0,0,0,.35)';"
-            + "var t=document.createElement('span');t.style.flex='1';t.textContent='May bagong KELSON / New KELSON version ready';"
-            + "var b=document.createElement('button');b.textContent='Update';b.style.cssText='background:#fff;color:#0e7c86;border:0;border-radius:8px;padding:8px 12px;font-weight:700';b.onclick=function(){location.href='/__update';};"
+            + "var t=document.createElement('span');t.style.flex='1';t.textContent=" + JSONObject.quote(text) + ";"
+            + "var b=document.createElement('button');b.textContent=" + JSONObject.quote(btn) + ";b.style.cssText='background:#fff;color:#0e7c86;border:0;border-radius:8px;padding:8px 12px;font-weight:700';b.onclick=function(){d.remove();location.href=" + JSONObject.quote(href) + ";};"
             + "var x=document.createElement('button');x.textContent='Later';x.style.cssText='background:transparent;color:#fff;border:1px solid #fff;border-radius:8px;padding:8px 10px';x.onclick=function(){d.remove();};"
             + "d.append(t,b,x);document.body.appendChild(d);})()", null); } });
     }
@@ -176,8 +194,16 @@ public class MainActivity extends Activity {
         }
         pending.onReceiveValue(out); pending = null;
     }
-    @Override protected void onStop() { super.onStop(); if (tts != null) tts.stop(); } // no talking from the pocket
+    @Override protected void onStop() { super.onStop(); if (tts != null) tts.stop(); // no talking from the pocket
+        visible = false; awayAt = System.currentTimeMillis();
+        if (apk != null && apk.ready() && apk.selfInstalled()) new Thread(new Runnable() { public void run() { try { apk.install(); } catch (Throwable e) { /* next time */ } } }).start(); } // closed: the new APK installs by itself
     @Override protected void onResume() { super.onResume(); BubbleService.setAppVisible(true); BubbleService.start(this);
+        visible = true; long away = awayAt > 0 ? System.currentTimeMillis() - awayAt : 0; awayAt = 0;
+        if (webReady != null && away > 3 * 60 * 1000L) applyWeb(); // back after a while: new screens are used straight away
+        Intent w = ApkUpdate.Result.waiting; if (w != null) { ApkUpdate.Result.waiting = null; try { startActivity(w); } catch (Exception e) { /* next time */ } }
+        if (installAfterAllow) { installAfterAllow = false; if (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls()) installApk(); }
+        else if (apk != null && apk.ready()) apkBanner();
+        if (loop != null && lastCheck > 0) checkSoon();
         if (web != null) web.evaluateJavascript("window.__kwBubbleBack&&window.__kwBubbleBack()", null); }
     @Override protected void onPause() { BubbleService.setAppVisible(false); super.onPause(); }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); final String r = route(i);

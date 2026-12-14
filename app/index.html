@@ -7753,7 +7753,11 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     function recastLine(n, lg) { if (!n.fixes.length) return null; ctx.recastTurn = ctx.recastTurn || 0; if (ctx.turns - ctx.recastTurn < 3 && ctx.recastTurn) return null; ctx.recastTurn = ctx.turns;
       const full = n.text.replace(/\s+/g, " ").trim().replace(/[.!?]*$/, ""); if (full.length > 90) return null;
       return lg === "id" ? `Oh, ${full[0].toLowerCase() + full.slice(1)}?` : lg === "tl" ? `Ah, ${full[0].toLowerCase() + full.slice(1)}?` : null; }
-    function talk(q, force) { const n = force ? { text: q, fixes: [] } : normalizeQ(q); const r = reply(n.text, force); if (!r) return r; let [text, chips] = r; const lg = ctx.lang || lang; ctx.enVoice = lang !== "en" ? englishOf(text) : null;
+    function talk(q, force) { const n = force ? { text: q, fixes: [] } : normalizeQ(q);
+      // a one- or two-word "slow sales" ("tumal", "matumal", "sepi", "slow day") is the slow-sales talk, not an unknown word
+      if (!force && /^(ang |sobrang |super |lagi |sangat |slow )?(tumal|matumal|mahina|sepi|lesu|slow|walang benta|walang bumibili|no sales|tidak laku|ga laku|gak laku)( (talaga|ngayon|today|hari ini|banget|day|days|ngayong araw))?\W*$/i.test(n.text.trim()))
+        n.text = /sepi|lesu|tidak|ga |gak /i.test(n.text) ? "penjualan sepi" : /slow|no sales/i.test(n.text) ? "sales are slow" : "matumal ang benta";
+      const r = reply(n.text, force); if (!r) return r; let [text, chips] = r; const lg = ctx.lang || lang; ctx.enVoice = lang !== "en" ? englishOf(text) : null;
       ctx.hist = [...(ctx.hist || []), { q: n.text, at: Date.now() }].slice(-10); // rolling 10-turn memory
       if (!force) text = registerize(text, lg, registerOf(q, lg));
       const rc = recastLine(n, lg); if (rc && !/^(Ah,|Oh,)/.test(text)) text = `${rc} ${text}`; return [text, chips]; }

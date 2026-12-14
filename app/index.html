@@ -3643,6 +3643,15 @@ Return JSON: {"text": string}`;
   // Every change is listed so the person checks it against the photo. Nothing is saved.
   const HAND_NOTE = ("pcs pc bks bungkus kg kilo gram ml liter utang hutang bayad sukli total kulang order beli ni si kay ng mga sa at dis ene peb mar abr may hun hul ago set okt nob " +
     "lunes martes miyerkules huwebes biyernes sabado linggo senin selasa rabu kamis jumat sabtu minggu aling mang ate kuya tita tito bu pak mbak mas load piso pera").split(" ");
+  // everyday words that are already right: never "fixed" into a store word one letter away ("read" is not "bread")
+  const HAND_KEEP = new Set(("the a an and or but if of to in on at by for from with as is are was were be been it its this that these those what which who how when where why " +
+    "not no yes can could will would should may might must do does did done have has had get got go goes went make made take took give gave see saw look read reads " +
+    "write wrote word words text photo phone paper page note notes check here there then than them they their you your we our he she him her his i me my " +
+    "all any some more most less many much one two three four five six seven eight nine ten new old good bad best last first next back home sell stock scan " +
+    "credit reports report branch store shop list name item items price prices paid pay due date day days week month year time today now off online offline " +
+    "edit copy wrong right correct marks mark could be ang mga ito iyan iyon dito doon na pa po ho opo hindi oo wala may meron sino ano " +
+    "saan kailan bakit paano ako ikaw siya kami tayo kayo sila ko mo niya namin natin ninyo nila akin iyo kanya lang din rin naman ba nga kasi pero kung " +
+    "dan yang di ke dari ini itu ada tidak tak ya saya kamu dia kami kita mereka untuk dengan pada juga sudah belum akan bisa harus mau apa siapa mana").split(" ").filter((w) => /^[a-z]+$/.test(w)));
   function handFix(text, words, exact) { // exact: Map of word fixes learned from people's own checked notes
     const lv = (a, b) => { let p = Array.from({ length: b.length + 1 }, (_, j) => j);
       for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[b.length]; };
@@ -3655,10 +3664,12 @@ Return JSON: {"text": string}`;
       // a tie between two nearly identical words (sardinas / sardines) is harmless; a tie between different words is left alone
       for (const k of list) { if (Math.abs(k.length - w.length) > max) continue; const d = lv(w, k); if (d < bd) { best = k; bd = d; tie = false; } else if (d === bd && best && k !== best && lv(k, best) > 1) tie = true; }
       return best && !tie ? best : null; };
+    let midName = false; // a capitalised word in the middle of a sentence ("Kiko store") is likely a name: short ones are left as written
     const fixWord = (core) => {
       const low = core.toLowerCase(); if (vocab.has(low)) return core;
       const ex = exact && exact.get(low); if (ex) return cap(core, ex);
-      if (/^[a-z]+$/i.test(core)) { const n = near(low); if (n) return cap(core, n);
+      if (HAND_KEEP.has(low)) return core;
+      if (/^[a-z]+$/i.test(core)) { const n = near(low); if (n && !(midName && low.length <= 5)) return cap(core, n);
         if (low.length >= 5) for (let i = 2; i <= low.length - 2; i++) { const a = low.slice(0, i), b = low.slice(i); if (vocab.has(a) && vocab.has(b) && a.length + b.length >= 5) return cap(core, a) + " " + b; }
         return core; }
       // a word with one or two digits in it ("sab0n"): try the letters they look like; never a leading digit, that is a count ("5pos")
@@ -3681,12 +3692,13 @@ Return JSON: {"text": string}`;
       if (g) { const w = fixWord(g[2]); if (vocab.has(w.toLowerCase())) return g[1] + " " + w; }
       const digits = (core.match(/\d/g) || []).length;
       return digits && digits * 2 >= core.replace(/[.,/:xX×]/g, "").length ? fixNum(core) : fixWord(core); };
-    const out = String(text || "").split("\n").map((line) => { let prev = "";
+    const out = String(text || "").split("\n").map((line) => { let prev = "", prevTok = "";
       return line.split(/(\s+)/).map((tok) => {
         if (!tok.trim()) return tok;
         const m = tok.match(/^([^A-Za-z0-9|!\][]*)(.*?)([^A-Za-z0-9|!\][]*)$/); if (!m || !m[2]) return tok;
         const core = m[2], name = TITLES.has(prev) && /^[A-Z]/.test(core); // a person's name after Aling, Pak, Mbak…: left as written
-        const fixed = name ? core : fixCore(core); prev = fixed.toLowerCase(); // the title as fixed ("Mhak" → mbak)
+        midName = !!prev && !/[.!?:]$/.test(prevTok) && /^[A-Z][a-z]/.test(core);
+        const fixed = name ? core : fixCore(core); prev = fixed.toLowerCase(); prevTok = tok; // the title as fixed ("Mhak" → mbak)
         if (fixed !== core) changes.push([core, fixed]);
         return m[1] + fixed + m[3]; }).join(""); }).join("\n");
     return { text: out, changes };

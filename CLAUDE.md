@@ -177,6 +177,31 @@
   buttons (answers stay on screen; test `novoice.js`). Same pitch and rate every time; text follows the voice's language. It waits for the phone's voices
   before speaking and retries once with a backup voice; the Android shell queues lines until its voice engine is ready (APK 39+).
   Tests: `onevoice.js`, `callout.js`.
+- **A realistic voice (owner's requests, 2026-12-15: "not sound like a robot"):** English uses **Kokoro** (kokoro-js 1.2.1 from
+  cdn.jsdelivr.net + onnx-community/Kokoro-82M-v1.0-ONNX q8 at the pinned revision `REAL.rev` from huggingface.co, both Apache-2.0;
+  ~95 MB once, on Wi-Fi by itself or "✨ Realistic voice → Get" in the voices card; kept in the browser's cache, then offline). British
+  male George (Auto/Male, JARVIS style) or British female Emma. It runs in a background worker (the app never freezes) and makes the
+  sound on the phone (nothing is sent). A phone slower than 1.5× real time keeps its own voice (no mixed voices in one answer).
+  Tagalog/Bahasa: the phone's own natural voice; while online the phone's "network"/natural voices are preferred (Android's are its
+  realistic ones), on-phone ones offline. No pitch bending (it sounds robotic); emoji and symbols are never read out (`sayable`).
+  Setting `kw-zvreal` ("off"). Test: `realvoice.js` (KOKORO=<folder> for the voice part).
+- **Live talk hears itself less (owner's video, 2026-12-15):** voice typing in a browser hears the speaker, so anything that is mostly
+  the helper's own recent words (last 20 s) is ignored and a leading echo is cut off; a half-heard word ("capric") gets "I only caught …,
+  say the whole question" (nothing sent); "you're crazy" gets a sorry, "I'm not talking to you" makes it stay quiet. Test: `realvoice.js`.
+- **No Dine-in in a sari-sari store (owner, 2026-12-15):** 🍽️ Food menu only changes a **branch** into a food business; from the main
+  sari-sari store it asks which branch. A main store that got the restaurant look that way shows "🏪 Back to sari-sari" in POS (sample
+  dishes taken off, its goods untouched). Product drawings (`foodEmoji`) show for any product with no photo, in every store. Test: `sarisari.js`.
+- **Kitchen screen in full screen (owner, 2026-12-15):** 👨‍🍳 Kitchen opens full screen (top bar and bottom menu hidden; `kw-kitfull`,
+  "⤡ Menu" / "⛶ Full screen"); the device's own Back button leaves full screen and stays on the Kitchen. Only made-to-order items
+  (`product.menu` or custom items) go to the kitchen: canned goods and bottled drinks are handed over at the counter. Test: `kitfull.js`.
+- **Branches of different kinds, never mixed (owner, 2026-12-15):** Branches shows quick buttons: 🏪 new sari-sari store (zero stock,
+  nothing copied), ☕ coffee shop, 🍔 burger, fries & drinks, 💈 barber shop, 💇 salon. The main store keeps its old data. Each branch
+  has its own products; its type is kept in the branch list (`biz`) and shown on its row, and its buttons sit under its name (no
+  sideways scrolling on a phone). A ready menu is never added to a branch that already sells something else: it offers a new branch
+  instead. Barber shop (`svc-barber`) and salon (`svc-salon`) are services (`product.svc`, no stock, no kitchen, no Dine-in) with
+  **staff incentives** (`store.incent = {on, pct, staff: {id: pct}}`; default 20% barber, 15% salon): checkout asks "Who did it?",
+  the sale keeps `workerId`, `incentPct` and `incentive` (worked out then, after discounts), and POS → 💈 shows each person's
+  services, sales and incentive (today / week / month). Tests: `branchfood.js`, `svcbranch.js`.
 - **Live talk is a conversation (owner's requests, 2026-12-15):** it says hello, keeps listening while it thinks and talks (the
   owner can talk over it to cut in; its own voice coming back through the mic is ignored; words said while it thinks are answered
   next), answers after ~0.65 s of quiet, and turns the mic off only after 5 min of silence. It says so out loud when it didn't catch

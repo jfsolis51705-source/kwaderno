@@ -105,6 +105,7 @@ img, video { -webkit-user-drag: none; user-drag: none; pointer-events: auto; }
 @media (prefers-reduced-motion:reduce){.kgcard,.kgqty{animation:none}}
 .sa-fab{position:fixed;right:max(14px,env(safe-area-inset-right,0px));bottom:calc(160px + env(safe-area-inset-bottom,0px));z-index:41;display:inline-flex;align-items:center;gap:6px;padding:9px 14px;border-radius:999px;background:linear-gradient(135deg,#04101a,#0a2433);border:1.5px solid #19F0FF;color:#bff9ff;font:700 13px/1 "Space Grotesk",system-ui,sans-serif;letter-spacing:.04em;text-decoration:none;white-space:nowrap;box-shadow:0 0 14px rgba(25,240,255,.55),inset 0 0 10px rgba(25,240,255,.18);text-shadow:0 0 6px rgba(25,240,255,.8);animation:saGlow 2.6s ease-in-out infinite}
 .sa-fab[hidden]{display:none!important}
+html.no-voice :is(#zVoice,#ltVoice,#ltVoiceBox,#ltGetVoice,#zVoiceSlot,#zVoicesItem,#zGender,#zVoiceTest,.kw-voice-ui,.kcall){display:none!important}
 /* on Sell, the floating buttons sit above the sell panel instead of over the search and buttons */
 body:has(.view.selling){--sellpanel:236px}body:has(.view.selling.has-cart){--sellpanel:292px}
 body:has(.view.selling) .sa-fab{bottom:calc(var(--sellpanel,240px) + 68px)}
@@ -3116,6 +3117,12 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   // ---------- VOICE: speak a question, hear the answer ----------
   // Listening turns speech into text only (Claude page dictation, or the browser's own speech recognition);
   // the answer still comes from the rule-based analyst. Reading aloud uses the phone's own voices first (free, offline).
+  // 🔊 Master voice switch. Off (false): nothing in the app speaks (chat, Live talk, reminders, alerts, order call-outs, updates);
+  // answers stay on screen, sounds (chime, scan beep) stay, and the voice buttons are hidden. Owner's decision 2026-12-15: voices were
+  // turned off, Live talk was tested without them, then voices came back (English British "JARVIS" style; Tagalog / Bahasa in the
+  // phone's own fluent voice, male or female). window.__kwVoiceOff / __kwVoiceTest are for the tests only.
+  const KW_VOICE_ON = true, NO_VOICE = () => (!KW_VOICE_ON || !!window.__kwVoiceOff) && !window.__kwVoiceTest;
+  if (NO_VOICE()) document.documentElement.classList.add("no-voice");
   const voice = { dict: undefined, tts: undefined, listening: false, speaking: false, said: "", rec: null, auto: true, style: "uk", engine: "claude", claudeVoice: "buttery", ttsTok: 0, ttsStarted: false };
   const CLAUDE_VOICES = ["buttery", "airy", "glassy", "rounded"];
   try { voice.engine = localStorage.getItem("kw-voice-engine") === "device" ? "device" : "claude"; const cv = localStorage.getItem("kw-voice-claude"); if (CLAUDE_VOICES.includes(cv)) voice.claudeVoice = cv; } catch { /* defaults */ }
@@ -3126,7 +3133,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   // Speaking: Chrome on Android can get stuck "paused" after the app was in the background, can drop a sentence that
   // starts right after cancel(), and can lose an utterance that gets garbage-collected mid-sentence. ttsGo handles all three.
   const KEEP_U = []; let ttsTok = 0;
-  function ttsGo(us) { const sy = window.speechSynthesis; if (!sy || !us.length) return; const busy = sy.speaking || sy.pending, tok = ++ttsTok;
+  function ttsGo(us) { const sy = window.speechSynthesis; if (!sy || !us.length || NO_VOICE()) return; const busy = sy.speaking || sy.pending, tok = ++ttsTok;
     sy.cancel(); KEEP_U.length = 0; KEEP_U.push(...us);
     const go = () => { if (tok !== ttsTok) return; try { sy.resume(); } catch { /* fine */ } for (const u of us) sy.speak(u); };
     if (busy && !window.KelsonTTS) setTimeout(go, 90); else go(); }
@@ -3215,7 +3222,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     speakNow(r);
   }
   function speakNow(r) { withLang(r.lang || lang, () => speakIn(r)); }
-  function speakIn(r) {
+  function speakIn(r) { if (NO_VOICE()) return;
     (ttsTok++, window.speechSynthesis?.cancel()); voice.tts?.stop?.();
     if (noDeviceVoice() && !SA.inAssistant) { playClip(lang !== "en" && localStorage.getItem("kw-zvlang") === "native" && kwClipHas("ans_" + lang) ? "ans_" + lang : "ans"); toast(L("Walang pambasang boses ang app na ito sa phone mo: basahin ang sagot sa screen.", "This phone's app has no reading voice: please read the answer on screen.")); voice.speaking = false; speakState(); return; }
     // Claude's own voice first (claude.ai in a browser); the phone's voice where it isn't offered (Claude apps, Safari) or if it fails to start
@@ -3359,7 +3366,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
           h("button", { role: "radio", "aria-checked": String(replyPref === k), "aria-pressed": String(replyPref === k), onclick: () => { replyPref = k; try { localStorage.setItem("kw-reply", k); } catch { /* ignore */ }
             if (askState.res && askState.q) { const rl = replyLangFor(askState.q); askState.res = withLang(rl, () => answerQuestion(askState.q, null)); if (askState.res) askState.res.lang = rl; }
             render(); draw(); } }, l2)))),
-      h("div", { class: "f" }, h("span", { class: "small", style: "font-weight:600", text: L("Boses", "Voice") }),
+      h("div", { class: "f kw-voice-ui" }, h("span", { class: "small", style: "font-weight:600", text: L("Boses", "Voice") }),
         voice.tts ? h("select", { id: "aiVoiceEngine", onchange: (e) => { voice.engine = e.target.value; try { localStorage.setItem("kw-voice-engine", voice.engine); } catch { /* ignore */ } draw(); } },
           h("option", { value: "claude", text: L("Boses ng KELSON", "The KELSON voice"), selected: voice.engine === "claude" }), h("option", { value: "device", text: L("Boses ng phone", "Phone's voice"), selected: voice.engine === "device" })) : null,
         voice.tts && voice.engine === "claude" ? h("div", { class: "row", style: "gap:8px;margin-top:6px" },
@@ -4641,7 +4648,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       countryLangCard(),
       (() => { const z = zodiacMine(), bp = birthdayPicker(); return h("div", { class: "card grid", id: "zodiacCard" }, h("h2", { text: L("Ang chat helper mo", "Your chat helper") }),
         z ? h("div", { style: "display:flex;gap:10px;align-items:center" }, zLogo(z, 40), h("div", {}, h("b", { text: z[0] }), h("div", { class: "muted small", text: L(`${z[5][0]} · ${zGender(z) === "male" ? "lalaking boses" : "babaeng boses"}`, `${z[5][1]} · ${zGender(z)} voice`) }))) : h("p", { class: "muted small", style: "margin:0", text: L("Ilagay ang birthday mo para makilala ang helper mo.", "Add your birthday to meet your helper.") }),
-        h("label", { class: "f" }, L3("Boses ng helper", "Helper's voice", "Suara asisten"), h("div", { style: "display:flex;gap:8px" }, zVoiceSelect("zVoiceG", zVoicePref(), z, async (v) => { await setZVoice(v); render(); }),
+        h("label", { class: "f kw-voice-ui" }, L3("Boses ng helper", "Helper's voice", "Suara asisten"), h("div", { style: "display:flex;gap:8px" }, zVoiceSelect("zVoiceG", zVoicePref(), z, async (v) => { await setZVoice(v); render(); }),
           z ? h("button", { class: "btn", id: "zVoiceTest", type: "button", onclick: () => zSpeak(L3(`Kumusta! Ako si ${S.store?.helperName || z[0]}, ang helper mo.`, `Hi! I'm ${S.store?.helperName || z[0]}, your helper.`, `Halo! Saya ${S.store?.helperName || z[0]}, asisten Anda.`), z, true) }, "▶ " + L3("Pakinggan", "Listen", "Dengar")) : null)),
         h("div", { class: "muted small", text: L("Birthday (buwan at araw) — nasa phone lang, hindi ipinapadala:", "Birthday (month and day) — kept on this phone, never sent:") }), bp.el,
         h("button", { class: "btn", id: "zBdSave", onclick: async () => { const md = bp.value(); if (!zodiacOf(md)) return toast(L("Piliin ang buwan at araw", "Pick the month and day")); try { await write("store/profile", { ...S.store, birthMD: md }); S.store = { ...S.store, birthMD: md }; zChat.length = 0; toast(L(`Ang helper mo ay si ${zodiacOf(md)[0]}`, `Your helper is ${zodiacOf(md)[0]}`)); lastRoute = ""; render(); } catch { toast(L("Hindi na-save", "Could not save")); } } }, L("I-save ang birthday", "Save birthday"))); })(),
@@ -5134,7 +5141,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   // ---------- Mobius Voice clips: KELSON's own recorded voice (Kokoro, free, Apache 2.0) for phones with no reading voice ----------
   // The Claude phone apps and many Android web views have no speech voices; these short clips are inside the app, so they work offline too.
   let kwClipSet = null, kwClipAudio = null;
-  function playClip(key) {
+  function playClip(key) { if (NO_VOICE()) return false;
     try { if (!kwClipSet) kwClipSet = JSON.parse(document.getElementById("kwClips")?.textContent || "{}");
       const b = kwClipSet[key]; if (!b) return false; stopClip(); kwClipAudio = new Audio("data:audio/mpeg;base64," + b); kwClipAudio.play().catch(() => {}); return true; } catch { return false; }
   }
@@ -5142,13 +5149,12 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   function stopClip() { try { kwClipAudio?.pause(); } catch { /* fine */ } kwClipAudio = null; }
   const noDeviceVoice = () => { if (voice.tts && voice.engine === "claude") return false; try { return !window.speechSynthesis || !(window.speechSynthesis.getVoices() || []).length; } catch { return true; } };
   function speakAssistant(r, clip) {
-    stopClip();
+    stopClip(); if (NO_VOICE()) return;
     if (noDeviceVoice()) { playClip(clip || "ans"); return; }
     const keep = { style: voice.style, enGender: voice.enGender };
     voice.style = "uk"; voice.enGender = "male";
     try { speakNow(r); } finally { Object.assign(voice, keep); }
-    // the phone said it has voices but nothing started (some web views): KELSON's recorded voice instead
-    if (!(voice.tts && voice.engine === "claude")) { const tok = (SA.sayTok = (SA.sayTok || 0) + 1); setTimeout(() => { try { if (SA.sayTok === tok && SA.open && !window.speechSynthesis?.speaking && !kwClipAudio) playClip(clip || "ans"); } catch { /* fine */ } }, 1800); }
+    // no recorded clip afterwards: it was a second, different voice (owner's request, 2026-12-15); the helper's voice retries itself
   }
 
   function showStockAlert(items, why) {
@@ -5848,7 +5854,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const hv = helperVoice(), want = lang === "id" ? "id" : lang === "en" ? "en" : "tl", lg = hv ? (voiceLgOf(hv) || "en") : want !== "en" && !hasNativeVoice(want) ? "en" : want;
     const t = withLang(lg, () => L3(`Order ${no}${nm ? ", para kay " + nm : ""}. ${items}. Handa na po!`, `Order ${no}${nm ? " for " + nm : ""}. ${items}. Ready for pick-up!`, `Pesanan ${no}${nm ? " atas nama " + nm : ""}. ${items}. Sudah siap!`));
     if (!quiet) { try { chime(); } catch { /* no sound */ }
-      setTimeout(() => { try { const sy = speechSynthesis, u = new SpeechSynthesisUtterance(t), re = lg === "tl" ? /^(fil|tl)/i : lg === "id" ? /^id/i : /^en/i;
+      if (!NO_VOICE()) setTimeout(() => { try { const sy = speechSynthesis, u = new SpeechSynthesisUtterance(t), re = lg === "tl" ? /^(fil|tl)/i : lg === "id" ? /^id/i : /^en/i;
         const v = hv || (sy.getVoices() || []).find((x) => re.test(x.lang)); /* the helper's one voice */ if (v) { try { u.voice = v; } catch { /* not a real voice object */ } } u.lang = v?.lang || (lg === "tl" ? "fil-PH" : lg === "id" ? "id-ID" : "en-US"); u.rate = 0.95; sy.speak(u); } catch { /* no voice here */ } }, 500); }
     return t;
   }
@@ -7626,8 +7632,8 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     return h("select", { id, "aria-label": L3("Boses ng helper", "Helper's voice", "Suara asisten"), onchange: (e) => onPick(e.target.value) },
       ["auto", "male", "female"].map((v) => h("option", { value: v, text: zVoiceName(v, z), selected: cur === v })));
   }
-  const F_VOICE = /\b(female|woman|zira|susan|samantha|victoria|karen|moira|tessa|fiona|salli|joanna|aria|jenny|ava|allison|serena|kendra|kimberly|ivy|nicole|catherine|hazel|libby|sonia|natasha|sari|gadis|damayanti|rosa|angelica)\b/i;
-  const M_VOICE = /\b(male|man|david|mark|daniel|alex|fred|george|james|guy|ryan|william|liam|thomas|tom|aaron|arthur|oliver|reed|eric|brian|christopher|andrew|roger|ardi|joey|matthew|justin|rishi|evan|nathan)\b/i;
+  const F_VOICE = /\b(female|woman|blessica|gadis|damayanti|zira|susan|samantha|victoria|karen|moira|tessa|fiona|salli|joanna|aria|jenny|ava|allison|serena|kendra|kimberly|ivy|nicole|catherine|hazel|libby|sonia|natasha|sari|gadis|damayanti|rosa|angelica)\b/i;
+  const M_VOICE = /\b(male|man|angelo|ardi|david|mark|daniel|alex|fred|george|james|guy|ryan|william|liam|thomas|tom|aaron|arthur|oliver|reed|eric|brian|christopher|andrew|roger|ardi|joey|matthew|justin|rishi|evan|nathan)\b/i;
   let zClipDone = false; // KELSON's recorded greeting plays once per chat when the phone has no reading voice
   // which language a reply is in, so the right voice reads it (not an English voice reading Tagalog or Indonesian)
   const ID_RE = /\b(yang|dan|tidak|untuk|dengan|ini|itu|saya|anda|kamu|bisa|toko|penjualan|barang|ada|sudah|belum|silakan|tanyakan|apa|halo|terima kasih)\b/gi;
@@ -7656,7 +7662,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   const zVoiceLangSet = () => { try { return localStorage.getItem("kw-zvlang") || "auto"; } catch { return "auto"; } };
   function hasNativeVoice(lg) { try { const re = lg === "tl" ? /^(fil|tl)/i : lg === "id" ? /^id/i : /^en/i; return (speechSynthesis.getVoices() || []).some((v) => re.test(v.lang)); } catch { return false; } }
   // ONE helper voice for the chat and Live talk (owner's request, 2026-12-15): the owner's pick (kw-zvoice-pick), else the chat
-  // language's own voice, else English with a British male voice (a calm butler-like accent). Every reply uses that same voice and
+  // language's own voice, else English in a warm female voice (Male in Settings: a British male voice). Every reply uses that same voice and
   // pitch, whatever language the reply is in; Tagalog / Indonesian replies are said in English when the voice is English.
   const ZV_PICK = "kw-zvoice-pick";
   const BRIT_M = /UK English Male|\b(Daniel|Arthur|George|Oliver|Harry|Ryan|Thomas)\b|en-gb-x-(rjs|gbd|gbb)/i;
@@ -7664,7 +7670,9 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   function helperVoiceAuto() {
     // voices kept on the phone first (they work offline and never fail on a weak signal), online ones last
     const all0 = voicesNow(), all = [...all0.filter((v) => v.localService !== false), ...all0.filter((v) => v.localService === false)], by = (re) => all.filter((v) => re.test(v.lang));
-    // Male / Female / Auto (sign-up, Settings, chat menu): Auto and Male = a British male voice first; Female = a female voice first
+    // Male / Female / Auto (sign-up, Settings, chat menu), owner's decision 2026-12-15: English = a British "JARVIS" style voice
+    // (Auto and Male: British male; Female: British female); Tagalog and Bahasa = the phone's own Filipino / Indonesian voice, so it
+    // sounds fluent, male or female as chosen (Auto: male)
     const fem = zVoicePref() === "female", isF = (v) => F_VOICE.test(v.name) || ANDROID_F.test(v.name), isM = (v) => M_VOICE.test(v.name) || ANDROID_M.test(v.name);
     if (lang !== "en" && zVoiceLangSet() !== "en") { const nat = by(lang === "id" ? /^(id|in)\b/i : /^(fil|tl)/i); if (nat.length) return nat.find(fem ? isF : isM) || nat[0]; }
     const gb = by(/^en[-_]GB/i), en = by(/^en/i);
@@ -7672,12 +7680,14 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     return gb.find((v) => BRIT_M.test(v.name)) || gb.find(isM) || en.find(isM) || gb[0] || en[0] || all[0] || null; }
   // one pitch for every line: a little deeper for Male, a little higher for Female (higher still when the phone has no female voice)
   function helperPitch(v) { const g = zVoicePref(); v = v || helperVoice(); if (!v || g === "auto") return 1;
+    try { if (localStorage.getItem(ZV_PICK)) return 1; } catch { /* fine */ } // a voice the owner picked is used as it is
     const f = F_VOICE.test(v.name) || ANDROID_F.test(v.name); return g === "male" ? 0.92 : f ? 1.08 : 1.3; }
   function helperVoice() { let want = ""; try { want = localStorage.getItem(ZV_PICK) || ""; } catch { /* fine */ } return (want && voicesNow().find((v) => v.name === want)) || helperVoiceAuto(); }
   const voiceLgOf = (v) => (!v ? "" : /^en/i.test(v.lang) ? "en" : /^(fil|tl)/i.test(v.lang) ? "tl" : /^(id|in)\b/i.test(v.lang) ? "id" : "");
   const speakEnglishFor = (lg) => lg !== "en" && zVoiceLangSet() !== "native" && (zVoiceLangSet() === "en" || voiceLgOf(helperVoice()) === "en" || (!helperVoice() && !hasNativeVoice(lg)));
   // a readable name for each phone voice: language and accent, then male / female when the phone says so
-  const ANDROID_M = /-x-(rjs|gbd|gbb|iol|iom|tpd|ism|fil-x-cfm|aua|aub)/i, ANDROID_F = /-x-(gba|gbc|gbg|iob|iog|tpc|tpf|sfg|cfc|fic|dfz|auc|aud)/i;
+  // Android voice codes: Indonesian idd/ide male, idc/dfz female; Filipino fie/fif male, fic/fid/cfc female (as the phone lists them; ▶ Test to hear)
+  const ANDROID_M = /-x-(rjs|gbd|gbb|iol|iom|tpd|ism|cfm|aua|aub|idd|ide|fie|fif)/i, ANDROID_F = /-x-(gba|gbc|gbg|iob|iog|tpc|tpf|sfg|cfc|fic|fid|dfz|idc|auc|aud)/i;
   function voiceLabel(v, i) {
     const acc = { "en-gb": "English · British", "en-us": "English · American", "en-au": "English · Australian", "en-in": "English · Indian", "en-ph": "English · Filipino", "en-ie": "English · Irish", "en-za": "English · South African", "en-ng": "English · Nigerian" }[String(v.lang).toLowerCase().replace("_", "-").slice(0, 5)]
       || (/^(fil|tl)/i.test(v.lang) ? "Filipino" : /^(id|in)\b/i.test(v.lang) ? "Bahasa Indonesia" : /^en/i.test(v.lang) ? "English" : v.lang);
@@ -7695,13 +7705,14 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       ...list.map((v, i) => h("option", { value: v.name, selected: v.name === cur ? "" : null, text: voiceLabel(v, i) })));
     return h("div", { class: "zv-pick grid", style: "gap:6px" }, h("label", { class: "f small" }, L3("🗣️ Boses ng helper: iisa sa chat at Live talk", "🗣️ Helper voice: the same in the chat and Live talk", "🗣️ Suara asisten: sama di chat dan Live talk"), sel),
       h("button", { class: "btn sm", type: "button", id: "zVoiceTest", onclick: test }, "▶ " + L3("Pakinggan", "Listen", "Dengar"))); }
-  function zSpeak(text, z, force, rate, opt = {}) {
+  function zSpeak(text, z, force, rate, opt = {}) { if (NO_VOICE()) return;
     if (!opt.keep && lang !== "en") { const lg0 = textLang(text); if (lg0 !== "en" && speakEnglishFor(lg0)) { const en = opt.en || englishOf(text); if (en) text = en; else if (!hasNativeVoice(lg0) && zVoiceLangSet() !== "native") return; } }
     const tl0 = textLang(text);
     // the phone's voices can load a moment after the page: wait for them once (up to 1.2 s), so the helper's own voice is used from the
     // first word (not a recorded clip in another voice)
     if ("speechSynthesis" in window && !voicesNow().length && !opt._waited) { let done = false; const again = () => { if (done) return; done = true; try { speechSynthesis.removeEventListener?.("voiceschanged", again); } catch { /* fine */ } zSpeak(text, z, force, rate, { ...opt, keep: true, _waited: true }); };
       try { speechSynthesis.addEventListener?.("voiceschanged", again); } catch { /* fine */ } setTimeout(again, 1200); return; }
+    if (!voicesNow().length && voice.tts) { try { (ttsTok++, voice.tts.stop?.()); voice.tts.speak(String(text).slice(0, 1900), { voice: voice.claudeVoice, ...(textLang(text) === "en" ? { language: "en" } : {}) }).catch(() => {}); } catch { /* fine */ } return; }
     if (noDeviceVoice()) { if (force || !zClipDone) { zClipDone = true; playClip(lang !== "en" && zVoiceLangSet() === "native" && kwClipHas("z_" + z[0] + "_" + lang) ? "z_" + z[0] + "_" + lang : "z_" + z[0]); } return; }
     try { if (!("speechSynthesis" in window) || !text) return; const us = [];
       const hv0 = helperVoice(), v = opt.lg && voiceLgOf(hv0) !== opt.lg ? (voicesNow().find((x) => voiceLgOf(x) === opt.lg && x.localService !== false) || voicesNow().find((x) => voiceLgOf(x) === opt.lg) || hv0) : hv0; // the one helper voice, the same for every reply in the chat and in Live talk
@@ -8487,14 +8498,14 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         let floor = 0, nFloor = 0, loud = 0, soft = 0, pre = [], cur = null;
         node.onaudioprocess = (e) => { const x = e.inputBuffer.getChannelData(0); let s = 0; for (let i = 0; i < x.length; i++) s += x[i] * x[i]; const rms = Math.sqrt(s / x.length);
           if (nFloor < 8) { floor = (floor * nFloor + rms) / ++nFloor; return; } // the first half second: how loud the room is
-          const thr = Math.max(0.012, floor * 3), bthr = Math.max(0.05, thr * 3);
+          const thr = Math.max(0.012, floor * 3), bthr = Math.max(0.08, thr * 4);
           if (L.muted || L.phase === "stopped") { cur = null; loud = 0; return; }
           const busy = L.phase === "reading" || L.phase === "thinking"; // still hearing: what's said now is answered next
           if (!cur) { pre.push(new Float32Array(x)); if (pre.length > Math.ceil(0.35 / fr)) pre.shift();
             if (L.phase === "listening" && rms < thr) floor = floor * 0.98 + rms * 0.02; // the room changes: follow it slowly
             loud = rms > (L.phase === "speaking" ? bthr : thr) ? loud + 1 : 0;
             if (L.phase === "listening") { L.quiet += fr; if (L.quiet > (window.__kwLtQuiet || 300)) return stop(false); } // stays on; only 5 min of silence turns it off
-            if (loud >= (L.phase === "speaking" ? 3 : 2)) { if (L.phase === "speaking") bargeIn(); cur = [...pre]; pre = []; soft = 0; if (!busy) L.set("hearing"); }
+            if (loud >= (L.phase === "speaking" ? 5 : 2)) { if (L.phase === "speaking") { L.spokeEnd = Date.now(); bargeIn(); } cur = [...pre]; pre = []; soft = 0; if (!busy) L.set("hearing"); }
             return; }
           cur.push(new Float32Array(x)); soft = rms < thr * 0.8 ? soft + fr : 0;
           const len = cur.length * fr; if ((soft > 0.65 && len > 0.6) || len > 12) { const clip = cur; cur = null; loud = 0; if (len - soft < 0.35) { if (!busy) L.set("listening"); return; } if (busy) { L.pending = [clip, sr, len - soft]; return; } hear(clip, sr, len - soft); } };
@@ -8522,7 +8533,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         // didn't understand: say so out loud (at most every 8 s, so room noise doesn't make it talk) and listen again
         if (!t || /^\(?none\)?\.?$/i.test(t) || t.length < 2) { const m = L3("Pasensya, hindi kita narinig nang malinaw. Pakiulit, medyo dahan-dahan.", "Sorry, I didn't catch that. Please say it again, a little slower.", "Maaf, kurang jelas. Tolong ulangi, sedikit pelan.");
           heard.textContent = ""; if (Date.now() - (L.missAt || 0) > 8000) { L.missAt = Date.now(); L.onSay(m, true); } else { ans.textContent = m; L.set("listening"); if (!gem) srTurn(); } return; }
-        if (L.phase === "speaking" && isEcho(t)) { if (!gem) setTimeout(srTurn, 200); return; } // only its own voice coming back
+        if ((L.phase === "speaking" || (L.spokeEnd && Date.now() - L.spokeEnd < 6000)) && isEcho(t)) { heard.textContent = ""; if (L.phase !== "speaking") L.set("listening"); if (!gem) setTimeout(srTurn, 200); return; } // only its own voice coming back
         if (L.phase === "speaking") bargeIn();
         L.quiet = 0; heard.textContent = "“" + t + "”"; ans.textContent = ""; L.heardQ = t;
         // spoke very fast (words per second): the helper says so if it then isn't sure what was meant
@@ -8543,12 +8554,12 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       L.onSay = (text0, raw) => { if (!live) return; L.said++; let shown = null;
         if (!raw) { L.guide = null; const g = guideOf(text0); if (g) { L.guide = { steps: g, i: 0 }; shown = text0; text0 = stepLine(); } }
         let tail = raw || L.guide ? "" : liveTail(text0); if (!raw && L.fast && (CLARIFY.test(text0) || UNSURE_RE.test(text0))) { tail = `${L3("Medyo mabilis ka para sa akin, baka may salitang na-miss ko.", "You spoke a little fast for me, so I may have missed a word.", "Anda bicara agak cepat, mungkin ada kata yang terlewat.")} ${tail}`.trim(); L.fast = false; }
-        const text = tail ? `${text0}\n\n${tail}` : text0; ans.textContent = shown && L.guide ? text0 : text; L.set("speaking"); clearTimeout(L.tw); clearTimeout(L.ts);
+        const text = tail ? `${text0}\n\n${tail}` : text0; ans.textContent = shown && L.guide ? text0 : text; L.spoken = text; L.spokeEnd = 0; L.set("speaking"); clearTimeout(L.tw); clearTimeout(L.ts);
         zSpeak(text, z, true, undefined, { en: ctx.enVoice && !tail ? ctx.enVoice : null }); if (!gem) setTimeout(srTurn, 600);
         const t0 = Date.now(), est = Math.min(20000, 900 + text.length * 70);
         const done = () => { if (!live || L.phase !== "speaking") return; let on = false; try { on = !!(window.speechSynthesis?.speaking); } catch { /* none */ }
-          if (on || (noDeviceVoice() && Date.now() - t0 < est) || Date.now() - t0 < 500) { L.ts = setTimeout(done, 250); return; }
-          L.quiet = 0; L.set(L.muted ? "muted" : "listening"); if (L.pending) { const p = L.pending; L.pending = null; if (gem) return hear(...p); } if (!gem && !L.rec) srTurn(); };
+          if (on || (!NO_VOICE() && noDeviceVoice() && Date.now() - t0 < est) || Date.now() - t0 < 500) { L.ts = setTimeout(done, 250); return; }
+          L.quiet = 0; L.spokeEnd = Date.now(); L.set(L.muted ? "muted" : "listening"); if (L.pending) { const p = L.pending; L.pending = null; if (gem) return hear(...p); } if (!gem && !L.rec) srTurn(); };
         L.ts = setTimeout(done, 400); };
       // ---- talking like an assistant: clarify, suggest, and understand a spoken "yes", "no" or "the second one" ----
       // L.offer holds what the helper just asked: pick = the choices it read out, yes = what "yes" does. Nothing is sent anywhere.
@@ -8570,7 +8581,12 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         if (nx && L.n % 2 === 0) { L.offer = { ...(L.offer || {}), yes: () => nx.click() }; const nl = lbl(nx).replace(/[?.!:\s]+$/, ""); return L3(`Susunod, puwede kong sabihin: ${nl}. Gusto mo?`, `Next, I can tell you: ${nl}. Want that?`, `Berikutnya saya bisa jelaskan: ${nl}. Mau?`); }
         return L.n % 3 === 0 ? L3("May iba ka pang kailangan?", "Anything else I can help with?", "Ada lagi yang bisa saya bantu?") : ""; }
       // the helper's own voice picked up by the mic: most of the words are in what it is saying now
-      const isEcho = (t) => { const said = new Set(String(ans.textContent).toLowerCase().split(/[^\p{L}\p{N}]+/u)), w = String(t).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean); return w.length > 0 && w.filter((x) => said.has(x)).length / w.length >= 0.6; };
+      // an echo repeats a run of the helper's own words in order ("I'm good with sales, stock"); the owner's "the first one" or
+      // "what are my sales" only shares loose words with it
+      const isEcho = (t) => { const sp = String(L.spoken || ans.textContent).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean), w = String(t).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+        if (w.length < 3) return false; let best = 0;
+        for (let i = 0; i < sp.length; i++) for (let j = 0; j < w.length; j++) { let k = 0; while (sp[i + k] && sp[i + k] === w[j + k]) k++; if (k > best) best = k; }
+        return best >= Math.max(3, Math.ceil(w.length * 0.6)); };
       // how-to answers ("how do I use the scanner?") are walked through one step at a time
       const HOWQ = /\b(paano|pano|how|cara|bagaimana|gamitin|gumamit|paggamit|use|using|steps?|hakbang|langkah|pakai|memakai|turo|ituro|teach|show me|guide)\b/i;
       function guideOf(text) { if (!HOWQ.test(L.heardQ || "") || CLARIFY.test(text) || UNSURE_RE.test(text)) return null;
@@ -11573,7 +11589,7 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
   const mvpSeen = () => { try { return localStorage.getItem("kw-mvp-seen") || ""; } catch { return ""; } };
   const mvpMarkSeen = () => { const l = S.mvp?.log || []; try { localStorage.setItem("kw-mvp-seen", l.length ? l[l.length - 1].at : new Date().toISOString()); } catch { /* fine */ } };
   const mvpFresh = () => { const seen = mvpSeen(); return (S.mvp?.log || []).filter((x) => x.at > seen && x.who !== "You"); };
-  async function mvpSay(text) { // the system voice reads the update; text stays on screen
+  async function mvpSay(text) { if (NO_VOICE()) return; // the system voice reads the update; text stays on screen
     try { const t = !voicesNow().length && window.claude?.use ? await window.claude.use("tts") : null; if (t) { await t.speak(text.slice(0, 1900), { language: "en" }); return; } } catch { /* fall back */ }
     try { (ttsTok++, speechSynthesis.cancel()); const u = new SpeechSynthesisUtterance(text), hv = helperVoice(); if (hv && voiceLgOf(hv) === "en") { try { u.voice = hv; } catch { /* language only */ } u.lang = hv.lang; } else u.lang = "en-GB"; speechSynthesis.speak(u); } catch { toast("No voice on this device — read the text"); } }
   const mvpSpeech = (list) => list.map((x) => `${x.who === "Engines" ? "The engines" : x.who} reported: ${x.text.replace(/[✅🐞⚠️▫️🙋🧪]/gu, "")}`).join(". ");

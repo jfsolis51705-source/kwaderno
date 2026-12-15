@@ -1,7 +1,8 @@
 const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
   async function open(lg, reg) { const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
-    await ctx.addInitScript(([l, r]) => { localStorage.setItem('kw-lang', l); localStorage.setItem('kw-zvoice', '1'); if (r) localStorage.setItem('kw-zreg', r); window.__said = []; window.__cancel = 0;
+    await ctx.addInitScript(() => { window.__kwVoiceTest = true; }); // these checks are about the voice (off in the app for now)
+  await ctx.addInitScript(([l, r]) => { localStorage.setItem('kw-lang', l); localStorage.setItem('kw-zvoice', '1'); if (r) localStorage.setItem('kw-zreg', r); window.__said = []; window.__cancel = 0;
       Object.defineProperty(speechSynthesis, 'getVoices', { value: () => [{ name: 'Indonesian Ardi', lang: 'id-ID' }] }); Object.defineProperty(speechSynthesis, 'speaking', { get: () => window.__said.length > 0 });
       Object.defineProperty(speechSynthesis, 'speak', { value: (u) => window.__said.push(u.text) }); Object.defineProperty(speechSynthesis, 'cancel', { value: () => { window.__cancel++; } }); }, [lg, reg]);
     const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));

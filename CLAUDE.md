@@ -289,18 +289,36 @@
   `#admin` and shows no Super Admin card in Settings. Open it on a computer: the Super Admin terminal (gh-pages `/admin/` → "🛡 Super
   Admin screens") or the app's `#admin-desktop`.
 - **📷 Shelf Scan (owner's request, 2026-12-15): the scanner's priority; Text Scan (notebooks) is last, "still being improved".**
-  Scanner → Shelf Scan (first tile, `viewShelfScan`, `home/shelfscan`): a shelf photo is cut into parts (shelf rows picked by the owner ×
-  2 halves, small overlap, ≤900 px) and KELSON AI on the phone reads each part, choosing from the store's own numbered product list
-  (`shelfPrompt`; answers `{n, name, facings, box_2d}`); names not in the list are matched to GS1 names on the phone (`shelfGs1`) and shown
-  as "new?" with Add. Lime squares on the photo (dashed amber = new), the same packs in the overlap counted once. Counts are saved as
-  `correction` moves only when the owner taps Save (ticked rows). Without KELSON AI on the phone: the claude.ai app's online reader after
-  the usual notice (`kw-scanai`), else it says it needs KELSON AI. Each part takes ~30 s–2 min on a phone. Test: `shelfscan.js`.
+  Scanner → Shelf Scan (first tile, `viewShelfScan`, `home/shelfscan`). **Taught on a real shelf (2026-12-15):** asked for a numbered
+  product list on big parts, Gemma 4 E2B copied the list (1, 2, 3… in order, 1 facing each) and its answers were cut off, so that way is not
+  used on phones. Phones (`shelfReadPhone`): each shelf row (picked by the owner) is cut into strips about one can wide (`shelfStrips`);
+  look 1, Gemma 4 writes the brand as printed (`SS_READ`, no list to copy); the phone matches the word to every brand the store and the SKU
+  universe know (`ssCands`/`ssClose`: inside a name, or one or two letters off); look 2, it picks among only those ≤5 brands or "none"
+  (`ssPick`); strips next to a confirmed brand are asked "same brand or none?" (2 rounds). Adjacent strips merge into one lime box; a brand
+  with several products asks the owner "which one?" (`ss-pick`); names no list knows are dashed amber "new?" (GS1 lookup, Add). Counts are
+  from the photo's size (stack height ÷ can height) and marked as an estimate. Before/after on a real shelf photo (36 strips checked by a
+  person): old way 0 usable; taught 27 right, 4 wrong brand, 2 brands named where there were none; ~230 s and ~120 short questions on a
+  4-core computer (a phone is slower: a few minutes). Not checked on a real phone yet. The online reader (no KELSON AI on the phone) keeps the
+  parts + numbered list (`shelfPrompt`). Saved as `correction` moves only when the owner taps Save. Tests: `shelfscan.js` (fake answers),
+  `shelfreal.js` (real Gemma 4 on 127.0.0.1:8080 + `SHELF_PHOTO`, kept outside the repo).
+- **SKU universe, checked by people (owner's request, 2026-12-15):** one product list for every store, `network/skus` (`{v, items:[{id,
+  brand, name, variant, size, cat, code, alias, ok, checkedBy}]}`), kept offline on phones. The Super Admin edits it in Admin → AI data →
+  "SKU universe" (`viewSkus`): a public starter list (`SKU_STARTER`, all "to check"), inline spelling edits and "✓ Correct", "Spelling?"
+  hints (a word one letter off a more common word), look-alikes to merge, and store owners' name fixes to approve (with the spelling
+  corrected first) or not use. Stores send fixes only with "Help KELSON learn" (`learned.sku` = [read name, fixed name, barcode]; product
+  names only, never numbers, emails or links). Shelf Scan hands KELSON AI the store's products plus universe products, matches misspelled
+  reads (`skuFind`), shows counts as "~N" with a note that they are **only an estimate** for the owner to count and correct, and ✏️ fixes a
+  name (renames the store's product on Save). Tests: `skuuniverse.js`, `shelfscan.js`.
 - **Shelf Audit reads with Gemma 4 first (owner's decision, 2026-12-15):** the Super Admin's "Count facings (AI)" / "Read N photos"
   (`scanAuditPhoto`) uses Gemma 4 on this computer (127.0.0.1:8080), else the desktop through the admin-only hub doc `admin/link-app`
   (the terminal's `deskServe` answers it into `admin/link-desk`, photos up to 1200 answer tokens), else the online reader. Gemma 4 reads in
   parts (3 rows × halves); saved with `readBy`. It still names fewer products than the online reader: the team checks. The desktop kits
   now load Gemma 4's vision file (mmproj) on Mac/Linux too, and Windows picks the model by memory like the others (kit 1.1.9).
   Test: `auditgemma.js` (`AG_GEMMA=1` = the real Gemma 4).
+- **KELSON AI downloads by itself (owner's request, 2026-12-15):** the store app (`autoGetPhoneAI`) and the Super Admin app
+  (`autoGemmaPhone`) start the one-time Gemma 4 download ~8 s after opening, again on return to the app / back online / every 15 min,
+  only on a capable phone, on Wi-Fi (the phone refuses mobile data), with enough free space, resuming where it stopped; one notice
+  says the size. Pause (`kw-ai-auto` off) stops it for good until Download is tapped. Test: `aiauto.js`.
 - **Nothing is saved without the person's check.** Receipt lines go to stock-in to check, a bill goes to the bill form,
   Text Scan only shows text to copy.
 - Change a matching threshold only with a before/after test run, and report the numbers.

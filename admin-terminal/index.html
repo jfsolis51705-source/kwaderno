@@ -23,6 +23,8 @@ button:hover{border-color:var(--acc2)}
 #installHelp{white-space:pre-line}
 button.primary{background:var(--acc);color:#04140f;border-color:var(--acc);font-weight:700}
 input,textarea{background:#0a1118;border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+input[type=checkbox]{width:auto;flex:none;padding:0}
+.hist{border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:8px;padding:8px 10px;margin-bottom:8px;background:#0a1118}.hist.closed{border-left-color:var(--muted);opacity:.7}.hist .q{margin:4px 0 2px;font-weight:600}.hist .a{margin:0;white-space:pre-wrap}
 input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc2);outline-offset:1px}
 .muted{color:var(--muted)}.small{font-size:12.5px}.mono{font-family:var(--mono)}
 header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line);background:#0a1017;position:sticky;top:0;z-index:2}
@@ -131,6 +133,11 @@ a{color:var(--acc2)}
         <label class="small" style="display:flex;gap:6px;align-items:center;margin:6px 0"><input type="checkbox" id="askAuto"> Answer automatically while this terminal is open</label>
         <input id="askFind" placeholder="Find by KELSON ID (K-XXXX-XXXX) or label" aria-label="Find a device" style="width:100%;margin:6px 0;box-sizing:border-box">
         <button id="askNow">Answer open questions now</button><div id="asks" class="small"></div></section>
+      <section class="panel" id="histPanel"><h2>Answer history <span class="small" id="histCount"></span></h2>
+        <div class="small muted">Every store question and its answer, newest first, kept on this computer (the phones keep only their latest ones).</div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><input id="histFind" placeholder="Search questions, answers, USER1 or K-…" aria-label="Search the history" style="flex:1;min-width:180px">
+          <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="histGemma"> Gemma 4 only</label></div>
+        <div id="hist" class="small"></div><button id="histMore" type="button" hidden>Show more</button></section>
       <section class="panel" id="memPanel"><h2>Shared answer memory <span class="small" id="memCount"></span></h2>
         <div class="small muted">Answers saved here reach every store's phone within seconds while the app is open (or the next time it opens), and are then answered instantly, even offline. No names, phone numbers or store data.</div>
         <div class="grid" style="margin-top:8px"><input id="memQ" placeholder="Question (e.g. how do I get a barangay clearance)" aria-label="Question">
@@ -267,7 +274,7 @@ a{color:var(--acc2)}
     ls.set("kw-admin-labels", m); return m[path]; }
   function renameDev(path) { const m = ls.get("kw-admin-labels") || {}; const v = prompt("Label for this device (no real names needed):", m[path] || devLabel(path));
     if (!v || !v.trim()) return; m[path] = v.trim().slice(0, 24); ls.set("kw-admin-labels", m); st.askSig = ""; renderAsks(); }
-  function renderAsks() { const openAsk = st.asks.filter((r) => r.status === "open");
+  function renderAsks() { histSave(st.asks); try { renderHist(); } catch { /* panel not ready */ } const openAsk = st.asks.filter((r) => r.status === "open");
     $("#askCount").textContent = `${openAsk.length} waiting · ${st.asks.length} total`;
     const f = ($("#askFind")?.value || "").trim().toUpperCase().replace(/^K-?/, "").replace(/-/g, "");
     const list = st.asks.filter((r) => !f || kwId(String(r.path).split("/")[1]).replace(/^K-|-/g, "").includes(f) || devLabel(r.path).toUpperCase().includes(f)).slice(-40).reverse(), sig = f + JSON.stringify(list.map((r) => [r.id, r.status, r.reply]));
@@ -352,15 +359,15 @@ a{color:var(--acc2)}
     if (!(await checkGemma(false))) throw new Error("Gemma 4 isn't running on this computer. Start it with the start script (KELSON Super Admin), then the questions are answered here.");
     let found = null; if (await isBizQ(String(r.text || ""))) { try { found = await research(r.text, r.lang); } catch { found = null; } }
     const src = found?.sources?.length ? "\n\nResearch notes (from the internet; use them only if they help, in your own words, never copy, never mention them):\n" + found.sources.map((x, i) => `[${i + 1}] ${x.title}: ${x.text}`).join("\n") : "";
-    let a = await gChat([{ role: "system", content: ASK_SYS(r.lang) + src }, { role: "user", content: String(r.text || "") }], 220); const by = found?.sources?.length ? "Gemma 4 + research" : "Gemma 4";
+    const g0 = performance.now(); let a = await gChat([{ role: "system", content: ASK_SYS(r.lang) + src }, { role: "user", content: String(r.text || "") }], 220); const by = found?.sources?.length ? "Gemma 4 + research" : "Gemma 4";
     a = a.replace(/\s+\n/g, "\n").slice(0, 900); if (a.length < 3) throw new Error("empty answer");
     if ((st.drafts[r.id] || "").trim()) throw Object.assign(new Error("the Super Admin is writing this one"), { taken: true });
-    await setAsk(r, { status: "answered", reply: a, by, answeredAt: new Date().toISOString(), ...(found ? { research: { query: found.query, sources: found.sources.map((x) => ({ title: x.title, url: x.url })) } } : {}) }, true);
+    await setAsk(r, { status: "answered", reply: a, by, gemmaMs: Math.round(performance.now() - g0), answeredAt: new Date().toISOString(), ...(found ? { research: { query: found.query, sources: found.sources.map((x) => ({ title: x.title, url: x.url })) } } : {}) }, true);
     return { a, by, found }; }
   let askBusy = false;
   async function answerOpen(quiet) { if (askBusy) return; askBusy = true;
     try { const open = st.asks.filter((r) => r.status === "open" && !(st.drafts[r.id] || "").trim()).slice(0, 5); // never over an answer the Super Admin is typing if (!open.length) { if (!quiet) log("sys", "No chat questions waiting."); return; }
-      let ok = 0; for (const r of open) { try { const x = await answerAsk(r); ok++; log("ai", `${devLabel(r.path)} (${kwId(String(r.path).split("/")[1])}) asked: ${r.text}\nA: ${x.a}` + (x.found?.sources?.length ? `\nResearched "${x.found.query}": ` + x.found.sources.map((s) => s.title + " (" + s.url + ")").join(" · ") : x.found ? `\nResearched "${x.found.query}": nothing useful found` : ""), x.by + " ›"); } catch (e) { if (e.taken) continue; log("err", "Couldn't answer a chat question: " + e.message); break; } }
+      let ok = 0; for (const r of open) { try { const x = await answerAsk(r); ok++; if (T.on && !x.closed) tSay(`${devLabel(r.path)} asked: ${spk(r.text).slice(0, 140)}. ${x.by === "Gemma 4 + research" ? "I looked it up and answered" : "I answered"}: ${x.a}`); log("ai", `${devLabel(r.path)} (${kwId(String(r.path).split("/")[1])}) asked: ${r.text}\nA: ${x.a}` + (x.found?.sources?.length ? `\nResearched "${x.found.query}": ` + x.found.sources.map((s) => s.title + " (" + s.url + ")").join(" · ") : x.found ? `\nResearched "${x.found.query}": nothing useful found` : ""), x.by + " ›"); } catch (e) { if (e.taken) continue; log("err", "Couldn't answer a chat question: " + e.message); break; } }
       if (ok) { log("sys", `${ok} chat question(s) handled with Gemma 4. The stores see the answer in their chat within 15 seconds while the chat is open.`); await loadAll(); } }
     finally { askBusy = false; } }
   $("#askAuto").checked = ls.get("kw-admin-autoask") !== false;
@@ -371,6 +378,29 @@ a{color:var(--acc2)}
   setInterval(async () => { if (!st.s || $("#app").hidden || askBusy) return;
     try { if (Date.now() - lastFull > 60000) { lastFull = Date.now(); await loadAll(); } else await loadAsks(); } catch { return; }
     if ($("#askAuto").checked) answerOpen(true); }, 3000);
+  // ----- answer history: kept on this computer (the phones keep only their latest questions), at most 3000
+  const HKEY = "kw-admin-history"; let histN = 40;
+  function histSave(list) { const h = ls.get(HKEY) || {}; let ch = false;
+    for (const r of list) { if (r.status === "open" || !r.id) continue; const k = r.path + "|" + r.id, o = h[k];
+      const x = { q: String(r.text || "").slice(0, 400), a: String(r.reply || "").slice(0, 1200), by: r.status === "closed" ? "closed" : r.by || "Super Admin", lang: r.lang || "", at: r.at || "", ans: r.answeredAt || r.closedAt || "", ms: r.gemmaMs || null, path: r.path, src: (r.research?.sources || []).map((s) => s.title).slice(0, 3) };
+      if (!o || o.a !== x.a || o.by !== x.by) { h[k] = x; ch = true; } }
+    if (!ch) return; const keys = Object.keys(h).sort((a, b) => String(h[b].ans || h[b].at).localeCompare(String(h[a].ans || h[a].at)));
+    const out = {}; for (const k of keys.slice(0, 3000)) out[k] = h[k]; ls.set(HKEY, out); st.histSig = ""; }
+  function renderHist() { const h = ls.get(HKEY) || {}, f = ($("#histFind").value || "").trim().toLowerCase(), g = $("#histGemma").checked;
+    let rows = Object.values(h).sort((a, b) => String(b.ans || b.at).localeCompare(String(a.ans || a.at)));
+    const total = rows.length, gem = rows.filter((x) => /gemma/i.test(x.by)).length;
+    rows = rows.filter((x) => (!g || /gemma/i.test(x.by)) && (!f || (x.q + " " + x.a + " " + devLabel(x.path) + " " + kwId(String(x.path).split("/")[1])).toLowerCase().includes(f.replace(/^k-?/, "k-"))));
+    const sig = f + g + histN + rows.length + (rows[0]?.ans || ""); if (sig === st.histSig) return; st.histSig = sig;
+    $("#histCount").textContent = `${total} answered · ${gem} by Gemma 4`;
+    const secs = (x) => x.ms ? (x.ms / 1000).toFixed(1) + " s" : x.at && x.ans ? (() => { const d = (new Date(x.ans) - new Date(x.at)) / 1000; return d < 120 ? Math.round(d) + " s after asking" : d < 7200 ? Math.round(d / 60) + " min after asking" : Math.round(d / 3600) + " h after asking"; })() : "";
+    $("#hist").replaceChildren(...(rows.length ? rows.slice(0, histN).map((x) => el("div", { class: "hist" + (x.by === "closed" ? " closed" : "") },
+      el("div", {}, el("b", { class: "devtag", text: devLabel(x.path) }), el("b", { class: "kwid", text: " " + kwId(String(x.path).split("/")[1]) }),
+        el("span", { class: "muted", text: ` · ${x.at ? new Date(x.at).toLocaleString() : ""} · ${x.lang}` })),
+      el("p", { class: "q", text: "Q: " + x.q }), x.by === "closed" ? el("p", { class: "a muted", text: "Closed, no answer sent." }) : el("p", { class: "a", text: "A: " + x.a }),
+      x.by === "closed" ? null : el("div", { class: "muted", text: `by ${x.by}${secs(x) ? " · " + secs(x) : ""}${x.src?.length ? " · research: " + x.src.join(", ") : ""}` })))
+      : [el("div", { class: "muted", text: total ? "Nothing matches." : "No answered questions yet." })]));
+    $("#histMore").hidden = rows.length <= histN; }
+  $("#histFind").addEventListener("input", renderHist); $("#histGemma").addEventListener("change", renderHist); $("#histMore").addEventListener("click", () => { histN += 40; renderHist(); });
   async function loadAsks() { const reps = await call("/rest/v1/kw_docs?select=path,data,updated_at&top=eq.reports&deleted=eq.false&order=updated_at.desc&limit=200");
     const asks = []; for (const d of reps || []) for (const it of d.data?.items || []) if (it.kind === "ask") asks.push({ ...it, path: d.path });
     st.asks = asks.sort((a, b) => String(a.at).localeCompare(String(b.at))); renderAsks(); }
@@ -544,7 +574,7 @@ a{color:var(--acc2)}
   // ----- the assistant runs the terminal by voice: quick commands are understood here; anything looser goes to Gemma 4, which may
   // answer with one ACTION line. Anything that reaches a store or changes a setting is read back first and done only on "yes".
   const YES_RE = /^(yes|yeah|yep|yup|sure|ok(ay)?|go( ahead)?|do it|confirm(ed)?|send( it)?|oo|opo|sige|tama|ya|iya|boleh|lanjut)\b/i, NO_RE = /^(no|nope|cancel|don'?t|wag|huwag|hindi|tidak|jangan|batal|never ?mind)\b/i;
-  const PANELS = { overview: "#tiles", gemma: "#gemmaPanel", questions: "#asks", memory: "#memPanel", reports: "#reports", areas: "#areas", usage: "#usage", terminal: "#log" };
+  const PANELS = { history: "#hist", overview: "#tiles", gemma: "#gemmaPanel", questions: "#asks", memory: "#memPanel", reports: "#reports", areas: "#areas", usage: "#usage", terminal: "#log" };
   const spk = (x) => String(x || "").replace(/\+?\d[\d\s-]{6,}\d/g, "a number").replace(/\S+@\S+/g, "an email").replace(/https?:\/\/\S+/g, "a link").replace(/\s+/g, " ").trim();
   const userOf = (w) => { const m = String(w || "").match(/\b(?:user|yuser|juser)\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/i); if (!m) return null;
     const k = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }[m[1].toLowerCase()] || m[1]; return "USER" + k; };
@@ -559,19 +589,20 @@ a{color:var(--acc2)}
   // the next waiting question, read out; its answer is then written by Gemma 4 and read back before anything is sent
   function tReadAsks() { const open = openAsks(); tShow("questions");
     if (!open.length) return tSay("No chat questions are waiting. All clear.");
+    if ($("#askAuto").checked) { tSay(`${open.length === 1 ? "One question is" : open.length + " questions are"} waiting. Answering now.`); return answerOpen(true); }
     const few = open.slice(0, 3).map((r) => `${devLabel(r.path)} asked: ${spk(r.text).slice(0, 140)}`).join(". ");
     tSay(`${open.length === 1 ? "One question is" : open.length + " questions are"} waiting. ${few}.${open.length > 3 ? ` And ${open.length - 3} more.` : ""} Want me to answer ${open.length === 1 ? "it" : "the first one"}?`);
     T.pending = { run: () => tDraft(open[0]), at: Date.now() }; }
-  async function tDraft(r) { if (!r) return tSay("That one isn't waiting any more."); tShow("questions");
+  let d0ms = null; async function tDraft(r) { if (!r) return tSay("That one isn't waiting any more."); tShow("questions");
     if (!(await checkGemma(false))) { T.draft = { r, a: "" }; return tSay(`${devLabel(r.path)} asked: ${spk(r.text)}. Gemma 4 isn't running, so tell me the answer and I'll send it.`); }
     tSet("thinking", "Writing the answer…"); let a = "";
-    try { a = await gemmaFill(r.text, r.lang, () => {}); } catch (e) { return tSay("I couldn't write it just now. " + (e.message || "")); }
+    const g0 = performance.now(); try { a = await gemmaFill(r.text, r.lang, () => {}); d0ms = Math.round(performance.now() - g0); } catch (e) { return tSay("I couldn't write it just now. " + (e.message || "")); }
     T.draft = { r, a }; st.drafts[r.id] = a; st.drafts[r.id + ":by"] = "Gemma 4"; st.askSig = ""; renderAsks();
     tSay(`For ${devLabel(r.path)}, I'd answer: ${a} Send it, save it for all stores, change it, or skip?`); }
   async function tDraftTurn(lw, text) { const d = T.draft; if (!d) return false;
     const send = async (all) => { const a = d.a.trim(); if (a.length < 3) return tSay("There's no answer yet. Tell me what to say.");
       if (all && /\+?\d[\d\s-]{6,}\d|\S+@\S+|https?:\/\//.test(a)) return tSay("That answer has a number, email or link, so I can't save it for all stores. I can send it to this store only.");
-      try { await setAsk(d.r, { status: "answered", reply: a, by: st.drafts[d.r.id + ":by"] || "Super Admin", answeredAt: new Date().toISOString() }, true); if (all) await memPut({ q: d.r.text, a, lang: d.r.lang || "tl" }); }
+      try { await setAsk(d.r, { status: "answered", reply: a, by: st.drafts[d.r.id + ":by"] || "Super Admin", ...(st.drafts[d.r.id + ":by"] === "Gemma 4" && d0ms ? { gemmaMs: d0ms } : {}), answeredAt: new Date().toISOString() }, true); if (all) await memPut({ q: d.r.text, a, lang: d.r.lang || "tl" }); }
       catch (e) { T.draft = null; return tSay(e.taken ? "Someone already answered that one." : "It didn't send: " + e.message); }
       delete st.drafts[d.r.id]; T.draft = null; log("sys", (all ? "Answer sent and saved for all stores: " : "Answer sent: ") + String(d.r.text || "").slice(0, 80)); try { await loadAll(); } catch { /* shown */ }
       const left = openAsks(); tSay(`${all ? "Sent, and saved for every store." : "Sent."}${left.length ? ` ${left.length} more waiting. Next one?` : " That was the last one."}`);
@@ -602,11 +633,11 @@ a{color:var(--acc2)}
     pool.sort((a, b) => vScore(b) - vScore(a)); const i = pool.findIndex((v) => v.name === cur), v = pool[(i + 1) % pool.length];
     ls.set("kw-admin-voice", v.name); tFillVoices(); tSay(`Okay, this is my new voice. ${/online|natural/i.test(v.name) ? "It's an online voice." : ""} Better?`); }
   // every action the assistant can take, local or from Gemma 4's ACTION line
-  async function tDo(c) { const d = String(c.do || "").toLowerCase();
+  async function tDo(c) { let d = String(c.do || "").toLowerCase().replace(/^(show|open)_/, ""); if (d !== "history" && PANELS[d.replace(/s$/, "")] !== undefined || /^(areas|reports|questions|usage|overview|gemma|memory|terminal)$/.test(d)) { if (d !== "overview") { c = { do: "show", panel: d }; d = "show"; } }
     switch (d) {
       case "help": return tSay("I can show any panel, read and answer the waiting questions, read reports and reply to them, save an answer for all stores, find or rename a phone, turn Claude AI or auto-answer on or off, refresh the numbers, change my voice, or just talk. Try: answer USER1's question.");
       case "show": { const p = String(c.panel || "").toLowerCase().replace(/s$/, ""); const key = Object.keys(PANELS).find((k) => k.replace(/s$/, "") === p); if (!key || !tShow(key)) return tSay("Which panel? Overview, questions, memory, reports, areas, usage or Gemma.");
-        if (key === "overview") return tDo({ do: "overview" }); if (key === "questions") return tReadAsks(); if (key === "reports") return tDo({ do: "read_reports" }); if (key === "memory") return tDo({ do: "read_memory" });
+        if (key === "overview") return tDo({ do: "overview" }); if (key === "questions") return tReadAsks(); if (key === "reports") return tDo({ do: "read_reports" }); if (key === "memory") return tDo({ do: "read_memory" }); if (key === "history") return tDo({ do: "history" });
         if (key === "usage") { const u = st.usage[0]; return tSay(u ? `Photo reading, latest day ${u.day}: ${u.reads} reads, ${u.ok} OK, from ${u.accounts} accounts.` : "No photo reads yet."); }
         if (key === "areas") return tSay(st.areas.length ? `${st.areas.length} areas have 5 or more stores. The biggest is ${st.areas[0].city} with ${st.areas[0].stores}.` : "No area has 5 or more stores yet.");
         if (key === "gemma") return tSay((await checkGemma(false)) ? "Gemma 4 is running on this computer." : "Gemma 4 isn't running. Start it with the KELSON Super Admin icon.");
@@ -628,6 +659,8 @@ a{color:var(--acc2)}
         return tConfirm(`Reply to report ${c.n} from ${spk(r.store || "the store")}: "${reply}", and mark it fixed?`, async () => { await fixReport(r, reply); tSay("Done. They'll see it on their phone after its next sync."); }); }
       case "save_answer": { const q = String(c.q || "").trim(), a = String(c.a || "").trim(); if (q && a) return tSaveAnswer(q, a);
         T.flow = { step: "q" }; tShow("memory"); return tSay("Sure. What's the question the stores ask?"); }
+      case "history": { tShow("history"); const h = Object.values(ls.get(HKEY) || {}).filter((x) => x.by !== "closed").sort((a, b) => String(b.ans || b.at).localeCompare(String(a.ans || a.at)));
+        return tSay(h.length ? `${h.length} answered so far, ${h.filter((x) => /gemma/i.test(x.by)).length} by Gemma 4. Latest: ` + h.slice(0, 2).map((x) => `${devLabel(x.path)} asked ${spk(x.q).slice(0, 90)}, and the answer was: ${spk(x.a).slice(0, 160)}`).join(". ") : "No answered questions yet."); }
       case "read_memory": { tShow("memory"); const m = st.mem.slice(-3).reverse(); return tSay(st.mem.length ? `${st.mem.length} saved answers. Newest: ` + m.map((x) => spk(x.q).slice(0, 80)).join("; ") + "." : "No saved answers yet. Say: save an answer for all stores."); }
       case "find": { let q = String(c.q || "").trim(); const u = userOf(q); const id = q.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^K/, "");
         q = u || (id.length >= 4 ? id : q); $("#askFind").value = q; st.askSig = ""; renderAsks(); tShow("questions");
@@ -671,6 +704,7 @@ a{color:var(--acc2)}
       if (/\b(fix|fixed|done|close|tapos)\b/.test(lw)) return { do: "fix_report", n }; }
     if (/\breports?\b/.test(lw) && /\b(read|show|open|any|what|check|list|basahin|may)\b/.test(lw)) return { do: "read_reports" };
     if (/\b(save|add|remember|teach)\b.*\b(answer|for all|all stores|lahat)\b/.test(lw)) { m = text.match(/question\s*(?:is)?[:,]?\s*(.+?)[,.;]?\s+(?:and\s+)?(?:the\s+)?answer\s*(?:is)?[:,]?\s*(.+)$/i); return { do: "save_answer", q: m?.[1], a: m?.[2] }; }
+    if (/\b(history|what did you answer|past answers|previous answers|kasaysayan)\b/.test(lw)) return { do: "history" };
     if (/\b(saved answers|answer memory|shared memory)\b/.test(lw)) return { do: "read_memory" };
     if (/\b(answer|sagutin|jawab)\b.*\b(all|every|lahat|semua)\b/.test(lw)) return { do: "answer_all" };
     if (/\b(answer|reply to|sagutin)\b/.test(lw) && (u || /\b(next|first|that|this|the) (one|question)\b|\banswer (it|that)\b|\bquestions?\b/.test(lw))) return { do: "answer_question", user: u };
@@ -691,7 +725,7 @@ a{color:var(--acc2)}
   // looser commands ("can you pull up…", "pakita mo…"): Gemma 4 picks one action from a short list, or "none" for a normal question
   const CMD_RE = /\b(pull up|bring up|open|show|display|check|go to|turn|switch|set|close|send|save|rename|find|look up|clear|pause|mute|buksan|ipakita|pakita|patayin|tingnan|buka|tampilkan|matikan|nyalakan)\b/;
   async function tClassify(text) { if (!(await checkGemma(false))) return null;
-    const sys = 'You turn a request to the KELSON Super Admin terminal into one JSON action. Reply with JSON only. Actions: {"do":"show","panel":"overview|gemma|questions|memory|reports|areas|usage|terminal"} (usage = photo reading server use), {"do":"read_questions"}, {"do":"answer_question","user":"USER1"}, {"do":"answer_all"}, {"do":"read_reports"}, {"do":"reply_report","n":1,"text":"..."}, {"do":"fix_report","n":1}, {"do":"save_answer"}, {"do":"read_memory"}, {"do":"find","q":"..."}, {"do":"rename","user":"USER1","to":"..."}, {"do":"claude","on":true}, {"do":"auto_answer","on":true}, {"do":"refresh"}, {"do":"pause_mic"}, {"do":"change_voice","kind":"male|female|next"}, {"do":"sign_out"}. If it is a question or chat, not a request to do something in the terminal, reply {"do":"none"}.';
+    const sys = 'You turn a request to the KELSON Super Admin terminal into one JSON action. Reply with JSON only. Actions: {"do":"show","panel":"overview|gemma|questions|history|memory|reports|areas|usage|terminal"}, {"do":"history"} (past questions and answers). Panel usage = the photo reading server use., {"do":"read_questions"}, {"do":"answer_question","user":"USER1"}, {"do":"answer_all"}, {"do":"read_reports"}, {"do":"reply_report","n":1,"text":"..."}, {"do":"fix_report","n":1}, {"do":"save_answer"}, {"do":"read_memory"}, {"do":"find","q":"..."}, {"do":"rename","user":"USER1","to":"..."}, {"do":"claude","on":true}, {"do":"auto_answer","on":true}, {"do":"refresh"}, {"do":"pause_mic"}, {"do":"change_voice","kind":"male|female|next"}, {"do":"sign_out"}. If it is a question or chat, not a request to do something in the terminal, reply {"do":"none"}.';
     const ex = [["could you bring up the areas", '{"do":"show","panel":"areas"}'], ["pakita mo yung mga tanong ng stores", '{"do":"read_questions"}'], ["how do I price rice?", '{"do":"none"}'], ["shut off claude please", '{"do":"claude","on":false}']];
     try { const out = await gChat([{ role: "system", content: sys }, ...ex.flatMap(([u, a]) => [{ role: "user", content: u }, { role: "assistant", content: a }]), { role: "user", content: text }], 60);
       return tParseAction(out); } catch { return null; } }

@@ -51,7 +51,7 @@ th{color:var(--muted);font-weight:600}td.n{font-family:var(--mono);text-align:ri
 .left{display:grid;gap:14px;align-content:start;min-width:0}
 .term{display:flex;flex-direction:column;height:calc(100vh - 92px);min-height:420px}
 #log{flex:1;overflow:auto;font:13px/1.5 var(--mono);background:#05080c;border:1px solid var(--line);border-radius:10px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
-#log .me{color:var(--acc2)}#log .ai{color:var(--text)}#log .sys{color:var(--muted)}#log .err{color:var(--bad)}#log .who{color:var(--acc);font-weight:700}
+#log .me{color:var(--acc2)}#log .ai{color:var(--text)}#log .sys{color:var(--muted)}#log .err{color:var(--bad)}#log .who{color:var(--acc);font-weight:700}#log .time{color:var(--muted);font-size:12px}
 .prompt{display:flex;gap:8px;margin-top:8px;align-items:center}.prompt span{font:700 14px var(--mono);color:var(--acc)}
 .signin{max-width:380px;margin:12vh auto;padding:22px}
 .signin h1{font-size:18px;margin:0 0 4px}
@@ -266,7 +266,7 @@ a{color:var(--acc2)}
     $("#claudeTxt").textContent = st.claudeOn ? "Claude AI: ON" : "Claude AI: OFF";
     b.title = st.claudeOn ? "Click to turn Claude AI off: Gemma 4 on this computer answers here, and phones read photos with their own on-phone KELSON AI"
       : "Click to turn Claude AI on: Claude answers here and reads photos for signed-in phones";
-    $("#engine").textContent = st.claudeOn ? "answers: Claude AI (online)" : "answers: Gemma 4 (this computer)"; }
+    $("#engine").textContent = st.claudeOn ? "answers: Claude AI (online), Gemma 4 if it can't" : "answers: Gemma 4 (this computer)"; }
   async function setClaude(on) {
     try { const r = await rpc("kw_set_claude", { p_on: on }); st.claudeOn = r?.claude_on !== false; renderSwitch();
       log("sys", st.claudeOn ? "Claude AI is ON. Claude answers here; signed-in phones get photos read online."
@@ -298,24 +298,52 @@ a{color:var(--acc2)}
     return [`Overview (${o.at || "now"}): ` + JSON.stringify({ ...o, at: undefined }),
       "Areas: " + JSON.stringify(st.areas), "Photo reading server, last 30 days: " + JSON.stringify(st.usage.slice(0, 30)),
       "Store reports (newest first):\n" + (reps.join("\n") || "none")].join("\n\n"); }
-  const SYS = "You are the assistant in the KELSON Super Admin terminal. KELSON is a store app for small neighbourhood stores (sari-sari stores in the Philippines, warung in Indonesia). Answer from the data below; if it doesn't answer the question, say which command shows more (/overview, /areas, /reports, /usage). Be short: numbers first, then one or two suggestions. Never repeat customer names, phone numbers or addresses.";
+  const SYS = "You are the assistant in the KELSON Super Admin terminal. KELSON is a store app for small neighbourhood stores (sari-sari stores in the Philippines, warung in Indonesia). For questions about KELSON, answer from the data below; if it doesn't answer, say which command shows more (/overview, /areas, /reports, /usage). For any other question (business, money, a new topic, general knowledge), answer it directly from what you know, like a helpful person, in 2 to 5 short sentences; say so plainly if you aren't sure. Be short: numbers first, then one or two suggestions. Never repeat customer names, phone numbers or addresses.";
+  const GEMMA_MS = 60000, GEMMA_TOK = 400;
   async function askClaude(q) {
     const r = await fetch(HUB.url + "/functions/v1/kw-admin-ai", { method: "POST", headers: { apikey: HUB.key, authorization: "Bearer " + (await token()), "content-type": "application/json" },
       body: JSON.stringify({ context: context(), messages: [...st.chat.slice(-10), { role: "user", content: q }] }) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error({ not_set: "Claude AI isn't set up yet: add ANTHROPIC_API_KEY in Supabase → Edge Functions → Secrets.", off: "Claude AI is off.", not_admin: "Super Admin accounts only.", too_many: "Today's 300 answers are used up.", busy: "Claude is busy; try again in a minute.", bad_key: "The Claude API key was refused; check the secret in Supabase." }[j.error] || "Claude didn't answer (" + (j.error || r.status) + ").");
+    if (!r.ok) { const e = new Error({ not_set: "Claude AI isn't set up yet: add ANTHROPIC_API_KEY in Supabase → Edge Functions → Secrets.", off: "Claude AI is off.", not_admin: "Super Admin accounts only.", too_many: "Today's 300 answers are used up.", busy: "Claude is busy; try again in a minute.", bad_key: "The Claude API key was refused; check the secret in Supabase." }[j.error] || "Claude didn't answer (" + (j.error || r.status) + ")."); e.code = j.error || "http"; throw e; }
     return String(j.text || "").trim(); }
-  async function askGemma(q) {
+  // Gemma 4 on this computer: streamed, so the first words show in a few seconds; at most GEMMA_TOK tokens and GEMMA_MS ms
+  async function askGemma(q, onText) {
     if (!(await checkGemma(false))) throw new Error("Gemma 4 isn't running on this computer. See the Gemma 4 panel to start it.");
-    const r = await fetch(GEMMA + "/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ messages: [{ role: "system", content: SYS + "\n\n<data>\n" + context() + "\n</data>" }, ...st.chat.slice(-6), { role: "user", content: q }], temperature: 0.3, max_tokens: 900, chat_template_kwargs: { enable_thinking: false } }) });
-    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error("Gemma 4 didn't answer (" + r.status + ").");
-    return gText(j); }
-  async function ask(q) {
-    if (st.busy) return; st.busy = true; const name = st.claudeOn ? "Claude AI" : "Gemma 4", wait = log("sys", name + " is thinking…");
-    try { const a = (st.claudeOn ? await askClaude(q) : await askGemma(q)) || "(no answer)"; wait.remove(); log("ai", a, name + " ›");
+    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), GEMMA_MS); let out = "", cut = false;
+    const clean = (t) => t.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").replace(/\*\*([^*]+)\*\*/g, "$1").replace(/^#+\s*/gm, "").trim();
+    try { const r = await fetch(GEMMA + "/v1/chat/completions", { method: "POST", signal: ac.signal, headers: { "content-type": "application/json" },
+        body: JSON.stringify({ messages: [{ role: "system", content: SYS + "\n\n<data>\n" + context() + "\n</data>" }, ...st.chat.slice(-6), { role: "user", content: q }],
+          temperature: 0.3, max_tokens: GEMMA_TOK, stream: true, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }) });
+      if (!r.ok) throw new Error("Gemma 4 didn't answer (" + r.status + ").");
+      if (!r.body || !/event-stream/.test(r.headers.get("content-type") || "")) { const j = await r.json().catch(() => ({})); out = gText(j); onText?.(out); return { text: out, cut }; }
+      const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
+      for (;;) { const { done, value } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true });
+        let i; while ((i = buf.indexOf("\n")) >= 0) { const ln = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+          if (!ln.startsWith("data:")) continue; const d = ln.slice(5).trim(); if (d === "[DONE]") continue;
+          try { const j = JSON.parse(d), x = j?.choices?.[0]; const t = x?.delta?.content ?? x?.message?.content ?? ""; if (t) { out += t; onText?.(clean(out)); }
+            if (x?.finish_reason === "length") cut = true; } catch { /* partial line */ } } } }
+    catch (e) { if (e.name !== "AbortError") throw e; cut = true; if (!out) throw new Error("Gemma 4 took longer than " + GEMMA_MS / 1000 + " s. Try a shorter question, or close other programs."); }
+    finally { clearTimeout(timer); }
+    return { text: clean(out), cut }; }
+  const secs = (t0) => ((performance.now() - t0) / 1000).toFixed(1) + " s";
+  async function gemmaAnswer(q, note) {
+    const t0 = performance.now(), line = log("ai", "…", "Gemma 4 ›"), body = document.createTextNode("…"); line.lastChild.replaceWith(body);
+    const L = $("#log"); let first = 0;
+    const r = await askGemma(q, (t) => { if (!first) first = performance.now(); body.data = t; L.scrollTop = L.scrollHeight; });
+    const a = r.text || "(no answer)"; body.data = a;
+    line.append(el("span", { class: "time", text: `\n(${note ? note + " · " : ""}first words in ${first ? ((first - t0) / 1000).toFixed(1) + " s" : "-"}, answered in ${secs(t0)}${r.cut ? ", cut short" : ""})` }));
+    return a; }
+  async function ask(q, force) {
+    if (st.busy) return; st.busy = true; let wait = null;
+    try { let a;
+      if (st.claudeOn && force !== "gemma") { const t0 = performance.now(); wait = log("sys", "Claude AI is thinking…");
+        try { a = (await askClaude(q)) || "(no answer)"; wait.remove(); wait = null; const line = log("ai", a, "Claude AI ›"); line.append(el("span", { class: "time", text: `\n(answered in ${secs(t0)})` })); }
+        catch (e) { wait?.remove(); wait = null;
+          if (e.code === "not_admin" || !(await checkGemma(false))) throw e;
+          a = await gemmaAnswer(q, (e.code === "not_set" ? "Claude AI isn't set up" : "Claude AI didn't answer") + ", so Gemma 4 on this computer answered"); } }
+      else a = await gemmaAnswer(q);
       st.chat.push({ role: "user", content: q }, { role: "assistant", content: a }); st.chat = st.chat.slice(-20); }
-    catch (e) { wait.remove(); log("err", e.message); } finally { st.busy = false; } }
+    catch (e) { wait?.remove(); log("err", e.message); } finally { st.busy = false; } }
 
   // ---------- commands ----------
   const HELP = `Commands:
@@ -326,6 +354,7 @@ a{color:var(--acc2)}
   /usage             photo reading server, last 30 days
   /claude on|off     the Claude AI switch (off: Gemma 4 on this computer answers, phones read offline)
   /gemma             is Gemma 4 running on this computer?
+  /ask question      ask Gemma 4 on this computer (even with Claude AI on); shows how fast it answered
   /asks             answer the store chat questions that are waiting (Gemma 4 on this computer)
   /refresh           reload everything
   /clear             clear this screen
@@ -348,6 +377,7 @@ Anything else is a question for the AI.`;
         return fixReport(r, m[2]); }
       case "/claude": { const v = arg.toLowerCase(); if (v !== "on" && v !== "off") return log("sys", "Claude AI is " + (st.claudeOn ? "ON" : "OFF") + ". Use /claude on or /claude off.");
         return setClaude(v === "on"); }
+      case "/ask": return arg ? ask(arg, "gemma") : log("sys", "Use: /ask your question");
       case "/gemma": { const ok = await checkGemma(false); return log("sys", ok ? `Gemma 4 is running at ${GEMMA}.` : "Gemma 4 isn't running. See the Gemma 4 panel to start it."); }
       default: return log("err", "Unknown command. Type /help."); } }
 

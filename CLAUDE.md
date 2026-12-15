@@ -210,6 +210,19 @@
   per talk) or the next topic, and a spoken yes/no answers it. How-to answers are walked through one step at a time ("next",
   "repeat", "back", "stop"). With KELSON AI on the phone, Gemma 4 is told to talk like a person, ask one clarifying question when
   unsure and give one practical recommendation. Nothing extra is sent anywhere. Test: `liveconvo.js` (fake voice typing and voice).
+- **Live talk like a voice assistant (owner's video, 2026-12-15):** the answer's words light up as they are spoken (`.lt-w`, all
+  shown once the voice ends or with reduced motion); saying or typing "English", "Tagalog" or "Bahasa" keeps answers in that language
+  (`kw-zlang-lock`) until the next switch; 👍 / 👎 after each answer are kept on the phone only (`kw-ltfb`), and 👎 offers to find a
+  better answer (the usual "Babalikan kita" path, signed-in phones only). Questions the general tips answered badly now get direct
+  answers (`zDirect`): the store's own product count and low/out-of-stock numbers, "what should I restock" from real stock levels,
+  how to run a sari-sari store (5 steps), and fast-moving consumer goods with the store's own top sellers. Test: `liveread.js`.
+- **Instant answers from the internet (owner's decision, 2026-12-15):** when the chat isn't sure, it looks the question up at once
+  (Wikipedia's free search, no key; only the question's words, names, numbers and links taken out, nothing about the store; Google
+  needs a paid key, so it isn't used). KELSON AI on the phone (Gemma 4) writes the answer from what was found; without it the chat gives
+  the found summary with its source. A good answer is kept on the phone (`kw-zlearned`, `web:true`) and reused with no search; 👎 / "Not
+  right" forgets it. Fragments and the helper's own name heard back (`zJunk`) are never searched or sent. Settings switch `kw-zweb`.
+  This replaces "phones never browse" for the chat only. The Super Admin terminal falls back to Gemma 4 on its computer (streamed, ≤60 s,
+  timed) when Claude AI isn't set up or fails; `/ask` asks Gemma 4 directly. Test: `zweb.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

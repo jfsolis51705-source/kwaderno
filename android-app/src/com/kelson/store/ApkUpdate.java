@@ -25,7 +25,7 @@ import org.json.JSONObject;
  *  key as the app already on the phone. The first time, Android asks the owner (allow installs from KELSON, then Install);
  *  once KELSON has installed itself, Android 12 and newer let later updates install by themselves while the app is closed. */
 class ApkUpdate {
-    static final String BASE = "https://jfsolis51705-source.github.io/kwaderno/apk/";
+    static volatile String BASE = "https://jfsolis51705-source.github.io/kwaderno/apk/", FILE = "KELSON.apk"; // set from res/values/strings.xml
     final Context ctx; volatile File file; volatile String name = ""; volatile int code;
     ApkUpdate(Context c) { ctx = c.getApplicationContext(); }
 
@@ -51,7 +51,7 @@ class ApkUpdate {
         if (!(f.exists() && f.length() == size && sha.equals(sha256(f)))) {
             if (metered()) return false; // phone data: wait for Wi-Fi
             File part = new File(ctx.getFilesDir(), "apk-" + c + ".part"); part.delete();
-            HttpURLConnection h = (HttpURLConnection) new URL(BASE + "KELSON.apk?v=" + c).openConnection(); h.setConnectTimeout(15000); h.setReadTimeout(30000); h.setUseCaches(false);
+            HttpURLConnection h = (HttpURLConnection) new URL(BASE + FILE + "?v=" + c).openConnection(); h.setConnectTimeout(15000); h.setReadTimeout(30000); h.setUseCaches(false);
             try { if (h.getResponseCode() != 200) throw new Exception("HTTP " + h.getResponseCode());
                 InputStream in = h.getInputStream(); OutputStream o = new FileOutputStream(part); byte[] buf = new byte[65536]; long got = 0; int k;
                 try { while ((k = in.read(buf)) > 0) { got += k; if (got > size) throw new Exception("too big"); o.write(buf, 0, k); } } finally { o.close(); in.close(); }

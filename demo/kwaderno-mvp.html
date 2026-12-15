@@ -569,6 +569,17 @@ dialog .db * { min-width: 0; }
 .app:hover { background: var(--surface-2); }
 .app .ic { width: 46px; height: 46px; border-radius: 15px; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 15%, var(--surface)); color: var(--c); }
 .app .ic svg { width: 24px; height: 24px; }
+.ss-photo { position: relative; line-height: 0; border-radius: 12px; overflow: hidden; }
+.ss-photo img { width: 100%; display: block; }
+.ss-box { position: absolute; border: 3px solid #84cc16; border-radius: 4px; box-shadow: 0 0 0 1px rgba(0,0,0,.35); pointer-events: none; }
+.ss-box.new { border-color: #f59e0b; border-style: dashed; }
+.ss-box span { position: absolute; left: -3px; top: -3px; background: #84cc16; color: #000; font: 700 11px/1 system-ui; padding: 2px 4px; border-radius: 3px 0 3px 0; }
+.ss-box.new span { background: #f59e0b; }
+.ss-row { display: flex; gap: 8px; align-items: center; }
+.ss-row .ss-n { flex: none; width: 22px; height: 22px; border-radius: 6px; background: #84cc16; color: #000; font-weight: 700; font-size: 12px; display: grid; place-items: center; }
+.ss-row.new .ss-n { background: #f59e0b; }
+.ss-count { width: 64px; flex: none; }
+.ss-on { width: 22px; height: 22px; flex: none; }
 .scantile { display: flex; gap: 14px; align-items: center; width: 100%; cursor: pointer; text-align: left; font: inherit; color: inherit; }
 .scantile .ic { flex: none; width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 15%, var(--surface)); color: var(--c); }
 .scantile .ic svg { width: 28px; height: 28px; }
@@ -1448,7 +1459,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
 
   // ---------- shell ----------
   function navLinks(container, withIcons) {
-    const navSub = view === "home" && (sub === "branches" || sub === "textscan" || sub === "scanner") ? sub : null;
+    const navSub = view === "home" && (sub === "branches" || sub === "textscan" || sub === "scanner") ? sub : view === "home" && sub === "shelfscan" ? "scanner" : null;
     container.replaceChildren(...NAV_ITEMS().map(([k, label, d, cls]) => {
       const subKey = k.startsWith("home-") ? k.slice(5) : null, cur = subKey ? navSub === subKey : view === k && !(k === "home" && navSub);
       if (k === "scan") return h("a", { href: "#sell", class: (cls || "") + " nav-scan", "aria-label": L("Mabilis na scan", "Quick scan"), onclick: (e) => { e.preventDefault(); quickScan(); } }, withIcons ? svgIcon(d) : null, L("I-scan", "Scan"));
@@ -3456,6 +3467,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     if (sub === "cash") return viewCash();
     if (sub === "textscan") return viewTextScan();
     if (sub === "scanner") return viewScanner();
+    if (sub === "shelfscan") return viewShelfScan();
     if (sub === "settings") return viewStoreSettings();
     if (sub === "attendance") return viewAttendance();
     if (sub === "branches") return viewBranches();
@@ -4365,15 +4377,137 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: "Scanner", style: "margin-top:8px" }))),
       scanHub.reading ? h("div", { class: "card", id: "scReading", style: "text-align:center;font-weight:700", text: L3("Binabasa ang bayarin…", "Reading the bill…", "Membaca tagihan…") }) : null,
       h("div", { class: "grid", style: "gap:10px" },
+        tile("scShelf", SHELF_IC, "#84cc16", "Shelf Scan", L3("Estante → mga produkto mo, bilang at stock na susuriin mo", "Shelf → your products, counts and stock you check", "Rak → produk Anda, jumlah dan stok yang Anda cek"),
+          () => { shelfScan.err = ""; go("home", "shelfscan"); }),
         tile("scReceipt", IC.receipt, "var(--s1)", "Receipt Scan", L3("Resibo ng supplier → stock-in na susuriin mo", "Supplier receipt → stock-in lines you check", "Struk pemasok → stok masuk yang Anda cek"),
           async () => { const f = await pick(); if (!f) return; go("products", "stockin"); readReceipt(f); }),
         tile("scBill", IC.bill, "var(--warn)", "Bills Scan", L3("Kuryente, tubig, internet, upa → bayarin na may paalala", "Power, water, internet, rent → a bill with a reminder", "Listrik, air, internet, sewa → tagihan dengan pengingat"),
           async () => { const f = await pick(); if (f) scanBill(f); }),
-        tile("scText", IC.docscan, "var(--s2)", "Text Scan", L3("Anumang pahina → teksto na susuriin at kokopyahin", "Any page → text to check and copy", "Halaman apa pun → teks untuk dicek dan disalin"),
+        tile("scText", IC.docscan, "var(--s2)", "Text Scan", L3("Anumang pahina → teksto na kokopyahin (inaayos pa ang sulat-kamay)", "Any page → text to copy (handwriting is still being improved)", "Halaman apa pun → teks untuk disalin (tulisan tangan masih diperbaiki)"),
           async () => { const f = await pick(); if (!f) return; go("home", "textscan"); readFullPage(f); })),
       h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "scGallery", checked: scanHub.gallery, onchange: (e) => { scanHub.gallery = e.target.checked; } }),
         L3("Pumili mula sa gallery imbes na camera", "Choose from the gallery instead of the camera", "Pilih dari galeri, bukan kamera")),
       readerTip());
+  }
+  // ---------- 📷 SHELF SCAN (owner's request, 2026-12-15): a shelf photo → the store's products on it, with lime squares,
+  // counts the owner checks and saves as stock counts. KELSON AI looks at the photo in parts (shelf rows × 2), picking names
+  // from the store's own product list; names not in the list are matched to GS1 product names on the phone and offered as
+  // "new?". Nothing is saved until the owner taps Save. The photo stays on the phone (KELSON AI on the phone), or, in the
+  // claude.ai app only, goes to the online reader after the usual one-time notice (Settings switch kw-scanai); never kept.
+  const shelfScan = { stage: "start", rows: 3, items: [], url: "", part: 0, parts: 0, t0: 0, by: "", err: "", saved: false };
+  const SHELF_IC = "M3 4h18v2H3zM3 11h18v2H3zM3 18h18v2H3zM5 6v5M19 6v5M5 13v5M19 13v5";
+  const listIn = (t) => { if (Array.isArray(t)) return t; if (t && Array.isArray(t.items)) return t.items; const s = String(t || "").replace(/```(?:json)?/gi, ""), a = s.indexOf("["), b = s.lastIndexOf("]");
+    if (a >= 0 && b > a) { try { const v = JSON.parse(s.slice(a, b + 1)); if (Array.isArray(v)) return v; } catch { /* below */ } } const o = jsonIn(s); return Array.isArray(o?.items) ? o.items : null; };
+  function shelfPrompt(list) {
+    return "This is part of a photo of a store shelf. The store sells these products (number. name):\n" + list.map((p, i) => `${i + 1}. ${p.name}`).join("\n") +
+      "\nFind every product pack you can really see in this picture. Answer only a JSON array, one entry per product: " +
+      '[{"n": <its number in the list, or 0 if it is not in the list>, "name": "<brand and product as printed on the pack>", "facings": <how many packs of it side by side>, "box_2d": [ymin, xmin, ymax, xmax]}]' +
+      " with box_2d around all its packs, on a 0-1000 scale of this picture. Pick a number only when the pack really is that product. Never guess a name you cannot read; skip it. If you see no product, answer []";
+  }
+  // the photo cut into parts: rows of shelves × left/right halves, with a little overlap so no pack is cut in two everywhere
+  async function shelfParts(file, rows) {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
+    const W = img.naturalWidth, H = img.naturalHeight, cols = W > H * 1.6 ? 3 : 2, out = [], ov = 0.06;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const x0 = Math.max(0, c / cols - ov), x1 = Math.min(1, (c + 1) / cols + ov), y0 = Math.max(0, r / rows - ov), y1 = Math.min(1, (r + 1) / rows + ov);
+      const sw = (x1 - x0) * W, sh = (y1 - y0) * H, k = Math.min(1, 900 / Math.max(sw, sh)), cv = document.createElement("canvas");
+      cv.width = Math.round(sw * k); cv.height = Math.round(sh * k); cv.getContext("2d").drawImage(img, x0 * W, y0 * H, sw, sh, 0, 0, cv.width, cv.height);
+      out.push({ x0, y0, w: x1 - x0, h: y1 - y0, url: cv.toDataURL("image/jpeg", 0.85), blob: await new Promise((r2) => cv.toBlob(r2, "image/jpeg", 0.85)) }); }
+    URL.revokeObjectURL(img.src); return out;
+  }
+  // a name KELSON AI read but the store doesn't sell yet → the closest GS1 product name (on the phone, offline)
+  async function shelfGs1(name) {
+    const want = fold(name).split(" ").filter((w) => w.length > 1); if (want.length < 2) return null; let best = null;
+    try { const cc = storeCountry() === "ID" ? "ID" : "PH";
+      for (const g of await gs1Index(cc)) { let both = 0; for (const w of want) if (g.w.includes(w)) both++; const sc = both / Math.max(want.length, Math.min(g.w.length, want.length + 2));
+        if (sc >= 0.6 && (!best || sc > best.sc)) best = { g, sc }; } } catch { return null; }
+    return best?.g || null;
+  }
+  const shelfIou = (a, b) => { const x = Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])), y = Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1])), i = x * y; return i / (a[2] * a[3] + b[2] * b[3] - i || 1); };
+  async function shelfRead(file) {
+    const phone = !!window.kwAI?.ready?.();
+    if (!phone && !((await scanAiReady()) && (await scanAiAsk()))) {
+      Object.assign(shelfScan, { stage: "start", err: window.kwAI ? L("Dina-download pa ang KELSON AI sa phone na ito. Subukan ulit pagkatapos.", "KELSON AI is still getting ready on this phone. Try again when it is done.")
+        : L("Kailangan ng Shelf Scan ang KELSON AI sa phone (KELSON Android app → Settings → KELSON AI).", "Shelf Scan needs KELSON AI on the phone (KELSON Android app → Settings → KELSON AI).") }); render(); return; }
+    const list = activeProducts().slice(0, 150), prompt = shelfPrompt(list);
+    if (shelfScan.url) URL.revokeObjectURL(shelfScan.url);
+    Object.assign(shelfScan, { stage: "reading", items: [], url: URL.createObjectURL(file), part: 0, parts: 0, t0: Date.now(), by: phone ? "phone" : "online", err: "", saved: false }); render();
+    const parts = await shelfParts(file, shelfScan.rows), found = []; shelfScan.parts = parts.length;
+    for (const [i, pt] of parts.entries()) {
+      if (shelfScan.stage !== "reading") return; shelfScan.part = i + 1; render();
+      let arr = null;
+      try { arr = phone ? listIn(await window.kwAI.ask({ user: prompt, image: pt.url, max: 900, timeout: 240000 })) : listIn(await askClaudeJson(prompt, [pt.blob])); } catch { arr = null; }
+      for (const x of arr || []) {
+        const name = String(x?.name || "").replace(/\s+/g, " ").trim().slice(0, 80), n = Number(x?.n) || 0, f = Math.max(1, Math.min(60, Math.round(Number(x?.facings) || 1)));
+        let p = n >= 1 && n <= list.length ? list[n - 1] : null; if (!p && name) p = shelfMatch(name); if (!p && !/[a-z]{2}/i.test(name)) continue;
+        const b = Array.isArray(x?.box_2d) && x.box_2d.length === 4 ? x.box_2d.map(Number) : null;
+        const box = b && b.every(Number.isFinite) && b[2] > b[0] && b[3] > b[1] ? [pt.x0 + pt.w * b[1] / 1000, pt.y0 + pt.h * b[0] / 1000, pt.w * (b[3] - b[1]) / 1000, pt.h * (b[2] - b[0]) / 1000] : null;
+        found.push({ p, name: p ? p.name : name, f, box }); }
+    }
+    if (shelfScan.stage !== "reading") return;
+    const byKey = new Map();
+    for (const x of found) { const k = x.p ? "p:" + x.p.id : "n:" + fold(x.name), it = byKey.get(k) || { key: k, p: x.p, name: x.name, facings: 0, boxes: [] };
+      if (x.box && it.boxes.some((b) => shelfIou(b, x.box) > 0.4)) continue; // the same packs seen again in the overlap
+      it.facings += x.f; if (x.box) it.boxes.push(x.box); byKey.set(k, it); }
+    const items = [...byKey.values()];
+    for (const it of items) if (!it.p) { const g = await shelfGs1(it.name); if (g) { it.gs1 = g; const owned = activeProducts().find((q) => (q.barcodes || []).includes(g.code)); if (owned) { it.p = owned; it.name = owned.name; } } }
+    for (const it of items) { it.stock = it.p ? stockOf(it.p.id) : null; it.count = it.facings; it.on = !!it.p; }
+    Object.assign(shelfScan, { stage: "done", items: items.sort((a, b) => (b.p ? 1 : 0) - (a.p ? 1 : 0) || b.facings - a.facings), ms: Date.now() - shelfScan.t0 }); render();
+  }
+  async function shelfSave() {
+    const ch = shelfScan.items.filter((it) => it.p && it.on && Number.isFinite(+it.count) && +it.count >= 0 && +it.count !== it.stock); if (!ch.length) return toast(L("Walang babaguhin.", "Nothing to change."));
+    try { for (const it of ch) await write("moves/" + uid(), { productId: it.p.id, kind: "correction", qty: +it.count - it.stock, reason: "Shelf Scan count", at: new Date().toISOString(), by: S.me || null });
+      shelfScan.saved = true; toast(L(`Na-save ang ${ch.length} bilang.`, `Saved ${ch.length} count(s).`)); render(); }
+    catch (e) { toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || e?.message || "")); }
+  }
+  async function shelfAdd(it) {
+    const id = uid(), now = new Date().toISOString();
+    try { await write("products/" + id, { name: it.gs1?.full || it.name, category: "Other", price: 0, cost: 0, unit: "pc", reorder: 3, barcodes: it.gs1 ? [it.gs1.code] : [], createdAt: now });
+      if (+it.count > 0) await write("moves/" + uid(), { productId: id, kind: "correction", qty: +it.count, reason: "Shelf Scan count", at: now, by: S.me || null });
+      it.p = { id, name: it.gs1?.full || it.name }; it.name = it.p.name; it.stock = +it.count || 0; it.on = false; toast(L("Naidagdag. Ilagay ang presyo sa Products.", "Added. Set its price in Products.")); render(); }
+    catch (e) { toast(L("Hindi naidagdag: ", "Could not add: ") + (e?.code || e?.message || "")); }
+  }
+  function viewShelfScan() {
+    const s = shelfScan, head = h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home", "scanner") }, "‹ Scanner"), h("h1", { text: "📷 Shelf Scan", style: "margin-top:8px" })));
+    const take = async (camera) => { const f = await pickPhoto(camera); if (f) shelfRead(f); };
+    if (s.stage === "reading") { const sec = Math.round((Date.now() - s.t0) / 1000);
+      return h("div", { class: "view" }, head, h("div", { class: "card grid", id: "ssReading", style: "text-align:center" },
+        s.url ? h("img", { src: s.url, alt: "", style: "width:100%;max-height:300px;object-fit:contain;border-radius:12px" }) : null,
+        h("div", { style: "font-weight:700", id: "ssPart", text: s.parts ? L(`Tinitingnan ang bahagi ${s.part} ng ${s.parts}…`, `Looking at part ${s.part} of ${s.parts}…`) : L("Hinahati ang larawan…", "Cutting the photo into parts…") }),
+        h("div", { class: "small muted", text: (s.by === "phone" ? L("Sa phone mo ito tumatakbo (offline). Mga 30 segundo hanggang 2 minuto bawat bahagi sa karaniwang phone.", "It runs on your phone (offline). About 30 seconds to 2 minutes per part on a typical phone.")
+          : L("Binabasa online ng KELSON AI. Hindi itinatago ang larawan.", "KELSON AI reads it online. The photo is not kept.")) + ` · ${sec} s` }),
+        h("button", { class: "btn", onclick: () => { s.stage = "start"; render(); } }, L("Kanselahin", "Cancel")))); }
+    if (s.stage === "done") {
+      const boxes = s.items.flatMap((it, i) => it.boxes.map((b) => h("div", { class: "ss-box" + (it.p ? "" : " new"), style: `left:${b[0] * 100}%;top:${b[1] * 100}%;width:${b[2] * 100}%;height:${b[3] * 100}%` }, h("span", { text: String(i + 1) }))));
+      const changes = s.items.filter((it) => it.p && it.on && +it.count !== it.stock).length;
+      const row = (it, i) => h("li", { class: "ss-row" + (it.p ? "" : " new") },
+        h("span", { class: "ss-n", text: String(i + 1) }),
+        h("span", { class: "grow" }, h("b", { text: it.name }), h("div", { class: "muted small", text: it.p ? L(`nakita: ${it.facings} · sa app: ${qtyFmt(it.stock)}`, `seen: ${it.facings} · in the app: ${qtyFmt(it.stock)}`)
+          : (it.gs1 ? L(`bago? GS1: ${it.gs1.full}`, `new? GS1: ${it.gs1.full}`) : L("bago? wala sa listahan mo", "new? not in your list")) })),
+        h("input", { type: "number", min: "0", inputmode: "numeric", class: "ss-count", value: String(it.count), "aria-label": L("Bilang", "Count"), oninput: (e) => { it.count = e.target.value === "" ? NaN : +e.target.value; } }),
+        it.p ? h("input", { type: "checkbox", class: "ss-on", checked: it.on, "aria-label": L("I-save ang bilang", "Save this count"), onchange: (e) => { it.on = e.target.checked; } })
+          : h("button", { class: "btn sm ss-add", onclick: () => shelfAdd(it) }, L("Idagdag", "Add")));
+      return h("div", { class: "view" }, head,
+        h("div", { class: "card grid", style: "gap:8px" },
+          h("div", { class: "ss-photo" }, h("img", { src: s.url, alt: "" }), ...boxes),
+          h("div", { class: "small muted", id: "ssSummary", text: L(`${s.items.filter((x) => x.p).length} produkto mo ang nakita, ${s.items.filter((x) => !x.p).length} bago · ${Math.round((s.ms || 0) / 1000)} s`, `${s.items.filter((x) => x.p).length} of your products found, ${s.items.filter((x) => !x.p).length} new · ${Math.round((s.ms || 0) / 1000)} s`) })),
+        h("div", { class: "card grid", style: "gap:8px" },
+          h("h2", { text: L("Suriin ang mga bilang", "Check the counts"), style: "margin:0" }),
+          h("p", { class: "muted small", style: "margin:0", text: L("Ang bilang ay ang nakita sa estante. Kung may stock pa sa likod, idagdag ito bago i-save. Naka-check = papalitan ang stock sa app.", "The count is what is on the shelf. If you keep more in the back, add it before saving. Ticked = the app's stock is set to this count.") }),
+          s.items.length ? h("ul", { class: "list", id: "ssList" }, s.items.map(row)) : h("p", { class: "small", id: "ssNone", text: L("Walang produktong malinaw na nakita. Lumapit nang kaunti at subukan ulit.", "No product could be seen clearly. Step a little closer and try again.") }),
+          h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" },
+            h("button", { class: "btn primary", id: "ssSave", disabled: s.saved || !s.items.some((x) => x.p) || null, onclick: shelfSave }, s.saved ? L("Na-save ✓", "Saved ✓") : L("I-save ang mga bilang", "Save the counts") + (changes ? ` (${changes})` : "")),
+            h("button", { class: "btn", id: "ssAgain", onclick: () => { s.stage = "start"; render(); } }, L("Bagong larawan", "New photo")))));
+    }
+    return h("div", { class: "view" }, head, h("div", { class: "card grid", id: "ssCard" },
+      h("p", { class: "small", style: "margin:0", text: L("Kunan ang isang estante: makikita ng KELSON AI ang mga produkto mo (berdeng parisukat), bibilangin, at maaari mong i-update ang stock. Hindi pinapalitan ang stock hangga't hindi mo pinipindot ang I-save.", "Photograph one shelf: KELSON AI finds your products (lime squares), counts them, and you can update your stock. Nothing changes until you tap Save.") }),
+      s.err ? h("div", { class: "note small", id: "ssErr", style: "margin:0", text: s.err }) : null,
+      h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, L("Ilang hanay ng estante sa larawan", "Shelf rows in the photo"),
+        h("select", { id: "ssRows", onchange: (e) => { s.rows = +e.target.value; } }, [1, 2, 3, 4, 5].map((n) => h("option", { value: String(n), selected: n === s.rows || null, text: String(n) })))),
+      h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" },
+        h("button", { class: "btn primary", id: "ssTake", onclick: () => take(true) }, camIcon(), L("Kunan ang estante", "Take photo")),
+        h("button", { class: "btn", id: "ssPick", onclick: () => take(false) }, L("Mula sa gallery", "From gallery"))),
+      h("p", { class: "muted small", style: "margin:0", text: window.kwAI?.ready?.() ? L("Sa phone mo binabasa (offline). Walang ipinapadala.", "Read on your phone (offline). Nothing is sent.") : L("Pinakamaganda: KELSON AI sa phone (offline).", "Works best with KELSON AI on the phone (offline).") })));
   }
   // ---------- ONLINE SHOP LINK + CUSTOMER CHAT (3 offline engines, owner answers last) ----------
   // The shop link carries the store's own list and answers inside the link (after the #), so the page needs no server
@@ -9964,22 +10098,61 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
           h("td", {}, statusChip(STATUS[statusOf(a)])), h("td", {}, h("span", { class: "btn sm" }, "Open")))))))
         : h("div", { class: "empty", text: "No submissions match." }));
   }
+  // Shelf Audit teacher, Gemma 4 first (owner's decision, 2026-12-15): Gemma 4 on this computer (the desktop kit at 127.0.0.1:8080),
+  // else the Super Admin's desktop through the admin-only hub link (admin/link-app → admin/link-desk), else the online reader.
+  // Gemma 4 looks at the photo in parts (shelf rows × halves): read whole, a dense shelf makes it invent products.
+  const GEMMA_LOCAL = "http://127.0.0.1:8080";
+  const AUDIT_GEMMA = () => `This is part of a photo of a shelf in a Filipino sari-sari store. Find every product pack you can clearly read.
+Answer only a JSON array, one entry per distinct product: [{"name":"Brand Product Variant Size","brand":"Brand","category":"${CATS.join('" | "')}","facings":3,"box_2d":[ymin,xmin,ymax,xmax]}]
+facings = packs of it side by side; box_2d around all of its packs on a 0-1000 scale of this picture. Never guess a name you cannot read: skip it. None: []`;
+  async function gemmaLocalOk() { try { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 1500); const r = await fetch(GEMMA_LOCAL + "/v1/models", { signal: ac.signal }); clearTimeout(t); return r.ok; } catch { return false; } }
+  const gemmaBody = (prompt, url) => ({ messages: [{ role: "user", content: [{ type: "image_url", image_url: { url } }, { type: "text", text: prompt }] }], max_tokens: 1000, temperature: 0.2 });
+  async function gemmaLocalAsk(prompt, url) { const r = await fetch(GEMMA_LOCAL + "/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ...gemmaBody(prompt, url), chat_template_kwargs: { enable_thinking: false } }) }); if (!r.ok) throw new Error("HTTP " + r.status); const j = await r.json(); return j?.choices?.[0]?.message?.content || ""; }
+  async function gemmaLinkAsk(prompt, url, wait = 150000) { const hub = window.__kwHub; if (!hub?.s?.admin) throw new Error("no link");
+    const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at = new Date().toISOString();
+    const put = (data) => hub.rest("kw_docs?on_conflict=path", { method: "POST", headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ path: "admin/link-app", data, deleted: false, updated_at: new Date().toISOString() }]) });
+    await put({ at, reqs: [{ id, at, body: gemmaBody(prompt, url) }] });
+    const t0 = Date.now(); try { while (Date.now() - t0 < wait) { await new Promise((r) => setTimeout(r, 2000));
+        const rows = await (await hub.rest("kw_docs?select=data&path=eq.admin%2Flink-desk")).json().catch(() => []), d = rows?.[0]?.data, x = d?.res?.[id];
+        if (x) { if (x.err) throw new Error(x.err); return x.text || ""; }
+        if (Date.now() - t0 > 30000 && !(d?.at && Date.now() - new Date(d.at).getTime() < 45000)) throw new Error("desktop off"); } }
+    finally { put({ at: new Date().toISOString(), reqs: [] }).catch(() => {}); }
+    throw new Error("desktop didn't answer"); }
+  async function scanAuditGemma(blob, ask) {
+    const parts = await shelfParts(blob, 3), items = [];
+    for (const pt of parts) { let arr = null; try { arr = listIn(await ask(AUDIT_GEMMA(), pt.url)); } catch (e) { if (/desktop off|no link/.test(e.message)) throw e; arr = null; }
+      for (const x of arr || []) { const b = Array.isArray(x?.box_2d) && x.box_2d.length === 4 ? x.box_2d.map(Number) : null, ok = b && b.every(Number.isFinite) && b[2] > b[0] && b[3] > b[1];
+        items.push({ ...x, box: ok ? [pt.x0 + pt.w * b[1] / 1000, pt.y0 + pt.h * b[0] / 1000, pt.w * (b[3] - b[1]) / 1000, pt.h * (b[2] - b[0]) / 1000] : null }); } }
+    const keep = []; for (const x of items) { const k = fold(x?.name || ""); if (!k) continue; const same = keep.find((y) => fold(y.name) === k);
+      if (same && x.box && same.box && shelfIou(same.box, x.box) > 0.3) continue; if (same) { same.facings = (Number(same.facings) || 1) + (Number(x.facings) || 1); if (!same.box) same.box = x.box; } else keep.push({ ...x }); }
+    return { items: keep, note: "Read by Gemma 4 in parts; please check the names." };
+  }
   async function scanAuditPhoto(a, quiet) {
-    const sample = await window.claude?.use?.("sample"); if (!sample) { if (!quiet) toast("AI is not available here"); return false; }
+    let blob = null; try { blob = await (await fetch(a.p.url)).blob(); } catch { if (!quiet) toast("Could not open the photo"); return false; }
+    let out = null, by = "";
+    if (await gemmaLocalOk()) { if (!quiet) toast("Gemma 4 on this computer is reading the photo in parts…"); try { out = await scanAuditGemma(blob, gemmaLocalAsk); by = "gemma-local"; } catch { out = null; } }
+    if (!out && window.__kwHub?.s?.admin) { if (!quiet) toast("Asking Gemma 4 on your desktop…"); try { out = await scanAuditGemma(blob, gemmaLinkAsk); by = "gemma-desk"; } catch { out = null; } }
+    if (out) return scanAuditSave(a, out, by, quiet);
+    const sample = await window.claude?.use?.("sample"); if (!sample) { if (!quiet) toast("No reader here: start Gemma 4 on your desktop (Super Admin terminal kit)."); return false; }
     try {
-      const blob = await (await fetch(a.p.url)).blob();
       const out = await sample.json(`This is a shelf photo from a Filipino sari-sari store. Identify each distinct product (SKU) you can clearly read and count its facings (how many fronts of that product are visible).
 Also give one bounding box per SKU around where it appears, as fractions of the image: [x, y, width, height] with 0,0 at top-left.
 Reply with JSON only: {"display":"chiller" | "hanging" | "shelf","items":[{"name":"Brand Product Variant Size","brand":"Brand","category":"${CATS.join('" | "')}","facings":3,"box":[0.1,0.2,0.15,0.1]}],"note":"one short sentence"}.
 At most 40 items. Skip anything you cannot read clearly; do not guess.`, { images: [blob], modelTier: "default" });
+      return scanAuditSave(a, out, "claude", quiet);
+    } catch (e) { if (!quiet) toast(e?.code === "rate_limited" ? "AI is busy, try again in a minute" : "Could not read the photo"); return false; }
+  }
+  async function scanAuditSave(a, out, by, quiet) {
+    try {
       const num = (v) => (typeof v === "number" && isFinite(v) ? Math.min(1, Math.max(0, v)) : null);
       const items = (Array.isArray(out?.items) ? out.items : []).filter((x) => x && typeof x.name === "string" && x.name.trim()).slice(0, 40).map((x) => {
         const box = Array.isArray(x.box) && x.box.length === 4 && x.box.every((v) => num(v) != null) ? x.box.map(num) : null;
         return { name: x.name.trim().slice(0, 80), brand: typeof x.brand === "string" && x.brand.trim() ? x.brand.trim().slice(0, 40) : x.name.trim().split(" ")[0], category: CATS.includes(x.category) ? x.category : "Others",
           facings: Math.min(200, Math.max(1, Math.round(Number(x.facings) || 1))), ...(box ? { box } : {}) }; });
       const display = DISPLAYS[out?.display] ? out.display : a.p.display || null;
-      await a.save({ ...a.p, items, display, counted: true, note: typeof out?.note === "string" ? out.note.slice(0, 200) : a.p.note || null, scannedAt: new Date().toISOString() });
-      if (!quiet) toast(`${items.length} SKU(s) read`); return true;
+      await a.save({ ...a.p, items, display, counted: true, readBy: by, note: typeof out?.note === "string" ? out.note.slice(0, 200) : a.p.note || null, scannedAt: new Date().toISOString() });
+      if (!quiet) toast(`${items.length} SKU(s) read` + (by.startsWith("gemma") ? " by Gemma 4" : "")); return true;
     } catch (e) { if (!quiet) toast(e?.code === "rate_limited" ? "AI is busy, try again in a minute" : "Could not read the photo"); return false; }
   }
 

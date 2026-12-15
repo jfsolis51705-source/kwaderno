@@ -576,6 +576,9 @@ dialog .db * { min-width: 0; }
 .ss-box span { position: absolute; left: -3px; top: -3px; background: #84cc16; color: #000; font: 700 11px/1 system-ui; padding: 2px 4px; border-radius: 3px 0 3px 0; }
 .ss-box.new span { background: #f59e0b; }
 .ss-row { display: flex; gap: 8px; align-items: center; }
+.ss-row .grow { min-width: 0; overflow-wrap: anywhere; }
+.ss-row .ss-pick { flex: none; }
+.ss-row .ss-fix { white-space: nowrap; }
 .ss-row .ss-n { flex: none; width: 22px; height: 22px; border-radius: 6px; background: #84cc16; color: #000; font-weight: 700; font-size: 12px; display: grid; place-items: center; }
 .ss-row.new .ss-n { background: #f59e0b; }
 .ss-count { width: 64px; flex: none; }
@@ -4435,6 +4438,69 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     return best?.g || null;
   }
   const shelfIou = (a, b) => { const x = Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])), y = Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1])), i = x * y; return i / (a[2] * a[3] + b[2] * b[3] - i || 1); };
+  // Shelf Scan, taught on a real shelf (owner's request, 2026-12-15). Asked for the whole numbered list on big parts, Gemma 4 E2B copied
+  // the list (products 1, 2, 3… in order, 1 facing each, corned beef on liquor bottles) and its answers were cut off. What works, tested
+  // on a real shelf photo (36 known strips: 27 right, 2 brands named where there were none; the old way gave nothing usable):
+  // 1) strips about one can wide; 2) look 1: Gemma 4 writes the brand as printed (no list to copy); 3) the phone matches that word to
+  // every brand the store and KELSON's product list know; 4) look 2: Gemma 4 picks among only those few brands or "none";
+  // 5) a strip next to a confirmed brand is asked "same brand or none?". Names it read that no list knows are shown as "new?".
+  // Counts come from the photo's size (stack height ÷ can height): an estimate the owner corrects.
+  const SS_L = "ABCDEFGH";
+  function shelfBrands(own) {
+    const m = new Map(), add = (brand, x) => { const b = String(brand || "").trim(); if (!b) return; const k = fold(b); const g = m.get(k) || { brand: b, items: [] }; g.items.push(x); m.set(k, g); };
+    for (const p of own) { const k = skuFind(p.name); add(k?.brand || p.name.split(/\s+/)[0], { p }); }
+    for (const x of skuAll()) if (!own.some((p) => fold(p.name) === fold(skuFull(x)))) add(x.brand, { sku: x });
+    return [...m.values()].filter((g) => fold(g.brand).replace(/ /g, "").length >= 2).slice(0, 600).map((g) => ({ ...g, f: fold(g.brand),
+      words: [...new Set(g.items.flatMap((x) => fold(x.p ? x.p.name : skuFull(x.sku)).split(" ")).filter((w) => w.length >= 4 && !/\d/.test(w)))].join(" ") })); }
+  const SS_READ = "Look at the label on these packs. Write the brand name exactly as it is printed, nothing else. If you cannot read a brand name, write: none";
+  const ssPick = (cands) => "This is a close-up of one stack of packs on a store shelf. Which brand is printed on them? Choose one:\n" +
+    cands.map((g, i) => `${SS_L[i]}. ${g.brand}`).join("  ") + `  ${SS_L[cands.length]}. none of these / cannot read / no pack here\nAnswer with the letter only.`;
+  function ssClose(w, t) { // a read word matches a name: inside it, or one or two letters off a word or part of it ("igo", "Lego", "perade")
+    if (w.length < 3) return false; const flat = t.replace(/ /g, ""); if (flat.includes(w)) return true; const tol = w.length <= 5 ? 1 : 2;
+    if (t.split(" ").some((x) => x && Math.abs(x.length - w.length) <= 2 && lev(w, x) <= tol)) return true;
+    if (w.length >= 5) for (let i = 0; i + w.length <= flat.length; i++) if (lev(w, flat.slice(i, i + w.length)) <= 1) return true;
+    return false; }
+  const ssWords = (read) => { const r = fold(read || ""); return !r || r === "none" || /^(based on|the brand|i can|here|i cannot|sorry)/.test(r) ? [] : r.split(" ").filter(Boolean); };
+  function ssCands(read, brands) { const ws = ssWords(read); if (!ws.length) return [];
+    const flat = ws.join(""), byName = brands.filter((g) => ws.some((w) => ssClose(w, g.f)) || ssClose(flat, g.f.replace(/ /g, "")));
+    return (byName.length ? byName : brands.filter((g) => g.words && ws.some((w) => w.length >= 4 && ssClose(w, g.words)))).slice(0, 5); }
+  async function shelfStrips(file, rows) {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
+    const W = img.naturalWidth, H = img.naturalHeight, out = [];
+    for (let r = 0; r < rows; r++) { const y0 = r * H / rows, rh = H / rows, n = Math.max(4, Math.round(W / (rh * 0.17))), sw = W / n;
+      for (let c = 0; c < n; c++) out.push({ row: r, col: c, img, sx: c * sw, sy: y0, sw, sh: rh, W, H }); }
+    return out; }
+  function ssCut(st) { if (st.url) return st.url; const k = Math.min(1, 512 / Math.max(st.sw, st.sh)), cv = document.createElement("canvas");
+    cv.width = Math.max(8, Math.round(st.sw * k)); cv.height = Math.max(8, Math.round(st.sh * k)); cv.getContext("2d").drawImage(st.img, st.sx, st.sy, st.sw, st.sh, 0, 0, cv.width, cv.height);
+    return (st.url = cv.toDataURL("image/jpeg", 0.88)); }
+  const ssAsk = async (user, url, max) => { try { return String(await window.kwAI.ask({ user, image: url, max, timeout: 120000 }) || ""); } catch { return ""; } };
+  async function ssChoose(st, cands) { const a = await ssAsk(ssPick(cands), ssCut(st), 12), m = a.replace(/\*/g, "").match(/\b([A-H])\b/), k = m ? SS_L.indexOf(m[1]) : -1;
+    return k >= 0 && k < cands.length ? cands[k] : null; }
+  async function shelfReadPhone(file) {
+    const own = activeProducts().slice(0, 300), brands = shelfBrands(own);
+    const strips = await shelfStrips(file, shelfScan.rows); shelfScan.parts = strips.length; shelfScan.unit = "strip";
+    const step = () => { if (shelfScan.stage !== "reading") return false; shelfScan.part = Math.min(shelfScan.parts, shelfScan.part + 1); if (shelfScan.part % 3 === 0) render(); return true; };
+    shelfScan.part = 0;
+    for (const st of strips) { if (!step()) return null;
+      st.read = (await ssAsk(SS_READ, ssCut(st), 30)).split("\n")[0].trim().slice(0, 60);
+      const cands = ssCands(st.read, brands); if (cands.length) st.g = await ssChoose(st, cands);
+      else { const ws = ssWords(st.read).join(" "); if (ws.replace(/ /g, "").length >= 4) st.newName = st.read.replace(/[*_`"]/g, "").trim().slice(0, 40); } }
+    const at = new Map(strips.map((x) => [x.row + ":" + x.col, x]));
+    for (let round = 0; round < 2; round++) { let changed = 0; shelfScan.parts = strips.length + strips.filter((x) => !x.g).length; // the neighbour checks
+      for (const st of strips) { if (st.g) continue;
+        const nb = [at.get(st.row + ":" + (st.col - 1)), at.get(st.row + ":" + (st.col + 1))].filter((x) => x?.g && x.how !== 2).map((x) => x.g), cands = [...new Set(nb)];
+        if (!cands.length || st.asked === cands.map((g) => g.f).join("|")) continue; st.asked = cands.map((g) => g.f).join("|"); if (!step()) return null;
+        const g = await ssChoose(st, cands); if (g) { st.g = g; st.how = round + 1; st.newName = ""; changed++; } }
+      if (!changed) break; }
+    const groups = [];
+    for (const st of strips) { const key = st.g ? "g:" + st.g.f : st.newName ? "n:" + fold(st.newName) : ""; if (!key) continue; const g = groups[groups.length - 1];
+      if (g && g.key === key && g.row === st.row && g.c1 === st.col - 1) { g.c1 = st.col; g.n++; g.x1 = st.sx + st.sw; if (st.read && !g.read) g.read = st.read; }
+      else groups.push({ key, g: st.g, name: st.newName, row: st.row, c1: st.col, n: 1, x0: st.sx, x1: st.sx + st.sw, y0: st.sy, h: st.sh, sw: st.sw, W: st.W, H: st.H, read: st.g ? st.read : st.newName }); }
+    return groups.map((g) => { const tall = Math.max(1, Math.round(g.h * 0.8 / (g.sw * 1.35))), est = g.n * tall, box = [[g.x0 / g.W, g.y0 / g.H, (g.x1 - g.x0) / g.W, g.h / g.H]];
+      if (!g.g) return { key: g.key + ":" + g.row + ":" + g.c1, p: null, sku: null, name: g.name, read: g.name, facings: est, count: est, boxes: box };
+      const own1 = g.g.items.filter((x) => x.p), sk = g.g.items.filter((x) => x.sku), one = own1.length === 1 ? own1[0] : !own1.length && sk.length === 1 ? sk[0] : null;
+      return { key: g.key + ":" + g.row + ":" + g.c1, p: one?.p || null, sku: one?.sku || null, name: one ? (one.p ? one.p.name : skuFull(one.sku)) : g.g.brand,
+        read: g.read || g.g.brand, facings: est, count: est, boxes: box, choices: one ? null : (own1.length ? own1 : sk).slice(0, 12), brand: g.g.brand }; }); }
   async function shelfRead(file) {
     const phone = !!window.kwAI?.ready?.();
     if (!phone && !((await scanAiReady()) && (await scanAiAsk()))) {
@@ -4445,6 +4511,11 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const list = [...own, ...uni], prompt = shelfPrompt(list);
     if (shelfScan.url) URL.revokeObjectURL(shelfScan.url);
     Object.assign(shelfScan, { stage: "reading", items: [], url: URL.createObjectURL(file), part: 0, parts: 0, t0: Date.now(), by: phone ? "phone" : "online", err: "", saved: false }); render();
+    if (phone) { const its = await shelfReadPhone(file); if (!its || shelfScan.stage !== "reading") return;
+      for (const it of its) if (!it.p && !it.sku && !it.choices) { const k = skuFind(it.name); if (k) { it.sku = k; it.name = skuFull(k); } else { try { const g = await shelfGs1(it.name); if (g) it.gs1 = g; } catch { /* offline list only */ } } }
+      for (const it of its) { it.stock = it.p ? stockOf(it.p.id) : null; it.on = !!it.p; }
+      Object.assign(shelfScan, { stage: "done", items: its, ms: Date.now() - shelfScan.t0 }); render(); return; }
+    shelfScan.unit = "part";
     const parts = await shelfParts(file, shelfScan.rows), found = []; shelfScan.parts = parts.length;
     for (const [i, pt] of parts.entries()) {
       if (shelfScan.stage !== "reading") return; shelfScan.part = i + 1; render();
@@ -4493,22 +4564,26 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (s.stage === "reading") { const sec = Math.round((Date.now() - s.t0) / 1000);
       return h("div", { class: "view" }, head, h("div", { class: "card grid", id: "ssReading", style: "text-align:center" },
         s.url ? h("img", { src: s.url, alt: "", style: "width:100%;max-height:300px;object-fit:contain;border-radius:12px" }) : null,
-        h("div", { style: "font-weight:700", id: "ssPart", text: s.parts ? L(`Tinitingnan ang bahagi ${s.part} ng ${s.parts}…`, `Looking at part ${s.part} of ${s.parts}…`) : L("Hinahati ang larawan…", "Cutting the photo into parts…") }),
-        h("div", { class: "small muted", text: (s.by === "phone" ? L("Sa phone mo ito tumatakbo (offline). Mga 30 segundo hanggang 2 minuto bawat bahagi sa karaniwang phone.", "It runs on your phone (offline). About 30 seconds to 2 minutes per part on a typical phone.")
+        h("div", { style: "font-weight:700", id: "ssPart", text: s.parts ? (s.unit === "strip" ? L(`Tinitingnan ang hiwa ${s.part} ng ${s.parts}…`, `Looking at strip ${s.part} of ${s.parts}…`) : L(`Tinitingnan ang bahagi ${s.part} ng ${s.parts}…`, `Looking at part ${s.part} of ${s.parts}…`)) : L("Hinahati ang larawan…", "Cutting the photo into parts…") }),
+        h("div", { class: "small muted", text: (s.by === "phone" ? L("Sa phone mo ito tumatakbo (offline). Hinahati ang bawat estante sa makikitid na hiwa at dalawang beses tinitingnan ang bawat isa: ilang segundo bawat hiwa, ilang minuto ang buong larawan.", "It runs on your phone (offline). Each shelf is cut into narrow strips and each one is looked at twice: a few seconds per strip, a few minutes for the whole photo.")
           : L("Binabasa online ng KELSON AI. Hindi itinatago ang larawan.", "KELSON AI reads it online. The photo is not kept.")) + ` · ${sec} s` }),
         h("button", { class: "btn", onclick: () => { s.stage = "start"; render(); } }, L("Kanselahin", "Cancel")))); }
     if (s.stage === "done") {
-      const boxes = s.items.flatMap((it, i) => it.boxes.map((b) => h("div", { class: "ss-box" + (it.p ? "" : " new"), style: `left:${b[0] * 100}%;top:${b[1] * 100}%;width:${b[2] * 100}%;height:${b[3] * 100}%` }, h("span", { text: String(i + 1) }))));
+      const boxes = s.items.flatMap((it, i) => it.boxes.map((b) => h("div", { class: "ss-box" + (it.p || it.sku || it.choices ? "" : " new"), style: `left:${b[0] * 100}%;top:${b[1] * 100}%;width:${b[2] * 100}%;height:${b[3] * 100}%` }, h("span", { text: String(i + 1) }))));
       const changes = s.items.filter((it) => it.p && it.on && +it.count !== it.stock).length;
-      const row = (it, i) => h("li", { class: "ss-row" + (it.p ? "" : " new") },
+      const row = (it, i) => h("li", { class: "ss-row" + (it.p || it.sku || it.choices ? "" : " new") },
         h("span", { class: "ss-n", text: String(i + 1) }),
         h("span", { class: "grow" }, h("b", { class: "ss-name", text: it.fixed || it.name }),
           h("button", { class: "btn sm ss-fix", style: "padding:2px 8px;margin-left:6px", "aria-label": L("Ayusin ang pangalan", "Fix the name"), onclick: () => { const v = prompt(L("Tamang pangalan ng produkto:", "The product's right name:"), it.fixed || it.name); if (v && v.trim()) { it.fixed = v.trim().slice(0, 80); render(); } } }, "✏️"),
           h("div", { class: "muted small", text: it.p ? L(`nakita: ~${it.facings} · sa app: ${qtyFmt(it.stock)}`, `seen: ~${it.facings} · in the app: ${qtyFmt(it.stock)}`)
-          : it.sku ? L("bago sa tindahan mo · nasa listahan ng KELSON", "new in your store · in KELSON's product list") : (it.gs1 ? L(`bago? GS1: ${it.gs1.full}`, `new? GS1: ${it.gs1.full}`) : L("bago? wala sa listahan mo", "new? not in your list")) })),
+          : it.choices ? L(`nakita: ~${it.facings} · ${it.brand}: alin dito? Piliin sa ibaba.`, `seen: ~${it.facings} · ${it.brand}: which one? Pick below.`)
+          : it.sku ? L(`nakita: ~${it.facings} · bago sa tindahan mo · nasa listahan ng KELSON`, `seen: ~${it.facings} · new in your store · in KELSON's product list`) : (it.gs1 ? L(`nakita: ~${it.facings} · bago? GS1: ${it.gs1.full}`, `seen: ~${it.facings} · new? GS1: ${it.gs1.full}`) : L(`nakita: ~${it.facings} · bago? wala sa listahan mo`, `seen: ~${it.facings} · new? not in your list`)) })),
+        it.choices ? h("select", { class: "ss-pick", "aria-label": L("Aling produkto", "Which product"), style: "max-width:42%", onchange: (e) => { const x = it.choices[+e.target.value]; if (!x) return;
+          it.p = x.p || null; it.sku = x.sku || null; it.name = x.p ? x.p.name : skuFull(x.sku); it.choices = null; it.stock = it.p ? stockOf(it.p.id) : null; it.on = !!it.p; render(); } },
+          h("option", { value: "", text: L("Alin?", "Which?") }), it.choices.map((x, j) => h("option", { value: String(j), text: x.p ? x.p.name : skuFull(x.sku) }))) : null,
         h("input", { type: "number", min: "0", inputmode: "numeric", class: "ss-count", value: String(it.count), "aria-label": L("Bilang", "Count"), oninput: (e) => { it.count = e.target.value === "" ? NaN : +e.target.value; } }),
         it.p ? h("input", { type: "checkbox", class: "ss-on", checked: it.on, "aria-label": L("I-save ang bilang", "Save this count"), onchange: (e) => { it.on = e.target.checked; } })
-          : h("button", { class: "btn sm ss-add", onclick: () => shelfAdd(it) }, L("Idagdag", "Add")));
+          : it.choices ? null : h("button", { class: "btn sm ss-add", onclick: () => shelfAdd(it) }, L("Idagdag", "Add")));
       return h("div", { class: "view" }, head,
         h("div", { class: "card grid", style: "gap:8px" },
           h("div", { class: "ss-photo" }, h("img", { src: s.url, alt: "" }), ...boxes),

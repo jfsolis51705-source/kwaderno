@@ -1,0 +1,33 @@
+// Branch → 🍽️ Food menu: an existing retail branch ("Branch 2") gets a ready menu of real dishes with food pictures, and becomes a food business.
+const { chromium, devices } = require('playwright');
+(async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
+  const S = process.argv[2];
+  const ctx = await b.newContext({ ...devices['Pixel 7'] }); await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-dockmin', '0'); });
+  const d = await ctx.newPage(); d.on('pageerror', (e) => errs.push(e.message)); d.setDefaultTimeout(10000);
+  await d.goto('http://localhost:8765/phone-test.html#home'); await d.waitForTimeout(3000);
+  const unlock = async (pin = '2580') => { if (await d.locator('#lockPin').count()) { await d.fill('#lockPin', pin); await d.locator('#dlg').getByRole('button', { name: 'Unlock' }).click(); await d.waitForTimeout(500); } };
+  await d.goto('http://localhost:8765/phone-test.html#home-branches'); await d.waitForTimeout(800);
+  await d.getByRole('button', { name: '+ Branch' }).click(); await d.waitForSelector('#brName'); await d.fill('#brName', 'Branch 2'); await d.selectOption('#brBiz', 'retail');
+  await d.fill('#brPin', '4826'); await d.fill('#brPin2', '4826'); await d.fill('#brOwnerPin', '2580'); await d.fill('#brOwnerPin2', '2580');
+  await d.getByRole('button', { name: 'Create branch account' }).click(); await d.waitForTimeout(900);
+  const id = await d.evaluate(() => window.__store.get('store/branches').list.find((x) => x.name === 'Branch 2')?.id); T(!!id, 'Branch 2 made (retail)');
+  await d.goto('http://localhost:8765/phone-test.html#home-branches'); await d.waitForTimeout(800); await unlock();
+  const row = d.locator('tbody tr', { hasText: 'Branch 2' }); T(await row.locator('[data-menu]').count() === 1, 'Branch 2 row has 🍽️ Food menu');
+  await row.locator('[data-menu]').click(); await d.waitForTimeout(500); await unlock('4826'); await d.waitForSelector('#menuKits', { timeout: 5000 }).catch(() => {});
+  T(await d.locator('#menuKits [data-kit]').count() === 6 && (await d.locator('#menuKits').innerText()).includes('Branch 2'), 'menu picker opens for Branch 2 with 6 menus', await d.locator('#dlg').innerText().catch(() => ''));
+  await d.locator('#menuKits [data-kit=canteen]').click(); await d.waitForTimeout(1500);
+  const menu = await d.evaluate((id) => [...window.__store.entries()].filter(([k, v]) => k.startsWith(`branches/${id}/products/`) && v.menu).map(([, v]) => v.name), id);
+  T(menu.length === 16 && menu.includes('Chicken Adobo with Rice') && menu.includes('Halo-Halo'), 'Branch 2 got 16 real dishes (adobo, sinigang, halo-halo…)', menu.join(', '));
+  T(await d.evaluate((id) => window.__store.get(`branches/${id}/store/profile`)?.bizType, id) === 'food-tab', 'Branch 2 is now a restaurant / canteen');
+  T(!(await d.evaluate(() => [...window.__store.entries()].some(([k, v]) => /^products\//.test(k) && v.name === 'Chicken Adobo with Rice'))), 'the main store is not changed');
+  await d.goto('http://localhost:8765/phone-test.html#products'); await d.waitForTimeout(1200); await unlock('4826');
+  const pics = await d.locator('.ph.food').count(); T(pics >= 10, 'products show food pictures', pics);
+  await d.screenshot({ path: `${S}/menufood-products.png` });
+  await d.goto('http://localhost:8765/phone-test.html#sell'); await d.waitForTimeout(1200); await unlock('4826');
+  await d.screenshot({ path: `${S}/menufood-pos.png` });
+  T(await d.locator('.tile .ph.food').count() >= 4, 'POS tiles show the dishes with pictures');
+  // adding the same menu again adds nothing twice
+  await d.evaluate(() => {}); await d.goto('http://localhost:8765/phone-test.html#home-branches'); await d.waitForTimeout(800); await unlock(); await d.locator('tbody tr', { hasText: 'Branch 2' }).locator('[data-menu]').click(); await d.waitForTimeout(600);
+  await d.locator('#menuKits [data-kit=canteen]').click(); await d.waitForTimeout(1200);
+  const menu2 = await d.evaluate((id) => [...window.__store.entries()].filter(([k, v]) => k.startsWith(`branches/${id}/products/`) && v.menu).length, id); T(menu2 === 16, 'no doubles when added again', menu2);
+  T(!errs.length, 'no page errors', errs.join(' | ')); console.log(fails ? `FAILED (${fails})` : 'ALL PASSED'); await b.close(); process.exit(fails ? 1 : 0); })();

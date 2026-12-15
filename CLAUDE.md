@@ -21,6 +21,11 @@
   downloads on Wi-Fi only, checks SHA-256 and package/version, and hands it to Android's installer (the first time the owner
   allows "install unknown apps" and taps Install; once KELSON installed itself, Android 12+ updates it while it is closed).
   Raise `VCODE` and publish the APK with every APK build.
+- **KELSON Super Admin app** (owner's request, 2026-12-15): a second Android app, `com.kelson.admin` ("KELSON Super Admin"), from the
+  same shell (`android-app/src`) with `android-app/admin/` (manifest without the helper bubble, `strings.xml` = where it updates from).
+  Its screens are the Super Admin terminal plus the phone bridges (`admin-terminal/build-app.py <gh-pages>` → `admin-app/`, own
+  `update.json`). Build: `ADMIN=1 sh android-app/build.sh` → `KELSON-Admin.apk`; publish: `publish_apk.py <apk> <gh-pages> <code> <name> admin`
+  → `admin-apk/`. Own version codes (1, 2, …). The store app's update addresses are in `android-app/res/values/strings.xml`.
 - `scripts/mvptest/harness/`: daily headless test suites for the app.
 - `admin-terminal/`: the Super Admin desktop terminal and its Gemma 4 desktop kit (start scripts);
   `make-installers.py <out>` builds the installers for gh-pages `/admin/`: the Windows setup wizard
@@ -283,6 +288,19 @@
   Super Admin button in the store app, and no "🏪 My store" button inside the Super Admin screens either; the Android phone app never opens
   `#admin` and shows no Super Admin card in Settings. Open it on a computer: the Super Admin terminal (gh-pages `/admin/` → "🛡 Super
   Admin screens") or the app's `#admin-desktop`.
+- **📷 Shelf Scan (owner's request, 2026-12-15): the scanner's priority; Text Scan (notebooks) is last, "still being improved".**
+  Scanner → Shelf Scan (first tile, `viewShelfScan`, `home/shelfscan`): a shelf photo is cut into parts (shelf rows picked by the owner ×
+  2 halves, small overlap, ≤900 px) and KELSON AI on the phone reads each part, choosing from the store's own numbered product list
+  (`shelfPrompt`; answers `{n, name, facings, box_2d}`); names not in the list are matched to GS1 names on the phone (`shelfGs1`) and shown
+  as "new?" with Add. Lime squares on the photo (dashed amber = new), the same packs in the overlap counted once. Counts are saved as
+  `correction` moves only when the owner taps Save (ticked rows). Without KELSON AI on the phone: the claude.ai app's online reader after
+  the usual notice (`kw-scanai`), else it says it needs KELSON AI. Each part takes ~30 s–2 min on a phone. Test: `shelfscan.js`.
+- **Shelf Audit reads with Gemma 4 first (owner's decision, 2026-12-15):** the Super Admin's "Count facings (AI)" / "Read N photos"
+  (`scanAuditPhoto`) uses Gemma 4 on this computer (127.0.0.1:8080), else the desktop through the admin-only hub doc `admin/link-app`
+  (the terminal's `deskServe` answers it into `admin/link-desk`, photos up to 1200 answer tokens), else the online reader. Gemma 4 reads in
+  parts (3 rows × halves); saved with `readBy`. It still names fewer products than the online reader: the team checks. The desktop kits
+  now load Gemma 4's vision file (mmproj) on Mac/Linux too, and Windows picks the model by memory like the others (kit 1.1.9).
+  Test: `auditgemma.js` (`AG_GEMMA=1` = the real Gemma 4).
 - **Nothing is saved without the person's check.** Receipt lines go to stock-in to check, a bill goes to the bill form,
   Text Scan only shows text to copy.
 - Change a matching threshold only with a before/after test run, and report the numbers.

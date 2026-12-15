@@ -1,5 +1,5 @@
 // Live talk: the owner talks, KELSON AI on the phone (Gemma 4) writes down the words, KELSON's own brain answers from the
-// store's records, and the helper says it out loud; then it listens again, and the mic turns off after 30 s with no voice.
+// store's records, and the helper says it out loud; then it listens again, and the mic turns off after a set quiet time (5 min in the app; 30 s here).
 // The phone's microphone is a fake one fed from a WAV file. By default the WAV is a made-up tone burst and KELSON AI is a stand-in
 // that checks the recording it gets (16 kHz mono WAV, padded) and returns a fixed question. With LT_AUDIO=<a spoken question,
 // 16 kHz WAV> and LT_GEMMA=<llama-server with the pinned Gemma 4 E2B + mmproj, e.g. http://127.0.0.1:8090>, the real Gemma 4
@@ -22,7 +22,7 @@ const { chromium } = require('playwright'); const fs = require('fs'); const os =
     const t0 = Date.now(), r = await fetch(process.env.LT_GEMMA.replace(/\/$/, '') + '/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ messages: [{ role: 'user', content: [{ type: 'input_audio', input_audio: { data: b64, format: 'wav' } }, { type: 'text', text: user }] }], max_tokens: 80, temperature: 0, chat_template_kwargs: { enable_thinking: false } }) });
     const j = await r.json(); seen[seen.length - 1].ms = Date.now() - t0; return String(j.choices?.[0]?.message?.content || '').trim(); });
-  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-zvoice', '0');
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-zvoice', '0'); window.__kwLtQuiet = 30; window.__kwLtNoHello = true;
     window.kwAI = { ready: () => true, capable: () => true, status: () => ({ state: 'ready' }), hears: () => true, on: () => () => {},
       ask: async ({ user, audio }) => audio ? window.__ltHear(audio, user) : 'From the how-to notes: check the Reports tab.' }; });
   const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));

@@ -2,7 +2,8 @@
 const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
   async function open(lg, voices, app) { const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
-    await ctx.addInitScript(([l, vs, ap]) => { localStorage.setItem('kw-lang', l); localStorage.setItem('kw-zvoice', '1'); window.__said = []; window.__vs = vs; window.__vl = []; window.__inst = [];
+    await ctx.addInitScript(() => { window.__kwVoiceTest = true; }); // these checks are about the voice (off in the app for now)
+  await ctx.addInitScript(([l, vs, ap]) => { localStorage.setItem('kw-lang', l); localStorage.setItem('kw-zvoice', '1'); window.__said = []; window.__vs = vs; window.__vl = []; window.__inst = [];
       if (ap) window.KelsonTTS = { installVoice: (x) => { window.__inst.push(x); return true; } };
       Object.defineProperty(speechSynthesis, 'getVoices', { value: () => window.__vs.map((x) => ({ name: x, lang: x, localService: true })) });
       Object.defineProperty(speechSynthesis, 'addEventListener', { value: (t, f) => { if (t === 'voiceschanged') window.__vl.push(f); } });

@@ -169,8 +169,12 @@
   has its voice now. Browsers get the steps instead. Test: `nativevoice.js`.
 - **One helper voice everywhere (owner's request, 2026-12-15):** the chat, Live talk, reminders, low-stock/expiry and supplier-order
   alerts, order call-outs and spoken tips all use `helperVoice()`: the owner's pick (`kw-zvoice-pick`, chosen in the Voices panel or
-  Live talk → 🗣️ Voice, `voicePicker`) or Auto (English: a British male voice first; Tagalog/Bahasa: the phone's own voice for that
-  language when there is one). Same pitch and rate every time; text follows the voice's language. It waits for the phone's voices
+  Live talk → 🗣️ Voice, `voicePicker`) or Auto: English = a British "JARVIS" style voice (Auto/Male: British male; Female:
+  British female); Tagalog and Bahasa = the phone's own Filipino / Indonesian voice so they sound fluent, male or female as chosen
+  in sign-up, Settings or the chat menu (Auto: male). No recorded clip in another voice is mixed in; a device with no voice of its
+  own says every line in the one KELSON voice instead. Paid online studio voices are not used for live answers (cost, internet,
+  free-tools rule). **Master switch `KW_VOICE_ON`** (owner's decision 2026-12-15): false silences every voice and hides the voice
+  buttons (answers stay on screen; test `novoice.js`). Same pitch and rate every time; text follows the voice's language. It waits for the phone's voices
   before speaking and retries once with a backup voice; the Android shell queues lines until its voice engine is ready (APK 39+).
   Tests: `onevoice.js`, `callout.js`.
 - **Live talk is a conversation (owner's requests, 2026-12-15):** it says hello, keeps listening while it thinks and talks (the

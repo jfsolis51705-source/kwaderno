@@ -3,7 +3,7 @@
 # with SHA-256. Then it starts Gemma 4 on this computer only (127.0.0.1:8080) and opens the terminal in your browser.
 # Nothing you ask Gemma 4 leaves this computer. Close this window to stop it.
 $ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"
-Write-Host "KELSON Super Admin kit 1.1.8" -ForegroundColor Cyan
+Write-Host "KELSON Super Admin kit 1.1.9" -ForegroundColor Cyan
 Write-Host "Starting... (checking for updates)"
 # keep this script up to date: take the newest copy from KELSON's site (same place as the installer), then run that one
 if ($env:KELSON_UPDATED -ne "1") {
@@ -15,6 +15,7 @@ if ($env:KELSON_UPDATED -ne "1") {
       Write-Host "Updating the KELSON terminal kit..."; Copy-Item $tmp $PSCommandPath -Force; $env:KELSON_UPDATED = "1"; & $PSCommandPath; exit }
   } catch { }
 }
+# 1.1.9: picks the strongest Gemma 4 your memory allows (26B-A4B / E4B / E2B, like the Mac/Linux kit), with its matching vision file.
 # 1.1.8: KELSON opens in its own app window (no address bar), with a loading screen until Gemma 4 is ready; this window minimises
 function Hide-KelsonConsole { try { Add-Type -Name W -Namespace K -MemberDefinition '[DllImport("kernel32.dll")] public static extern System.IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int c);' -ErrorAction SilentlyContinue
     [K.W]::ShowWindow([K.W]::GetConsoleWindow(), 6) | Out-Null } catch { } }
@@ -24,13 +25,20 @@ function Open-Kelson([string]$Url) {
   $b = $cands | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
   if ($b) { Start-Process -FilePath $b -ArgumentList @("--app=$Url", "--window-size=1360,900") } else { Start-Process $Url } }
 $Tag = "b12826"
-$Rev = "2a8538c2e2d4687953a86c422c7c623cfd022880"
-$Model = "gemma-4-E2B-it-Q4_0.gguf"
-$ModelSha = "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52"
-$ModelSize = 2841481184
-$MMFile = "mmproj-gemma-4-E2B-it-Q8_0.gguf"
-$MMSha = "042cc2561806cd3b5cb5efb25cab76911e3100c43cc09d854904f921924b1429"
-$MMSize = 557368096
+# the strongest Gemma 4 this computer's memory runs well (KELSON_MODEL=26b|e4b|e2b chooses it); each with its matching photo/voice file
+$MemGB = 0; try { $MemGB = [int]((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB) } catch { }
+$Pick = "$env:KELSON_MODEL"; if (-not $Pick) { $Pick = if ($MemGB -ge 24) { "26b" } elseif ($MemGB -ge 10) { "e4b" } else { "e2b" } }
+switch ($Pick) {
+  "26b" { $Repo = "gemma-4-26B-A4B-it-GGUF"; $Rev = "1ca99aae748b4b01f609fa51eb23682ee5f00b85"; $Model = "gemma-4-26B-A4B-it-Q4_0.gguf"
+          $ModelSha = "d208665ab1cd3a69f7a9a4bc59430e8448c8093d9b06334f566ac59d6d504a03"; $ModelSize = 14618145824; $MName = "Gemma 4 26B-A4B (14.6 GB)"
+          $MMFile = "mmproj-gemma-4-26B-A4B-it-Q8_0.gguf"; $MMSha = "cc4e855736da450bf1e162d8cccfe0ad685727d0c9e04ef7dd8d884f3121039b"; $MMSize = 806408320 }
+  "e4b" { $Repo = "gemma-4-E4B-it-GGUF"; $Rev = "8903cb408c7df39cde2ed15fac397e6d7be92951"; $Model = "gemma-4-E4B-it-Q4_0.gguf"
+          $ModelSha = "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2"; $ModelSize = 4590807392; $MName = "Gemma 4 E4B (4.6 GB)"
+          $MMFile = "mmproj-gemma-4-E4B-it-Q8_0.gguf"; $MMSha = "9257f21a0f5358204b4a612cff83fad2e56412f4f607f0049331ce60c0cf9d34"; $MMSize = 559874848 }
+  default { $Repo = "gemma-4-E2B-it-GGUF"; $Rev = "2a8538c2e2d4687953a86c422c7c623cfd022880"; $Model = "gemma-4-E2B-it-Q4_0.gguf"
+          $ModelSha = "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52"; $ModelSize = 2841481184; $MName = "Gemma 4 E2B (2.8 GB)"
+          $MMFile = "mmproj-gemma-4-E2B-it-Q8_0.gguf"; $MMSha = "042cc2561806cd3b5cb5efb25cab76911e3100c43cc09d854904f921924b1429"; $MMSize = 557368096 } }
+Write-Host "This computer has about $MemGB GB of memory: using $MName."
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 # the terminal page too (it is served from this folder)
 try { $tp = Join-Path $env:TEMP "kelson-index-latest.html"
@@ -69,22 +77,22 @@ if (-not (Test-Path (Join-Path $LL ".ok"))) {
 $Server = Get-ChildItem -Path $LL -Recurse -Filter "llama-server.exe" | Select-Object -First 1
 if (-not $Server) { throw "llama-server.exe not found in the download." }
 
-# 2) Gemma 4 E2B, checked against KELSON's pinned SHA-256 (same file as the KELSON phone app)
+# 2) Gemma 4, checked against KELSON's pinned SHA-256 (same file as the KELSON phone app)
 $M = Join-Path $Dir $Model
 if (-not (Test-Path $M)) {
-  Write-Host "Downloading Gemma 4 (about 2.8 GB, once; it can resume if the connection drops)..."
-  curl.exe -fL --retry 5 -C - -o "$M.part" "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/$Rev/$Model"; if ($LASTEXITCODE) { throw "Download stopped. Run again to resume." }
+  Write-Host "Downloading $MName (once; it can resume if the connection drops)..."
+  curl.exe -fL --retry 5 -C - -o "$M.part" "https://huggingface.co/ggml-org/$Repo/resolve/$Rev/$Model"; if ($LASTEXITCODE) { throw "Download stopped. Run again to resume." }
   Write-Host "Checking the Gemma 4 file (about a minute)..."
   if ((Get-Item "$M.part").Length -ne $ModelSize -or (Sha "$M.part") -ne $ModelSha) { Remove-Item "$M.part"; throw "Gemma 4 file check failed. Please run again." }
   Move-Item "$M.part" $M
 }
 
 # 2b) Gemma 4's vision file (mmproj, pinned like the model), so it can read phone photos
-$MM = Join-Path $Dir "gemma-4-E2B-mmproj.gguf"
+$MM = Join-Path $Dir $(if ($MMFile -like "*E2B*") { "gemma-4-E2B-mmproj.gguf" } else { $MMFile })  # E2B keeps its old name, so installed kits reuse it
 if (-not (Test-Path $MM)) {
   try {
-    Write-Host "Downloading Gemma 4's photo reader (about 560 MB, once)..."
-    curl.exe -fL --retry 5 -C - -o "$MM.part" "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/$Rev/$MMFile"; if ($LASTEXITCODE) { throw "download stopped" }
+    Write-Host "Downloading Gemma 4's photo and voice reader (about $([int]($MMSize / 1MB)) MB, once)..."
+    curl.exe -fL --retry 5 -C - -o "$MM.part" "https://huggingface.co/ggml-org/$Repo/resolve/$Rev/$MMFile"; if ($LASTEXITCODE) { throw "download stopped" }
     if ((Get-Item "$MM.part").Length -ne $MMSize -or (Sha "$MM.part") -ne $MMSha) { Remove-Item "$MM.part"; throw "file check failed" }
     Move-Item "$MM.part" $MM
   } catch { Write-Host "Couldn't get Gemma 4's photo reader ($($_.Exception.Message)); phone photos won't be read here this time. Run again later." -ForegroundColor Yellow }

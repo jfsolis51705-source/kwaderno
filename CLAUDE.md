@@ -68,8 +68,7 @@
   The API key is the project secret `ANTHROPIC_API_KEY`, set by the owner in the Supabase dashboard; without it the
   phone stays offline. The same one-time notice and Settings switch apply. Test: `scripts/offline-edition/servertest.js`.
   **Super Admin "Claude AI" switch (owner's decision):** one switch (`kw_settings.claude_on`, migration 0009), in the
-  Super Admin desktop terminal (`admin-terminal/`, served at gh-pages `/admin/`) and in the phone app (Settings →
-  Super Admin terminal, admins only). Off: `kw-read` and `kw-admin-ai` stop, phones read with their own on-phone KELSON
+  Super Admin desktop terminal (`admin-terminal/`, served at gh-pages `/admin/`; no longer in the store's phone app). Off: `kw-read` and `kw-admin-ai` stop, phones read with their own on-phone KELSON
   AI, and the terminal answers with Gemma 4 on the Super Admin's computer (desktop kit: llama.cpp b12826 + the same
   pinned Gemma 4 E2B file, SHA-256 checked, listening on 127.0.0.1 only). The terminal and the switch are owner-only, so
   they may name Claude and Gemma 4; store-facing text still says KELSON AI. Tests: `admin-terminal/terminaltest.js`, `admin-terminal/signintest.js` (Google, email link, reset).
@@ -159,7 +158,7 @@
   time (starts on voice, stops after ~0.9 s of quiet, ≤12 s, 16 kHz WAV padded with 0.6 s of quiet) and hands it to `kwAI.ask({audio})`
   (`KelsonAI.hears()`, APK 37+; the recording is a temp file deleted right after the read, never saved or sent). KELSON's own brain then
   answers like a typed question (unsure questions keep the usual Gemma 4 / "Babalikan kita" path; a spoken yes/no answers "find out?"),
-  and the helper says it out loud; talking while it speaks cuts in; 30 s with no voice turns the mic off. Without KELSON AI it uses the
+  and the helper says it out loud; talking while it speaks cuts in; 5 min with no voice turns the mic off (see "Live talk is a conversation"). Without KELSON AI it uses the
   browser's voice typing where there is one, else says it needs KELSON AI. No AI name on the screen. Test: `livetalk.js` (fake mic; with
   `LT_AUDIO` + `LT_GEMMA` the real Gemma 4 hears a real recording).
 - **The helper's own voices (owner's request, 2026-12-15):** Gemma 4 hears but can't talk, so the helper speaks with the phone's own
@@ -168,6 +167,20 @@
   voices card (`voicePanel`: ✅ ready / ⬇️ Get it (free), ▶ Test; ✕ hides it for a week, `kw-zvget-hide`; also + menu → Voices and Live
   talk). Get opens Android's voice download (`KelsonTTS.installVoice`, APK 38+); coming back re-reads the voices and the helper says it
   has its voice now. Browsers get the steps instead. Test: `nativevoice.js`.
+- **One helper voice everywhere (owner's request, 2026-12-15):** the chat, Live talk, reminders, low-stock/expiry and supplier-order
+  alerts, order call-outs and spoken tips all use `helperVoice()`: the owner's pick (`kw-zvoice-pick`, chosen in the Voices panel or
+  Live talk → 🗣️ Voice, `voicePicker`) or Auto (English: a British male voice first; Tagalog/Bahasa: the phone's own voice for that
+  language when there is one). Same pitch and rate every time; text follows the voice's language. It waits for the phone's voices
+  before speaking and retries once with a backup voice; the Android shell queues lines until its voice engine is ready (APK 39+).
+  Tests: `onevoice.js`, `callout.js`.
+- **Live talk is a conversation (owner's requests, 2026-12-15):** it says hello, keeps listening while it thinks and talks (the
+  owner can talk over it to cut in; its own voice coming back through the mic is ignored; words said while it thinks are answered
+  next), answers after ~0.65 s of quiet, and turns the mic off only after 5 min of silence. It says so out loud when it didn't catch
+  the words, or when the owner spoke too fast and it isn't sure. When it isn't sure it reads the choices ("One: … Two: … Which
+  one?") and hears "the first one" or the choice's words; it offers one suggestion from the store's own records (low stock, once
+  per talk) or the next topic, and a spoken yes/no answers it. How-to answers are walked through one step at a time ("next",
+  "repeat", "back", "stop"). With KELSON AI on the phone, Gemma 4 is told to talk like a person, ask one clarifying question when
+  unsure and give one practical recommendation. Nothing extra is sent anywhere. Test: `liveconvo.js` (fake voice typing and voice).
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.
@@ -183,7 +196,23 @@
   and an optional generic sample menu (`SAMPLE_MENU`, no brand names). Each food sale goes to `kitchen/<saleId>` (shared path, item
   names and counts only: no money, no customer) and shows live on the 👨‍🍳 Kitchen screen of the store's other devices (phone, tablet
   or computer signed in to the same store; the phone app syncs every 4 s while it is open): New → Start → Done → Served.
-  Customer self-order kiosk: **Next**. Tests: `posrail.js`, `menubranch.js`, `kitchen.js`.
+  Tests: `posrail.js`, `menubranch.js`, `kitchen.js`.
+- **Self-order kiosk, call-outs and food menus (owner's requests, 2026-12-15):** only food businesses see them (restaurant/canteen,
+  fast food, coffee shop, and the new 🧋 milk tea / juice bar `food-drinks`, 🥐 bakery `food-bakery`, 🍢 food stall `food-stall`).
+  Settings → Business type: **🧍 Self-order kiosk** (`store.kiosk`). POS → 🧍 → "Turn this device into the kiosk" (signed in; `kw-kiosk`
+  keeps it after reloads): customers pick Dine-in/Takeout and food and get a number (K12); the order waits in `kiosk/<id>` (shared path:
+  items, counts, prices, total; no payment, optional first name only). The cashier loads it (POS → 🧍 → Load into POS and charge); the paid
+  sale goes to the kitchen as K12 and the kiosk order becomes `paid`. "Still ordering?" after 60 s idle, start over 20 s later; staff leave
+  by holding 🔒 1.5 s (owner PIN if set). **📣 Call out ready orders** (`store.callOut`, on by default; `callBy` number or first name):
+  when the kitchen taps Done, the phone's own voice says "Order K12 for Ana. 2 Burger, 1 Fries. Ready for pick-up!" (🔊 Call again).
+  The first name (letters only, ≤2 words) is asked on the kiosk or in the POS, kept only on the kitchen/kiosk copy, never in the sale,
+  and erased when served or paid. **🍽️ Food menu per branch:** Branch → 🍽️ Food menu picks a ready menu of real dishes (`MENU_KITS`:
+  Filipino canteen, burger, coffee, milk tea, bakery, food stall; no brand names); the branch becomes a food business; dishes with no photo
+  show food pictures (`foodEmoji`, the phone's emoji, offline). Tests: `kiosk.js`, `callout.js`, `menufood.js`.
+- **Super Admin is not in the store app (owner's decision, 2026-12-15):** it is for the developers and the company owner. No floating
+  Super Admin button in the store app (it only shows inside the Super Admin screens, as "🏪 My store"); the Android phone app never opens
+  `#admin` and shows no Super Admin card in Settings. Open it on a computer: the Super Admin terminal (gh-pages `/admin/` → "🛡 Super
+  Admin screens") or the app's `#admin-desktop`.
 - **Nothing is saved without the person's check.** Receipt lines go to stock-in to check, a bill goes to the bill form,
   Text Scan only shows text to copy.
 - Change a matching threshold only with a before/after test run, and report the numbers.

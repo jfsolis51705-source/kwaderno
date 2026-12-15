@@ -61,15 +61,11 @@ public class MainActivity extends Activity {
             } catch (Exception e) { /* engine busy: no list this time */ }
             return out.toString(); }
         @JavascriptInterface public void speak(final String id, final String text, final String lang, final float rate, final float pitch, final String voiceName) {
-            if (!ttsReady || text == null) { ev("error", id); return; }
-            try { Voice pick = null;
-                if (voiceName != null && !voiceName.isEmpty()) for (Voice v : tts.getVoices()) if (voiceName.equals(v.getName())) { pick = v; break; }
-                if (pick != null) tts.setVoice(pick);
-                else if (lang != null && !lang.isEmpty()) tts.setLanguage(Locale.forLanguageTag(lang.startsWith("fil") ? "fil-PH" : lang));
-                tts.setSpeechRate(rate > 0 ? rate : 1f); tts.setPitch(pitch > 0 ? pitch : 1f);
-                if (tts.speak(text.length() > 3900 ? text.substring(0, 3900) : text, TextToSpeech.QUEUE_ADD, null, id) != TextToSpeech.SUCCESS) ev("error", id);
-            } catch (Exception e) { ev("error", id); } }
-        @JavascriptInterface public void stop() { if (tts != null) tts.stop(); }
+            if (text == null) { ev("error", id); return; }
+            // the voice engine is still starting (app just opened, or came back after a voice download): keep the line and say it when ready
+            if (!ttsReady) { synchronized (ttsWait) { if (ttsWait.size() < 20) ttsWait.add(new Object[] { id, text, lang, rate, pitch, voiceName }); } return; }
+            say(id, text, lang, rate, pitch, voiceName, true); }
+        @JavascriptInterface public void stop() { synchronized (ttsWait) { ttsWait.clear(); } if (tts != null) tts.stop(); }
         @JavascriptInterface public boolean speaking() { return tts != null && tts.isSpeaking(); }
         /** "fil" / "id" / "en": does this phone have that voice ready to speak (downloaded, no internet needed)? */
         @JavascriptInterface public boolean hasVoice(String lang) {
@@ -86,16 +82,31 @@ public class MainActivity extends Activity {
             return false; }
     }
     volatile boolean voiceAsked; // the owner went to get a voice: on return, restart the engine so the new voice shows up
+    final List<Object[]> ttsWait = new ArrayList<>();
+    /** Says one line with the chosen voice; if that voice can't be set, the language's own voice; if the engine has died, restart it and say it then. */
+    void say(String id, String text, String lang, float rate, float pitch, String voiceName, boolean firstTry) {
+        try { Voice pick = null; boolean set = false;
+            if (voiceName != null && !voiceName.isEmpty()) for (Voice v : tts.getVoices()) if (voiceName.equals(v.getName())) { pick = v; break; }
+            if (pick != null) set = tts.setVoice(pick) == TextToSpeech.SUCCESS;
+            if (!set && lang != null && !lang.isEmpty()) tts.setLanguage(Locale.forLanguageTag(lang.startsWith("fil") ? "fil-PH" : lang));
+            tts.setSpeechRate(rate > 0 ? rate : 1f); tts.setPitch(pitch > 0 ? pitch : 1f);
+            if (tts.speak(text.length() > 3900 ? text.substring(0, 3900) : text, TextToSpeech.QUEUE_ADD, null, id) == TextToSpeech.SUCCESS) return;
+        } catch (Exception e) { }
+        if (firstTry) { synchronized (ttsWait) { ttsWait.add(new Object[] { id, text, lang, rate, pitch, voiceName }); } runOnUiThread(new Runnable() { public void run() { initTts(); } }); } else ev("error", id);
+    }
     void initTts() {
         ttsReady = false; if (tts != null) { try { tts.shutdown(); } catch (Exception e) { } }
         tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() { public void onInit(int st) {
-            ttsReady = st == TextToSpeech.SUCCESS; if (!ttsReady) return;
+            ttsReady = st == TextToSpeech.SUCCESS;
+            if (!ttsReady) { List<Object[]> w; synchronized (ttsWait) { w = new ArrayList<>(ttsWait); ttsWait.clear(); } for (Object[] o : w) ev("error", (String) o[0]); return; } // no engine: the page falls back
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String id) { ev("start", id); }
                 @Override public void onDone(String id) { ev("done", id); }
                 @Override public void onError(String id) { ev("error", id); }
                 @Override public void onStop(String id, boolean interrupted) { ev("error", id); } });
-            ev("ready", ""); } });
+            ev("ready", "");
+            List<Object[]> w; synchronized (ttsWait) { w = new ArrayList<>(ttsWait); ttsWait.clear(); }
+            for (Object[] o : w) say((String) o[0], (String) o[1], (String) o[2], (Float) o[3], (Float) o[4], (String) o[5], false); } });
     }
     /** The helper on the phone screen (over other apps): the page turns it on, asks for the permission, and sends it the list. */
     class Bubble {

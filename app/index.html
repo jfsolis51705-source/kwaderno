@@ -76,7 +76,9 @@ img, video { -webkit-user-drag: none; user-drag: none; pointer-events: auto; }
 @keyframes ltring { 0% { transform: scale(1); opacity: .75 } 100% { transform: scale(1.45); opacity: 0 } }
 .lt-bars { height: 40px; display: flex; align-items: center; gap: 5px; visibility: hidden } .lt[data-phase=speaking] .lt-bars, .lt[data-phase=reading] .lt-bars, .lt[data-phase=thinking] .lt-bars { visibility: visible } .lt-bars i { width: 7px; height: 8px; border-radius: 4px; background: #5eead4; animation: ltbar .9s ease-in-out infinite } .lt[data-phase=reading] .lt-bars i, .lt[data-phase=thinking] .lt-bars i { animation-duration: 1.6s; background: #9fc9c3 }
 @keyframes ltbar { 0%, 100% { height: 8px } 50% { height: 36px } }
-.lt-state { font-size: 20px; font-weight: 600 } .lt-heard { margin: 0; font-size: 18px; line-height: 1.45; color: #bdeee6; max-width: 34em } .lt-ans { margin: 0; font-size: 19px; line-height: 1.5; max-width: 34em; white-space: pre-line; max-height: 34vh; overflow-y: auto }
+.lt-state { font-size: 20px; font-weight: 600 } .lt-heard { margin: 0; font-size: 18px; line-height: 1.45; color: #bdeee6; max-width: 34em } .lt-ans .lt-w { opacity: .3; animation: ltw .2s ease-out forwards } .lt-ans.lt-all .lt-w { opacity: 1; animation: none } @keyframes ltw { to { opacity: 1 } }
+@media (prefers-reduced-motion: reduce) { .lt-ans .lt-w { opacity: 1; animation: none } } .lt-fb { display: flex; gap: 10px; justify-content: center } .lt-fb[hidden] { display: none }
+.lt-ans { margin: 0; font-size: 19px; line-height: 1.5; max-width: 34em; white-space: pre-line; max-height: 34vh; overflow-y: auto }
 .lt-btns { margin-top: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 14px } .lt-voice { width: min(420px, 100%) } .lt-voice select { width: 100%; max-width: 100% } .zv-pick select { width: 100%; max-width: 100% } .lt-btn { min-height: 48px; min-width: 120px; border-radius: 24px; border: 1px solid #2c5f63; background: #0f2a2e; color: #e6fffb; font-size: 16px; padding: 0 18px; cursor: pointer } .lt-end { background: #b91c1c; border-color: #b91c1c; color: #fff } .lt-how { margin: 0; color: #9fc9c3 }
 @media (prefers-reduced-motion: reduce) { .lt-ring, .lt-bars i { animation: none !important } }
 .zvoices { display: grid; gap: 8px; margin: 4px 0 6px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 12px } .zv-top { display: flex; align-items: center; justify-content: space-between } .zv-x { border: 0; background: none; color: inherit; font-size: 18px; min-width: 40px; min-height: 40px; cursor: pointer } .zv-row { display: flex; align-items: center; justify-content: space-between; gap: 8px } .zv-name { font-weight: 600 }
@@ -245,6 +247,8 @@ nav.bottom { display: none; }
 .pos-dock .dock-handle { all: unset; display: flex; justify-content: center; padding: 2px 0 6px; margin-top: -4px; cursor: pointer; }
 .pos-dock .dock-handle span { width: 44px; height: 5px; border-radius: 99px; background: var(--line); }
 .posfull header.top, .posfull #bottom { display: none !important; }
+.kitfull .view.kitchen .head .muted { display: none; } .kitfull .view.kitchen { padding-top: max(48px, env(safe-area-inset-top, 0px)); }
+.kitfull .sa-fab, .kitfull .zfab, .kitfull #zodiacBtn { display: none !important; }
 .posfull .pos-dock { bottom: 0 !important; padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)) !important; }
 :root.posfull[data-layout="phone"]:not(.landscape) .view.selling.dock-min { padding-bottom: 130px; }
 .posfull .rail { max-height: calc(100dvh - 220px); }
@@ -1288,7 +1292,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   const offKeep = (key, v) => { try { LDB.doc("offcache/" + key).set({ v: v == null ? null : JSON.parse(JSON.stringify(v)), at: new Date().toISOString() }); } catch { /* storage full or blocked */ } };
   async function offRestore() {
     const apply = { library: (v) => { if (!S.library.length && Array.isArray(v)) { S.library = v; libIdx = null; } }, rules: (v) => { if (!S.rules && v) S.rules = v; },
-      ocr: (v) => { if (!(S.ocrDict.entries || []).length && v) S.ocrDict = { entries: [], ...v }; }, learned: (v) => { if (!S.netLearn && v) { S.netLearn = v; netPack = null; learnRx = null; } }, kb: (v) => { if (!S.kbDb.length && Array.isArray(v)) { S.kbDb = v; kbIdx = null; bizSet = null; } }, insights: (v) => { if (!S.insights && v) S.insights = v; } };
+      ocr: (v) => { if (!(S.ocrDict.entries || []).length && v) S.ocrDict = { entries: [], ...v }; }, learned: (v) => { if (!S.netLearn && v) { S.netLearn = v; netPack = null; learnRx = null; } }, kb: (v) => { if (!S.kbDb.length && Array.isArray(v)) { S.kbDb = v; kbIdx = null; bizSet = null; } }, insights: (v) => { if (!S.insights && v) S.insights = v; }, answers: (v) => { if (!S.netAns && v) S.netAns = v; } };
     for (const [k, fn] of Object.entries(apply)) { try { const d = await LDB.doc("offcache/" + k).get(); if (d.exists) fn(d.data().v); } catch { /* none saved yet */ } }
     render();
   }
@@ -1317,6 +1321,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     if (isSA()) db.collection("stores").onSnapshot((snap) => { S.storesAll = snap.docs.map((d) => ({ id: d.id, ...d.data() })); S.stores = S.storesAll.filter((x) => (x.country || "PH") === adminCountry); try { watchAdminOrders(); } catch { /* later */ } scheduleAuto(); clearTimeout(insightsT); insightsT = setTimeout(publishInsights, 4000); if (view === "admin") render(); }, () => {});
     db.doc("network/rules").onSnapshot((d) => { S.rules = d.exists ? d.data() : null; offKeep("rules", S.rules); render(); }, () => {});
     db.doc("network/learned").onSnapshot((d) => { S.netLearn = d.exists ? d.data() : null; netPack = null; learnRx = null; offKeep("learned", S.netLearn); if (view === "admin") render(); }, () => {});
+    db.doc("network/answers").onSnapshot((d) => { S.netAns = d.exists ? d.data() : null; offKeep("answers", S.netAns); }, () => {}); // the Super Admin's answer memory, every store
     db.doc("network/ocr").onSnapshot((d) => { S.ocrDict = d.exists ? { entries: [], ...d.data() } : { entries: [] }; offKeep("ocr", S.ocrDict); if (view === "admin") render(); }, () => {});
     rootRef("store/penmanship").onSnapshot((d) => { if (d.exists) penMerge(d.data()?.s); }, () => {});
     rootRef("store/ocrlearn").onSnapshot((d) => { S.ocrLearn = d.exists ? { pairs: [], ...d.data() } : { pairs: [] }; queueSummary(); }, () => {});
@@ -2188,7 +2193,11 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     [/milk tea|boba|pearl|tapioca|wintermelon|taro/i, "🧋"], [/iced (latte|coffee|americano|caramel|spanish)/i, "🧋"], [/coffee|latte|americano|cappuccino|espresso|macchiato|brewed|extra shot/i, "☕"],
     [/matcha|tea\b|iced tea/i, "🍵"], [/chocolate/i, "🍫"], [/shake|smoothie/i, "🥤"], [/buko|coconut/i, "🥥"], [/juice|calamansi|lemonade|gulaman|sago/i, "🧃"],
     [/soft drink|soda|cola/i, "🥤"], [/water/i, "💧"], [/oat milk|milk/i, "🥛"], [/nata|foam|cheese/i, "🧀"]];
-  const foodEmoji = (p) => { if (!(p.menu || storeCfg().food)) return ""; const t = p.name + " " + (p.category || ""); for (const [re, e] of FOOD_PIC) if (re.test(t)) return e; return p.menu ? "🍽️" : ""; };
+  // a drawing for any product with no photo (the owner liked it, 2026-12-15): sari-sari goods too, not only food stores
+  const SVC_PIC = [[/beard|shave/i, "🪒"], [/color|highlight|rebond|keratin|treatment|spa\b|hair spa/i, "🎨"], [/massage/i, "💆"], [/manicure|pedicure|nail|foot spa/i, "💅"],
+    [/makeup|eyebrow|threading/i, "💄"], [/blow|dry/i, "💨"], [/haircut|fade|undercut|cut\b/i, "✂️"]];
+  const foodEmoji = (p) => { const t = p.name + " " + (p.category || ""); if (p.svc) { for (const [re, e] of SVC_PIC) if (re.test(t)) return e; return "✂️"; }
+    for (const [re, e] of FOOD_PIC) if (re.test(t)) return e; return p.menu ? "🍽️" : ""; };
   function productImage(p) {
     const url = p.photo?.url;
     if (photoUrlOk(url)) return h("img", { class: "pimg", src: offSrc(url), alt: p.name, loading: "lazy", title: p.photo.credit ? `Photo: ${p.photo.credit}` : null });
@@ -3238,6 +3247,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     const hv = helperVoice();
     if (window.speechSynthesis && hv) {
       let t1 = speechText(r); if (lang !== "en" && voiceLgOf(hv) === "en" && zVoiceLangSet() !== "native") t1 = englishOf(t1) || (r.en ? speechText(r.en) : t1);
+      if (voiceLgOf(hv) === "en" && realTry(t1, textLang(t1))) { voice.using = "KELSON · " + realVoiceId(); return; } // the realistic voice when it's ready
       const us = zClauses(t1).map((part) => { const u = new SpeechSynthesisUtterance(part); try { u.voice = hv; } catch { /* language only */ } u.lang = hv.lang; u.pitch = helperPitch(hv); u.rate = 1; return u; });
       if (us.length) { us[us.length - 1].onend = () => { voice.speaking = false; speakState(); }; for (const u of us) u.onerror = () => { voice.speaking = false; speakState(); };
         voice.using = `${hv.name} (${hv.lang})`; voice.substitute = false; ttsGo(us); voice.speaking = true; speakState(); return; } }
@@ -3658,6 +3668,8 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
         L3("Sa chat: KELSON AI sa phone ang sasagot sa payo at tanong (mas matalino, ilang segundo). Ang benta, stock, utang at bayarin ay laging mula sa records mo.", "In the chat: KELSON AI on this phone answers advice and questions (smarter, takes a few seconds). Sales, stock, credit and bills always come from your records.", "Di chat: KELSON AI di ponsel ini menjawab saran dan pertanyaan (lebih pintar, beberapa detik). Penjualan, stok, utang, dan tagihan selalu dari catatan Anda.")),
       h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "zaskOn", checked: (() => { try { return localStorage.getItem("kw-zask") !== "off"; } catch { return true; } })(), onchange: (e) => { try { localStorage.setItem("kw-zask", e.target.checked ? "on" : "off"); } catch { /* fine */ } } }),
         L3("Sa chat: kapag hindi alam ng helper, ipasa ang tanong sa KELSON (KELSON AI ang sasagot, babalikan ka sa chat). Ang tanong lang ang ipinapasa: walang pangalan, numero o datos ng tindahan.", "In the chat: when the helper doesn't know, send the question to KELSON (KELSON AI answers and the helper gets back to you). Only the question is sent: no names, numbers or store data.", "Di chat: kalau helper tidak tahu, kirim pertanyaan ke KELSON (KELSON AI menjawab, helper mengabari Anda). Hanya pertanyaannya yang dikirim: tanpa nama, angka, atau data toko.")),
+      h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "zwebOn", checked: (() => { try { return localStorage.getItem("kw-zweb") !== "off"; } catch { return true; } })(), onchange: (e) => { try { localStorage.setItem("kw-zweb", e.target.checked ? "on" : "off"); } catch { /* fine */ } } }),
+        L3("Sa chat: kapag hindi alam ng helper, hanapin agad online (Wikipedia, libre). Ang mga salita lang ng tanong ang hinahanap: walang pangalan, numero o datos ng tindahan. Ang magandang sagot ay itinatabi sa phone para sa susunod na parehong tanong.", "In the chat: when the helper doesn't know, look it up online right away (Wikipedia, free). Only the question's words are searched: no names, numbers or store data. A good answer is kept on this phone for the next time the same question comes.", "Di chat: kalau helper tidak tahu, langsung cari online (Wikipedia, gratis). Hanya kata-kata pertanyaannya yang dicari: tanpa nama, angka, atau data toko. Jawaban yang bagus disimpan di ponsel untuk pertanyaan yang sama berikutnya.")),
       h("div", { class: "small", id: "learnShare", text: S.store && shareOf(S.store).learn
         ? L3("Naka-on ang “Tulungan matuto ang KELSON”: ang natutunan dito (pinaikling salita sa resibo at pangalan ng biller ng kuryente, tubig, internet) ay sinusuri ng KELSON bago makatulong sa ibang tindahan. Hindi kailanman ang account no., halaga o customer.", "“Help KELSON learn” is on: what KELSON AI learned here (receipt shorthand, and power, water and internet biller names) is checked by KELSON before it helps other stores. Never account numbers, amounts or customers.", "“Bantu KELSON belajar” aktif: yang dipelajari di sini (singkatan struk dan nama penagih listrik, air, internet) dicek KELSON sebelum membantu toko lain. Tidak pernah nomor pelanggan, jumlah atau pelanggan.")
         : L3("Hindi ibinabahagi ang natutunan dito (naka-off ang “Tulungan matuto ang KELSON”). Natututo pa rin ang KELSON AI sa phone mo.", "What KELSON AI learns here stays here (“Help KELSON learn” is off). It still learns on your phone.", "Yang dipelajari di sini tetap di sini (“Bantu KELSON belajar” mati). KELSON AI tetap belajar di ponsel Anda.") }),
@@ -4594,6 +4606,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (S.hasProfile || S.owner) { try { await write("store/profile", { ...S.store, country: c, updatedAt: new Date().toISOString() }); } catch { /* the device choice still applies */ } }
     lastSummary = ""; lastRoute = ""; render();
   }
+  // "English" / "Tagalog" / "Bahasa" said or typed to the helper: answers stay in that language until another switch (owner's video, 2026-12-15)
+  const ansLock = () => { try { return localStorage.getItem("kw-zlang-lock") || null; } catch { return null; } };
   function setLang(l) { lang = l; try { localStorage.setItem("kw-lang", l); } catch { /* ignore */ } lastRoute = ""; render(); }
   function countryLangCard() {
     const opt = (cur, k, label, fn) => h("button", { type: "button", role: "radio", "aria-checked": String(cur === k), id: "opt-" + k, onclick: () => fn(k) }, label);
@@ -4610,7 +4624,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const bnSel = new Set(Array.isArray(st.bnCats) ? st.bnCats : cats.filter((c) => BN_RE.test(c))), medSel = new Set(Array.isArray(st.medCats) ? st.medCats : cats.filter((c) => MED_RE.test(c)));
     let biz = C.biz, vat = C.vatReg, kioskOn = !!st.kiosk, callOn = st.callOut !== false, callBy = st.callBy === "name" ? "name" : "number";
     const save = async (btn) => { btn.disabled = true;
-      try { await write("store/profile", { ...S.store, bizType: biz, vatReg: vat, kiosk: /^(food|coffee)/.test(biz) && kioskOn, callOut: callOn, callBy, bnCats: [...bnSel], medCats: [...medSel], updatedAt: new Date().toISOString() }); toast(L("Na-save ang setting", "Settings saved"));
+      try { await write("store/profile", { ...S.store, bizType: biz, bizBy: "owner", bizFrom: null, ...(/^svc/.test(biz) && !S.store.incent ? { incent: { on: true, pct: biz === "svc-salon" ? 15 : 20, staff: {} } } : {}), vatReg: vat, kiosk: /^(food|coffee)/.test(biz) && kioskOn, callOut: callOn, callBy, bnCats: [...bnSel], medCats: [...medSel], updatedAt: new Date().toISOString() }); toast(L("Na-save ang setting", "Settings saved"));
         // a food business with no menu yet: offer the sample menu (made to order, edit or delete any item)
         const kit = menuKit(biz);
         if (/^(food|coffee)/.test(biz) && !S.products.some((p) => p.menu && !p.archived) && (await askYes(L("Lagyan ng sample na menu?", "Add a sample menu?"),
@@ -4622,11 +4636,12 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const checks = (set, list) => h("div", { style: "display:flex;flex-wrap:wrap;gap:6px 14px" }, list.map((c) => h("label", { class: "small", style: "display:flex;gap:6px;align-items:center" },
       h("input", { type: "checkbox", checked: set.has(c), onchange: (e) => { e.target.checked ? set.add(c) : set.delete(c); } }), c)));
     const bizBox = h("div", { class: "methods", style: "grid-template-columns:repeat(auto-fit,minmax(150px,1fr))", role: "radiogroup" });
-    const drawBiz = () => bizBox.replaceChildren(...[["retail", L("Tingi / sari-sari", "Retail / sari-sari")], ["grocery", L("Grocery / mini-mart", "Grocery / mini-mart")], ["food-pay", L("🍔 Burger / fast food (bayad agad)", "🍔 Burger / fast food (pay as you order)")], ["food-tab", L("🍽️ Kainan / canteen (open bill)", "🍽️ Restaurant / canteen (open bill)")], ["coffee", L("☕ Coffee shop", "☕ Coffee shop")], ["food-drinks", L("🧋 Milk tea / juice bar", "🧋 Milk tea / juice bar")], ["food-bakery", L("🥐 Bakery / pastry shop", "🥐 Bakery / pastry shop")], ["food-stall", L("🍢 Food stall / karinderya", "🍢 Food stall / eatery")], ["online", L("🛍️ Online na tindahan", "🛍️ Online selling shop")], ["service", L("🧰 Ibang serbisyo (salon, laundry, repair…)", "🧰 Other service (salon, laundry, repair…)")]].map(([k, l]) =>
+    const drawBiz = () => bizBox.replaceChildren(...[["retail", L("Tingi / sari-sari", "Retail / sari-sari")], ["grocery", L("Grocery / mini-mart", "Grocery / mini-mart")], ["food-pay", L("🍔 Burger / fast food (bayad agad)", "🍔 Burger / fast food (pay as you order)")], ["food-tab", L("🍽️ Kainan / canteen (open bill)", "🍽️ Restaurant / canteen (open bill)")], ["coffee", L("☕ Coffee shop", "☕ Coffee shop")], ["food-drinks", L("🧋 Milk tea / juice bar", "🧋 Milk tea / juice bar")], ["food-bakery", L("🥐 Bakery / pastry shop", "🥐 Bakery / pastry shop")], ["food-stall", L("🍢 Food stall / karinderya", "🍢 Food stall / eatery")], ["svc-barber", L("💈 Barber shop", "💈 Barber shop")], ["svc-salon", L("💇 Salon / parlor", "💇 Salon")], ["online", L("🛍️ Online na tindahan", "🛍️ Online selling shop")], ["service", L("🧰 Ibang serbisyo (salon, laundry, repair…)", "🧰 Other service (salon, laundry, repair…)")]].map(([k, l]) =>
       h("button", { role: "radio", "aria-checked": String(biz === k), onclick: () => { biz = k; drawBiz(); drawKiosk(); } }, l)));
     // 🧍 Self-order kiosk: only offered to food businesses (restaurant / canteen, fast food, coffee shop, milk tea, bakery, food stall)
     const kioskBox = h("div", { class: "grid", id: "kioskSet", style: "gap:6px" });
-    const drawKiosk = () => { const food = /^(food|coffee)/.test(biz); kioskBox.hidden = !food; if (!food) return kioskBox.replaceChildren();
+    const drawKiosk = () => { if (/^svc/.test(biz)) { kioskBox.hidden = false; return kioskBox.replaceChildren(h("button", { class: "btn", id: "incentSetBtn", onclick: () => incentDialog() }, L("💈 Setting ng insentibo ng staff", "💈 Staff incentive settings"))); }
+      const food = /^(food|coffee)/.test(biz); kioskBox.hidden = !food; if (!food) return kioskBox.replaceChildren();
       kioskBox.replaceChildren(h("label", { class: "small", style: "display:flex;gap:8px;align-items:center;font-weight:600" }, h("input", { type: "checkbox", id: "kioskChk", checked: kioskOn, onchange: (e) => { kioskOn = e.target.checked; } }),
         L("🧍 Self-order kiosk: mga customer ang mag-o-order sa tablet", "🧍 Self-order kiosk: customers order on a tablet")),
         h("div", { class: "muted small", text: L("Ilagay ang tablet sa counter at buksan ang POS → 🧍 Kiosk. Pipili ang customer ng Dine-in o Takeout at ng pagkain, at kukuha ng order number (hal. K12). Magbabayad sila sa counter: lalabas ang order sa POS, at pagkabayad, pupunta sa kusina. Walang pangalan o bayad na kinukuha ang kiosk.",
@@ -4871,28 +4886,48 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       ["Pancit (1 order)", "Noodles", 50, 20], ["Lugaw", "Soup", 35, 12], ["Fish Balls (10 pcs)", "Street food", 20, 8], ["Kwek-kwek (5 pcs)", "Street food", 25, 10],
       ["Barbecue Stick", "Street food", 25, 12], ["Extra Rice", "Sides", 15, 6], ["Iced Tea", "Drinks", 25, 7], ["Soft Drink", "Drinks", 35, 18]],
   };
-  const menuKit = (biz) => SAMPLE_MENU[{ coffee: "coffee", "food-tab": "canteen", "food-drinks": "drinks", "food-bakery": "bakery", "food-stall": "stall" }[biz] || "burger"];
+  // barber shop and salon services (owner, 2026-12-15): no stock count, with staff incentives
+  SAMPLE_MENU.barber = [["Haircut (regular)", "Haircut", 100, 10], ["Haircut + shampoo", "Haircut", 150, 18], ["Kids haircut", "Haircut", 80, 8], ["Fade / undercut", "Haircut", 150, 10],
+    ["Beard trim", "Beard & shave", 60, 6], ["Hot towel shave", "Beard & shave", 100, 15], ["Hair color", "Color & treatment", 350, 120], ["Hair & scalp treatment", "Color & treatment", 250, 70],
+    ["Head & shoulder massage (15 min)", "Add-ons", 100, 5], ["Hair wash & style", "Add-ons", 80, 10]];
+  SAMPLE_MENU.salon = [["Women's haircut", "Hair", 200, 15], ["Blow-dry & style", "Hair", 150, 10], ["Hair color", "Color", 800, 250], ["Highlights", "Color", 1200, 380],
+    ["Rebond", "Treatment", 1500, 450], ["Keratin treatment", "Treatment", 1800, 600], ["Hair spa", "Treatment", 400, 90], ["Manicure", "Nails", 120, 20], ["Pedicure", "Nails", 150, 25],
+    ["Foot spa", "Nails", 250, 50], ["Eyebrow threading", "Face", 100, 5], ["Event makeup", "Face", 800, 150]];
+  const menuKit = (biz) => SAMPLE_MENU[{ "svc-barber": "barber", "svc-salon": "salon" }[biz]] || SAMPLE_MENU[{ coffee: "coffee", "food-tab": "canteen", "food-drinks": "drinks", "food-bakery": "bakery", "food-stall": "stall" }[biz] || "burger"];
   // 🍽️ Food menu for any branch: pick a ready menu of real dishes (made to order, with food pictures); edit prices or delete what you don't sell
   const MENU_KITS = [["canteen", "food-tab", "🍽️", () => L("Kainan / canteen (lutong-bahay)", "Filipino restaurant / canteen")], ["burger", "food-pay", "🍔", () => L("Burger / fast food", "Burger / fast food")],
-    ["coffee", "coffee", "☕", () => "Coffee shop"], ["drinks", "food-drinks", "🧋", () => L("Milk tea / juice bar", "Milk tea / juice bar")], ["bakery", "food-bakery", "🥐", () => L("Bakery", "Bakery")], ["stall", "food-stall", "🍢", () => L("Food stall / karinderya", "Food stall / eatery")]];
-  function menuKitDialog() {
+    ["coffee", "coffee", "☕", () => "Coffee shop"], ["drinks", "food-drinks", "🧋", () => L("Milk tea / juice bar", "Milk tea / juice bar")], ["bakery", "food-bakery", "🥐", () => L("Bakery", "Bakery")], ["stall", "food-stall", "🍢", () => L("Food stall / karinderya", "Food stall / eatery")],
+    ["barber", "svc-barber", "💈", () => "Barber shop"], ["salon", "svc-salon", "💇", () => L("Salon / parlor", "Salon")]];
+  function menuKitDialog(force) {
     const isFood = storeCfg().food;
-    openDialog(L("🍽️ Magdagdag ng menu", "🍽️ Add a food menu"), h("div", { class: "grid", id: "menuKits" },
+    // the main store is a sari-sari store (owner, 2026-12-15: "there are no dine in in sari sari store"): the menu goes to a branch
+    if (!S.branch && !isFood && !force) return openDialog(L("🍽️ Saan ilalagay ang menu?", "🍽️ Which branch gets the food menu?"), h("div", { class: "grid", id: "menuWhere" },
+      h("p", { class: "muted small", style: "margin:0", text: L(`Sari-sari store ang ${branchName("")}, kaya walang Dine-in dito. Piliin ang branch na kainan:`, `${branchName("")} is a sari-sari store, so it has no Dine-in. Pick the branch that sells food:`) }),
+      ...S.branches.map((b) => h("button", { class: "btn big", "data-to": b.id, onclick: () => { dlg.close(); switchBranch(b.id, false, "products"); setTimeout(() => { if (S.branch === b.id) menuKitDialog(); }, 900); } }, "🏬 " + b.name)),
+      h("button", { class: "btn", onclick: () => { dlg.close(); go("home", "branches"); } }, "+ " + L("Bagong branch para sa pagkain", "New branch for the food"))));
+    openDialog(L("🍽️ Magdagdag ng handang menu", "🍽️ Add a ready menu"), h("div", { class: "grid", id: "menuKits" },
       h("p", { class: "muted small", style: "margin:0", text: L(`Para sa ${branchName(S.branch)}. Luto kapag may order (walang stock count). Puwedeng palitan ang presyo o burahin ang hindi tinda.`, `For ${branchName(S.branch)}. Made to order (no stock count). Change any price or delete what you don't sell.`) }),
       ...MENU_KITS.map(([key, biz, emo, name]) => h("button", { class: "btn big", "data-kit": key, style: "justify-content:flex-start;text-align:left", onclick: async (e) => {
+        // don't mix products (owner, 2026-12-15): a branch that already sells other things gets a new branch for this menu instead
+        const kind = S.store.bizType || "retail", mine = S.products.filter((p) => !p.archived);
+        if (mine.length && kind !== biz) { dlg.close(); return openDialog(L("Huwag paghaluin ang paninda", "Keep products apart"), h("div", { class: "grid", id: "noMix" },
+          h("p", { style: "margin:0", text: L(`May ${mine.length} paninda na ang ${branchName(S.branch)}. Para hindi maghalo, gawin ang ${name()} bilang sariling branch.`, `${branchName(S.branch)} already has ${mine.length} products. So they don't mix, make the ${name()} its own branch.`) }),
+          h("button", { class: "btn primary big", onclick: () => { dlg.close(); go("home", "branches"); setTimeout(() => branchForm(biz), 400); } }, L(`+ Bagong branch: ${name()}`, `+ New branch: ${name()}`)))); }
         e.currentTarget.disabled = true; const have = new Set(S.products.filter((p) => !p.archived).map((p) => p.name.toLowerCase())), now = new Date().toISOString(); let n = 0;
-        for (const [nm, cat, pr, co] of SAMPLE_MENU[key]) { if (have.has(nm.toLowerCase())) continue; await write("products/m" + uid().replace(/-/g, "").slice(0, 10), { name: nm, category: cat, price: pr * 100, cost: co * 100, unit: "pc", reorder: 0, barcodes: [], menu: true, archived: false, createdAt: now, sample: true }); n++; }
-        if (!isFood) await write("store/profile", { ...S.store, bizType: biz, updatedAt: now }); // the branch becomes a food business (its own look, Dine-in/Takeout, kitchen)
+        for (const [nm, cat, pr, co] of SAMPLE_MENU[key]) { if (have.has(nm.toLowerCase())) continue; await write("products/m" + uid().replace(/-/g, "").slice(0, 10), { name: nm, category: cat, price: pr * 100, cost: co * 100, unit: "pc", reorder: 0, barcodes: [], menu: true, ...(/^svc/.test(biz) ? { svc: true, unit: "service" } : {}), archived: false, createdAt: now, sample: true }); n++; }
+        if (!isFood && S.branch) { await write("store/profile", { ...S.store, bizType: biz, bizFrom: S.store.bizType || "retail", ...(/^svc/.test(biz) && !S.store.incent ? { incent: { on: true, pct: biz === "svc-salon" ? 15 : 20, staff: {} } } : {}), updatedAt: now }); try { if (S.branches.some((x) => x.id === S.branch)) await saveBranchDoc({ list: S.branches.map((x) => x.id === S.branch ? { ...x, biz } : x) }); } catch {} } // the branch becomes a food business (its own look, Dine-in/Takeout, kitchen)
         dlg.close(); toast(L(`${n} pagkain ang naidagdag sa ${branchName(S.branch)}`, `${n} dishes added to ${branchName(S.branch)}`)); go("products"); } },
         h("span", { style: "font-size:1.6em", text: emo }), " " + name() + ` (${SAMPLE_MENU[key].length})`))));
   }
-  function branchForm() {
+  const BR_BIZ = { retail: "🏪 Sari-sari", grocery: "🛒 Grocery", "food-pay": "🍔 Fast food", "food-tab": "🍽️ Canteen", coffee: "☕ Coffee shop", "food-drinks": "🧋 Milk tea", "food-bakery": "🥐 Bakery", "food-stall": "🍢 Food stall", "svc-barber": "💈 Barber shop", "svc-salon": "💇 Salon", service: "🧰 Service" };
+  function branchForm(preBiz) {
     const pinIn = (id) => h("input", { type: "password", inputmode: "numeric", maxlength: 6, autocomplete: "new-password", class: "pinin", id });
     const name = h("input", { type: "text", id: "brName", maxlength: 60, placeholder: L("hal. Aling Nena — Brgy. San Roque", "e.g. Aling Nena — Brgy. San Roque") }), addr = h("input", { type: "text", id: "brAddr", maxlength: 120 });
-    const bizSel = h("select", { id: "brBiz", onchange: () => { menuRow.hidden = !/^(food|coffee)/.test(bizSel.value); } },
+    const bizSel = h("select", { id: "brBiz", onchange: () => { menuRow.hidden = !/^(food|coffee|svc)/.test(bizSel.value); } },
       [["", L("Kapareho ng pangunahing tindahan", "Same as the main store")], ["retail", L("🏪 Tingi / sari-sari", "🏪 Retail / sari-sari")], ["grocery", "🛒 Grocery / mini-mart"],
-        ["food-pay", L("🍔 Burger / fast food (bayad agad)", "🍔 Burger / fast food (pay as you order)")], ["food-tab", L("🍽️ Kainan (open bill)", "🍽️ Restaurant / canteen (open bill)")], ["coffee", "☕ Coffee shop"], ["food-drinks", L("🧋 Milk tea / juice bar", "🧋 Milk tea / juice bar")], ["food-bakery", L("🥐 Bakery / pastry shop", "🥐 Bakery / pastry shop")], ["food-stall", L("🍢 Food stall / karinderya", "🍢 Food stall / eatery")]].map(([k, l]) => h("option", { value: k, text: l })));
-    const menuChk = h("input", { type: "checkbox", id: "brMenu", checked: true }), menuRow = h("label", { class: "small", hidden: true, style: "display:flex;gap:8px;align-items:center" }, menuChk,
+        ["food-pay", L("🍔 Burger / fast food (bayad agad)", "🍔 Burger / fast food (pay as you order)")], ["food-tab", L("🍽️ Kainan (open bill)", "🍽️ Restaurant / canteen (open bill)")], ["coffee", "☕ Coffee shop"], ["food-drinks", L("🧋 Milk tea / juice bar", "🧋 Milk tea / juice bar")], ["food-bakery", L("🥐 Bakery / pastry shop", "🥐 Bakery / pastry shop")], ["food-stall", L("🍢 Food stall / karinderya", "🍢 Food stall / eatery")], ["svc-barber", L("💈 Barber shop", "💈 Barber shop")], ["svc-salon", L("💇 Salon / parlor", "💇 Salon")]].map(([k, l]) => h("option", { value: k, text: l })));
+    if (typeof preBiz === "string") { bizSel.value = preBiz; name.value = { retail: L("Bagong sari-sari store", "New sari-sari store"), coffee: "Coffee shop", "food-pay": L("Burger, fries at drinks", "Burger, fries & drinks"), "svc-barber": "Barber shop", "svc-salon": "Salon" }[preBiz] || ""; }
+    const menuChk = h("input", { type: "checkbox", id: "brMenu", checked: true }), menuRow = h("label", { class: "small", hidden: !/^(food|coffee|svc)/.test(typeof preBiz === "string" ? preBiz : ""), style: "display:flex;gap:8px;align-items:center" }, menuChk,
       L("Simulan sa sample na menu (puwedeng palitan o burahin)", "Start with a sample menu (edit or delete any item)"));
     const bp = pinIn("brPin"), bp2 = pinIn("brPin2"), needOwner = !lockOf("owner"), op = pinIn("brOwnerPin"), op2 = pinIn("brOwnerPin2");
     const fp = h("input", { type: "checkbox", id: "brFinger" }), fpRow = h("label", { class: "small", hidden: true, style: "display:flex;gap:8px;align-items:center" }, fp, L("Gamitin din ang fingerprint / mukha ng phone na ito para sa branch na ito", "Also unlock this branch with this phone's fingerprint / face"));
@@ -4908,10 +4943,11 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       btn.disabled = true; const id = "b" + uid().replace(/-/g, "").slice(0, 8), now = new Date().toISOString();
       try {
         if (needOwner) { await setLock("owner", await makeLock(op.value)); markUnlocked("owner"); }
-        await saveBranchDoc({ list: [...(S.branches || []), { id, name: name.value.trim(), address: addr.value.trim() || null, createdAt: now, lock: await makeLock(bp.value) }] });
+        await saveBranchDoc({ list: [...(S.branches || []), { id, name: name.value.trim(), address: addr.value.trim() || null, biz: bizSel.value || S.store.bizType || "retail", createdAt: now, lock: await makeLock(bp.value) }] });
         await storeDb("branches").doc(S.rootBase + `branches/${id}/store/profile`).set({ name: name.value.trim(), address: addr.value.trim() || null, bizType: bizSel.value || S.store.bizType || "retail", vatReg: !!S.store.vatReg, createdAt: now, branchOf: S.me || null });
-        const kit = !menuRow.hidden && menuChk.checked ? menuKit(bizSel.value) : null;
-        if (kit) for (const [n, cat, pr, co] of kit) await storeDb("products").doc(S.rootBase + `branches/${id}/products/m` + uid().replace(/-/g, "").slice(0, 10)).set({ name: n, category: cat, price: pr * 100, cost: co * 100, unit: "pc", reorder: 0, barcodes: [], menu: true, archived: false, createdAt: now, sample: true });
+        const kit = !menuRow.hidden && menuChk.checked ? menuKit(bizSel.value) : null, isSvc = /^svc/.test(bizSel.value);
+        if (isSvc) await storeDb("branches").doc(S.rootBase + `branches/${id}/store/profile`).set({ name: name.value.trim(), address: addr.value.trim() || null, bizType: bizSel.value, vatReg: !!S.store.vatReg, createdAt: now, branchOf: S.me || null, incent: { on: true, pct: bizSel.value === "svc-salon" ? 15 : 20, staff: {} } });
+        if (kit) for (const [n, cat, pr, co] of kit) await storeDb("products").doc(S.rootBase + `branches/${id}/products/m` + uid().replace(/-/g, "").slice(0, 10)).set({ name: n, category: cat, price: pr * 100, cost: co * 100, unit: isSvc ? "service" : "pc", reorder: 0, barcodes: [], menu: true, ...(isSvc ? { svc: true } : {}), archived: false, createdAt: now, sample: true });
         dlg.close(); toast(L("Nagawa ang branch account — may sariling PIN", "Branch account created — locked with its own PIN") + (kit ? L(` · ${kit.length} sa menu`, ` · ${kit.length} menu items`) : ""));
         if (wantFinger) { try { await bioRegister(id); toast(L("Naka-on ang fingerprint para sa branch na ito", "Fingerprint is on for this branch")); } catch (e) { toast(bioErr(e) + " " + L("Maaaring i-on mamaya sa Seguridad.", "You can turn it on later in Security.")); } }
         render();
@@ -4937,7 +4973,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         h("p", { style: "margin:0", text: L("Owner PIN ang kailangan para makita ang lahat ng branch.", "The owner PIN is needed to see all branches.") }),
         h("button", { class: "btn primary big", onclick: () => askUnlock(["owner"], L("Owner PIN", "Owner PIN"), () => render()) }, L("Ilagay ang owner PIN", "Enter owner PIN")),
         h("button", { class: "btn", onclick: () => forgotPin() }, L("Nakalimutan ang PIN?", "Forgot PIN?"))));
-    const rows = [{ id: "", name: branchName("") }, ...S.branches.map((x) => ({ id: x.id, name: x.name, address: x.address }))].map((r) => ({ ...r, s: S.branchSum?.[r.id || "main"] || null }));
+    const rows = [{ id: "", name: branchName("") }, ...S.branches.map((x) => ({ id: x.id, name: x.name, address: x.address, biz: x.biz }))].map((r) => ({ ...r, s: S.branchSum?.[r.id || "main"] || null }));
     const tot = (k) => rows.reduce((a, r) => a + (r.s?.[k] || 0), 0);
     return h("div", { class: "view" },
       h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: L("Mga branch", "Branches"), style: "margin-top:8px" })), h("button", { class: "btn primary", onclick: branchForm }, L("+ Branch", "+ Branch"))),
@@ -4946,17 +4982,23 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         h("div", { class: "card kpi" }, h("div", { class: "label", text: L("7 araw · lahat", "7 days · all") }), h("div", { class: "value num", text: peso(tot("d7")) })),
         h("div", { class: "card kpi" }, h("div", { class: "label", text: L("30 araw · lahat", "30 days · all") }), h("div", { class: "value num", text: peso(tot("d30")) })),
         h("div", { class: "card kpi" }, h("div", { class: "label", text: L("Credit · lahat", "Credit · all") }), h("div", { class: "value num", text: peso(tot("utang")) }))),
+      h("div", { class: "pills", id: "brQuick", style: "gap:8px;flex-wrap:wrap;margin-bottom:10px" },
+        h("button", { class: "btn", "data-new": "retail", onclick: () => branchForm("retail") }, L("+ 🏪 Bagong sari-sari (zero stock)", "+ 🏪 New sari-sari store (zero stock)")),
+        h("button", { class: "btn", "data-new": "coffee", onclick: () => branchForm("coffee") }, L("+ ☕ Coffee shop na branch", "+ ☕ Coffee shop branch")),
+        h("button", { class: "btn", "data-new": "food-pay", onclick: () => branchForm("food-pay") }, L("+ 🍔 Burger, fries at drinks", "+ 🍔 Burger, fries & drinks branch")),
+        h("button", { class: "btn", "data-new": "svc-barber", onclick: () => branchForm("svc-barber") }, L("+ 💈 Barber shop na branch", "+ 💈 Barber shop branch")),
+        h("button", { class: "btn", "data-new": "svc-salon", onclick: () => branchForm("svc-salon") }, L("+ 💇 Salon na branch", "+ 💇 Salon branch"))),
       h("div", { class: "card" }, h("div", { class: "table-wrap" }, h("table", {},
-        h("thead", {}, h("tr", {}, [L("Branch", "Branch"), L("Ngayon", "Today"), L("7 araw", "7 days"), L("30 araw", "30 days"), L("Paubos", "Low stock"), L("Huling galaw", "Last active"), ""].map((t, i) => h("th", { class: i && i < 5 ? "r" : null, text: t })))),
-        h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, h("div", { style: "font-weight:600", text: r.name }), r.address ? h("div", { class: "muted small", text: r.address }) : null, (S.branch || "") === r.id ? h("span", { class: "chip ok", text: L("bukas ngayon", "open now") }) : null,
-            h("div", { class: "small", style: "margin-top:4px", "data-lock": r.id || "main" }, lockOf(lockKey(r.id)) ? h("span", { class: "chip ok", text: "🔒 PIN" + (bioId(lockKey(r.id)) ? " · 👆" : "") }) : h("span", { class: "chip low", text: L("⚠ Walang PIN", "⚠ No PIN") }))),
-          h("td", { class: "r num", text: r.s ? peso(r.s.today) : "—" }), h("td", { class: "r num", text: r.s ? peso(r.s.d7) : "—" }), h("td", { class: "r num", text: r.s ? peso(r.s.d30) : "—" }), h("td", { class: "r num", text: r.s ? String(r.s.lowStock || 0) : "—" }),
-          h("td", { class: "small", text: r.s?.lastActiveAt ? relTime(r.s.lastActiveAt) : L("buksan para ma-update", "open to update") }),
-          h("td", {}, h("div", { class: "pills", style: "flex-wrap:nowrap" }, (S.branch || "") === r.id ? null : h("button", { class: "btn sm", onclick: () => switchBranch(r.id) }, (lockOf(lockKey(r.id)) ? "🔒 " : "") + L("Lumipat", "Switch")),
+        h("thead", {}, h("tr", {}, [L("Branch", "Branch"), L("Ngayon", "Today"), L("7 araw", "7 days"), L("30 araw", "30 days"), L("Paubos", "Low stock"), L("Huling galaw", "Last active")].map((t, i) => h("th", { class: i && i < 5 ? "r" : null, text: t })))),
+        h("tbody", {}, rows.map((r) => h("tr", {}, h("td", { style: "min-width:min(230px,62vw)" }, h("div", { style: "font-weight:600", text: r.name }), r.address ? h("div", { class: "muted small", text: r.address }) : null, (S.branch || "") === r.id ? h("span", { class: "chip ok", text: L("bukas ngayon", "open now") }) : null,
+            h("div", { class: "small", style: "margin-top:4px", "data-lock": r.id || "main" }, lockOf(lockKey(r.id)) ? h("span", { class: "chip ok", text: "🔒 PIN" + (bioId(lockKey(r.id)) ? " · 👆" : "") }) : h("span", { class: "chip low", text: L("⚠ Walang PIN", "⚠ No PIN") }), r.id && r.biz ? h("span", { class: "chip", "data-brbiz": r.id, style: "margin-left:4px", text: BR_BIZ[r.biz] || r.biz }) : null),
+            h("div", { class: "pills", style: "flex-wrap:wrap;margin-top:6px;gap:6px" }, (S.branch || "") === r.id ? null : h("button", { class: "btn sm", onclick: () => switchBranch(r.id) }, (lockOf(lockKey(r.id)) ? "🔒 " : "") + L("Lumipat", "Switch")),
             h("button", { class: "btn sm", "data-products": r.id || "main", onclick: () => ((S.branch || "") === r.id ? go("products") : switchBranch(r.id, false, "products")) }, L("Paninda", "Products")),
-            h("button", { class: "btn sm", "data-menu": r.id || "main", onclick: () => { if ((S.branch || "") === r.id) return menuKitDialog(); switchBranch(r.id, false, "products"); setTimeout(() => { if ((S.branch || "") === r.id) menuKitDialog(); }, 900); } }, L("🍽️ Menu", "🍽️ Food menu")),
-            h("button", { class: "btn sm", "aria-label": L(`PIN ng ${r.name}`, `PIN for ${r.name}`), disabled: lockOf("owner") ? null : true, title: lockOf("owner") ? null : L("Mag-set muna ng owner PIN", "Set the owner PIN first"), onclick: () => pinForm(lockKey(r.id), r.name) }, lockOf(lockKey(r.id)) ? L("Palitan ang PIN", "Change PIN") : L("Lagyan ng PIN", "Add PIN"))))))),
-        h("tfoot", {}, h("tr", {}, h("td", { text: L("Kabuuan", "Total") }), h("td", { class: "r num", text: peso(tot("today")) }), h("td", { class: "r num", text: peso(tot("d7")) }), h("td", { class: "r num", text: peso(tot("d30")) }), h("td", { class: "r num", text: String(tot("lowStock")) }), h("td", {}), h("td", {})))))),
+            !r.id && !storeCfg().food ? null : h("button", { class: "btn sm", "data-menu": r.id || "main", onclick: () => { if ((S.branch || "") === r.id) return menuKitDialog(); switchBranch(r.id, false, "products"); setTimeout(() => { if ((S.branch || "") === r.id) menuKitDialog(); }, 900); } }, L("🍽️ Menu", "🍽️ Food menu")),
+            h("button", { class: "btn sm", "aria-label": L(`PIN ng ${r.name}`, `PIN for ${r.name}`), disabled: lockOf("owner") ? null : true, title: lockOf("owner") ? null : L("Mag-set muna ng owner PIN", "Set the owner PIN first"), onclick: () => pinForm(lockKey(r.id), r.name) }, lockOf(lockKey(r.id)) ? L("Palitan ang PIN", "Change PIN") : L("Lagyan ng PIN", "Add PIN")))),
+          h("td", { class: "r num", text: r.s ? peso(r.s.today) : "—" }), h("td", { class: "r num", text: r.s ? peso(r.s.d7) : "—" }), h("td", { class: "r num", text: r.s ? peso(r.s.d30) : "—" }), h("td", { class: "r num", text: r.s ? String(r.s.lowStock || 0) : "—" }),
+          h("td", { class: "small", text: r.s?.lastActiveAt ? relTime(r.s.lastActiveAt) : L("buksan para ma-update", "open to update") })))),
+        h("tfoot", {}, h("tr", {}, h("td", { text: L("Kabuuan", "Total") }), h("td", { class: "r num", text: peso(tot("today")) }), h("td", { class: "r num", text: peso(tot("d7")) }), h("td", { class: "r num", text: peso(tot("d30")) }), h("td", { class: "r num", text: String(tot("lowStock")) }), h("td", {})))))),
       h("p", { class: "muted small", text: L("Naa-update ang bilang ng isang branch tuwing bubuksan ito sa app.", "A branch's figures update whenever that branch is open in the app.") }),
       S.branches.length && !lockOf("owner") ? h("div", { class: "banner", id: "brNoOwner", style: "border-color:var(--bad)" }, L("⚠ Walang owner PIN: kahit sino sa phone na ito ay makakakita ng lahat ng branch. Mag-set ng owner PIN sa ibaba.", "⚠ No owner PIN: anyone on this phone can see every branch. Set the owner PIN below.")) : null,
       securityCard());
@@ -5630,7 +5672,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   function storeCfg() {
     const st = S.store || {}, biz = st.bizType || "retail";
     const bn = Array.isArray(st.bnCats) ? new Set(st.bnCats) : null, med = Array.isArray(st.medCats) ? new Set(st.medCats) : null;
-    return { biz, food: biz.startsWith("food") || biz === "coffee", tabs: biz === "food-tab", kiosk: (biz.startsWith("food") || biz === "coffee") && !!st.kiosk,
+    const svc = biz === "service" || biz.startsWith("svc-");
+    return { biz: biz.startsWith("svc-") ? "service" : biz, kind: biz, svc, incent: svc && st.incent?.on ? st.incent : null, food: biz.startsWith("food") || biz === "coffee", tabs: biz === "food-tab", kiosk: (biz.startsWith("food") || biz === "coffee") && !!st.kiosk,
       callOut: (biz.startsWith("food") || biz === "coffee") && st.callOut !== false, callBy: st.callBy === "name" ? "name" : "number", vatReg: !!st.vatReg, lvm: !NO_LVM.has(biz),
       isMed: (p) => (med ? med.has(p.category || "Other") : MED_RE.test(p.category || "")), isBN: (p) => (bn ? bn.has(p.category || "Other") : BN_RE.test(p.category || "")) };
   }
@@ -5797,6 +5840,23 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   // swipe the dock down to hide search and buttons, up to bring them back
   const dockTouch = (e) => { const t = e.changedTouches?.[0]; if (!t) return; if (e.type === "touchstart") { dockY = t.clientY; return; }
     if (e.target.closest?.("input")) return; const dy = t.clientY - dockY; if (dy > 40 && !dockMin) setDockMin(true); else if (dy < -40 && dockMin) setDockMin(false); };
+  // the main sari-sari store that got the restaurant look from a food menu (before 2026-12-15): one tap puts it back
+  function foodFixBanner() {
+    if (S.branch || !storeCfg().food) return null; const live = S.products.filter((p) => !p.archived), dishes = live.filter((p) => p.menu && p.sample), goods = live.filter((p) => !p.menu);
+    if (S.store.bizBy === "owner" || !(S.store.bizFrom || (goods.length > dishes.length && dishes.length))) return null;
+    const back = S.store.bizFrom && !/^(food|coffee)/.test(S.store.bizFrom) ? S.store.bizFrom : "retail";
+    // clearly a sari-sari store (many shop goods, few dishes): put it back by itself, once, and say so (owner: "no dine in")
+    if (S.store.bizBy !== "owner" && (S.store.bizFrom || (dishes.length && goods.length >= 10 && goods.length > dishes.length * 2))) { let done = false; try { done = localStorage.getItem("kw-foodfix-auto") === "1"; } catch { /* fine */ }
+      if (!done) { try { localStorage.setItem("kw-foodfix-auto", "1"); } catch { /* fine */ } setTimeout(() => document.getElementById("foodFixBtn")?.click(), 300); } }
+    return h("div", { class: "banner", id: "foodFix", style: "border-color:var(--warn)" },
+      h("div", { text: L(`Mukhang sari-sari store ang ${branchName("")}, pero naka-kainan na itsura (Dine-in, Takeout). Walang Dine-in sa sari-sari store.`, `${branchName("")} looks like a sari-sari store but has the restaurant look (Dine-in, Takeout). A sari-sari store has no Dine-in.`) }),
+      h("div", { class: "pills", style: "margin-top:6px" },
+        h("button", { class: "btn sm primary", id: "foodFixBtn", onclick: async (e) => { e.currentTarget.disabled = true; const now = new Date().toISOString();
+          const st = { ...S.store, bizType: back, kiosk: false, updatedAt: now }; delete st.bizFrom; await write("store/profile", st);
+          for (const d of dishes) { const { id: _i, ...rest } = d; await write("products/" + d.id, { ...rest, archived: true, updatedAt: now }); }
+          toast(L(`Balik sa sari-sari ang itsura${dishes.length ? `; tinanggal ang ${dishes.length} sample na pagkain` : ""}. Ilagay ang menu sa branch: Branch → 🍽️ Food menu.`, `Back to the sari-sari look${dishes.length ? `; ${dishes.length} sample dishes taken off` : ""}. Put the menu in a branch: Branch → 🍽️ Food menu.`)); render(); } },
+          "🏪 " + L("Ibalik sa sari-sari", "Back to sari-sari") + (dishes.length ? L(` (alisin ang ${dishes.length} pagkain)`, ` (take off ${dishes.length} dishes)`) : ""))));
+  }
   // food stores: every order is Dine-in or Takeout (kept on the sale, shown on the order slip)
   const orderTypeSeg = () => h("div", { class: "seg ordertype", role: "radiogroup", "aria-label": L("Uri ng order", "Order type") },
     [["dine", L("🍽️ Dine-in", "🍽️ Dine-in")], ["take", L("🛍️ Takeout", "🛍️ Takeout")]].map(([k, l]) => h("button", { role: "radio", "aria-checked": String((cart.orderType || "dine") === k), onclick: () => { cart.orderType = k; render(); } }, l)));
@@ -5823,6 +5883,17 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       if (status === "ready") sayOrder(o); }
     catch { toast(L("Hindi na-save — subukan ulit", "Not saved — try again")); }
   }
+  // the Kitchen screen fills the whole screen (owner, 2026-12-15): no top bar, no bottom menu; the phone's or tablet's own Back button
+  // (or Esc / "⤡ Menu") brings them back. On by default; kw-kitfull remembers the choice.
+  let kitFull = (() => { try { return localStorage.getItem("kw-kitfull") !== "0"; } catch { return true; } })(), kitPushed = false;
+  const setKitFull = (v) => { kitFull = !!v; try { localStorage.setItem("kw-kitfull", kitFull ? "1" : "0"); } catch { /* fine */ }
+    if (kitFull) { try { document.documentElement.requestFullscreen?.({ navigationUI: "hide" })?.catch?.(() => {}); } catch { /* not offered */ } }
+    else if (document.fullscreenElement) { try { document.exitFullscreen(); } catch { /* fine */ } } render(); };
+  // an extra history step while full screen, so Back leaves full screen instead of leaving the Kitchen
+  function kitBack(on) { if (on && !kitPushed) { kitPushed = true; try { history.pushState({ kitfull: 1 }, "", location.href); } catch { kitPushed = false; } } if (!on) kitPushed = false; }
+  addEventListener("popstate", () => { if (kitPushed && view === "home" && sub === "kitchen") { kitPushed = false; kitFull = false; try { localStorage.setItem("kw-kitfull", "0"); } catch { /* fine */ } if (document.fullscreenElement) { try { document.exitFullscreen(); } catch { /* fine */ } } render(); } });
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && kitFull && view === "home" && sub === "kitchen") { kitFull = false; try { localStorage.setItem("kw-kitfull", "0"); } catch { /* fine */ } render(); } });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && kitFull && view === "home" && sub === "kitchen" && !dlg.open) setKitFull(false); });
   function viewKitchen() {
     watchKitchen();
     const mins = (o) => Math.max(0, Math.round((Date.now() - Date.parse(o.at)) / 60000));
@@ -5837,10 +5908,11 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           : h("div", { class: "grid", style: "gap:6px" }, storeCfg().callOut ? h("button", { class: "btn kcall", onclick: () => sayOrder(o) }, L("🔊 Tawagin ulit", "🔊 Call again")) : null,
             h("button", { class: "btn big", onclick: () => kitchenStep(o, "served") }, L("🙌 Naibigay na", "🙌 Served / picked up"))));
     const col = (st, title) => { const list = S.kitchen.filter((o) => o.status === st); return h("section", { class: "kcol" }, h("h2", { text: `${title} (${list.length})` }), list.length ? list.map(card) : h("div", { class: "empty small", text: L("Wala pa", "None") })); };
-    return h("div", { class: "view kitchen" },
+    return h("div", { class: "view kitchen" + (kitFull ? " kfull" : "") },
+      kitFull ? h("button", { class: "posfull-exit", id: "kitExit", "aria-label": L("Ipakita ang menu", "Show the menu"), onclick: () => setKitFull(false) }, "⤡ " + L("Menu", "Menu")) : null,
       h("div", { class: "head" }, h("div", {}, h("h1", { text: L("👨‍🍳 Kusina", "👨‍🍳 Kitchen") }),
         h("div", { class: "muted small", text: L("Buksan ito sa ibang phone, tablet o computer na naka-sign in sa parehong tindahan. Lalabas dito ang bawat order mula sa POS.", "Open this on another phone, tablet or computer signed in to the same store. Every order from the POS shows up here.") })),
-        h("button", { class: "btn sm", onclick: () => go("sell") }, "‹ POS")),
+        h("div", { class: "pills" }, kitFull ? null : h("button", { class: "btn sm", id: "kitFullBtn", onclick: () => setKitFull(true) }, "⛶ " + L("Buong screen", "Full screen")), h("button", { class: "btn sm", onclick: () => go("sell") }, "‹ POS"))),
       S.db ? null : h("div", { class: "note err", text: L("Mag-sign in para gumana ang kusina sa ibang device.", "Sign in so the kitchen works across devices.") }),
       h("div", { class: "kboard" }, col("new", L("🆕 Bago", "🆕 New")), col("preparing", L("🔥 Niluluto", "🔥 Preparing")), col("ready", L("🔔 Handa na", "🔔 Ready"))));
   }
@@ -5854,7 +5926,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const hv = helperVoice(), want = lang === "id" ? "id" : lang === "en" ? "en" : "tl", lg = hv ? (voiceLgOf(hv) || "en") : want !== "en" && !hasNativeVoice(want) ? "en" : want;
     const t = withLang(lg, () => L3(`Order ${no}${nm ? ", para kay " + nm : ""}. ${items}. Handa na po!`, `Order ${no}${nm ? " for " + nm : ""}. ${items}. Ready for pick-up!`, `Pesanan ${no}${nm ? " atas nama " + nm : ""}. ${items}. Sudah siap!`));
     if (!quiet) { try { chime(); } catch { /* no sound */ }
-      if (!NO_VOICE()) setTimeout(() => { try { const sy = speechSynthesis, u = new SpeechSynthesisUtterance(t), re = lg === "tl" ? /^(fil|tl)/i : lg === "id" ? /^id/i : /^en/i;
+      if (!NO_VOICE()) setTimeout(() => { if (realTry(t, lg)) return; /* the realistic voice when it's ready */ try { const sy = speechSynthesis, u = new SpeechSynthesisUtterance(t), re = lg === "tl" ? /^(fil|tl)/i : lg === "id" ? /^id/i : /^en/i;
         const v = hv || (sy.getVoices() || []).find((x) => re.test(x.lang)); /* the helper's one voice */ if (v) { try { u.voice = v; } catch { /* not a real voice object */ } } u.lang = v?.lang || (lg === "tl" ? "fil-PH" : lg === "id" ? "id-ID" : "en-US"); u.rate = 0.95; sy.speak(u); } catch { /* no voice here */ } }, 500); }
     return t;
   }
@@ -6032,11 +6104,14 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       if (cart.tabId) box.append(h("div", { class: "note", style: "display:flex;justify-content:space-between;gap:8px;align-items:center;background:var(--accent-soft);color:var(--fg)" }, h("b", { text: "🧾 " + cart.tabLabel }),
         h("button", { class: "btn sm", onclick: () => { Object.assign(cart, { lines: [], tabId: "", tabLabel: "", disc: { type: "none" } }); render(); } }, L("Isara muna (naka-save)", "Put away (saved)"))));
       if (storeCfg().food) box.append(orderTypeSeg());
+      if (storeCfg().svc && activeStaff().length) box.append(h("label", { class: "f small" }, L("💈 Sino ang gumawa?", "💈 Who did it?"),
+        h("select", { id: "posWorker", onchange: (e) => { cart.workerId = e.target.value; } }, h("option", { value: "", text: L("— piliin —", "— choose —") }),
+          ...activeStaff().map((x) => h("option", { value: x.id, selected: cart.workerId === x.id, text: x.name })))));
       if (storeCfg().callOut && storeCfg().callBy === "name") box.append(h("label", { class: "f small" }, L("🙋 Pangalan para tawagin (opsyonal)", "🙋 First name to call (optional)"),
         h("input", { type: "text", id: "posCallName", maxlength: 20, autocomplete: "off", value: cart.callName || "", placeholder: L("hal. Ana", "e.g. Ana"), oninput: (e) => { cart.callName = e.target.value; } })));
       if (!c.lines.length) { box.append(h("div", { class: "empty", text: "Tap products to add them here." })); return box; }
       box.append(h("ul", { class: "list" }, c.lines.map((l) => h("li", {},
-        h("div", { class: "grow" }, h("div", { class: "trunc", style: "font-weight:600", text: l.p.name }), l.custom ? h("div", { class: "small muted", text: `${peso(l.p.price)} · not tracked in stock` }) : h("div", { class: "small " + (l.q > stockOf(l.productId) ? "" : "muted"), style: l.q > stockOf(l.productId) ? "color:var(--bad)" : null, text: `${peso(l.p.price)} · ${qtyFmt(stockOf(l.productId))} left` })),
+        h("div", { class: "grow" }, h("div", { class: "trunc", style: "font-weight:600", text: l.p.name }), l.custom ? h("div", { class: "small muted", text: `${peso(l.p.price)} · not tracked in stock` }) : (l.p.menu || l.p.svc) ? h("div", { class: "small muted", text: `${peso(l.p.price)} · ${l.p.svc ? L("serbisyo", "service") : L("luto kapag may order", "made to order")}` }) : h("div", { class: "small " + (l.q > stockOf(l.productId) ? "" : "muted"), style: l.q > stockOf(l.productId) ? "color:var(--bad)" : null, text: `${peso(l.p.price)} · ${qtyFmt(stockOf(l.productId))} left` })),
         h("div", { class: "qty" },
           h("button", { "aria-label": "Less", onclick: () => { const n = (Number(l.qty) || 0) - 1; if (n <= 0) cart.lines = cart.lines.filter((x) => x.productId !== l.productId); else cart.lines.find((x) => x.productId === l.productId).qty = String(n); render(); } }, "−"),
           h("input", { type: "text", inputmode: "decimal", value: l.qty, "aria-label": "Quantity", id: "q-" + l.productId, oninput: (e) => { cart.lines.find((x) => x.productId === l.productId).qty = e.target.value; render(); } }),
@@ -6115,12 +6190,14 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     return h("div", { class: "view selling" + (c.lines.length ? " has-cart" : "") + (dock && dockMin ? " dock-min" : "") + (tabDrawer ? " tab-drawer" : "") },
       drawerMode ? sellDrawer() : null,
       drawerMode && dockMin ? h("button", { class: "posfull-exit", "aria-label": L("Ipakita ang menu", "Show the menu"), onclick: () => setDockMin(false) }, "⤡ " + L("Menu", "Menu")) : null,
+      foodFixBanner(),
       drawerMode ? null : h("div", { class: "sell-head" }, h("h1", { text: "POS" }),
         dock ? null : h("span", { class: "muted small sell-hint", text: "Tap a product, scan with the camera, or use a USB/Bluetooth barcode scanner in the search box." }),
         dock && storeCfg().food ? orderTypeSeg() : null,
         storeCfg().food ? (watchKitchen(), h("button", { class: "btn sm kbtn", id: "kitchenBtn", "aria-label": L("Kusina", "Kitchen screen"), onclick: () => go("home", "kitchen") }, "👨‍🍳",
           S.kitchen.length ? h("b", { class: "num", text: String(S.kitchen.filter((o) => o.status !== "ready").length) + (S.kitchen.some((o) => o.status === "ready") ? " · 🔔" + S.kitchen.filter((o) => o.status === "ready").length : "") }) : null)) : null,
         storeCfg().kiosk ? (watchKiosk(), h("button", { class: "btn sm" + (S.kioskOrders.length ? " primary" : ""), id: "kioskBtn", "aria-label": L("Mga order sa kiosk", "Kiosk orders"), onclick: kioskOrdersDialog }, "🧍", S.kioskOrders.length ? h("b", { class: "num", text: " " + S.kioskOrders.length }) : null)) : null,
+        storeCfg().svc ? h("button", { class: "btn sm", id: "incentBtn", "aria-label": L("Insentibo ng staff", "Staff incentives"), onclick: () => incentReport() }, "💈") : null,
         dock ? h("button", { class: "btn sm" + (storeCfg().tabs ? " primary" : ""), onclick: tabsDialog }, "🧾 " + openTabs().length) : null,
         h("button", { class: "btn sm", "aria-label": sellViewMode === "grid" ? L("Ipakita bilang listahan", "Show as a list") : L("Ipakita bilang grid", "Show as a grid"), title: sellViewMode === "grid" ? "List" : "Grid",
           onclick: () => { sellViewMode = sellViewMode === "grid" ? "list" : "grid"; try { localStorage.setItem("kw-sellview", sellViewMode); } catch { /* ignore */ } render(); } }, sellViewMode === "grid" ? "☰" : "▦"),
@@ -6159,7 +6236,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
             const st = p.menu ? "menu" : q <= 0 ? "out" : q <= (p.reorder || 0) ? "low" : "";
             return h("div", { style: "position:relative", role: "listitem" }, h("button", { class: "tile" + (inCart ? " in" : "") + (q <= 0 && !p.menu ? " oos" : ""), style: "width:100%;height:100%", "aria-label": `${p.name}, ${peso(p.price)}, ${q <= 0 ? "out of stock" : qtyFmt(q) + " in stock"}${inCart ? `, ${inCart.qty} in sale` : ""}`, onclick: () => addToCart(p) },
               h("span", { class: "pwrap" }, productImage(p),
-                h("span", { class: "stockb num " + st, text: p.menu ? L("🍳 Luto", "🍳 Made to order") : q <= 0 ? "Out" : `Stock ${qtyFmt(q)}` })),
+                h("span", { class: "stockb num " + st, text: p.svc ? L("✂️ Serbisyo", "✂️ Service") : p.menu ? L("🍳 Luto", "🍳 Made to order") : q <= 0 ? "Out" : `Stock ${qtyFmt(q)}` })),
               h("span", { class: "body" },
                 h("span", { class: "n", text: p.name }),
                 h("span", { class: "r2" }, h("span", { class: "price num", text: peso(p.price) }), h("span", { class: "inq num", title: L("Nasa benta", "In this sale"), text: inCart ? inCart.qty : "0" })))),
@@ -6190,9 +6267,58 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (dlg.open && view === "sell") mobileRefresh();
     // POS full screen: with the dock hidden (upright) or "Full screen" (sideways), the top bar and bottom menu step aside
     try { document.documentElement.dataset.biz = storeCfg().biz; } catch { /* no store yet */ }
-    document.documentElement.classList.toggle("posfull", view === "sell" && dockMin && (phoneDock() || sellDrawerLayout()));
+    const kFull = view === "home" && sub === "kitchen" && kitFull; kitBack(kFull);
+    document.documentElement.classList.toggle("posfull", (view === "sell" && dockMin && (phoneDock() || sellDrawerLayout())) || kFull);
+    document.documentElement.classList.toggle("kitfull", kFull);
     if (active) { const el = (dlg.open && dlg.querySelector("#" + CSS.escape(active))) || document.getElementById(active); if (el && el !== document.activeElement) { el.focus(); try { el.setSelectionRange(selStart, selStart); } catch { /* not a text input */ } } }
   };
+
+  // ---------- 💈 STAFF INCENTIVES (barber shop, salon; owner, 2026-12-15) ----------
+  // The owner sets a % of each service (one % for everyone, or a different % per staff member). At checkout the cashier picks who did
+  // the service; the sale keeps the worker and the incentive worked out at that moment, so a later % change never rewrites old pay.
+  function incentOf(c) {
+    const C = storeCfg(); if (!C.svc || !cart.workerId) return {};
+    const inc = C.incent, pct = inc ? Math.max(0, Math.min(100, Number(inc.staff?.[cart.workerId] ?? inc.pct) || 0)) : 0;
+    const base = c.lines.filter((l) => l.custom || productById(l.productId)?.svc || productById(l.productId)?.menu).reduce((a, l) => a + l.p.price * l.q, 0);
+    const share = c.subtotal ? base * (c.total / c.subtotal) : 0; // after any discount
+    return { workerId: cart.workerId, incentPct: pct, incentive: Math.round((share * pct) / 100) };
+  }
+  function incentDialog() {
+    const inc = { on: true, pct: storeCfg().kind === "svc-salon" ? 15 : 20, staff: {}, ...(S.store.incent || {}) };
+    const on = h("input", { type: "checkbox", id: "incOn", checked: inc.on !== false });
+    const pct = h("input", { type: "number", id: "incPct", min: 0, max: 100, step: "0.5", inputmode: "decimal", value: String(inc.pct ?? 0), style: "max-width:110px" });
+    const rows = activeStaff().map((x) => [x, h("input", { type: "number", min: 0, max: 100, step: "0.5", inputmode: "decimal", "data-staff": x.id, placeholder: L("pareho", "same"), value: inc.staff?.[x.id] ?? "", style: "max-width:110px" })]);
+    const msg = h("div", { class: "small", role: "alert", style: "min-height:1.2em;color:var(--bad)" });
+    openDialog(L("💈 Insentibo ng staff", "💈 Staff incentives"), h("div", { class: "grid", id: "incentSet" },
+      h("p", { class: "muted small", style: "margin:0", text: L("Porsiyento ng bawat serbisyo na mapupunta sa gumawa nito (hal. 20% ng ₱100 na gupit = ₱20). Pipiliin ng cashier kung sino ang gumawa bago maningil.", "The share of each service that goes to the person who did it (e.g. 20% of a ₱100 haircut = ₱20). The cashier picks who did it before charging.") }),
+      h("label", { class: "small", style: "display:flex;gap:8px;align-items:center;font-weight:600" }, on, L("Bilangin ang insentibo", "Count incentives")),
+      h("label", { class: "f" }, L("% para sa lahat", "% for everyone"), pct),
+      rows.length ? h("div", { class: "grid", style: "gap:6px" }, h("b", { class: "small", text: L("Ibang % para sa isang tao (opsyonal)", "A different % for one person (optional)") }),
+        ...rows.map(([x, inp]) => h("label", { class: "small", style: "display:flex;justify-content:space-between;gap:8px;align-items:center" }, x.name, inp)))
+        : h("p", { class: "muted small", style: "margin:0", text: L("Wala pang staff. Idagdag sila sa Attendance → Staff.", "No staff yet. Add them in Attendance → Staff.") }),
+      msg,
+      h("button", { class: "btn primary big", id: "incSave", onclick: async () => {
+        const n = Number(pct.value); if (!(n >= 0 && n <= 100)) return (msg.textContent = L("0 hanggang 100 lang", "0 to 100 only"));
+        const staff = {}; for (const [x, inp] of rows) if (inp.value !== "") { const v = Number(inp.value); if (!(v >= 0 && v <= 100)) return (msg.textContent = `${x.name}: ` + L("0 hanggang 100 lang", "0 to 100 only")); staff[x.id] = v; }
+        await write("store/profile", { ...S.store, incent: { on: on.checked, pct: n, staff }, updatedAt: new Date().toISOString() }); dlg.close(); toast(L("Na-save ang insentibo", "Incentives saved")); render(); } }, L("I-save", "Save"))));
+  }
+  let incPeriod = "week";
+  function incentReport() {
+    const from = incPeriod === "today" ? new Date(new Date().setHours(0, 0, 0, 0)).getTime() : incPeriod === "week" ? weekStart() : new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
+    const by = new Map();
+    for (const x of S.sales) if (!x.voided && x.workerId && new Date(x.at).getTime() >= from) { const r = by.get(x.workerId) || { n: 0, sales: 0, inc: 0 }; r.n += x.lines.reduce((a, l) => a + l.qty, 0); r.sales += x.total; r.inc += x.incentive || 0; by.set(x.workerId, r); }
+    const nameOf = (id) => S.staff.find((y) => y.id === id)?.name || L("(tinanggal)", "(removed)");
+    const list = [...by.entries()].sort((a, b) => b[1].inc - a[1].inc);
+    openDialog(L("💈 Insentibo ng staff", "💈 Staff incentives"), h("div", { class: "grid", id: "incentRep" },
+      h("div", { class: "seg", role: "radiogroup" }, [["today", L("Ngayon", "Today")], ["week", L("Linggong ito", "This week")], ["month", L("Buwang ito", "This month")]].map(([k, l]) =>
+        h("button", { role: "radio", "aria-checked": String(incPeriod === k), onclick: () => { incPeriod = k; incentReport(); } }, l))),
+      !storeCfg().incent ? h("div", { class: "note", text: L("Naka-off ang insentibo. Buksan sa ⚙️ Setting.", "Incentives are off. Turn them on in ⚙️ Settings.") }) : null,
+      list.length ? h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, [L("Staff", "Staff"), L("Serbisyo", "Services"), L("Benta", "Sales"), L("Insentibo", "Incentive")].map((t, i) => h("th", { class: i ? "r" : null, text: t })))),
+        h("tbody", {}, list.map(([id, r]) => h("tr", { "data-worker": id }, h("td", { text: nameOf(id) }), h("td", { class: "r num", text: String(r.n) }), h("td", { class: "r num", text: peso(r.sales) }), h("td", { class: "r num", style: "font-weight:700", text: peso(r.inc) })))),
+        h("tfoot", {}, h("tr", {}, h("td", { text: L("Kabuuan", "Total") }), h("td", { class: "r num", text: String(list.reduce((a, [, r]) => a + r.n, 0)) }), h("td", { class: "r num", text: peso(list.reduce((a, [, r]) => a + r.sales, 0)) }), h("td", { class: "r num", style: "font-weight:700", text: peso(list.reduce((a, [, r]) => a + r.inc, 0)) })))))
+        : h("div", { class: "empty", text: L("Wala pang serbisyong may pangalan ng gumawa sa panahong ito.", "No services with a staff name in this period yet.") }),
+      h("button", { class: "btn", onclick: () => incentDialog() }, L("⚙️ Setting ng insentibo", "⚙️ Incentive settings"))));
+  }
 
   let charging = false;
   async function charge() {
@@ -6202,18 +6328,21 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       at: new Date().toISOString(), by: S.me || null, method: cart.method, subtotal: c.subtotal, discount: c.disc, discountInfo: c.disc ? c.discInfo : null, total: c.total,
       orderNo: storeCfg().food ? S.sales.filter((x) => dayKey(x.at) === todayKey()).length + 1 : null, orderType: storeCfg().food ? cart.orderType || "dine" : null, kioskNo: cart.kioskNo || null, tabLabel: cart.tabId ? cart.tabLabel : null,
       tendered: cart.method === "cash" ? c.tendered ?? c.total : null, ref: cart.method === "gcash" ? cart.ref.trim() || null : null,
-      customerId: cart.method === "credit" ? cart.customerId : null, voided: false,
+      customerId: cart.method === "credit" ? cart.customerId : null, voided: false, ...incentOf(c),
       lines: c.lines.map((l) => ({ productId: l.custom ? null : l.productId, name: l.p.name, qty: l.q, price: l.p.price, cost: l.p.cost || 0, ...(l.custom ? { custom: true } : {}) })),
     };
     charging = true;
     const id = uid(); // client id: a retried save can never create two sales
     try {
       await write("sales/" + id, sale);
-      if (storeCfg().food) { try { await storeDb("kitchen").doc(S.base + "kitchen/" + id).set({ no: sale.kioskNo || sale.orderNo, type: sale.orderType || "dine", at: sale.at, status: "new", tab: sale.tabLabel || null,
-        lines: sale.lines.map((l) => ({ n: l.name, q: l.qty })), call: storeCfg().callBy === "name" ? callName(cart.callName) || null : null }); window.__kwHub?.soon?.(200); } catch { /* the sale is saved; the kitchen copy is extra */ } }
+      // only food made to order goes to the kitchen (owner, 2026-12-15: "that's canned goods, not food"); canned goods, bottled drinks and
+      // other shop goods are handed over at the counter. A food store with no menu items yet sends everything, as before.
+      const anyMenu = S.products.some((p) => p.menu && !p.archived), cook = anyMenu ? sale.lines.filter((l) => l.custom || productById(l.productId)?.menu) : sale.lines;
+      if (storeCfg().food && cook.length) { try { await storeDb("kitchen").doc(S.base + "kitchen/" + id).set({ no: sale.kioskNo || sale.orderNo, type: sale.orderType || "dine", at: sale.at, status: "new", tab: sale.tabLabel || null,
+        lines: cook.map((l) => ({ n: l.name, q: l.qty })), call: storeCfg().callBy === "name" ? callName(cart.callName) || null : null }); window.__kwHub?.soon?.(200); } catch { /* the sale is saved; the kitchen copy is extra */ } }
       if (cart.kioskId) { const ko = S.kioskOrders.find((o) => o.id === cart.kioskId); await storeDb("kiosk").doc(S.base + "kiosk/" + cart.kioskId).set({ ...(ko || {}), id: undefined, status: "paid", call: null, saleId: id, paidAt: new Date().toISOString() }).catch(() => {}); window.__kwHub?.soon?.(200); }
       if (cart.tabId) await ref("tabs/" + cart.tabId).update({ status: "closed", saleId: id, closedAt: new Date().toISOString() }).catch(() => {});
-      Object.assign(cart, { lines: [], tendered: "", ref: "", discount: "", customerId: "", method: "cash", disc: { type: "none" }, tabId: "", tabLabel: "", kioskId: "", kioskNo: "", callName: "" });
+      Object.assign(cart, { lines: [], tendered: "", ref: "", discount: "", customerId: "", method: "cash", disc: { type: "none" }, tabId: "", tabLabel: "", kioskId: "", kioskNo: "", callName: "", workerId: "" });
       if (dlg.open) dlg.close();
       showReceipt({ id, ...sale }, c.change);
     } catch (e) { toast("Could not save the sale: " + (e?.message || e?.code || "try again")); }
@@ -7644,14 +7773,65 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   // Speech pieces. The phone's own voice (Android app) reads the whole reply in one go, so it flows naturally.
   // A browser voice can stop after ~15 s, so it gets whole sentences joined up to ~220 characters; only a very long
   // sentence is split, at a comma.
+  // what the voice reads: no emoji or symbols (the phone would read their names), no "(Double-check…)" notes in brackets
+  const sayable = (t) => String(t || "").replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\uFE0F\u200D\u20E3•→↑↓▲▼✓✔✕✖]/gu, " ").replace(/\(\s*\)/g, "").replace(/[ \t]+([.,!?])/g, "$1").replace(/\s+/g, " ").trim();
   function zClauses(t) { const txt = String(t).replace(/\s+/g, " ").trim(); if (!txt) return [];
     if (window.KelsonTTS) return [txt];
     const out = []; let cur = "";
     const add = (x) => { if (cur && (cur + " " + x).length > 220) { out.push(cur); cur = x; } else cur = cur ? cur + " " + x : x; };
     for (const sen of txt.split(/(?<=[.!?…])\s+/)) { if (sen.length <= 220) { add(sen); continue; } for (const c of sen.split(/(?<=[,;:])\s+/)) add(c); }
     if (cur) out.push(cur); return out.filter((x) => /[\p{L}\p{N}]/u.test(x)); }
+  // ---------- The realistic voice (owner's request, 2026-12-15): Kokoro, a free natural-sounding voice (Apache-2.0) that runs on the
+  // phone itself. English only: British male "George" (JARVIS style; Auto and Male) or British female "Emma". Downloaded once
+  // (~95 MB, pinned kokoro-js 1.2.1 + model revision; on Wi-Fi by itself, or with "Get" in the voices card), then it works offline.
+  // Tagalog and Bahasa keep the phone's own natural voice. Nothing is sent anywhere: the text is turned into sound on the phone.
+  // A phone too slow to speak in time falls back to its own voice. Settings: kw-zvreal ("off" turns it off).
+  const REAL = { lib: "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js", model: "onnx-community/Kokoro-82M-v1.0-ONNX", rev: "1939ad2a8e416c0acfeecc08a694d14ef25f2231",
+    tts: null, loading: null, err: "", ac: null, src: null, tok: 0, busyUntil: 0, playing: false, rtf: 0 };
+  const realPref = () => { try { return localStorage.getItem("kw-zvreal") || "auto"; } catch { return "auto"; } };
+  const realVoiceId = () => (zVoicePref() === "female" ? "bf_emma" : "bm_george");
+  const realOn = () => realPref() !== "off" && !window.__kwNoRealVoice && !(navigator.webdriver && !window.__kwRealTest);
+  const REAL_CAP = () => window.__kwRealCap || 1.5; // slower than this and the owner would wait: the phone's own voice is used
+  const realReady = () => !!REAL.tts && realOn() && REAL.rtf < REAL_CAP();
+  function realGet(force) { // download and start the voice (once); the browser keeps the files for offline use
+    if (REAL.tts || REAL.loading || !realOn()) return REAL.loading;
+    const c = navigator.connection || {}; if (!force && (c.saveData || /cellular|2g|3g/.test(String(c.type || c.effectiveType || "")) || navigator.onLine === false)) return null;
+    REAL.err = ""; REAL.loading = (async () => {
+      // the voice runs in a background worker, so the app never freezes while it loads or speaks
+      // the model files come from the pinned revision; they are kept where the library looks first, so it never fetches a newer one
+      try { const cache = await caches.open("transformers-cache"); for (const f of ["config.json", "tokenizer.json", "tokenizer_config.json", "onnx/model_quantized.onnx"]) { const key = `https://huggingface.co/${REAL.model}/resolve/main/${f}`;
+        if (!(await cache.match(key))) { const r = await fetch(`https://huggingface.co/${REAL.model}/resolve/${REAL.rev}/${f}`); if (!r.ok) throw new Error("model " + r.status); await cache.put(key, r); } } } catch (e) { if (/model \d/.test(e?.message)) throw e; }
+      const src = `let tts; self.onmessage = async (e) => { const m = e.data; try {
+        if (m.op === "load") { const k = await import(m.lib); try { k.env.wasmPaths = m.wasm; } catch (x) {} tts = await k.KokoroTTS.from_pretrained(m.model, { dtype: "q8", device: "wasm" }); postMessage({ id: m.id, ok: true }); }
+        else { const a = await tts.generate(m.text, { voice: m.voice }); postMessage({ id: m.id, audio: a.audio, sr: a.sampling_rate }, [a.audio.buffer]); }
+      } catch (x) { postMessage({ id: m.id, err: String(x && x.message || x) }); } };`;
+      const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })), { type: "module" }), wait = new Map(); let n = 0;
+      w.onmessage = (e) => { const f = wait.get(e.data.id); if (f) { wait.delete(e.data.id); f(e.data); } };
+      const call = (m) => new Promise((ok, no) => { const id = ++n; wait.set(id, (d) => (d.err ? no(new Error(d.err)) : ok(d))); w.postMessage({ ...m, id }); });
+      await call({ op: "load", lib: REAL.lib, wasm: "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/dist/", model: REAL.model });
+      const t = { generate: (text, o) => call({ op: "gen", text, voice: o.voice }).then((d) => ({ audio: d.audio, sampling_rate: d.sr })) };
+      const t0 = performance.now(), a = await t.generate("Good day. I am your store helper.", { voice: realVoiceId() }); REAL.rtf = (performance.now() - t0) / 1000 / Math.max(0.3, a.audio.length / a.sampling_rate);
+      REAL.tts = t; try { localStorage.setItem("kw-zvreal-got", "1"); } catch { /* fine */ } return t; })().catch((e) => { REAL.err = String(e?.message || e).slice(0, 120); REAL.loading = null; return null; });
+    return REAL.loading; }
+  window.__kwRealVoice = () => ({ ready: realReady(), loading: !!REAL.loading, rtf: REAL.rtf, err: REAL.err, playing: realBusy(), get: () => realGet(true) });
+  function realStop() { REAL.tok++; REAL.playing = false; REAL.busyUntil = 0; try { REAL.src?.stop(); } catch { /* ended */ } REAL.src = null; }
+  const realBusy = () => REAL.playing || Date.now() < REAL.busyUntil;
+  // says English text sentence by sentence: the first sentence plays while the next one is being made
+  async function realSay(text) { realStop(); const tok = REAL.tok, t = REAL.tts; if (!t) return false;
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false; REAL.ac = REAL.ac || new AC(); try { await REAL.ac.resume(); } catch { /* fine */ }
+    const parts = sayable(text).split(/(?<=[.!?])\s+/).reduce((o, x) => { if (o.length && (o[o.length - 1] + " " + x).length < 140) o[o.length - 1] += " " + x; else o.push(x); return o; }, []).filter((x) => /[\p{L}\p{N}]/u.test(x));
+    REAL.playing = true; voice.speaking = true; speakState?.(); let next = parts.length ? t.generate(parts[0], { voice: realVoiceId() }) : null, at = 0;
+    for (let i = 0; i < parts.length && tok === REAL.tok; i++) { let a; try { a = await next; } catch { break; } if (tok !== REAL.tok) break;
+      next = i + 1 < parts.length ? t.generate(parts[i + 1], { voice: realVoiceId() }) : null;
+      const ac = REAL.ac, buf = ac.createBuffer(1, a.audio.length, a.sampling_rate); buf.copyToChannel(a.audio, 0); const src = ac.createBufferSource(); src.buffer = buf; src.connect(ac.destination);
+      at = Math.max(at, ac.currentTime + 0.02); src.start(at); at += buf.duration + 0.12; REAL.src = src; REAL.busyUntil = Date.now() + (at - ac.currentTime) * 1000; }
+    const wait = () => new Promise((r) => { const chk = () => (tok !== REAL.tok || Date.now() >= REAL.busyUntil ? r() : setTimeout(chk, 120)); chk(); }); await wait();
+    if (tok === REAL.tok) { REAL.playing = false; voice.speaking = false; speakState?.(); } return true; }
+  // English with the realistic voice when it is ready (else the phone's voice now, and the realistic voice is fetched for next time on Wi-Fi)
+  function realTry(text, lg) { if (lg !== "en" || !realOn()) return false; if (!realReady()) { realGet(false); return false; }
+    realSay(text).catch(() => {}); return true; }
   // barge-in: the moment the owner types or taps the mic, the helper stops talking
-  function bargeIn() { ttsTok++; try { stopClip(); } catch { /* fine */ } try { if ("speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending)) (ttsTok++, speechSynthesis.cancel()); } catch { /* fine */ } }
+  function bargeIn() { ttsTok++; try { realStop(); } catch { /* fine */ } try { stopClip(); } catch { /* fine */ } try { if ("speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending)) (ttsTok++, speechSynthesis.cancel()); } catch { /* fine */ } }
   // Tagalog/Indonesian text → its English twin, piece by piece (longest first). null if a part has no twin.
   const EN_FIXED = { "Ano ang i-restock": "What to restock", Pinakamabenta: "Best sellers", "Hindi nabebenta": "Not selling", "Kita / tubo": "Profit", Benta: "Sales", "Takbo ng benta": "Sales trend", "Cash sa kaha": "Cash in the drawer", Gastos: "Expenses" };
   function englishOf(text) { let t = String(text || ""); if (!t) return null; const low = (x) => x[0].toLowerCase() + x.slice(1);
@@ -7666,10 +7846,14 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   // pitch, whatever language the reply is in; Tagalog / Indonesian replies are said in English when the voice is English.
   const ZV_PICK = "kw-zvoice-pick";
   const BRIT_M = /UK English Male|\b(Daniel|Arthur|George|Oliver|Harry|Ryan|Thomas)\b|en-gb-x-(rjs|gbd|gbb)/i;
+  const NATURAL_V = /network|natural|neural|enhanced|premium|wavenet|online/i;
   const voicesNow = () => { try { return speechSynthesis.getVoices() || []; } catch { return []; } };
   function helperVoiceAuto() {
     // voices kept on the phone first (they work offline and never fail on a weak signal), online ones last
-    const all0 = voicesNow(), all = [...all0.filter((v) => v.localService !== false), ...all0.filter((v) => v.localService === false)], by = (re) => all.filter((v) => re.test(v.lang));
+    // natural-sounding voices first (Android's online "network" voices, "Natural"/"Enhanced"/"Premium" ones) while online; the
+    // voices kept on the phone when offline (they never fail on a weak signal). The retry below falls back to an on-phone voice.
+    const all0 = voicesNow(), on = navigator.onLine !== false, nat = (v) => NATURAL_V.test(v.name + " " + (v.voiceURI || "")) && (on || v.localService !== false),
+      all = [...all0.filter(nat), ...all0.filter((v) => !nat(v) && v.localService !== false), ...all0.filter((v) => !nat(v) && v.localService === false)], by = (re) => all.filter((v) => re.test(v.lang));
     // Male / Female / Auto (sign-up, Settings, chat menu), owner's decision 2026-12-15: English = a British "JARVIS" style voice
     // (Auto and Male: British male; Female: British female); Tagalog and Bahasa = the phone's own Filipino / Indonesian voice, so it
     // sounds fluent, male or female as chosen (Auto: male)
@@ -7679,10 +7863,11 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     if (fem) return gb.find(isF) || en.find(isF) || gb[0] || en[0] || all[0] || null;
     return gb.find((v) => BRIT_M.test(v.name)) || gb.find(isM) || en.find(isM) || gb[0] || en[0] || all[0] || null; }
   // one pitch for every line: a little deeper for Male, a little higher for Female (higher still when the phone has no female voice)
-  function helperPitch(v) { const g = zVoicePref(); v = v || helperVoice(); if (!v || g === "auto") return 1;
-    try { if (localStorage.getItem(ZV_PICK)) return 1; } catch { /* fine */ } // a voice the owner picked is used as it is
-    const f = F_VOICE.test(v.name) || ANDROID_F.test(v.name); return g === "male" ? 0.92 : f ? 1.08 : 1.3; }
-  function helperVoice() { let want = ""; try { want = localStorage.getItem(ZV_PICK) || ""; } catch { /* fine */ } return (want && voicesNow().find((v) => v.name === want)) || helperVoiceAuto(); }
+  // every voice at its own natural pitch: bending the pitch is what makes a phone voice sound like a robot (owner, 2026-12-15)
+  function helperPitch() { return 1; }
+  function helperVoice() { let want = ""; try { want = localStorage.getItem(ZV_PICK) || ""; } catch { /* fine */ }
+    if (want && /-local$/i.test(want) && navigator.onLine !== false) { const tw = voicesNow().find((v) => v.name === want.replace(/-local$/i, "-network")); if (tw) return tw; }
+    return (want && voicesNow().find((v) => v.name === want)) || helperVoiceAuto(); }
   const voiceLgOf = (v) => (!v ? "" : /^en/i.test(v.lang) ? "en" : /^(fil|tl)/i.test(v.lang) ? "tl" : /^(id|in)\b/i.test(v.lang) ? "id" : "");
   const speakEnglishFor = (lg) => lg !== "en" && zVoiceLangSet() !== "native" && (zVoiceLangSet() === "en" || voiceLgOf(helperVoice()) === "en" || (!helperVoice() && !hasNativeVoice(lg)));
   // a readable name for each phone voice: language and accent, then male / female when the phone says so
@@ -7708,15 +7893,16 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   function zSpeak(text, z, force, rate, opt = {}) { if (NO_VOICE()) return;
     if (!opt.keep && lang !== "en") { const lg0 = textLang(text); if (lg0 !== "en" && speakEnglishFor(lg0)) { const en = opt.en || englishOf(text); if (en) text = en; else if (!hasNativeVoice(lg0) && zVoiceLangSet() !== "native") return; } }
     const tl0 = textLang(text);
+    if (!opt.device && !opt.lg && voiceLgOf(helperVoice()) !== "tl" && voiceLgOf(helperVoice()) !== "id" && realTry(text, tl0)) { ttsTok++; try { speechSynthesis.cancel(); } catch { /* fine */ } return; }
     // the phone's voices can load a moment after the page: wait for them once (up to 1.2 s), so the helper's own voice is used from the
     // first word (not a recorded clip in another voice)
     if ("speechSynthesis" in window && !voicesNow().length && !opt._waited) { let done = false; const again = () => { if (done) return; done = true; try { speechSynthesis.removeEventListener?.("voiceschanged", again); } catch { /* fine */ } zSpeak(text, z, force, rate, { ...opt, keep: true, _waited: true }); };
       try { speechSynthesis.addEventListener?.("voiceschanged", again); } catch { /* fine */ } setTimeout(again, 1200); return; }
-    if (!voicesNow().length && voice.tts) { try { (ttsTok++, voice.tts.stop?.()); voice.tts.speak(String(text).slice(0, 1900), { voice: voice.claudeVoice, ...(textLang(text) === "en" ? { language: "en" } : {}) }).catch(() => {}); } catch { /* fine */ } return; }
+    if (!voicesNow().length && voice.tts) { try { (ttsTok++, voice.tts.stop?.()); voice.tts.speak(sayable(text).slice(0, 1900), { voice: voice.claudeVoice, ...(textLang(text) === "en" ? { language: "en" } : {}) }).catch(() => {}); } catch { /* fine */ } return; }
     if (noDeviceVoice()) { if (force || !zClipDone) { zClipDone = true; playClip(lang !== "en" && zVoiceLangSet() === "native" && kwClipHas("z_" + z[0] + "_" + lang) ? "z_" + z[0] + "_" + lang : "z_" + z[0]); } return; }
     try { if (!("speechSynthesis" in window) || !text) return; const us = [];
       const hv0 = helperVoice(), v = opt.lg && voiceLgOf(hv0) !== opt.lg ? (voicesNow().find((x) => voiceLgOf(x) === opt.lg && x.localService !== false) || voicesNow().find((x) => voiceLgOf(x) === opt.lg) || hv0) : hv0; // the one helper voice, the same for every reply in the chat and in Live talk
-      for (const part of zClauses(text.replace(/[•📊💡📈⚠️✅📩]/gu, " "))) { const u = new SpeechSynthesisUtterance(part); if (v) { try { u.voice = v; } catch { /* keep the language at least */ } u.lang = v.lang; } else u.lang = tl0 === "id" ? "id-ID" : tl0 === "tl" ? "fil-PH" : "en-PH";
+      for (const part of zClauses(sayable(text))) { const u = new SpeechSynthesisUtterance(part); if (v) { try { u.voice = v; } catch { /* keep the language at least */ } u.lang = v.lang; } else u.lang = tl0 === "id" ? "id-ID" : tl0 === "tl" ? "fil-PH" : "en-PH";
         u.pitch = helperPitch(v); u.rate = rate || 1; us.push(u); }
       // never silent: if the voice fails (removed, online-only with no signal, engine error), the rest is said once more with a backup voice
       const tok = ttsTok + 1; let retried = false;
@@ -7743,12 +7929,20 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     toast(android ? L3(`Settings ng phone → Text-to-speech → I-install ang ${lg === "tl" ? "Filipino" : nm} na boses.`, `Phone Settings → Text-to-speech → install the ${lg === "tl" ? "Filipino" : nm} voice.`, `Pengaturan HP → Text-to-speech → pasang suara ${nm}.`)
       : L3(`Magdagdag ng ${lg === "tl" ? "Filipino" : nm} na boses sa settings ng device na ito.`, `Add a ${lg === "tl" ? "Filipino" : nm} voice in this device's settings.`, `Tambahkan suara ${nm} di pengaturan perangkat ini.`));
     return false; }
+  // the realistic English voice: ready / get it (once, free) / downloading / off
+  function realRow(z, redraw) { const pref = realPref(), st = REAL.tts ? "ready" : REAL.loading ? "loading" : "none";
+    const row = h("div", { class: "zv-row", id: "zvReal" }, h("span", { class: "zv-name", text: "✨ " + L3("Totoong boses (English)", "Realistic voice (English)", "Suara alami (English)") + (pref === "off" ? " · " + L3("naka-off", "off", "mati") : st === "ready" ? (REAL.rtf >= REAL_CAP() ? " · " + L3("mabagal sa phone na ito", "too slow on this phone", "terlalu lambat di HP ini") : " ✅") : st === "loading" ? " · " + L3("dina-download…", "downloading…", "mengunduh…") : "") }));
+    if (pref === "off") row.append(h("button", { class: "btn sm", type: "button", onclick: () => { try { localStorage.setItem("kw-zvreal", "auto"); } catch { /* fine */ } redraw(); } }, L3("I-on", "Turn on", "Nyalakan")));
+    else if (st === "ready") row.append(h("button", { class: "btn sm", type: "button", onclick: () => { bargeIn(); realSay(L3("Hello! This is my realistic voice.", "Good day. This is my realistic voice. Shall I check today's sales?", "Hello! This is my realistic voice.")); } }, "▶ " + L3("Pakinggan", "Test", "Coba")),
+      h("button", { class: "btn sm", type: "button", onclick: () => { try { localStorage.setItem("kw-zvreal", "off"); } catch { /* fine */ } bargeIn(); redraw(); } }, L3("I-off", "Off", "Matikan")));
+    else if (st === "none") row.append(h("button", { class: "btn sm primary", type: "button", onclick: () => { const pr = realGet(true); redraw(); toast(L3("Dina-download ang totoong boses (mga 95 MB, isang beses lang, libre).", "Getting the realistic voice (about 95 MB, once, free).", "Mengunduh suara alami (sekitar 95 MB, sekali saja, gratis).")); pr?.then((t) => { redraw(); toast(t ? L3("Handa na ang totoong boses! ✨", "The realistic voice is ready! ✨", "Suara alami siap! ✨") : L3("Hindi na-download. Subukan ulit sa Wi-Fi.", "Couldn't download it. Try again on Wi-Fi.", "Gagal mengunduh. Coba lagi lewat Wi-Fi.")); if (t) realSay("Good day. This is my realistic voice."); }); } }, L3("Kunin (libre)", "Get it (free)", "Ambil (gratis)")));
+    return row; }
   function voicePanel(z, opt = {}) { // each language: ready or not, Test, and Get for the missing ones
     const box = h("div", { class: "zvoices", id: opt.id || "zVoices" });
     const draw = () => { const nat = nativeLg(), langs = lang === "en" ? ["en", "tl", "id"] : [nat, "en"], miss = langs.filter((lg) => !hasNativeVoice(lg));
       box.replaceChildren(
         h("div", { class: "zv-top" }, h("b", { text: "🔊 " + L3("Mga boses ng helper", "The helper's voices", "Suara asisten") }), opt.close ? h("button", { class: "zv-x", type: "button", "aria-label": L3("Isara", "Close", "Tutup"), onclick: opt.close }, "✕") : ""),
-        voicePicker(z),
+        voicePicker(z), realRow(z, draw),
         miss.includes(nat) && lang !== "en" ? h("p", { class: "small", style: "margin:0", text: L3(`Wala pang ${VLANG[nat]()} na boses ang phone na ito, kaya English muna ang boses ko. Libre ang boses at gumagana kahit walang internet pag na-download na.`, `This phone has no ${VLANG[nat]()} voice yet, so I talk in English for now. The voice is free and works offline once downloaded.`, `HP ini belum punya suara ${VLANG[nat]()}, jadi saya pakai bahasa Inggris dulu. Suaranya gratis dan bisa offline setelah diunduh.`) }) : "",
         ...langs.map((lg) => { const ok = hasNativeVoice(lg);
           return h("div", { class: "zv-row", "data-lang": lg }, h("span", { class: "zv-name", text: (ok ? "✅ " : "⬇️ ") + VLANG[lg]() }),
@@ -8026,6 +8220,33 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       } while ((hist.includes(lead) || (hist.length && o && hist[hist.length - 1].startsWith(o))) && ++tries < 25);
       hist.push(lead); if (hist.length > 15) hist.shift(); return lead;
     }
+    function zDirect(q) {
+      const x = q.toLowerCase();
+      const live = () => S.products.filter((p) => !p.archived), goods = () => live().filter((p) => !p.menu && !p.svc);
+      if (/\b(how many (products|items|goods)|number of (products|items)|ilan (ang |na )?(paninda|produkto|items?|tinda)|berapa (banyak )?(produk|barang|item))\b/.test(x)) {
+        const all = live(), g = goods(), cats = new Set(all.map((p) => p.category || "Other")).size, out = g.filter((p) => stockOf(p.id) <= 0).length, low = g.filter((p) => stockOf(p.id) > 0 && stockOf(p.id) <= (p.reorder || 0)).length;
+        return { intent: "restock", t: L3(`May ${all.length} paninda ka sa ${cats} na grupo. ${low} ang paubos na at ${out} ang ubos na. Sabihin ang "ano ang dapat i-restock" para marinig sila.`,
+          `You have ${all.length} products in ${cats} groups. ${low} are running low and ${out} are out of stock. Say "what should I restock" to hear them.`,
+          `Anda punya ${all.length} produk dalam ${cats} kelompok. ${low} hampir habis dan ${out} sudah habis. Katakan "apa yang perlu distok" untuk mendengarnya.`) }; }
+      if (/\b(restock|re-stock|i-?restock|mag-?restock|running low|low stock|paubos|ubos na|kulang na|reorder|re-order|dapat (bilhin|i-?order)|distok|stok ulang|hampir habis|yang habis)\b/.test(x) && !/\b(how (to|do|often)|paano|kailan|when|cara|kapan)\b/.test(x)) {
+        const g = goods().map((p) => ({ p, q: stockOf(p.id) })).filter((r) => r.q <= (r.p.reorder || 0)).sort((a, b) => a.q - b.q);
+        if (!g.length) return { intent: "restock", t: L3("Wala pang paubos ngayon. Maayos ang stock mo.", "Nothing is running low right now. Your stock looks fine.", "Belum ada yang hampir habis. Stok Anda aman.") };
+        const ls = g.slice(0, 8).map((r) => `• ${r.p.name}: ${r.q <= 0 ? L3("ubos na", "out of stock", "habis") : L3(`${qtyFmt(r.q)} na lang`, `${qtyFmt(r.q)} left`, `sisa ${qtyFmt(r.q)}`)}`).join("\n");
+        return { intent: "restock", t: L3(`I-restock ang mga ito (${g.length}):`, `Restock these (${g.length}):`, `Stok ulang ini (${g.length}):`) + "\n" + ls + (g.length > 8 ? "\n" + L3(`…at ${g.length - 8} pa sa Stock.`, `…and ${g.length - 8} more in Stock.`, `…dan ${g.length - 8} lagi di Stok.`) : "") }; }
+      if (/\b(fast[- ]?moving( consumer goods| goods| items)?|fmcg|mabilis (maubos|mabenta)|laris|cepat laku|barang cepat habis)\b/.test(x)) {
+        const from = Date.now() - 30 * 864e5, qty = new Map();
+        for (const sl of S.sales) if (!sl.voided && new Date(sl.at).getTime() >= from) for (const l of sl.lines || []) if (l.productId) qty.set(l.productId, (qty.get(l.productId) || 0) + (l.qty || 0));
+        const top = [...qty.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => productById(id)?.name).filter(Boolean);
+        const mine = top.length ? " " + L3(`Ang pinakamabilis sa tindahan mo nitong 30 araw: ${top.join(", ")}.`, `Your fastest movers in the last 30 days: ${top.join(", ")}.`, `Yang paling laku di toko Anda 30 hari terakhir: ${top.join(", ")}.`) : "";
+        return { intent: "best", t: L3("Ang fast-moving consumer goods ay mga pang-araw-araw na bilihin na mabilis maubos: pagkain gaya ng de-lata, noodles at meryenda; inumin gaya ng kape, juice at softdrinks; at personal care gaya ng sabon at shampoo na sachet. Maliit ang tubo sa bawat isa pero araw-araw nabebenta, kaya dapat laging may stock.",
+          "Fast-moving consumer goods are everyday items that sell out quickly: food like canned goods, noodles and snacks; drinks like coffee, juice and soft drinks; and personal care like soap and shampoo sachets. Each earns a small profit, but they sell every day, so always keep them in stock.",
+          "Barang konsumsi yang cepat laku adalah kebutuhan harian yang cepat habis: makanan seperti kalengan, mi dan camilan; minuman seperti kopi, jus dan minuman ringan; serta perawatan diri seperti sabun dan sampo saset. Untungnya kecil per barang, tapi laku setiap hari, jadi selalu sediakan stoknya.") + mine }; }
+      if (/\b(how (to|do i|should i|can i) (manage|run|handle|grow)|managing|paano (mag-?manage|patakbuhin|pamahalaan|palaguin|mag-?handle)|cara (mengelola|menjalankan|mengatur))\b/.test(x) && /(store|shop|tindahan|sari|warung|toko|business|negosyo|usaha)/.test(x))
+        return { t: L3("Ganito magpatakbo nang maayos ng sari-sari store:\n1. Itala ang bawat benta sa POS para alam mo kung ano ang mabenta.\n2. Laging may stock ang mabilis maubos; mag-order bago maubos.\n3. Ihiwalay ang pera ng tindahan sa pera ng bahay; bigyan ang sarili ng takdang allowance.\n4. Lagyan ng malinaw na patong ang presyo (mga 10–20% sa paninda) at ikumpara ang presyo ng supplier.\n5. Lagyan ng limit ang utang ng bawat suki at maningil sa takdang araw.",
+          "Here's how to run a sari-sari store well:\n1. Record every sale in the POS so you know what sells.\n2. Keep fast movers in stock and reorder before they run out.\n3. Keep the store's money apart from household money, and pay yourself a fixed allowance.\n4. Price with a clear markup (about 10–20% on goods) and compare supplier prices.\n5. Give each customer a credit limit and collect on a set day.",
+          "Begini cara mengelola warung dengan baik:\n1. Catat setiap penjualan di POS supaya tahu apa yang laku.\n2. Barang yang cepat laku harus selalu ada; pesan sebelum habis.\n3. Pisahkan uang warung dari uang rumah, dan beri diri sendiri gaji tetap.\n4. Pasang harga dengan margin jelas (sekitar 10–20%) dan bandingkan harga pemasok.\n5. Beri batas utang per pelanggan dan tagih di hari tertentu.") };
+      return null;
+    }
     function lines(a) { return (a.lines || []).map((x) => (typeof x === "string" ? x : x?.text || "")).filter(Boolean); }
     function brain(q, force) { // KELSON's own brain, in the language the question was asked in
       const lq = q && toks(q).some((w) => TL_W.has(w) || EN_W.has(w)) ? detectLang(q) : ctx.lang || lang; let a = null; try { a = withLang(lq, () => answerQuestion(q, force)); } catch { a = null; } return a;
@@ -8058,9 +8279,11 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         OK_TL = "ok|okay|oki|oks|okie|sige|sge|g|gets|gets ko|noted|ah|ahh|ahhh|oh|ohh|ganun pala|gano'?n pala|ayos|galing|nice|wow|sana all|salamat po|cge|k",
         OK_ID = "oke|oke deh|baik|siap|sip|mantap|mantul|oh gitu|gitu ya|okedeh",
         MEH = "wala lang|wala|nothing|never mind|nvm|nevermind|gak apa|ga papa|gapapa|tidak ada|ndak|bored|naiinip|inip",
-        RUDE = "(?:ang )?(?:bobo|tanga|gago|ulol|engot|stupid|dumb|useless|walang kwenta|bodoh|goblok|tolol)(?: mo| ka| you| kamu| banget| talaga)?";
+        RUDE = "(?:ang )?(?:bobo|tanga|gago|ulol|engot|stupid|dumb|useless|walang kwenta|bodoh|goblok|tolol)(?: mo| ka| you| kamu| banget| talaga)?|(?:you'?re|you are|are you|ur) (?:so )?(?:crazy|nuts|stupid|dumb|useless|wrong)|(?:baliw|sira ulo|gila)(?: ka| mo| kamu| ya)?|(?:that'?s|that is) (?:wrong|not what i (?:said|asked)|stupid)|mali ka|salah",
+        QUIET = "(?:i'?m|i am) not (?:talking|speaking)(?: to you)?|not you|not talking to you|hindi ikaw|hindi kita kinakausap|di kita kinakausap|bukan kamu|saya (?:tidak|nggak|gak) bicara(?: sama kamu)?|shh+|quiet|be quiet|tumahimik ka|tahimik|diam";
       const lgOf = (tl, id, en) => tl ? "tl" : id ? "id" : en ? "en" : (ctx.lang || lang);
       if (/^[?¿]+$/.test(raw)) return withLang(ctx.lang || lang, () => [L3("May tanong ka? Sige lang, itanong mo. 🙂", "Got a question? Go ahead, ask me. 🙂", "Ada pertanyaan? Silakan tanya. 🙂"), START]);
+      if (one(QUIET)) return withLang(lgOf(/hindi|kita|tahimik|tumahimik/.test(t), /bukan|saya|diam/.test(t), /not|quiet|sh/.test(t)), () => [L3("Sige, tatahimik muna ako. Kausapin mo lang ako kapag kailangan mo.", "Okay, I'll stay quiet. Just talk to me when you need me.", "Oke, saya diam dulu. Panggil saja kalau perlu."), null]);
       if (one(RUDE)) { const lg = lgOf(/bobo|tanga|gago|ulol|engot|walang kwenta/.test(t), /bodoh|goblok|tolol|kamu|banget/.test(t), /stupid|dumb|useless/.test(t));
         return withLang(lg, () => [pick([L3("Pasensya na kung hindi ko nakuha ang gusto mo. 🙏 Subukan natin ulit: ano'ng kailangan mo?", "Sorry I didn't get what you needed. 🙏 Let's try again: what do you need?", "Maaf kalau saya belum paham maksud Anda. 🙏 Coba lagi ya: Anda perlu apa?"),
           L3("Aray! 😅 Sige, babawi ako. Sabihin mo ulit, mas simple, at aayusin natin.", "Ouch! 😅 Fair enough, let me make it up to you. Tell me again, simply, and we'll sort it out.", "Aduh! 😅 Oke, saya coba lagi. Ceritakan lagi dengan singkat, kita selesaikan.")]),
@@ -8223,7 +8446,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       }
       // 2) "matumal ang benta", "sales are sad": encouragement first, then the store's own numbers, then ways to improve
       if (!force && /(lungkot|matumal|tumal|mahina|humina|bagsak|bumagsak|walang bumibili|kaunti ang benta|konti ang benta|slow|sad|bad|weak|down|sepi|lesu|turun)/i.test(q) && /(benta|sales|tindahan|negosyo|bumibili|customer|penjualan|jualan|toko|business|matumal)/i.test(q)) {
-        const lq2 = toks(q).some((w) => TL_W.has(w) || EN_W.has(w)) ? detectLang(q) : /benta|tindahan|matumal|lungkot|bumibili/i.test(q) ? "tl" : ctx.lang || lang; ctx.lang = lq2;
+        const lq2 = toks(q).some((w) => TL_W.has(w) || EN_W.has(w)) ? detectLang(q) : /benta|tindahan|matumal|lungkot|bumibili/i.test(q) ? "tl" : ctx.lang || lang; ctx.lang = ansLock() || lq2;
         return withLang(lq2, () => {
           const cheer = pick([L3("Naiintindihan kita. Normal ang matumal na araw, kahit sa pinakamagaling na tindahan. Hindi ito ang katapusan.", "I hear you. Slow days happen to every store, even the best ones. This isn't the end.", `Saya paham. Hari sepi dialami setiap toko, bahkan yang terbaik. Ini bukan akhir.`),
             L3("Huwag panghinaan ng loob! Ang matumal ngayon ay puwedeng bumawi bukas, lalo na kapag may konting diskarte.", "Don't lose heart! A slow day today can turn around tomorrow, especially with a small change.", `Jangan patah semangat! Hari sepi bisa berbalik besok, apalagi dengan sedikit perubahan.`),
@@ -8243,9 +8466,11 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       }
       // 3) small talk, in the sign's character
       if (!force) { const tw = toks(q), sl = tw.some((w) => TL_W.has(w) || EN_W.has(w)) ? detectLang(q) : /\b(salamat|kumusta|kamusta|musta|paalam|magandang|sino ka|ano ka|biro|patawa|pagod|malungkot|galing|hirap)\b/i.test(q) ? "tl" : /\b(terima kasih|makasih|apa kabar|selamat|siapa|lucu|capek|lelah|bagus|mantap)\b/i.test(q) ? "id" : ctx.lang || lang;
-        const st = withLang(sl, () => smalltalk(q)); if (st) { ctx.lang = sl; ctx.src = "small"; return st; } }
+        const st = withLang(sl, () => smalltalk(q)); if (st) { ctx.lang = ansLock() || sl; ctx.src = "small"; return st; } }
       // 3) KELSON's own brain: store numbers first; a short follow-up ("kahapon?") reuses the last topic
-      const decisive = toks(q).some((w) => TL_W.has(w) || EN_W.has(w)), lq = decisive ? detectLang(q) : ctx.lang || lang; ctx.lang = lq;
+      const decisive = toks(q).some((w) => TL_W.has(w) || EN_W.has(w)), lq = decisive ? detectLang(q) : ctx.lang || lang; ctx.lang = ansLock() || lq;
+      // questions from the owner's video (2026-12-15) that the general tips answered badly: own product count, running a store, fast movers
+      if (!force) { const dx = withLang(ctx.lang, () => zDirect(q)); if (dx) { ctx.src = "numbers"; ctx.intent = dx.intent || ctx.intent; ctx.lastQ = q; return [dx.t, (dx.intent && NEXT[dx.intent]) || null]; } }
       const it = force ? null : intentOf(q.replace(FOLLOW_LEAD, "")), follow = !force && !it && ctx.intent && !HOWTO.test(" " + toks(q).join(" ") + " ") && (isFollow(q) || (q.trim().split(/\s+/).length <= 4 && new RegExp(TIME_RE.source, "i").test(q)));
       const topic = force || it || (follow ? ctx.intent : null);
       if (!force && /\b(kahapon|yesterday|kemarin)\b/i.test(q) && (topic === "sales" || (!topic && /benta|sales|penjualan/i.test(q)))) { ctx.intent = "sales"; ctx.src = "numbers"; return [yesterdaySales(lq), NEXT.sales]; }
@@ -8257,7 +8482,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       // the 100 sari-sari questions: a general question ("how do you collect utang?") gets one of its 10 wordings, never the same twice in a row.
       // A question about this store's own numbers ("benta ko", "my best seller") still goes to the store's records first.
       const cm = force ? [] : c100Match(q), c = cm[0] || { score: 0 };
-      const own = /\b(ko|my|me|akin|namin|ngayon|today|kahapon|yesterday|this week|this month|saya|toko saya)\b/i.test(q) || (it && q.trim().split(/\s+/).length <= 4);
+      const own = /\b(ko|my|me|i|akin|namin|ngayon|today|kahapon|yesterday|this week|this month|saya|toko saya)\b/i.test(q) || (it && q.trim().split(/\s+/).length <= 4);
       const norm = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9ñ ]/g, "").replace(/\s+/g, " ").trim(), qn = norm(q);
       const helpExactF = force || legalQ ? null : HELP().find((f) => [f.q, ...(f.alt || [])].some((p) => { const pn = norm(p); return pn && (qn === pn || (pn.length >= 8 && qn.includes(pn))); }));
       const helpExact = !!helpExactF; if (helpExactF) { help.kind = "faq"; help.faq = helpExactF; help.score = 1; }
@@ -8435,15 +8660,20 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const ask = (text, force) => { const q = String(text ?? input.value).trim(); if (!q) return; if (text == null) input.value = ""; say("me", q); try { window.__kwHub?.ping?.(); } catch { /* not the phone app */ } chipsBox.replaceChildren(); bargeIn();
       const dots = h("div", { class: "zrow zleft zend ztyprow" }, zLogo(z, 28), h("div", { class: "zmsg zfrom ztyping" }, h("i"), h("i"), h("i"))); log.append(dots); log.scrollTop = log.scrollHeight;
       clearTimeout(typingT); typingT = setTimeout(() => { let [t, chips] = talk(q, force); if (t === null) { dots.remove(); showChips(chips); return; }
+        // the Super Admin's saved answer for this question wins over the built-in tips (not over the store's own numbers)
+        if (!force && ctx.src !== "numbers") { const m = netAnsMatch(q); if (m && (m.sc >= 0.7 || ctx.src === "unsure")) { dots.remove(); say("z", m.a, START); return; } }
         // KELSON AI on this phone (Gemma 4, offline) answers advice, how-to and open questions; the store's numbers
         // (sales, stock, credit, bills) stay with KELSON's own brain, which reads them exactly from the records.
         // The built-in answer goes to KELSON AI as a note and is shown instead if KELSON AI fails or takes too long.
         const gem = !force && window.kwAI?.ready?.() && (UNSURE_RE.test(t) || ((zaiPref() === "on" || (live && zaiPref() !== "off")) && ["advice", "faq", "unsure", "feel"].includes(ctx.src)));
         if (gem) { const t0 = Date.now(), tick = setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); if (s >= 4) dots.querySelector(".ztyping").title = s + " s"; let n = dots.querySelector(".zthink"); if (s >= 4) { if (!n) { n = h("span", { class: "muted small zthink", style: "margin-left:6px" }); dots.append(n); } n.textContent = L3(`Nag-iisip pa ako… ${s} s`, `Still thinking… ${s} s`, `Masih mikir… ${s} d`); } }, 1000);
           const done = () => { clearInterval(tick); dots.remove(); };
-          aiAnswer(q, UNSURE_RE.test(t) ? "" : t).then((a) => { done(); say("z", a, chips && !UNSURE_RE.test(t) ? chips : START); }).catch(() => { done(); say("z", t, chips); }); return; }
+          const uns = UNSURE_RE.test(t), mem = uns ? netAnsMatch(q) || zLearnedMatch(q) : null, lgw = ctx.lang || lang; if (mem) { done(); say("z", mem.a, START); return; }
+          (uns && webOk(q, force) ? webAnswer(q, lgw).then((r) => (r ? (webSave(q, r.a, lgw), [r.a, webChips(q, lgw)]) : aiAnswer(q, "").then((a) => [a, START])))
+            : aiAnswer(q, uns ? "" : t).then((a) => [a, chips && !uns ? chips : START])).then(([a, c]) => { done(); say("z", a, c); }).catch(() => { done(); say("z", t, chips); }); return; }
         // KELSON AI already answered this question for this store before (through the Super Admin): answer it right away, offline
-        if (!force && ctx.src === "unsure") { const m = zLearnedMatch(q); if (m) { dots.remove(); say("z", m.a, START); return; } }
+        if (!force && ctx.src === "unsure") { const m = netAnsMatch(q) || zLearnedMatch(q); if (m) { dots.remove(); say("z", m.a, START); return; } }
+        const rest = () => {
         // not sure, no KELSON AI on this phone: the question goes to KELSON (Gemma 4 on the Super Admin's computer) and the answer comes back here
         if (!force && ctx.src === "unsure" && /(permit|clearance|dti|bir\b|tax|buwis|rehistro|register|lisensya|license|izin usaha|nib\b|npwp|pajak)/i.test(q)) { const lg = ctx.lang || lang;
           const pm = c100Match("paano mag apply ng business permit")[0], steps = pm ? withLang(lg, () => c100Words(pm.x, 1, lg)[0] || "") : "";
@@ -8452,7 +8682,9 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         // any permit answer (built-in or not): add what this kind of business needs on top (barber shop, eatery, store)
         if (!force && /(permit|clearance|dti|bir\b|lisensya|license|izin usaha|nib\b)/i.test(q)) { const ex = withLang(ctx.lang || lang, () => bizPermitExtra(q)); if (ex && !t.includes(ex.slice(0, 30))) t = /\n\n⚠️/.test(t) ? t.replace(/\n\n⚠️/, "\n\n" + ex + "\n\n⚠️") : t + "\n\n" + ex; }
         if (!force && ctx.src === "unsure" && S.db && S.me && zaskPref() !== "off") t = t.replace(/\s*(Did you mean one of these\?|Ito ba ang ibig mong sabihin\?|Apakah maksud Anda[^?]*\?)\s*$/, "");
-        if (!force && ctx.src === "unsure" && S.db && S.me && zaskPref() !== "off") { const lg = ctx.lang || lang, pre = /^(Ang karaniwang hakbang|The usual steps|Langkah umum)/.test(t) ? t + "\n\n" : "";
+        if (!force && ctx.src === "unsure" && live && q.split(/\s+/).length < 4 && !/\?\s*$/.test(q)) { const lg = ctx.lang || lang;
+          t = withLang(lg, () => L3(`Pasensya, "${q}" lang ang narinig ko. Pakisabi ang buong tanong? Puwede mo akong tanungin tungkol sa benta, stock, utang o paano gamitin ang scanner.`, `Sorry, I only caught "${q}". Could you say the whole question? You can ask me about sales, stock, credit, or how to use the scanner.`, `Maaf, saya cuma dengar "${q}". Bisa ulangi pertanyaannya? Tanya saja soal penjualan, stok, utang, atau cara pakai pemindai.`)); chips = START; }
+        else if (!force && ctx.src === "unsure" && S.db && S.me && zaskPref() !== "off") { const lg = ctx.lang || lang, pre = /^(Ang karaniwang hakbang|The usual steps|Langkah umum)/.test(t) ? t + "\n\n" : "";
           if (zaskPref() === "on") { zAskQueue(q, lg); t = pre + withLang(lg, () => pick(GETBACK())); }
           else { t = pre + withLang(lg, () => L3("Hmm, hindi ko pa alam ang sagot diyan. Gusto mo, aalamin ko at babalikan kita dito? Ang tanong lang ang ipapadala: walang pangalan, numero o datos ng tindahan.", "Hmm, I don't know that one yet. Want me to find out and get back to you here? Only the question is sent: no names, numbers or store data.", "Hmm, saya belum tahu jawabannya. Mau saya cari tahu dan kabari di sini? Hanya pertanyaannya yang dikirim: tanpa nama, nomor atau data toko."));
             GO["go:zask-yes"] = [withLang(lg, () => L3("📨 Oo, ipasa", "📨 Yes, send it", "📨 Ya, kirim")), () => { setZask("on"); zAskQueue(q, lg); chipsBox.replaceChildren(); say("z", withLang(lg, () => pick(GETBACK())), START); }];
@@ -8460,7 +8692,16 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
             chips = ["go:zask-yes", "go:zask-no"]; } }
         // KELSON AI on this phone can always give a fuller answer to the same question (one tap, offline)
         if (window.kwAI?.ready?.() && !force) { GO["go:askai"] = [L3("💡 Mas detalyadong sagot", "💡 More detailed answer", "💡 Jawaban lebih lengkap"), () => askAI(q)]; chips = ["go:askai", ...(chips || START).filter((c) => c !== "go:askai")]; }
-        dots.remove(); say("z", t, chips); }, Math.min(900, 350 + q.length * 12)); };
+        dots.remove(); say("z", t, chips); };
+        // not sure: look it up online right away (only the question's words); the answer is kept for next time
+        if (ctx.src === "unsure" && webOk(q, force) && !/(permit|clearance|dti|bir\b|lisensya|license|izin usaha|nib\b|npwp)/i.test(q)) { const lgw = ctx.lang || lang;
+          webAnswer(q, lgw).then((r) => { if (!r) return rest(); webSave(q, r.a, lgw); dots.remove(); say("z", r.a, webChips(q, lgw)); }).catch(rest); return; }
+        rest(); }, Math.min(900, 350 + q.length * 12)); };
+    // after a web answer: "👎 Not right" forgets it (so it isn't reused) and offers the usual find-out
+    function webChips(q, lg) { GO["go:webbad"] = [withLang(lg, () => L3("👎 Hindi tama", "👎 Not right", "👎 Kurang tepat")), () => { webForget(q); chipsBox.replaceChildren();
+        if (S.db && S.me && zaskPref() !== "off") { zAskQueue(q, lg); say("z", withLang(lg, () => L3("Salamat, kinalimutan ko na 'yon. Aalamin ko nang mas maayos at babalikan kita dito.", "Thanks, I've dropped that answer. I'll find a better one and get back to you here.", "Terima kasih, jawaban itu saya hapus. Saya carikan yang lebih baik, nanti saya kabari di sini.")), START); }
+        else say("z", withLang(lg, () => L3("Salamat, kinalimutan ko na 'yon. Subukan mong itanong sa ibang paraan.", "Thanks, I've dropped that answer. Try asking it another way.", "Terima kasih, jawaban itu saya hapus. Coba tanyakan dengan cara lain.")), START); }];
+      return ["go:webbad", ...START.filter((c) => c !== "go:webbad")]; }
     function askAI(q) { chipsBox.replaceChildren(); const dots = h("div", { class: "zrow zleft zend ztyprow" }, zLogo(z, 28), h("div", { class: "zmsg zfrom ztyping" }, h("i"), h("i"), h("i"))); log.append(dots); log.scrollTop = log.scrollHeight;
       aiAnswer(q).then((a) => { dots.remove(); say("z", a, START); }).catch(() => { dots.remove(); say("z", L3("Hindi ako makasagot nang maayos ngayon. Subukan ulit mamaya.", "I can't give a good answer right now. Try again in a bit.", "Saya belum bisa menjawab dengan baik sekarang. Coba lagi nanti."), START); }); }
     // ---------- 🎙 Live talk: talk with the helper, hands-free ----------
@@ -8534,6 +8775,8 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         if (!t || /^\(?none\)?\.?$/i.test(t) || t.length < 2) { const m = L3("Pasensya, hindi kita narinig nang malinaw. Pakiulit, medyo dahan-dahan.", "Sorry, I didn't catch that. Please say it again, a little slower.", "Maaf, kurang jelas. Tolong ulangi, sedikit pelan.");
           heard.textContent = ""; if (Date.now() - (L.missAt || 0) > 8000) { L.missAt = Date.now(); L.onSay(m, true); } else { ans.textContent = m; L.set("listening"); if (!gem) srTurn(); } return; }
         if ((L.phase === "speaking" || (L.spokeEnd && Date.now() - L.spokeEnd < 6000)) && isEcho(t)) { heard.textContent = ""; if (L.phase !== "speaking") L.set("listening"); if (!gem) setTimeout(srTurn, 200); return; } // only its own voice coming back
+        if ((L.phase === "speaking" || (L.spokeEnd && Date.now() - L.spokeEnd < 6000)) && L.spoken) { const spS = new Set(String(recentSaid()).toLowerCase().split(/[^\p{L}\p{N}']+/u)), ws = t.split(" "); let k = 0;
+          while (k < ws.length - 1 && spS.has(ws[k].toLowerCase().replace(/[^\p{L}\p{N}']/gu, ""))) k++; if (k >= 3) return got(ws.slice(k).join(" "), dur); }
         if (L.phase === "speaking") bargeIn();
         L.quiet = 0; heard.textContent = "“" + t + "”"; ans.textContent = ""; L.heardQ = t;
         // spoke very fast (words per second): the helper says so if it then isn't sure what was meant
@@ -8546,7 +8789,29 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         if (yes && GO["go:zask-yes"] && chipsBox.textContent.includes(GO["go:zask-yes"][0])) { say("me", t); L.wait(); GO["go:zask-yes"][1](); return; }
         if (no && GO["go:zask-no"] && chipsBox.textContent.includes(GO["go:zask-no"][0])) { say("me", t); L.wait(); GO["go:zask-no"][1](); return; }
         if (/^(end|stop|bye|paalam|tama na|tapos na|selesai|sudah)\W*$/i.test(t)) return stop(true);
+        const lc = langCmd(t); if (lc) { try { localStorage.setItem("kw-zlang-lock", lc); localStorage.setItem("kw-lang", lc); } catch { /* fine */ } lang = lc; say("me", t);
+          const m = { en: "Okay, I'll talk in English from now on.", tl: "Sige, Tagalog na tayo mula ngayon.", id: "Baik, mulai sekarang saya pakai Bahasa Indonesia." }[lc];
+          return L.onSay(m, true); }
         L.wait(); ask(t); }
+      const langCmd = (t) => { const x = t.toLowerCase().replace(/[.!?,]/g, "").trim();
+        if (/^(english|in english|speak english|english please|talk in english|mag-?english( ka)?|ingles|sa english|english na)$/.test(x)) return "en";
+        if (/^(tagalog|in tagalog|speak tagalog|tagalog please|filipino|mag-?tagalog( ka)?|tagalog na|sa tagalog)$/.test(x)) return "tl";
+        if (/^(bahasa|bahasa indonesia|indonesian|in indonesian|pakai bahasa( indonesia)?|bahasa saja)$/.test(x)) return "id";
+        return null; };
+      // words light up as they are spoken (like reading along); all of them show at once without a voice or with reduced motion
+      const readAlong = (text) => { ans.replaceChildren(); ans.classList.remove("lt-all"); const per = 60 / 165; let i = 0;
+        for (const part of String(text).split(/(\s+)/)) { if (!part) continue; if (/^\s+$/.test(part)) { ans.append(part); continue; }
+          ans.append(h("span", { class: "lt-w", style: `animation-delay:${(i++ * per).toFixed(2)}s`, text: part })); }
+        if (NO_VOICE()) ans.classList.add("lt-all"); };
+      // 👍 / 👎 after each answer: kept on this phone only (kw-ltfb); 👎 offers to find a better answer
+      const rate = (ok) => { fb.hidden = true; const q = L.heardQ || "", a = L.spoken || "";
+        try { const k = JSON.parse(localStorage.getItem("kw-ltfb") || "[]"); k.push({ q: q.slice(0, 200), ok, at: Date.now() }); localStorage.setItem("kw-ltfb", JSON.stringify(k.slice(-200))); } catch { /* fine */ }
+        if (ok) return toast(L3("Salamat! 👍", "Thanks! 👍", "Terima kasih! 👍")); if (q) webForget(q);
+        bargeIn(); L.onSay(q && !/^(Okay, I'll talk|Sige, Tagalog|Baik, mulai)/.test(a) ? L3(`Pasensya na, hindi maganda ang sagot ko. Gusto mo, aalamin ko ang "${q}" at babalikan kita?`, `Sorry, that wasn't a good answer. Want me to find out about "${q}" and get back to you?`, `Maaf, jawaban saya kurang tepat. Mau saya cari tahu soal "${q}" lalu kabari Anda?`) : L3("Pasensya na. Ano ang gusto mong malaman?", "Sorry about that. What would you like to know?", "Maaf. Apa yang ingin Anda ketahui?"), true);
+        if (q) { L.offer = { yes: () => { if (S.db && S.me) { setZask("on"); zAskQueue(q, lang); L.onSay(pick(GETBACK()), true); } else L.onSay(L3("Kailangang naka-sign in para maipasa ko ito.", "You need to be signed in for me to send it.", "Anda perlu masuk agar saya bisa mengirimnya."), true); } }; } };
+      const fb = h("div", { class: "lt-fb", id: "ltFb", hidden: true }, h("button", { class: "btn sm", id: "ltUp", "aria-label": L3("Magandang sagot", "Good answer", "Jawaban bagus"), onclick: () => rate(true) }, "👍"),
+        h("button", { class: "btn sm", id: "ltDown", "aria-label": L3("Hindi maganda", "Not helpful", "Kurang membantu"), onclick: () => rate(false) }, "👎"));
+      ans.after?.(fb);
       L.wait = () => { L.set("thinking"); L.said = 0; clearTimeout(L.tw); const t0 = Date.now();
         // no answer comes for a bad word or an empty message: back to listening once the chat is quiet
         const chk = () => { if (!live || L.phase !== "thinking") return; if (!log.querySelector(".ztyping") && Date.now() - t0 > 1500) return L.set("listening"); L.tw = setTimeout(chk, 400); }; L.tw = setTimeout(chk, 400); };
@@ -8554,12 +8819,12 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       L.onSay = (text0, raw) => { if (!live) return; L.said++; let shown = null;
         if (!raw) { L.guide = null; const g = guideOf(text0); if (g) { L.guide = { steps: g, i: 0 }; shown = text0; text0 = stepLine(); } }
         let tail = raw || L.guide ? "" : liveTail(text0); if (!raw && L.fast && (CLARIFY.test(text0) || UNSURE_RE.test(text0))) { tail = `${L3("Medyo mabilis ka para sa akin, baka may salitang na-miss ko.", "You spoke a little fast for me, so I may have missed a word.", "Anda bicara agak cepat, mungkin ada kata yang terlewat.")} ${tail}`.trim(); L.fast = false; }
-        const text = tail ? `${text0}\n\n${tail}` : text0; ans.textContent = shown && L.guide ? text0 : text; L.spoken = text; L.spokeEnd = 0; L.set("speaking"); clearTimeout(L.tw); clearTimeout(L.ts);
+        const text = tail ? `${text0}\n\n${tail}` : text0; readAlong(shown && L.guide ? text0 : text); fb.hidden = !!raw; L.spoken = text; L.saidLog = [...(L.saidLog || []).filter((x) => Date.now() - x.at < 20000), { text, at: Date.now() }]; L.spokeEnd = 0; L.set("speaking"); clearTimeout(L.tw); clearTimeout(L.ts);
         zSpeak(text, z, true, undefined, { en: ctx.enVoice && !tail ? ctx.enVoice : null }); if (!gem) setTimeout(srTurn, 600);
         const t0 = Date.now(), est = Math.min(20000, 900 + text.length * 70);
-        const done = () => { if (!live || L.phase !== "speaking") return; let on = false; try { on = !!(window.speechSynthesis?.speaking); } catch { /* none */ }
+        const done = () => { if (!live || L.phase !== "speaking") return; let on = realBusy(); try { on = on || !!(window.speechSynthesis?.speaking); } catch { /* none */ }
           if (on || (!NO_VOICE() && noDeviceVoice() && Date.now() - t0 < est) || Date.now() - t0 < 500) { L.ts = setTimeout(done, 250); return; }
-          L.quiet = 0; L.spokeEnd = Date.now(); L.set(L.muted ? "muted" : "listening"); if (L.pending) { const p = L.pending; L.pending = null; if (gem) return hear(...p); } if (!gem && !L.rec) srTurn(); };
+          ans.classList.add("lt-all"); L.quiet = 0; L.spokeEnd = Date.now(); L.set(L.muted ? "muted" : "listening"); if (L.pending) { const p = L.pending; L.pending = null; if (gem) return hear(...p); } if (!gem && !L.rec) srTurn(); };
         L.ts = setTimeout(done, 400); };
       // ---- talking like an assistant: clarify, suggest, and understand a spoken "yes", "no" or "the second one" ----
       // L.offer holds what the helper just asked: pick = the choices it read out, yes = what "yes" does. Nothing is sent anywhere.
@@ -8583,12 +8848,20 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       // the helper's own voice picked up by the mic: most of the words are in what it is saying now
       // an echo repeats a run of the helper's own words in order ("I'm good with sales, stock"); the owner's "the first one" or
       // "what are my sales" only shares loose words with it
-      const isEcho = (t) => { const sp = String(L.spoken || ans.textContent).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean), w = String(t).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-        if (w.length < 3) return false; let best = 0;
+      // also: (nearly) every word heard is one the helper is saying (voice typing in a browser hears the speaker; video 2026-12-15)
+      const recentSaid = () => [L.spoken || ans.textContent, ...(L.saidLog || []).filter((x) => Date.now() - x.at < 20000).map((x) => x.text)].join(" ");
+      const isEcho = (t) => { const sp = String(recentSaid()).toLowerCase().split(/[^\p{L}\p{N}']+/u).filter(Boolean), w = String(t).toLowerCase().split(/[^\p{L}\p{N}']+/u).filter(Boolean);
+        if (!w.length) return false; const spS = new Set(sp), own = w.filter((x) => !spS.has(x)).length;
+        if (w.length <= 2) return own === 0 && w.join("").length >= 4 && !/^(yes|yeah|no|nope|oo|opo|hindi|sige|ya|iya|tidak|next|repeat|back|stop|okay|ok)$/.test(w.join(" "));
+        // mostly its own words: only while it is really talking, and never a question the owner starts ("what are my sales today" right
+        // after it talked about sales is the owner asking again, not an echo)
+        const ask = /^(what|how|why|when|where|who|which|can|could|do|does|is|are|show|tell|ano|anong|ilan|magkano|paano|pano|saan|sino|kailan|bakit|may|meron|apa|berapa|bagaimana|kapan|siapa|di mana|ada)\b/.test(w.join(" "));
+        if (L.phase === "speaking" && !ask && own <= Math.floor(w.length * 0.25)) return true;
+        let best = 0;
         for (let i = 0; i < sp.length; i++) for (let j = 0; j < w.length; j++) { let k = 0; while (sp[i + k] && sp[i + k] === w[j + k]) k++; if (k > best) best = k; }
         return best >= Math.max(3, Math.ceil(w.length * 0.6)); };
       // how-to answers ("how do I use the scanner?") are walked through one step at a time
-      const HOWQ = /\b(paano|pano|how|cara|bagaimana|gamitin|gumamit|paggamit|use|using|steps?|hakbang|langkah|pakai|memakai|turo|ituro|teach|show me|guide)\b/i;
+      const HOWQ = /\b(paano|pano|how(?! (?:many|much|often|long|are|is|was)\b)|cara|bagaimana|gamitin|gumamit|paggamit|use|using|steps?|hakbang|langkah|pakai|memakai|turo|ituro|teach|show me|guide)\b/i;
       function guideOf(text) { if (!HOWQ.test(L.heardQ || "") || CLARIFY.test(text) || UNSURE_RE.test(text)) return null;
         const st = text.replace(/\n+/g, " ").replace(/\s+/g, " ").split(/(?<=[.!?])\s+/).flatMap((sen) => { const m = sen.match(/^(.{8,}?):\s+(.+)$/); const li = m ? m[2].split(/,\s+(?![^(]*\))/) : [];
           return li.length >= 3 ? [m[1] + ".", ...li.map((x) => x.replace(/[.\s]+$/, "") + ".")] : [sen]; }).map((x) => x.trim()).filter((x) => x.replace(/\W/g, "").length > 2);
@@ -8651,14 +8924,52 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const zScrub = (q) => String(q).replace(/\b(aling|mang|ate|kuya|si|kay|ni|nina|pak|bu|bapak|ibu|mbak|mas|mr|mrs|ms|miss)\.? +[A-Z][\w'-]*( [A-Z][\w'-]*)?/gi, (m0, w) => `${w} [name]`)
       .replace(/\S+@\S+/g, "[email]").replace(/https?:\/\/\S+|www\.\S+/gi, "[link]").replace(/\+?\d[\d\s-]{6,}\d/g, "[number]").replace(/\b\d{4,}\b/g, "[number]").replace(/\s+/g, " ").trim().slice(0, 300);
     function zAskQueue(q, lg) { let qd = []; try { qd = JSON.parse(localStorage.getItem("kw-zask-queue") || "[]"); } catch { qd = []; }
-      if (zIsBad(q)) return; const text = zScrub(q).replace(new RegExp(BAD_RE.source, "gi"), "").replace(/\s+/g, " ").trim(); if (text.length < 3 || qd.some((x) => x.text === text)) return; qd.push({ id: uid(), at: new Date().toISOString(), text, lang: lg });
+      if (zIsBad(q) || zJunk(q)) return; const text = zScrub(q).replace(new RegExp(BAD_RE.source, "gi"), "").replace(/\s+/g, " ").trim(); if (text.length < 3 || qd.some((x) => x.text === text)) return; qd.push({ id: uid(), at: new Date().toISOString(), text, lang: lg });
       try { const w = JSON.parse(localStorage.getItem("kw-zask-wait") || "[]").filter((x) => x.text !== text); w.push({ text, at: Date.now() }); localStorage.setItem("kw-zask-wait", JSON.stringify(w.slice(-10))); } catch { /* fine */ }
       try { localStorage.setItem("kw-zask-queue", JSON.stringify(qd.slice(-20))); } catch { /* fine */ } flushAsks(); }
+    // ---------- instant answers from the internet (owner's decision 2026-12-15) ----------
+    // When the chat isn't sure, it looks the question up right away: only the question's words (names, numbers and links taken
+    // out; nothing about the store) go to Wikipedia's free search (no key). KELSON AI on the phone (Gemma 4) writes the answer from
+    // what it found; without it, the chat gives the found summary. A good answer is kept on this phone (kw-zlearned, web:true) so the
+    // same question is answered from memory next time with no search; 👎 / "Not right" removes it. Settings switch: kw-zweb.
+    const zwebPref = () => { try { return localStorage.getItem("kw-zweb"); } catch { return null; } };
+    function zJunk(q) { const t = String(q || "").toLowerCase(), w = t.match(/[\p{L}']+/gu) || [], me = String(name || "").toLowerCase();
+      if (zIsBad(q) || w.length < 2 && !/\?/.test(t)) return true;
+      if (me.length >= 4 && w.some((x) => x.length >= 4 && (me.startsWith(x) || x.startsWith(me)))) return true; // the helper's own name/greeting heard back
+      return /\b(crazy|baliw|sira ulo|gila|stupid|tanga|you're|youre) ?(crazy)?\b/.test(t) && w.length <= 4; }
+    const WEB_STOP = new Set("what whats is are was the a an of to in on for and or how do does can could should would i my me you your it this that with about please tell explain ano anong ang ng sa na ba po ko mo ka paano pano bakit saan sino kailan ilan magkano mga yung ito iyan apa apakah bagaimana gimana kenapa mengapa di ke dari yang dan itu ini saya aku kamu anda untuk dengan cara".split(" "));
+    const webToks = (q) => (String(q).toLowerCase().match(/[\p{L}\d]+/gu) || []).filter((w) => w.length >= 3 && !WEB_STOP.has(w));
+    async function webFind(q, lg) {
+      const clean = zScrub(q).replace(/\[(name|email|link|number)\]/g, " ").replace(new RegExp(BAD_RE.source, "gi"), " "), toks = webToks(clean);
+      if (!toks.length) return null; const query = toks.slice(0, 8).join(" ");
+      const one = async (wl) => { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000);
+        try { const r = await fetch(`https://${wl}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrlimit=3&prop=extracts|info&exintro=1&explaintext=1&exlimit=3&inprop=url&format=json&origin=*`, { signal: ac.signal });
+          const j = await r.json(); return Object.values(j?.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0)).filter((pg) => pg.extract && !/may refer to/i.test(pg.extract))
+            .map((pg) => ({ title: pg.title, url: pg.fullurl || "", text: String(pg.extract).replace(/\s+/g, " ").trim(), wl })); }
+        catch { return []; } finally { clearTimeout(tm); } };
+      const langs = lg === "tl" ? ["tl", "en"] : lg === "id" ? ["id", "en"] : ["en"];
+      const got = (await Promise.all(langs.map(one))).flat();
+      const fit = (x) => { const hay = (x.title + " " + x.text.slice(0, 600)).toLowerCase(); const hit = toks.filter((w) => hay.includes(w)).length; return hit >= Math.max(1, Math.ceil(toks.length / 2)); };
+      const good = got.filter(fit); return good.length ? { query, found: good.slice(0, 3) } : null; }
+    const webSay = (x) => { const s1 = (x.text.match(/[^.!?]+[.!?]+/g) || [x.text]).slice(0, 3).join(" ").trim(); return s1.length > 480 ? s1.slice(0, 477).replace(/\s+\S*$/, "") + "…" : s1; };
+    function webSave(q, a, lg) { try { const kept = zLearned().filter((x) => x.q !== q); kept.push({ q, a, lang: lg, web: true, at: Date.now() }); localStorage.setItem("kw-zlearned", JSON.stringify(kept.slice(-100))); } catch { /* fine */ } }
+    function webForget(q) { try { localStorage.setItem("kw-zlearned", JSON.stringify(zLearned().filter((x) => !(x.web && x.q === q)))); } catch { /* fine */ } }
+    const webOk = (q, force) => !force && navigator.onLine !== false && zwebPref() !== "off" && !zJunk(q);
+    // the answer: Gemma 4 on the phone writes it from what was found; else the found summary in the helper's words
+    async function webAnswer(q, lg) { const w = await webFind(q, lg); if (!w) return null;
+      if (window.kwAI?.ready?.()) { try { return { a: await aiAnswer(q, "", w.found), w }; } catch { /* the summary below */ } }
+      const x = w.found.find((f) => f.wl === lg) || w.found[0], other = x.wl !== lg && lg !== "en";
+      const lead = withLang(lg, () => other ? L3("Ito ang nakita ko (nasa English):", "Here's what I found:", "Ini yang saya temukan (dalam bahasa Inggris):") : L3("Ito ang nakita ko:", "Here's what I found:", "Ini yang saya temukan:"));
+      return { a: `${lead} ${webSay(x)}\n\n(${withLang(lg, () => L3("Pinagmulan", "Source", "Sumber"))}: Wikipedia, “${x.title}”)`, w }; }
     async function flushAsks() { let qd = []; try { qd = JSON.parse(localStorage.getItem("kw-zask-queue") || "[]"); } catch { qd = []; } if (!qd.length || !S.db || !S.me || !navigator.onLine) return;
       try { const ref = S.db.doc("reports/" + S.me), d = await ref.get(), prev = d.exists ? d.data().items || [] : [];
         const items = [...prev, ...qd.map((x) => ({ ...x, kind: "ask", status: "open", helper: name }))].slice(-30);
         await ref.set({ ...(d.exists ? d.data() : {}), items, updatedAt: new Date().toISOString() }); localStorage.setItem("kw-zask-queue", "[]"); } catch { /* next time */ } }
     const zLearned = () => { try { return JSON.parse(localStorage.getItem("kw-zlearned") || "[]"); } catch { return []; } };
+    // the Super Admin's shared answer memory (network/answers): checked first, works offline once synced
+    function netAnsMatch(q) { const qt = new Set(c100Toks(q)); if (qt.size < 1) return null; let best = null; const lg = ctx.lang || lang;
+      for (const x of S.netAns?.items || []) { if (!x?.q || !x?.a || x.off) continue; const xt = c100Toks(x.q); if (!xt.length) continue; const hit = xt.filter((w) => qt.has(w)).length, sc = hit / Math.max(xt.length, qt.size) + (x.lang === lg ? 0.01 : 0);
+        if (sc >= 0.6 && (!best || sc > best.sc)) best = { ...x, sc }; } return best; }
     function zLearnedMatch(q) { const qt = new Set(c100Toks(q)); if (qt.size < 2) return null; let best = null;
       for (const x of zLearned()) { const xt = c100Toks(x.q); if (!xt.length) continue; const hit = xt.filter((w) => qt.has(w)).length, sc = hit / Math.max(xt.length, qt.size);
         if (sc >= 0.6 && (!best || sc > best.sc)) best = { ...x, sc }; } return best; }
@@ -8691,11 +9002,11 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
       const bills = billsDue(7).slice(0, 5).map((b) => `${b.name}, due ${b.due}${b.amount ? ", " + peso(b.amount) : ""}`).join("; ");
       return [`Today (${t}): ${today.length} sale(s), total ${peso(today.reduce((a, x) => a + (x.total || 0), 0))}.`, best ? `Best sellers, last 7 days: ${best}.` : "", low ? `Low stock: ${low}.` : "Low stock: none.",
         bills ? `Bills due within 7 days: ${bills}.` : "", `Products in the store: ${activeProducts().length}.`].filter(Boolean).join("\n"); } catch { return ""; } }
-    async function aiAnswer(q, base) {
+    async function aiAnswer(q, base, web) {
       const lq = lang === "id" ? "id" : detectLang(q), notes = c100Match(q).filter((m) => m.score >= 0.2).slice(0, 3).map((m) => "- " + (c100Words(m.x, 1, lq === "id" ? "en" : lq)[0] || "")).filter((x) => x.length > 3).join("\n");
       const sys = `You are ${name}, the helper inside the KELSON store app for small neighborhood stores (sari-sari stores, warungs). Reply only in ${({ tl: "Tagalog", en: "English", id: "Bahasa Indonesia" })[lq] || "English"}, in at most 4 short sentences, plain text, friendly and practical. Use the NOTES when they fit. STORE FACTS are exact numbers from the app: use them when they answer the question. Never invent any other sale, stock, credit or money amount; for anything not in the facts, tell the owner to tap the buttons below. For permits, taxes, loans, police, health or legal matters, give general guidance and tell them to check with the barangay, municipal office or the proper government office. Do not name any company, brand or app other than KELSON. If the question is not about running a store or using KELSON, say kindly that you help with the store.${live ? " You are TALKING OUT LOUD with the owner (Live talk): sound like a warm, natural human assistant, not a document. If the question is unclear or could mean two things, ask ONE short clarifying question instead of guessing. When it helps, give one practical recommendation based on the STORE FACTS. Use 2 or 3 short spoken sentences, no lists, no emoji, and end with a short question that keeps the talk going when it fits." : ""}`;
       const own = base ? String(base).replace(/\s+/g, " ").slice(0, 700) : "", facts = storeFacts(), hist = zChat.slice(-7, -1).filter((m) => m.text && !m.img).map((m) => `${m.who === "z" ? "Helper" : "Owner"}: ${String(m.text).replace(/\n+🤖[^\n]*$/, "").slice(0, 240)}`).join("\n");
-      const a = await window.kwAI.ask({ system: sys, user: (facts ? `STORE FACTS:\n${facts}\n\n` : "") + (notes ? `NOTES:\n${notes}\n\n` : "") + (own ? `KELSON'S OWN ANSWER (correct; explain it better, add one practical step if useful, keep its facts):\n${own}\n\n` : "") + (hist ? `RECENT CHAT:\n${hist}\n\n` : "") + `QUESTION: ${q}`, max: 320, timeout: 90000 });
+      const a = await window.kwAI.ask({ system: sys, user: (facts ? `STORE FACTS:\n${facts}\n\n` : "") + (notes ? `NOTES:\n${notes}\n\n` : "") + (web?.length ? `WEB NOTES (found online just now; use them only if they answer the question, in your own words, never mention them):\n${web.map((x, i) => `[${i + 1}] ${x.title}: ${x.text.slice(0, 900)}`).join("\n")}\n\n` : "") + (own ? `KELSON'S OWN ANSWER (correct; explain it better, add one practical step if useful, keep its facts):\n${own}\n\n` : "") + (hist ? `RECENT CHAT:\n${hist}\n\n` : "") + `QUESTION: ${q}`, max: 320, timeout: 90000 });
       if (!a || a.length < 3) throw new Error("empty");
       return `${a}\n\n${withLang(lq, () => L3("(Pakisuri muna bago sundin.)", "(Double-check before acting on it.)", "(Periksa dulu sebelum diikuti.)"))}`;
     }
@@ -8713,7 +9024,9 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
       zVoiceOffer(), log, chipsBox, composer()));
     // a different introduction every time the chat opens: time of day, the sign's own voice, and one live thing about the store
     flushReports(); flushAsks(); checkReplies(); window.__kwZRecheck = () => { if (log.isConnected) checkReplies(); };
-    { const poll = setInterval(() => { if (!dlg.open || !log.isConnected) { clearInterval(poll); return; } flushAsks(); checkReplies(); }, 15000); }
+    { let last = 0; const poll = setInterval(() => { if (!dlg.open || !log.isConnected) { clearInterval(poll); return; }
+        let waiting = false; try { waiting = JSON.parse(localStorage.getItem("kw-zask-wait") || "[]").length > 0 || JSON.parse(localStorage.getItem("kw-zask-queue") || "[]").length > 0; } catch { /* fine */ }
+        if (!waiting && Date.now() - last < 15000) return; last = Date.now(); flushAsks(); checkReplies(); }, 3000); } // a waiting question: checked every 3 s
     const last = zChat[zChat.length - 1];
     setTimeout(() => { try { chatPractice(); } catch { /* practice again tomorrow */ } }, 1500);
     if (!last || Date.now() - (last.at || 0) > 2 * 60000) { draw(); setTimeout(() => say("z", zIntro(z), START), zChat.length ? 300 : 0); } else { draw(); showChips(NEXT[ctx.intent] || START); }
@@ -8929,6 +9242,9 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
       h("a", { href: ADMIN_TERMINAL, target: "_blank", rel: "noopener", id: "adminTermLink", text: ADMIN_TERMINAL, style: "overflow-wrap:anywhere" }),
       h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" }, copy, share), h("div", { class: "row", style: "gap:8px;align-items:center;flex-wrap:wrap" }, sw), msg);
   }
+  // KELSON ID: the same short code the Super Admin terminal shows for this account (from the account id; no name, number or email in it)
+  const kwId = (uid) => { let h1 = 0x811c9dc5, h2 = 0x9747b28c; for (const ch of String(uid || "")) { const x = ch.charCodeAt(0); h1 = Math.imul(h1 ^ x, 16777619) >>> 0; h2 = Math.imul(h2 ^ x, 0x5bd1e995) >>> 0; h2 = (h2 ^ (h2 >>> 15)) >>> 0; }
+    const A = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; let n = BigInt(h1) * 4294967296n + BigInt(h2), out = ""; for (let i = 0; i < 8; i++) { out += A[Number(n % 31n)]; n /= 31n; } return "K-" + out.slice(0, 4) + "-" + out.slice(4); };
   function accountCard() {
     const H = window.__kwHub; if (!H) return null;
     const st = H.status(), box = h("div", { class: "card grid", id: "accountCard" });
@@ -8947,6 +9263,7 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
       : st.error ? L("Hindi naka-sync: ", "Not synced: ") + st.error : L("Naka-sync", "Synced");
     box.append(h("h2", { text: L("KELSON account at sync", "KELSON account and sync") }),
       line("Account", st.email + (st.admin ? " · Super Admin" : "")),
+      S.me ? h("div", { class: "row", style: "justify-content:space-between;gap:8px" }, h("span", { class: "muted small", text: "KELSON ID" }), h("b", { class: "small", id: "kwIdLine", style: "font-family:monospace", title: L("Ibigay ito sa KELSON support para mahanap ang phone mo", "Give this to KELSON support so they can find your phone"), text: kwId(S.me) })) : null,
       h("div", { class: "row", style: "justify-content:space-between;gap:8px" }, h("span", { class: "muted small", text: L("Kalagayan", "Status") }), h("b", { class: "small", id: "hubState", text: state })),
       line(L("Huling sync", "Last sync"), hubWhen(st.lastSync)),
       st.pending ? line(L("Naghihintay ipadala", "Waiting to send"), String(st.pending)) : null,

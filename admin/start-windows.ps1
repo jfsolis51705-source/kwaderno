@@ -3,7 +3,7 @@
 # with SHA-256. Then it starts Gemma 4 on this computer only (127.0.0.1:8080) and opens the terminal in your browser.
 # Nothing you ask Gemma 4 leaves this computer. Close this window to stop it.
 $ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"
-Write-Host "KELSON Super Admin kit 1.1.7" -ForegroundColor Cyan
+Write-Host "KELSON Super Admin kit 1.1.8" -ForegroundColor Cyan
 Write-Host "Starting... (checking for updates)"
 # keep this script up to date: take the newest copy from KELSON's site (same place as the installer), then run that one
 if ($env:KELSON_UPDATED -ne "1") {
@@ -15,6 +15,14 @@ if ($env:KELSON_UPDATED -ne "1") {
       Write-Host "Updating the KELSON terminal kit..."; Copy-Item $tmp $PSCommandPath -Force; $env:KELSON_UPDATED = "1"; & $PSCommandPath; exit }
   } catch { }
 }
+# 1.1.8: KELSON opens in its own app window (no address bar), with a loading screen until Gemma 4 is ready; this window minimises
+function Hide-KelsonConsole { try { Add-Type -Name W -Namespace K -MemberDefinition '[DllImport("kernel32.dll")] public static extern System.IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int c);' -ErrorAction SilentlyContinue
+    [K.W]::ShowWindow([K.W]::GetConsoleWindow(), 6) | Out-Null } catch { } }
+function Open-Kelson([string]$Url) {
+  $cands = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
+    "$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe")
+  $b = $cands | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+  if ($b) { Start-Process -FilePath $b -ArgumentList @("--app=$Url", "--window-size=1360,900") } else { Start-Process $Url } }
 $Tag = "b12826"
 $Rev = "2a8538c2e2d4687953a86c422c7c623cfd022880"
 $Model = "gemma-4-E2B-it-Q4_0.gguf"
@@ -30,7 +38,7 @@ try { $tp = Join-Path $env:TEMP "kelson-index-latest.html"
   if ((Get-Item $tp).Length -gt 20000 -and [IO.File]::ReadAllText($tp) -match "KELSON Super Admin terminal") { Copy-Item $tp (Join-Path $Here "index.html") -Force } } catch { }
 # one copy at a time: a second window only points to the first one (or to the terminal if Gemma 4 already runs)
 try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:8080/health" -UseBasicParsing -TimeoutSec 3
-  if ($r.StatusCode -eq 200) { Write-Host "Gemma 4 is already running. Opening the terminal..." -ForegroundColor Green; Start-Process "http://127.0.0.1:8080/"; return } } catch { }
+  if ($r.StatusCode -eq 200) { Write-Host "Gemma 4 is already running. Opening the terminal..." -ForegroundColor Green; Open-Kelson "http://127.0.0.1:8080/"; Hide-KelsonConsole; return } } catch { }
 $KelsonLock = New-Object System.Threading.Mutex($false, "Local\KELSON-Super-Admin-terminal")
 if (-not $KelsonLock.WaitOne(0)) { Write-Host "KELSON is already starting in another window. Keep that window open; you can close this one." -ForegroundColor Yellow; return }
 $Dir = Join-Path $env:LOCALAPPDATA "KELSON\terminal"
@@ -90,6 +98,22 @@ Write-Host "Keep this window open (it can stay minimised). Closing it stops Gemm
 $Log = Join-Path $Dir "gemma-server.log"
 $args0 = @("-m", "`"$M`"") + ($Vision | ForEach-Object { if ($_ -like "*.gguf") { "`"$_`"" } else { $_ } }) + @("--host", "127.0.0.1", "--port", "8080", "--path", "`"$Here`"", "-c", "8192", "--jinja")
 $P = Start-Process -FilePath $Server.FullName -ArgumentList $args0 -NoNewWindow -PassThru -RedirectStandardError $Log
+# the loading screen: a small local page that waits for Gemma 4, then becomes the terminal (it only talks to 127.0.0.1)
+$Load = Join-Path $Dir "loading.html"
+try { $ico = "file:///" + ((Join-Path $Here "icon-192.png") -replace "\\", "/")
+  @"
+<!doctype html><html><head><meta charset="utf-8"><title>KELSON Super Admin</title><link rel="icon" href="$ico"><style>
+html,body{height:100%;margin:0;background:#0b1117;color:#e6edf3;font:15px/1.5 system-ui,Segoe UI,sans-serif}
+.c{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:0 16px}
+img{width:96px;height:96px;border-radius:20px}h1{margin:0;font-size:22px;letter-spacing:.06em}.m{color:#8b98a5;font-size:13px}
+.bar{width:260px;height:6px;border-radius:3px;background:#1b2630;overflow:hidden}.bar i{display:block;height:100%;width:40%;background:#2dd4b0;border-radius:3px;animation:s 1.4s ease-in-out infinite}
+@keyframes s{0%{margin-left:-40%}100%{margin-left:100%}}@media (prefers-reduced-motion:reduce){.bar i{animation:none;width:100%}}
+</style></head><body><div class="c"><img src="$ico" alt=""><h1>KELSON &#9656; SUPER ADMIN</h1><div class="bar"><i></i></div>
+<div id="t">Gemma 4 is loading&hellip; <span id="s">0</span> s</div><div class="m">Usually 1&ndash;3 minutes. Nothing you ask Gemma 4 leaves this computer.</div></div>
+<script>const t0=Date.now();setInterval(()=>{document.getElementById("s").textContent=Math.round((Date.now()-t0)/1000)},1000);
+(function w(){const i=new Image();i.onload=()=>location.replace("http://127.0.0.1:8080/");i.onerror=()=>setTimeout(w,1500);i.src="http://127.0.0.1:8080/icon-192.png?t="+Date.now()})();</script></body></html>
+"@ | Set-Content -Path $Load -Encoding UTF8
+  Open-Kelson ("file:///" + ($Load -replace "\\", "/")); $KelsonWin = $true; Hide-KelsonConsole } catch { $KelsonWin = $false }
 $t0 = Get-Date; $ready = $false
 while (-not $P.HasExited) {
   try { $h = Invoke-WebRequest -Uri "http://127.0.0.1:8080/health" -UseBasicParsing -TimeoutSec 3; if ($h.StatusCode -eq 200) { $ready = $true; break } } catch { }
@@ -97,10 +121,9 @@ while (-not $P.HasExited) {
 }
 Write-Host ""
 if ($ready) {
-  Write-Host "Gemma 4 is ready. Opening the KELSON Super Admin terminal..." -ForegroundColor Green
-  Start-Process "http://127.0.0.1:8080/"
-  try { Add-Type -Name W -Namespace K -MemberDefinition '[DllImport("kernel32.dll")] public static extern System.IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int c);'
-    [K.W]::ShowWindow([K.W]::GetConsoleWindow(), 6) | Out-Null } catch { }  # minimise this window
+  Write-Host "Gemma 4 is ready. The KELSON Super Admin terminal is open." -ForegroundColor Green
+  if (-not $KelsonWin) { Open-Kelson "http://127.0.0.1:8080/" }  # the loading window turns into the terminal by itself
+  Hide-KelsonConsole
   $P.WaitForExit()
 }
 if ($P.HasExited) { Write-Host "Gemma 4 stopped. The last lines of its log:" -ForegroundColor Red; Get-Content $Log -Tail 15 -ErrorAction SilentlyContinue }

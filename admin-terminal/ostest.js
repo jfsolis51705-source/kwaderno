@@ -8,15 +8,15 @@ const [URL0, WAV, SHOT] = process.argv.slice(2); let ok = 0, bad = 0; const t = 
   const c = await b.newContext({ viewport: { width: 1280, height: 860 }, permissions: ["microphone"] }); const p = await c.newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
   const J = (r, body, status = 200) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
   const writes = []; let ask = { id: "q1", kind: "ask", status: "open", text: "how do I get a barangay clearance", lang: "en", at: "2026-12-15T09:00:00Z" };
-  const rep = { id: "r1", status: "open", store: "Store A", text: "The stock count shows minus 2 for rice", at: "2026-12-15T08:00:00Z" };
+  let ask2 = null; const rep = { id: "r1", status: "open", store: "Store A", text: "The stock count shows minus 2 for rice", at: "2026-12-15T08:00:00Z" };
   await p.route("**/auth/v1/token**", (r) => J(r, { access_token: "JWT_ADMIN", refresh_token: "rt", expires_in: 3600, user: { email: "admin@example.com" } }));
   await p.route("**/rest/v1/rpc/**", (r) => { if (r.request().url().includes("kw_set_claude")) writes.push({ claude: r.request().postData() }); return J(r, []); });
   await p.route("**/rest/v1/rpc/kw_admin_overview", (r) => J(r, { accounts: 12, phones: 9, phones_active_7d: 6, reports_7d: 1, hub_stores: 3, credit_waiting: 0, reads_today: 14, reads_ok_today: 13, claude_on: false, at: new Date().toISOString() }));
   await p.route("**/rest/v1/kw_docs**", (r) => { const q = r.request(), u = q.url();
     if (q.method() !== "GET") { const body = JSON.parse(q.postData() || "{}"); writes.push({ m: q.method(), u, body });
-      if (u.includes("reports")) { const it = (body.data?.items || []).find((x) => x.id === "q1"); if (it) ask = it; } return r.fulfill({ status: 204, body: "" }); }
+      if (u.includes("reports")) { const it = (body.data?.items || []).find((x) => x.id === "q1"); if (it) ask = it; const i2 = (body.data?.items || []).find((x) => x.id === "q2"); if (i2) ask2 = i2; } return r.fulfill({ status: 204, body: "" }); }
     if (u.includes("network/answers")) return J(r, []);
-    return J(r, [{ path: "reports/dev-abc123", data: { items: [ask, rep] }, updated_at: "2026-12-15T09:00:00Z" }]); });
+    return J(r, [{ path: "reports/dev-abc123", data: { items: [ask, rep, ...(ask2 ? [ask2] : [])] }, updated_at: "2026-12-15T09:00:00Z" }]); });
   await p.goto(URL0); await p.fill("#siEmail", "admin@example.com"); await p.fill("#siPass", "password123"); await p.click("#siBtn"); await p.waitForSelector("#tiles .tile");
   if (await p.isChecked("#askAuto")) await p.click("#askAuto"); // the waiting question stays waiting for this test
   await p.click("#talkBtn"); await p.waitForSelector("#talk:not([hidden])"); await p.waitForFunction(() => document.querySelectorAll("#tLog .a").length >= 1);
@@ -54,6 +54,18 @@ const [URL0, WAV, SHOT] = process.argv.slice(2); let ok = 0, bad = 0; const t = 
   t(`loose phrasing: Gemma 4 picks the action (${act || "none"})`, act === "show" || /No photo reads yet/.test(a), a);
   await p.evaluate(() => { window.__kwTalk.lastAnswer = null; }); a = await say("what's a good price markup for coffee sachets?", /^$/, 1); await p.waitForFunction(() => window.__kwTalk.lastAnswer, null, { timeout: 90000 }); const qa = await p.evaluate(() => window.__kwTalk.lastAnswer); a = await p.evaluate(() => [...document.querySelectorAll("#tLog .a")].at(-1).textContent); console.log("  assistant: " + a.slice(0, 200));
   t("a plain question is still answered in words, not as an action", !qa.action && !/ACTION/.test(a), a);
+  // history: every answered question is kept on this computer
+  a = await say("show the history", /answered so far/); t("history by voice: count and the latest answer", /1 answered so far, 1 by Gemma 4/.test(a), a);
+  t("history panel lists the question, its answer and who answered", await p.evaluate(() => { const h = document.querySelector("#hist .hist"); return !!h && /barangay clearance/.test(h.textContent) && /by Gemma 4/.test(h.textContent); }));
+  await p.fill("#histFind", "mayor"); t("history search", /No|Nothing matches/.test(await p.textContent("#hist"))); await p.fill("#histFind", "");
+  // auto-answer on: a new question is answered and sent by itself, and the assistant says what it answered
+  ask2 = { id: "q2", kind: "ask", status: "open", text: "paano mag-ipon para sa tindahan", lang: "tl", at: "2026-12-15T10:00:00Z" };
+  await p.evaluate(() => { window.__kwTalk.lastAnswer = null; }); await p.check("#askAuto"); const n2 = await p.locator("#tLog .a").count();
+  await p.waitForFunction((n) => [...document.querySelectorAll("#tLog .a")].slice(n).some((x) => /USER1 asked: paano mag-ipon[^]*answered:/.test(x.textContent)), n2, { timeout: 120000 }).catch(() => {});
+  const an = await p.evaluate((n) => [...document.querySelectorAll("#tLog .a")].slice(n).map((x) => x.textContent).join(" / "), n2); console.log("  assistant: " + an.slice(0, 300));
+  t("auto-answer: Gemma 4 answers a new question by itself and the assistant says it", /I (looked it up and )?answered:/.test(an) && ask2.status === "answered" && ask2.gemmaMs > 0, an + JSON.stringify(ask2).slice(0, 200));
+  await p.waitForFunction(() => /paano mag-ipon/.test(document.querySelector("#hist").textContent), null, { timeout: 20000 }).catch(() => {});
+  t("…and it shows in the history with Gemma 4's time", await p.evaluate(() => /paano mag-ipon[^]*by Gemma 4[^]*\d\.\d s/.test(document.querySelector("#hist").textContent)));
   if (SHOT) { await p.waitForTimeout(400); await p.screenshot({ path: SHOT }); }
   t("no page errors", !errs.length, errs.join(" | "));
   console.log(`${ok} pass, ${bad} fail`); await b.close(); process.exit(bad ? 1 : 0);

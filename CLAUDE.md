@@ -295,6 +295,14 @@
   as "new?" with Add. Lime squares on the photo (dashed amber = new), the same packs in the overlap counted once. Counts are saved as
   `correction` moves only when the owner taps Save (ticked rows). Without KELSON AI on the phone: the claude.ai app's online reader after
   the usual notice (`kw-scanai`), else it says it needs KELSON AI. Each part takes ~30 s–2 min on a phone. Test: `shelfscan.js`.
+- **SKU universe, checked by people (owner's request, 2026-12-15):** one product list for every store, `network/skus` (`{v, items:[{id,
+  brand, name, variant, size, cat, code, alias, ok, checkedBy}]}`), kept offline on phones. The Super Admin edits it in Admin → AI data →
+  "SKU universe" (`viewSkus`): a public starter list (`SKU_STARTER`, all "to check"), inline spelling edits and "✓ Correct", "Spelling?"
+  hints (a word one letter off a more common word), look-alikes to merge, and store owners' name fixes to approve (with the spelling
+  corrected first) or not use. Stores send fixes only with "Help KELSON learn" (`learned.sku` = [read name, fixed name, barcode]; product
+  names only, never numbers, emails or links). Shelf Scan hands KELSON AI the store's products plus universe products, matches misspelled
+  reads (`skuFind`), shows counts as "~N" with a note that they are **only an estimate** for the owner to count and correct, and ✏️ fixes a
+  name (renames the store's product on Save). Tests: `skuuniverse.js`, `shelfscan.js`.
 - **Shelf Audit reads with Gemma 4 first (owner's decision, 2026-12-15):** the Super Admin's "Count facings (AI)" / "Read N photos"
   (`scanAuditPhoto`) uses Gemma 4 on this computer (127.0.0.1:8080), else the desktop through the admin-only hub doc `admin/link-app`
   (the terminal's `deskServe` answers it into `admin/link-desk`, photos up to 1200 answer tokens), else the online reader. Gemma 4 reads in

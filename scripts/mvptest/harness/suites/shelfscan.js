@@ -39,7 +39,7 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   const rows = await p.$$eval('#ssList .ss-row', (a) => a.map((x) => ({ t: x.innerText, n: x.querySelector('.ss-count')?.value, isNew: x.classList.contains('new') })));
   T(rows.length === 3, '3 products listed (duplicate seen in the overlap merged)', JSON.stringify(rows));
   const r1 = rows.find((r) => r.t.includes(names[0])), r2 = rows.find((r) => r.t.includes(names[1])), rn = rows.find((r) => r.isNew);
-  T(r1 && r1.n === '6' && /seen: 6/.test(r1.t), 'product 1: facings added across two parts (3 + 3 = 6)', JSON.stringify(r1));
+  T(r1 && r1.n === '6' && /seen: ~6/.test(r1.t), 'product 1: facings added across two parts (3 + 3 = 6)', JSON.stringify(r1));
   T(r2 && r2.n === '4' && /in the app:/.test(r2.t), 'product 2: 4 seen, shows its stock in the app', JSON.stringify(r2));
   T(rn && /Zebra Crunch Choco Wafer/.test(rn.t) && /new\?/.test(rn.t), 'a name not in the list is shown as "new?"', JSON.stringify(rn));
   const boxes = await p.$$eval('.ss-box', (a) => a.map((x) => x.className));

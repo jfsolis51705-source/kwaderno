@@ -39,7 +39,7 @@ import java.util.Map;
 public class MainActivity extends Activity {
     static final String HOST = "appassets.androidplatform.net";
     static final String START = "https://" + HOST + "/app/index.html";
-    static final String SITE = "https://jfsolis51705-source.github.io/kwaderno/app/";
+    static String SITE = "https://jfsolis51705-source.github.io/kwaderno/app/"; // from res/values/strings.xml (the Super Admin app has its own)
     WebView web;
     Updater updater; ApkUpdate apk;
     static volatile boolean visible; volatile long lastCheck, awayAt; volatile String webReady; boolean installAfterAllow;
@@ -128,6 +128,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        SITE = getString(R.string.kw_site); ApkUpdate.BASE = getString(R.string.kw_apk); ApkUpdate.FILE = getString(R.string.kw_apkfile);
         updater = new Updater(getFilesDir(), SITE, new Updater.Apk() { public InputStream open(String p) throws Exception { return getAssets().open("www" + p); } });
         updater.useNewest(); apk = new ApkUpdate(this);
         web = new WebView(this);
@@ -167,7 +168,7 @@ public class MainActivity extends Activity {
                 boolean wantsImage = false; for (String t : p.getAcceptTypes()) if (t == null || t.isEmpty() || t.startsWith("image")) wantsImage = true;
                 if (wantsImage && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { // full-size camera photo, e.g. a receipt
                     File f = new File(PhotoProvider.dir(MainActivity.this), "shot-" + System.currentTimeMillis() + ".jpg");
-                    shot = Uri.parse("content://com.kelson.store.photos/" + f.getName());
+                    shot = Uri.parse("content://" + getPackageName() + ".photos/" + f.getName());
                     Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, shot)
                         .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     if (p.isCaptureEnabled()) chooser = cam; else chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[] { cam });

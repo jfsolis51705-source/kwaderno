@@ -11,11 +11,14 @@ PICKM=${KELSON_MODEL:-}
 if [ -z "$PICKM" ]; then if [ "$MEMGB" -ge 24 ]; then PICKM=26b; elif [ "$MEMGB" -ge 10 ]; then PICKM=e4b; else PICKM=e2b; fi; fi
 case "$PICKM" in
   26b) REPO=gemma-4-26B-A4B-it-GGUF; REV=1ca99aae748b4b01f609fa51eb23682ee5f00b85; MODEL=gemma-4-26B-A4B-it-Q4_0.gguf
-       MODEL_SHA=d208665ab1cd3a69f7a9a4bc59430e8448c8093d9b06334f566ac59d6d504a03; MODEL_SIZE=14618145824; MNAME="Gemma 4 26B-A4B (14.6 GB)" ;;
+       MODEL_SHA=d208665ab1cd3a69f7a9a4bc59430e8448c8093d9b06334f566ac59d6d504a03; MODEL_SIZE=14618145824; MNAME="Gemma 4 26B-A4B (14.6 GB)"
+       MM=mmproj-gemma-4-26B-A4B-it-Q8_0.gguf; MM_SHA=cc4e855736da450bf1e162d8cccfe0ad685727d0c9e04ef7dd8d884f3121039b; MM_SIZE=806408320 ;;
   e4b) REPO=gemma-4-E4B-it-GGUF; REV=8903cb408c7df39cde2ed15fac397e6d7be92951; MODEL=gemma-4-E4B-it-Q4_0.gguf
-       MODEL_SHA=a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2; MODEL_SIZE=4590807392; MNAME="Gemma 4 E4B (4.6 GB)" ;;
+       MODEL_SHA=a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2; MODEL_SIZE=4590807392; MNAME="Gemma 4 E4B (4.6 GB)"
+       MM=mmproj-gemma-4-E4B-it-Q8_0.gguf; MM_SHA=9257f21a0f5358204b4a612cff83fad2e56412f4f607f0049331ce60c0cf9d34; MM_SIZE=559874848 ;;
   *)   REPO=gemma-4-E2B-it-GGUF; REV=2a8538c2e2d4687953a86c422c7c623cfd022880; MODEL=gemma-4-E2B-it-Q4_0.gguf
-       MODEL_SHA=8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52; MODEL_SIZE=2841481184; MNAME="Gemma 4 E2B (2.8 GB)" ;;
+       MODEL_SHA=8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52; MODEL_SIZE=2841481184; MNAME="Gemma 4 E2B (2.8 GB)"
+       MM=mmproj-gemma-4-E2B-it-Q8_0.gguf; MM_SHA=042cc2561806cd3b5cb5efb25cab76911e3100c43cc09d854904f921924b1429; MM_SIZE=557368096 ;;
 esac
 echo "This computer has about ${MEMGB} GB of memory: using $MNAME."
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -58,10 +61,21 @@ if [ ! -f "$DIR/$MODEL" ]; then
   mv "$DIR/$MODEL.part" "$DIR/$MODEL"
 fi
 
+# 2b) Gemma 4's eyes and ears (the vision/audio file that matches the model, pinned and SHA-256 checked): shelf photos, receipts, voice
+VISION=""
+if [ ! -f "$DIR/$MM" ]; then
+  echo "Downloading Gemma 4's photo and voice reader (about $((MM_SIZE / 1048576)) MB, once)..."
+  if curl -fL --retry 5 -C - -o "$DIR/$MM.part" "https://huggingface.co/ggml-org/$REPO/resolve/$REV/$MM" \
+     && [ "$(wc -c < "$DIR/$MM.part" | tr -d ' ')" = "$MM_SIZE" ] && [ "$(sha "$DIR/$MM.part")" = "$MM_SHA" ]; then mv "$DIR/$MM.part" "$DIR/$MM"
+  else rm -f "$DIR/$MM.part"; echo "Couldn't get the photo reader this time; photos and voice won't be read here. Run again later."; fi
+fi
+[ -f "$DIR/$MM" ] && VISION="--mmproj $DIR/$MM"
+
 # 3) start Gemma 4 on this computer only, serving the terminal page from this folder
 URL0=http://127.0.0.1:8080/
 ( sleep 6; if command -v open >/dev/null 2>&1; then open "$URL0"; elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$URL0"; fi ) >/dev/null 2>&1 &
 echo "Gemma 4 is starting. The terminal opens at $URL0  (Ctrl+C stops it)"
 LIBDIR=$(dirname "$SERVER")
 export LD_LIBRARY_PATH="$LIBDIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" DYLD_LIBRARY_PATH="$LIBDIR"
-exec "$SERVER" -m "$DIR/$MODEL" --host 127.0.0.1 --port 8080 --path "$HERE" -c 8192 --jinja
+# shellcheck disable=SC2086
+exec "$SERVER" -m "$DIR/$MODEL" $VISION --host 127.0.0.1 --port 8080 --path "$HERE" -c 8192 --jinja

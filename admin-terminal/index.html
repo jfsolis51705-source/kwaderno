@@ -482,13 +482,16 @@ a{color:var(--acc2)}
   // desktop side: a heartbeat every 15 s; while the phone app is open (its heartbeat is fresh) its requests are checked every 2.5 s
   async function deskServe() { if (APP || !st.s || $("#app").hidden || st.eng !== "local" || LK.busy) return; LK.busy = true;
     try { const now = Date.now(); let ph = null;
-      if (now - LK.phoneAt < 70000 || now - (LK.peekAt || 0) > 14000) { LK.peekAt = now; ph = await linkGet("admin/link-phone").catch(() => null); if (ph && fresh(ph.at, 60000)) LK.phoneAt = now; }
+      let ap = null; // admin/link-app: the KELSON app's Shelf Audit (Super Admin signed in) asking for photo reads
+      if (now - LK.phoneAt < 70000 || now - (LK.peekAt || 0) > 14000) { LK.peekAt = now; [ph, ap] = await Promise.all(["admin/link-phone", "admin/link-app"].map((d) => linkGet(d).catch(() => null)));
+        if ((ph && fresh(ph.at, 60000)) || (ap && fresh(ap.at, 60000))) LK.phoneAt = now; }
       const res = { ...(LK.res || {}) }; let changed = false;
-      for (const q of (ph && fresh(ph.at, 90000) ? ph.reqs || [] : [])) { if (LK.done.has(q.id) || !fresh(q.at, 90000)) continue; LK.done.add(q.id); const t0 = performance.now();
-        try { const r = await gfetch("/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: q.body?.messages || [], max_tokens: Math.min(500, q.body?.max_tokens || 300), temperature: q.body?.temperature ?? 0.4, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }) });
+      const pics = (q) => (q.body?.messages || []).some((m) => Array.isArray(m.content) && m.content.some((c) => c.type === "image_url"));
+      for (const q of [...(ph && fresh(ph.at, 90000) ? ph.reqs || [] : []), ...(ap && fresh(ap.at, 200000) ? ap.reqs || [] : [])]) { if (LK.done.has(q.id) || !fresh(q.at, 200000)) continue; LK.done.add(q.id); const t0 = performance.now();
+        try { const r = await gfetch("/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: q.body?.messages || [], max_tokens: Math.min(pics(q) ? 1200 : 500, q.body?.max_tokens || 300), temperature: q.body?.temperature ?? 0.4, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }) });
           const j = await r.json(); res[q.id] = { text: gText(j), ms: Math.round(performance.now() - t0), at: new Date().toISOString() }; }
         catch (e) { res[q.id] = { err: e.message, at: new Date().toISOString() }; }
-        changed = true; log("sys", `Answered a request from your Super Admin app in ${((performance.now() - t0) / 1000).toFixed(1)} s.`); }
+        changed = true; log("sys", `Answered a request from ${q.id.startsWith("a") ? "the KELSON app's Shelf Audit" : "your Super Admin app"} in ${((performance.now() - t0) / 1000).toFixed(1)} s.`); }
       for (const k of Object.keys(res)) if (!fresh(res[k].at, 180000)) { delete res[k]; changed = true; } LK.res = res;
       // the "desktop is on" heartbeat is written only while a Super Admin app was seen in the last 2 min: no phone, no writes
       if (changed || (now - LK.phoneAt < 120000 && now - LK.lastBeat > 14000)) { LK.lastBeat = now; await linkPut("admin/link-desk", { at: new Date().toISOString(), gemma: true, model: "Gemma 4", res }); } }

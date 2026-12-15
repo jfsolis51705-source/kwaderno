@@ -301,6 +301,10 @@
   parts (3 rows × halves); saved with `readBy`. It still names fewer products than the online reader: the team checks. The desktop kits
   now load Gemma 4's vision file (mmproj) on Mac/Linux too, and Windows picks the model by memory like the others (kit 1.1.9).
   Test: `auditgemma.js` (`AG_GEMMA=1` = the real Gemma 4).
+- **KELSON AI downloads by itself (owner's request, 2026-12-15):** the store app (`autoGetPhoneAI`) and the Super Admin app
+  (`autoGemmaPhone`) start the one-time Gemma 4 download ~8 s after opening, again on return to the app / back online / every 15 min,
+  only on a capable phone, on Wi-Fi (the phone refuses mobile data), with enough free space, resuming where it stopped; one notice
+  says the size. Pause (`kw-ai-auto` off) stops it for good until Download is tapped. Test: `aiauto.js`.
 - **Nothing is saved without the person's check.** Receipt lines go to stock-in to check, a bill goes to the bill form,
   Text Scan only shows text to copy.
 - Change a matching threshold only with a before/after test run, and report the numbers.

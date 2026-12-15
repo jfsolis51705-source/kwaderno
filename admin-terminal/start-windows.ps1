@@ -1,22 +1,46 @@
 # KELSON Super Admin terminal with Gemma 4 on this computer (Windows 10/11).
-# First run downloads, once: llama.cpp (MIT, release b12826) and the strongest Gemma 4 (Apache-2.0) this computer's memory
-# can run: 26B-A4B (14.6 GB, 24 GB+ memory), E4B (4.6 GB, 10 GB+) or E2B (2.8 GB). $env:KELSON_MODEL = 26b|e4b|e2b chooses it.
-# Each file is checked with SHA-256 at a pinned revision. Then it starts Gemma 4 on this computer only (127.0.0.1:8080) and opens the terminal in your browser.
+# First run downloads, once: llama.cpp (MIT, release b12826) and Gemma 4 E2B (Apache-2.0, about 2.8 GB), both checked
+# with SHA-256. Then it starts Gemma 4 on this computer only (127.0.0.1:8080) and opens the terminal in your browser.
 # Nothing you ask Gemma 4 leaves this computer. Close this window to stop it.
 $ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"
-$Tag = "b12826"
-$MemGB = [int]((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
-$Pick = if ($env:KELSON_MODEL) { $env:KELSON_MODEL } elseif ($MemGB -ge 24) { "26b" } elseif ($MemGB -ge 10) { "e4b" } else { "e2b" }
-switch ($Pick) {
-  "26b" { $Repo = "gemma-4-26B-A4B-it-GGUF"; $Rev = "1ca99aae748b4b01f609fa51eb23682ee5f00b85"; $Model = "gemma-4-26B-A4B-it-Q4_0.gguf"
-          $ModelSha = "d208665ab1cd3a69f7a9a4bc59430e8448c8093d9b06334f566ac59d6d504a03"; $ModelSize = 14618145824; $MName = "Gemma 4 26B-A4B (14.6 GB)" }
-  "e4b" { $Repo = "gemma-4-E4B-it-GGUF"; $Rev = "8903cb408c7df39cde2ed15fac397e6d7be92951"; $Model = "gemma-4-E4B-it-Q4_0.gguf"
-          $ModelSha = "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2"; $ModelSize = 4590807392; $MName = "Gemma 4 E4B (4.6 GB)" }
-  default { $Repo = "gemma-4-E2B-it-GGUF"; $Rev = "2a8538c2e2d4687953a86c422c7c623cfd022880"; $Model = "gemma-4-E2B-it-Q4_0.gguf"
-          $ModelSha = "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52"; $ModelSize = 2841481184; $MName = "Gemma 4 E2B (2.8 GB)" }
+Write-Host "KELSON Super Admin kit 1.1.8" -ForegroundColor Cyan
+Write-Host "Starting... (checking for updates)"
+# keep this script up to date: take the newest copy from KELSON's site (same place as the installer), then run that one
+if ($env:KELSON_UPDATED -ne "1") {
+  try {
+    $tmp = Join-Path $env:TEMP "kelson-start-latest.ps1"
+    Invoke-WebRequest -Uri "https://jfsolis51705-source.github.io/kwaderno/admin/start-windows.ps1" -OutFile $tmp -UseBasicParsing -TimeoutSec 15
+    $new = [IO.File]::ReadAllText($tmp); $old = [IO.File]::ReadAllText($PSCommandPath)
+    if ($new -match "KELSON Super Admin kit" -and $new.Trim() -ne $old.Trim()) {
+      Write-Host "Updating the KELSON terminal kit..."; Copy-Item $tmp $PSCommandPath -Force; $env:KELSON_UPDATED = "1"; & $PSCommandPath; exit }
+  } catch { }
 }
-Write-Host "This computer has about $MemGB GB of memory: using $MName."
+# 1.1.8: KELSON opens in its own app window (no address bar), with a loading screen until Gemma 4 is ready; this window minimises
+function Hide-KelsonConsole { try { Add-Type -Name W -Namespace K -MemberDefinition '[DllImport("kernel32.dll")] public static extern System.IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int c);' -ErrorAction SilentlyContinue
+    [K.W]::ShowWindow([K.W]::GetConsoleWindow(), 6) | Out-Null } catch { } }
+function Open-Kelson([string]$Url) {
+  $cands = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
+    "$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe")
+  $b = $cands | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+  if ($b) { Start-Process -FilePath $b -ArgumentList @("--app=$Url", "--window-size=1360,900") } else { Start-Process $Url } }
+$Tag = "b12826"
+$Rev = "2a8538c2e2d4687953a86c422c7c623cfd022880"
+$Model = "gemma-4-E2B-it-Q4_0.gguf"
+$ModelSha = "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52"
+$ModelSize = 2841481184
+$MMFile = "mmproj-gemma-4-E2B-it-Q8_0.gguf"
+$MMSha = "042cc2561806cd3b5cb5efb25cab76911e3100c43cc09d854904f921924b1429"
+$MMSize = 557368096
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
+# the terminal page too (it is served from this folder)
+try { $tp = Join-Path $env:TEMP "kelson-index-latest.html"
+  Invoke-WebRequest -Uri "https://jfsolis51705-source.github.io/kwaderno/admin/index.html" -OutFile $tp -UseBasicParsing -TimeoutSec 15
+  if ((Get-Item $tp).Length -gt 20000 -and [IO.File]::ReadAllText($tp) -match "KELSON Super Admin terminal") { Copy-Item $tp (Join-Path $Here "index.html") -Force } } catch { }
+# one copy at a time: a second window only points to the first one (or to the terminal if Gemma 4 already runs)
+try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:8080/health" -UseBasicParsing -TimeoutSec 3
+  if ($r.StatusCode -eq 200) { Write-Host "Gemma 4 is already running. Opening the terminal..." -ForegroundColor Green; Open-Kelson "http://127.0.0.1:8080/"; Hide-KelsonConsole; return } } catch { }
+$KelsonLock = New-Object System.Threading.Mutex($false, "Local\KELSON-Super-Admin-terminal")
+if (-not $KelsonLock.WaitOne(0)) { Write-Host "KELSON is already starting in another window. Keep that window open; you can close this one." -ForegroundColor Yellow; return }
 $Dir = Join-Path $env:LOCALAPPDATA "KELSON\terminal"
 New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 $Suf = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "bin-win-cpu-arm64.zip" } else { "bin-win-cpu-x64.zip" }
@@ -26,10 +50,17 @@ function Sha($p) { (Get-FileHash -Algorithm SHA256 -Path $p).Hash.ToLower() }
 $LL = Join-Path $Dir "llama-$Tag"
 if (-not (Test-Path (Join-Path $LL ".ok"))) {
   Write-Host "Downloading llama.cpp $Tag..."
-  $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/$Tag" -Headers @{ "User-Agent" = "kelson-terminal" }
-  $a = $rel.assets | Where-Object { $_.name -like "*$Suf" } | Select-Object -First 1
-  if (-not $a -or -not ($a.digest -match '^sha256:([0-9a-f]{64})$')) { throw "Couldn't find the llama.cpp file and its checksum for this computer." }
-  $want = $Matches[1]; $zip = Join-Path $Dir "llama.zip"
+  # the pinned release first; llama.cpp deletes old builds (and its builds are pre-releases, so "latest" has none),
+  # so else take the newest build that has this computer's file and its published SHA-256
+  $H = @{ "User-Agent" = "kelson-terminal"; "Accept" = "application/vnd.github+json" }
+  $rels = @(); try { $rels = @(Invoke-RestMethod -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/$Tag" -Headers $H) } catch { Write-Host "Build $Tag is gone; using the newest llama.cpp build." }
+  try { $rels += @(Invoke-RestMethod -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=20" -Headers $H) } catch { }
+  $a = $null; $want = $null
+  foreach ($r in $rels) { foreach ($x in @($r.assets)) {
+    if (-not $a -and $x.name -like "llama-*-$Suf" -and "$($x.digest)" -match '^sha256:([0-9a-f]{64})$') { $a = $x; $want = $Matches[1] } } }
+  if (-not $a) { throw "Couldn't find the llama.cpp file and its checksum for this computer (GitHub may be busy: try again in an hour)." }
+  Write-Host "llama.cpp file: $($a.name)"
+  $zip = Join-Path $Dir "llama.zip"
   curl.exe -fL --retry 3 -o $zip $a.browser_download_url; if ($LASTEXITCODE) { throw "Download failed." }
   if ((Sha $zip) -ne $want) { Remove-Item $zip; throw "llama.cpp file check failed. Please try again." }
   if (Test-Path $LL) { Remove-Item -Recurse -Force $LL }
@@ -38,16 +69,61 @@ if (-not (Test-Path (Join-Path $LL ".ok"))) {
 $Server = Get-ChildItem -Path $LL -Recurse -Filter "llama-server.exe" | Select-Object -First 1
 if (-not $Server) { throw "llama-server.exe not found in the download." }
 
-# 2) Gemma 4, checked against KELSON's pinned SHA-256 and size
+# 2) Gemma 4 E2B, checked against KELSON's pinned SHA-256 (same file as the KELSON phone app)
 $M = Join-Path $Dir $Model
 if (-not (Test-Path $M)) {
-  Write-Host "Downloading $MName, once; it can resume if the connection drops..."
-  curl.exe -fL --retry 5 -C - -o "$M.part" "https://huggingface.co/ggml-org/$Repo/resolve/$Rev/$Model"; if ($LASTEXITCODE) { throw "Download stopped. Run again to resume." }
+  Write-Host "Downloading Gemma 4 (about 2.8 GB, once; it can resume if the connection drops)..."
+  curl.exe -fL --retry 5 -C - -o "$M.part" "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/$Rev/$Model"; if ($LASTEXITCODE) { throw "Download stopped. Run again to resume." }
+  Write-Host "Checking the Gemma 4 file (about a minute)..."
   if ((Get-Item "$M.part").Length -ne $ModelSize -or (Sha "$M.part") -ne $ModelSha) { Remove-Item "$M.part"; throw "Gemma 4 file check failed. Please run again." }
   Move-Item "$M.part" $M
 }
 
-# 3) start Gemma 4 on this computer only, serving the terminal page from this folder
-Write-Host "Gemma 4 is starting. The terminal opens at http://127.0.0.1:8080/  (close this window to stop it)"
-Start-Job -ScriptBlock { Start-Sleep 6; Start-Process "http://127.0.0.1:8080/" } | Out-Null
-& $Server.FullName -m $M --host 127.0.0.1 --port 8080 --path $Here -c 8192 --jinja
+# 2b) Gemma 4's vision file (mmproj, pinned like the model), so it can read phone photos
+$MM = Join-Path $Dir "gemma-4-E2B-mmproj.gguf"
+if (-not (Test-Path $MM)) {
+  try {
+    Write-Host "Downloading Gemma 4's photo reader (about 560 MB, once)..."
+    curl.exe -fL --retry 5 -C - -o "$MM.part" "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/$Rev/$MMFile"; if ($LASTEXITCODE) { throw "download stopped" }
+    if ((Get-Item "$MM.part").Length -ne $MMSize -or (Sha "$MM.part") -ne $MMSha) { Remove-Item "$MM.part"; throw "file check failed" }
+    Move-Item "$MM.part" $MM
+  } catch { Write-Host "Couldn't get Gemma 4's photo reader ($($_.Exception.Message)); phone photos won't be read here this time. Run again later." -ForegroundColor Yellow }
+}
+$Vision = @(); if (Test-Path $MM) { $Vision = @("--mmproj", $MM) }
+
+# 3) start Gemma 4 on this computer only, serving the terminal page from this folder; open the terminal once it is ready
+Write-Host ""
+Write-Host "Gemma 4 is loading (1-3 minutes on most computers). The KELSON terminal opens by itself when it's ready." -ForegroundColor Cyan
+Write-Host "Keep this window open (it can stay minimised). Closing it stops Gemma 4."
+$Log = Join-Path $Dir "gemma-server.log"
+$args0 = @("-m", "`"$M`"") + ($Vision | ForEach-Object { if ($_ -like "*.gguf") { "`"$_`"" } else { $_ } }) + @("--host", "127.0.0.1", "--port", "8080", "--path", "`"$Here`"", "-c", "8192", "--jinja")
+$P = Start-Process -FilePath $Server.FullName -ArgumentList $args0 -NoNewWindow -PassThru -RedirectStandardError $Log
+# the loading screen: a small local page that waits for Gemma 4, then becomes the terminal (it only talks to 127.0.0.1)
+$Load = Join-Path $Dir "loading.html"
+try { $ico = "file:///" + ((Join-Path $Here "icon-192.png") -replace "\\", "/")
+  @"
+<!doctype html><html><head><meta charset="utf-8"><title>KELSON Super Admin</title><link rel="icon" href="$ico"><style>
+html,body{height:100%;margin:0;background:#0b1117;color:#e6edf3;font:15px/1.5 system-ui,Segoe UI,sans-serif}
+.c{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:0 16px}
+img{width:96px;height:96px;border-radius:20px}h1{margin:0;font-size:22px;letter-spacing:.06em}.m{color:#8b98a5;font-size:13px}
+.bar{width:260px;height:6px;border-radius:3px;background:#1b2630;overflow:hidden}.bar i{display:block;height:100%;width:40%;background:#2dd4b0;border-radius:3px;animation:s 1.4s ease-in-out infinite}
+@keyframes s{0%{margin-left:-40%}100%{margin-left:100%}}@media (prefers-reduced-motion:reduce){.bar i{animation:none;width:100%}}
+</style></head><body><div class="c"><img src="$ico" alt=""><h1>KELSON &#9656; SUPER ADMIN</h1><div class="bar"><i></i></div>
+<div id="t">Gemma 4 is loading&hellip; <span id="s">0</span> s</div><div class="m">Usually 1&ndash;3 minutes. Nothing you ask Gemma 4 leaves this computer.</div></div>
+<script>const t0=Date.now();setInterval(()=>{document.getElementById("s").textContent=Math.round((Date.now()-t0)/1000)},1000);
+(function w(){const i=new Image();i.onload=()=>location.replace("http://127.0.0.1:8080/");i.onerror=()=>setTimeout(w,1500);i.src="http://127.0.0.1:8080/icon-192.png?t="+Date.now()})();</script></body></html>
+"@ | Set-Content -Path $Load -Encoding UTF8
+  Open-Kelson ("file:///" + ($Load -replace "\\", "/")); $KelsonWin = $true; Hide-KelsonConsole } catch { $KelsonWin = $false }
+$t0 = Get-Date; $ready = $false
+while (-not $P.HasExited) {
+  try { $h = Invoke-WebRequest -Uri "http://127.0.0.1:8080/health" -UseBasicParsing -TimeoutSec 3; if ($h.StatusCode -eq 200) { $ready = $true; break } } catch { }
+  Write-Host ("`r  loading... {0:N0} s " -f ((Get-Date) - $t0).TotalSeconds) -NoNewline; Start-Sleep 2
+}
+Write-Host ""
+if ($ready) {
+  Write-Host "Gemma 4 is ready. The KELSON Super Admin terminal is open." -ForegroundColor Green
+  if (-not $KelsonWin) { Open-Kelson "http://127.0.0.1:8080/" }  # the loading window turns into the terminal by itself
+  Hide-KelsonConsole
+  $P.WaitForExit()
+}
+if ($P.HasExited) { Write-Host "Gemma 4 stopped. The last lines of its log:" -ForegroundColor Red; Get-Content $Log -Tail 15 -ErrorAction SilentlyContinue }

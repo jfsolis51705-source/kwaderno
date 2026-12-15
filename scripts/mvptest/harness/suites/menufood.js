@@ -14,7 +14,7 @@ const { chromium, devices } = require('playwright');
   await d.goto('http://localhost:8765/phone-test.html#home-branches'); await d.waitForTimeout(800); await unlock();
   const row = d.locator('tbody tr', { hasText: 'Branch 2' }); T(await row.locator('[data-menu]').count() === 1, 'Branch 2 row has 🍽️ Food menu');
   await row.locator('[data-menu]').click(); await d.waitForTimeout(500); await unlock('4826'); await d.waitForSelector('#menuKits', { timeout: 5000 }).catch(() => {});
-  T(await d.locator('#menuKits [data-kit]').count() === 6 && (await d.locator('#menuKits').innerText()).includes('Branch 2'), 'menu picker opens for Branch 2 with 6 menus', await d.locator('#dlg').innerText().catch(() => ''));
+  T(await d.locator('#menuKits [data-kit]').count() === 8 && await d.locator('#menuKits [data-kit="barber"]').count() === 1 && (await d.locator('#menuKits').innerText()).includes('Branch 2'), 'menu picker opens for Branch 2 with 8 ready menus (6 food, barber shop, salon)', await d.locator('#dlg').innerText().catch(() => ''));
   await d.locator('#menuKits [data-kit=canteen]').click(); await d.waitForTimeout(1500);
   const menu = await d.evaluate((id) => [...window.__store.entries()].filter(([k, v]) => k.startsWith(`branches/${id}/products/`) && v.menu).map(([, v]) => v.name), id);
   T(menu.length === 16 && menu.includes('Chicken Adobo with Rice') && menu.includes('Halo-Halo'), 'Branch 2 got 16 real dishes (adobo, sinigang, halo-halo…)', menu.join(', '));

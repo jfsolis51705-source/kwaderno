@@ -245,6 +245,8 @@ nav.bottom { display: none; }
 .pos-dock .dock-handle { all: unset; display: flex; justify-content: center; padding: 2px 0 6px; margin-top: -4px; cursor: pointer; }
 .pos-dock .dock-handle span { width: 44px; height: 5px; border-radius: 99px; background: var(--line); }
 .posfull header.top, .posfull #bottom { display: none !important; }
+.kitfull .view.kitchen .head .muted { display: none; } .kitfull .view.kitchen { padding-top: max(48px, env(safe-area-inset-top, 0px)); }
+.kitfull .sa-fab, .kitfull .zfab, .kitfull #zodiacBtn { display: none !important; }
 .posfull .pos-dock { bottom: 0 !important; padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)) !important; }
 :root.posfull[data-layout="phone"]:not(.landscape) .view.selling.dock-min { padding-bottom: 130px; }
 .posfull .rail { max-height: calc(100dvh - 220px); }
@@ -2188,7 +2190,11 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     [/milk tea|boba|pearl|tapioca|wintermelon|taro/i, "🧋"], [/iced (latte|coffee|americano|caramel|spanish)/i, "🧋"], [/coffee|latte|americano|cappuccino|espresso|macchiato|brewed|extra shot/i, "☕"],
     [/matcha|tea\b|iced tea/i, "🍵"], [/chocolate/i, "🍫"], [/shake|smoothie/i, "🥤"], [/buko|coconut/i, "🥥"], [/juice|calamansi|lemonade|gulaman|sago/i, "🧃"],
     [/soft drink|soda|cola/i, "🥤"], [/water/i, "💧"], [/oat milk|milk/i, "🥛"], [/nata|foam|cheese/i, "🧀"]];
-  const foodEmoji = (p) => { if (!(p.menu || storeCfg().food)) return ""; const t = p.name + " " + (p.category || ""); for (const [re, e] of FOOD_PIC) if (re.test(t)) return e; return p.menu ? "🍽️" : ""; };
+  // a drawing for any product with no photo (the owner liked it, 2026-12-15): sari-sari goods too, not only food stores
+  const SVC_PIC = [[/beard|shave/i, "🪒"], [/color|highlight|rebond|keratin|treatment|spa\b|hair spa/i, "🎨"], [/massage/i, "💆"], [/manicure|pedicure|nail|foot spa/i, "💅"],
+    [/makeup|eyebrow|threading/i, "💄"], [/blow|dry/i, "💨"], [/haircut|fade|undercut|cut\b/i, "✂️"]];
+  const foodEmoji = (p) => { const t = p.name + " " + (p.category || ""); if (p.svc) { for (const [re, e] of SVC_PIC) if (re.test(t)) return e; return "✂️"; }
+    for (const [re, e] of FOOD_PIC) if (re.test(t)) return e; return p.menu ? "🍽️" : ""; };
   function productImage(p) {
     const url = p.photo?.url;
     if (photoUrlOk(url)) return h("img", { class: "pimg", src: offSrc(url), alt: p.name, loading: "lazy", title: p.photo.credit ? `Photo: ${p.photo.credit}` : null });
@@ -3238,6 +3244,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     const hv = helperVoice();
     if (window.speechSynthesis && hv) {
       let t1 = speechText(r); if (lang !== "en" && voiceLgOf(hv) === "en" && zVoiceLangSet() !== "native") t1 = englishOf(t1) || (r.en ? speechText(r.en) : t1);
+      if (voiceLgOf(hv) === "en" && realTry(t1, textLang(t1))) { voice.using = "KELSON · " + realVoiceId(); return; } // the realistic voice when it's ready
       const us = zClauses(t1).map((part) => { const u = new SpeechSynthesisUtterance(part); try { u.voice = hv; } catch { /* language only */ } u.lang = hv.lang; u.pitch = helperPitch(hv); u.rate = 1; return u; });
       if (us.length) { us[us.length - 1].onend = () => { voice.speaking = false; speakState(); }; for (const u of us) u.onerror = () => { voice.speaking = false; speakState(); };
         voice.using = `${hv.name} (${hv.lang})`; voice.substitute = false; ttsGo(us); voice.speaking = true; speakState(); return; } }
@@ -4610,7 +4617,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const bnSel = new Set(Array.isArray(st.bnCats) ? st.bnCats : cats.filter((c) => BN_RE.test(c))), medSel = new Set(Array.isArray(st.medCats) ? st.medCats : cats.filter((c) => MED_RE.test(c)));
     let biz = C.biz, vat = C.vatReg, kioskOn = !!st.kiosk, callOn = st.callOut !== false, callBy = st.callBy === "name" ? "name" : "number";
     const save = async (btn) => { btn.disabled = true;
-      try { await write("store/profile", { ...S.store, bizType: biz, vatReg: vat, kiosk: /^(food|coffee)/.test(biz) && kioskOn, callOut: callOn, callBy, bnCats: [...bnSel], medCats: [...medSel], updatedAt: new Date().toISOString() }); toast(L("Na-save ang setting", "Settings saved"));
+      try { await write("store/profile", { ...S.store, bizType: biz, bizBy: "owner", bizFrom: null, ...(/^svc/.test(biz) && !S.store.incent ? { incent: { on: true, pct: biz === "svc-salon" ? 15 : 20, staff: {} } } : {}), vatReg: vat, kiosk: /^(food|coffee)/.test(biz) && kioskOn, callOut: callOn, callBy, bnCats: [...bnSel], medCats: [...medSel], updatedAt: new Date().toISOString() }); toast(L("Na-save ang setting", "Settings saved"));
         // a food business with no menu yet: offer the sample menu (made to order, edit or delete any item)
         const kit = menuKit(biz);
         if (/^(food|coffee)/.test(biz) && !S.products.some((p) => p.menu && !p.archived) && (await askYes(L("Lagyan ng sample na menu?", "Add a sample menu?"),
@@ -4622,11 +4629,12 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const checks = (set, list) => h("div", { style: "display:flex;flex-wrap:wrap;gap:6px 14px" }, list.map((c) => h("label", { class: "small", style: "display:flex;gap:6px;align-items:center" },
       h("input", { type: "checkbox", checked: set.has(c), onchange: (e) => { e.target.checked ? set.add(c) : set.delete(c); } }), c)));
     const bizBox = h("div", { class: "methods", style: "grid-template-columns:repeat(auto-fit,minmax(150px,1fr))", role: "radiogroup" });
-    const drawBiz = () => bizBox.replaceChildren(...[["retail", L("Tingi / sari-sari", "Retail / sari-sari")], ["grocery", L("Grocery / mini-mart", "Grocery / mini-mart")], ["food-pay", L("🍔 Burger / fast food (bayad agad)", "🍔 Burger / fast food (pay as you order)")], ["food-tab", L("🍽️ Kainan / canteen (open bill)", "🍽️ Restaurant / canteen (open bill)")], ["coffee", L("☕ Coffee shop", "☕ Coffee shop")], ["food-drinks", L("🧋 Milk tea / juice bar", "🧋 Milk tea / juice bar")], ["food-bakery", L("🥐 Bakery / pastry shop", "🥐 Bakery / pastry shop")], ["food-stall", L("🍢 Food stall / karinderya", "🍢 Food stall / eatery")], ["online", L("🛍️ Online na tindahan", "🛍️ Online selling shop")], ["service", L("🧰 Ibang serbisyo (salon, laundry, repair…)", "🧰 Other service (salon, laundry, repair…)")]].map(([k, l]) =>
+    const drawBiz = () => bizBox.replaceChildren(...[["retail", L("Tingi / sari-sari", "Retail / sari-sari")], ["grocery", L("Grocery / mini-mart", "Grocery / mini-mart")], ["food-pay", L("🍔 Burger / fast food (bayad agad)", "🍔 Burger / fast food (pay as you order)")], ["food-tab", L("🍽️ Kainan / canteen (open bill)", "🍽️ Restaurant / canteen (open bill)")], ["coffee", L("☕ Coffee shop", "☕ Coffee shop")], ["food-drinks", L("🧋 Milk tea / juice bar", "🧋 Milk tea / juice bar")], ["food-bakery", L("🥐 Bakery / pastry shop", "🥐 Bakery / pastry shop")], ["food-stall", L("🍢 Food stall / karinderya", "🍢 Food stall / eatery")], ["svc-barber", L("💈 Barber shop", "💈 Barber shop")], ["svc-salon", L("💇 Salon / parlor", "💇 Salon")], ["online", L("🛍️ Online na tindahan", "🛍️ Online selling shop")], ["service", L("🧰 Ibang serbisyo (salon, laundry, repair…)", "🧰 Other service (salon, laundry, repair…)")]].map(([k, l]) =>
       h("button", { role: "radio", "aria-checked": String(biz === k), onclick: () => { biz = k; drawBiz(); drawKiosk(); } }, l)));
     // 🧍 Self-order kiosk: only offered to food businesses (restaurant / canteen, fast food, coffee shop, milk tea, bakery, food stall)
     const kioskBox = h("div", { class: "grid", id: "kioskSet", style: "gap:6px" });
-    const drawKiosk = () => { const food = /^(food|coffee)/.test(biz); kioskBox.hidden = !food; if (!food) return kioskBox.replaceChildren();
+    const drawKiosk = () => { if (/^svc/.test(biz)) { kioskBox.hidden = false; return kioskBox.replaceChildren(h("button", { class: "btn", id: "incentSetBtn", onclick: () => incentDialog() }, L("💈 Setting ng insentibo ng staff", "💈 Staff incentive settings"))); }
+      const food = /^(food|coffee)/.test(biz); kioskBox.hidden = !food; if (!food) return kioskBox.replaceChildren();
       kioskBox.replaceChildren(h("label", { class: "small", style: "display:flex;gap:8px;align-items:center;font-weight:600" }, h("input", { type: "checkbox", id: "kioskChk", checked: kioskOn, onchange: (e) => { kioskOn = e.target.checked; } }),
         L("🧍 Self-order kiosk: mga customer ang mag-o-order sa tablet", "🧍 Self-order kiosk: customers order on a tablet")),
         h("div", { class: "muted small", text: L("Ilagay ang tablet sa counter at buksan ang POS → 🧍 Kiosk. Pipili ang customer ng Dine-in o Takeout at ng pagkain, at kukuha ng order number (hal. K12). Magbabayad sila sa counter: lalabas ang order sa POS, at pagkabayad, pupunta sa kusina. Walang pangalan o bayad na kinukuha ang kiosk.",
@@ -4871,28 +4879,48 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       ["Pancit (1 order)", "Noodles", 50, 20], ["Lugaw", "Soup", 35, 12], ["Fish Balls (10 pcs)", "Street food", 20, 8], ["Kwek-kwek (5 pcs)", "Street food", 25, 10],
       ["Barbecue Stick", "Street food", 25, 12], ["Extra Rice", "Sides", 15, 6], ["Iced Tea", "Drinks", 25, 7], ["Soft Drink", "Drinks", 35, 18]],
   };
-  const menuKit = (biz) => SAMPLE_MENU[{ coffee: "coffee", "food-tab": "canteen", "food-drinks": "drinks", "food-bakery": "bakery", "food-stall": "stall" }[biz] || "burger"];
+  // barber shop and salon services (owner, 2026-12-15): no stock count, with staff incentives
+  SAMPLE_MENU.barber = [["Haircut (regular)", "Haircut", 100, 10], ["Haircut + shampoo", "Haircut", 150, 18], ["Kids haircut", "Haircut", 80, 8], ["Fade / undercut", "Haircut", 150, 10],
+    ["Beard trim", "Beard & shave", 60, 6], ["Hot towel shave", "Beard & shave", 100, 15], ["Hair color", "Color & treatment", 350, 120], ["Hair & scalp treatment", "Color & treatment", 250, 70],
+    ["Head & shoulder massage (15 min)", "Add-ons", 100, 5], ["Hair wash & style", "Add-ons", 80, 10]];
+  SAMPLE_MENU.salon = [["Women's haircut", "Hair", 200, 15], ["Blow-dry & style", "Hair", 150, 10], ["Hair color", "Color", 800, 250], ["Highlights", "Color", 1200, 380],
+    ["Rebond", "Treatment", 1500, 450], ["Keratin treatment", "Treatment", 1800, 600], ["Hair spa", "Treatment", 400, 90], ["Manicure", "Nails", 120, 20], ["Pedicure", "Nails", 150, 25],
+    ["Foot spa", "Nails", 250, 50], ["Eyebrow threading", "Face", 100, 5], ["Event makeup", "Face", 800, 150]];
+  const menuKit = (biz) => SAMPLE_MENU[{ "svc-barber": "barber", "svc-salon": "salon" }[biz]] || SAMPLE_MENU[{ coffee: "coffee", "food-tab": "canteen", "food-drinks": "drinks", "food-bakery": "bakery", "food-stall": "stall" }[biz] || "burger"];
   // 🍽️ Food menu for any branch: pick a ready menu of real dishes (made to order, with food pictures); edit prices or delete what you don't sell
   const MENU_KITS = [["canteen", "food-tab", "🍽️", () => L("Kainan / canteen (lutong-bahay)", "Filipino restaurant / canteen")], ["burger", "food-pay", "🍔", () => L("Burger / fast food", "Burger / fast food")],
-    ["coffee", "coffee", "☕", () => "Coffee shop"], ["drinks", "food-drinks", "🧋", () => L("Milk tea / juice bar", "Milk tea / juice bar")], ["bakery", "food-bakery", "🥐", () => L("Bakery", "Bakery")], ["stall", "food-stall", "🍢", () => L("Food stall / karinderya", "Food stall / eatery")]];
-  function menuKitDialog() {
+    ["coffee", "coffee", "☕", () => "Coffee shop"], ["drinks", "food-drinks", "🧋", () => L("Milk tea / juice bar", "Milk tea / juice bar")], ["bakery", "food-bakery", "🥐", () => L("Bakery", "Bakery")], ["stall", "food-stall", "🍢", () => L("Food stall / karinderya", "Food stall / eatery")],
+    ["barber", "svc-barber", "💈", () => "Barber shop"], ["salon", "svc-salon", "💇", () => L("Salon / parlor", "Salon")]];
+  function menuKitDialog(force) {
     const isFood = storeCfg().food;
-    openDialog(L("🍽️ Magdagdag ng menu", "🍽️ Add a food menu"), h("div", { class: "grid", id: "menuKits" },
+    // the main store is a sari-sari store (owner, 2026-12-15: "there are no dine in in sari sari store"): the menu goes to a branch
+    if (!S.branch && !isFood && !force) return openDialog(L("🍽️ Saan ilalagay ang menu?", "🍽️ Which branch gets the food menu?"), h("div", { class: "grid", id: "menuWhere" },
+      h("p", { class: "muted small", style: "margin:0", text: L(`Sari-sari store ang ${branchName("")}, kaya walang Dine-in dito. Piliin ang branch na kainan:`, `${branchName("")} is a sari-sari store, so it has no Dine-in. Pick the branch that sells food:`) }),
+      ...S.branches.map((b) => h("button", { class: "btn big", "data-to": b.id, onclick: () => { dlg.close(); switchBranch(b.id, false, "products"); setTimeout(() => { if (S.branch === b.id) menuKitDialog(); }, 900); } }, "🏬 " + b.name)),
+      h("button", { class: "btn", onclick: () => { dlg.close(); go("home", "branches"); } }, "+ " + L("Bagong branch para sa pagkain", "New branch for the food"))));
+    openDialog(L("🍽️ Magdagdag ng handang menu", "🍽️ Add a ready menu"), h("div", { class: "grid", id: "menuKits" },
       h("p", { class: "muted small", style: "margin:0", text: L(`Para sa ${branchName(S.branch)}. Luto kapag may order (walang stock count). Puwedeng palitan ang presyo o burahin ang hindi tinda.`, `For ${branchName(S.branch)}. Made to order (no stock count). Change any price or delete what you don't sell.`) }),
       ...MENU_KITS.map(([key, biz, emo, name]) => h("button", { class: "btn big", "data-kit": key, style: "justify-content:flex-start;text-align:left", onclick: async (e) => {
+        // don't mix products (owner, 2026-12-15): a branch that already sells other things gets a new branch for this menu instead
+        const kind = S.store.bizType || "retail", mine = S.products.filter((p) => !p.archived);
+        if (mine.length && kind !== biz) { dlg.close(); return openDialog(L("Huwag paghaluin ang paninda", "Keep products apart"), h("div", { class: "grid", id: "noMix" },
+          h("p", { style: "margin:0", text: L(`May ${mine.length} paninda na ang ${branchName(S.branch)}. Para hindi maghalo, gawin ang ${name()} bilang sariling branch.`, `${branchName(S.branch)} already has ${mine.length} products. So they don't mix, make the ${name()} its own branch.`) }),
+          h("button", { class: "btn primary big", onclick: () => { dlg.close(); go("home", "branches"); setTimeout(() => branchForm(biz), 400); } }, L(`+ Bagong branch: ${name()}`, `+ New branch: ${name()}`)))); }
         e.currentTarget.disabled = true; const have = new Set(S.products.filter((p) => !p.archived).map((p) => p.name.toLowerCase())), now = new Date().toISOString(); let n = 0;
-        for (const [nm, cat, pr, co] of SAMPLE_MENU[key]) { if (have.has(nm.toLowerCase())) continue; await write("products/m" + uid().replace(/-/g, "").slice(0, 10), { name: nm, category: cat, price: pr * 100, cost: co * 100, unit: "pc", reorder: 0, barcodes: [], menu: true, archived: false, createdAt: now, sample: true }); n++; }
-        if (!isFood) await write("store/profile", { ...S.store, bizType: biz, updatedAt: now }); // the branch becomes a food business (its own look, Dine-in/Takeout, kitchen)
+        for (const [nm, cat, pr, co] of SAMPLE_MENU[key]) { if (have.has(nm.toLowerCase())) continue; await write("products/m" + uid().replace(/-/g, "").slice(0, 10), { name: nm, category: cat, price: pr * 100, cost: co * 100, unit: "pc", reorder: 0, barcodes: [], menu: true, ...(/^svc/.test(biz) ? { svc: true, unit: "service" } : {}), archived: false, createdAt: now, sample: true }); n++; }
+        if (!isFood && S.branch) { await write("store/profile", { ...S.store, bizType: biz, bizFrom: S.store.bizType || "retail", ...(/^svc/.test(biz) && !S.store.incent ? { incent: { on: true, pct: biz === "svc-salon" ? 15 : 20, staff: {} } } : {}), updatedAt: now }); try { if (S.branches.some((x) => x.id === S.branch)) await saveBranchDoc({ list: S.branches.map((x) => x.id === S.branch ? { ...x, biz } : x) }); } catch {} } // the branch becomes a food business (its own look, Dine-in/Takeout, kitchen)
         dlg.close(); toast(L(`${n} pagkain ang naidagdag sa ${branchName(S.branch)}`, `${n} dishes added to ${branchName(S.branch)}`)); go("products"); } },
         h("span", { style: "font-size:1.6em", text: emo }), " " + name() + ` (${SAMPLE_MENU[key].length})`))));
   }
-  function branchForm() {
+  const BR_BIZ = { retail: "🏪 Sari-sari", grocery: "🛒 Grocery", "food-pay": "🍔 Fast food", "food-tab": "🍽️ Canteen", coffee: "☕ Coffee shop", "food-drinks": "🧋 Milk tea", "food-bakery": "🥐 Bakery", "food-stall": "🍢 Food stall", "svc-barber": "💈 Barber shop", "svc-salon": "💇 Salon", service: "🧰 Service" };
+  function branchForm(preBiz) {
     const pinIn = (id) => h("input", { type: "password", inputmode: "numeric", maxlength: 6, autocomplete: "new-password", class: "pinin", id });
     const name = h("input", { type: "text", id: "brName", maxlength: 60, placeholder: L("hal. Aling Nena — Brgy. San Roque", "e.g. Aling Nena — Brgy. San Roque") }), addr = h("input", { type: "text", id: "brAddr", maxlength: 120 });
-    const bizSel = h("select", { id: "brBiz", onchange: () => { menuRow.hidden = !/^(food|coffee)/.test(bizSel.value); } },
+    const bizSel = h("select", { id: "brBiz", onchange: () => { menuRow.hidden = !/^(food|coffee|svc)/.test(bizSel.value); } },
       [["", L("Kapareho ng pangunahing tindahan", "Same as the main store")], ["retail", L("🏪 Tingi / sari-sari", "🏪 Retail / sari-sari")], ["grocery", "🛒 Grocery / mini-mart"],
-        ["food-pay", L("🍔 Burger / fast food (bayad agad)", "🍔 Burger / fast food (pay as you order)")], ["food-tab", L("🍽️ Kainan (open bill)", "🍽️ Restaurant / canteen (open bill)")], ["coffee", "☕ Coffee shop"], ["food-drinks", L("🧋 Milk tea / juice bar", "🧋 Milk tea / juice bar")], ["food-bakery", L("🥐 Bakery / pastry shop", "🥐 Bakery / pastry shop")], ["food-stall", L("🍢 Food stall / karinderya", "🍢 Food stall / eatery")]].map(([k, l]) => h("option", { value: k, text: l })));
-    const menuChk = h("input", { type: "checkbox", id: "brMenu", checked: true }), menuRow = h("label", { class: "small", hidden: true, style: "display:flex;gap:8px;align-items:center" }, menuChk,
+        ["food-pay", L("🍔 Burger / fast food (bayad agad)", "🍔 Burger / fast food (pay as you order)")], ["food-tab", L("🍽️ Kainan (open bill)", "🍽️ Restaurant / canteen (open bill)")], ["coffee", "☕ Coffee shop"], ["food-drinks", L("🧋 Milk tea / juice bar", "🧋 Milk tea / juice bar")], ["food-bakery", L("🥐 Bakery / pastry shop", "🥐 Bakery / pastry shop")], ["food-stall", L("🍢 Food stall / karinderya", "🍢 Food stall / eatery")], ["svc-barber", L("💈 Barber shop", "💈 Barber shop")], ["svc-salon", L("💇 Salon / parlor", "💇 Salon")]].map(([k, l]) => h("option", { value: k, text: l })));
+    if (typeof preBiz === "string") { bizSel.value = preBiz; name.value = { retail: L("Bagong sari-sari store", "New sari-sari store"), coffee: "Coffee shop", "food-pay": L("Burger, fries at drinks", "Burger, fries & drinks"), "svc-barber": "Barber shop", "svc-salon": "Salon" }[preBiz] || ""; }
+    const menuChk = h("input", { type: "checkbox", id: "brMenu", checked: true }), menuRow = h("label", { class: "small", hidden: !/^(food|coffee|svc)/.test(typeof preBiz === "string" ? preBiz : ""), style: "display:flex;gap:8px;align-items:center" }, menuChk,
       L("Simulan sa sample na menu (puwedeng palitan o burahin)", "Start with a sample menu (edit or delete any item)"));
     const bp = pinIn("brPin"), bp2 = pinIn("brPin2"), needOwner = !lockOf("owner"), op = pinIn("brOwnerPin"), op2 = pinIn("brOwnerPin2");
     const fp = h("input", { type: "checkbox", id: "brFinger" }), fpRow = h("label", { class: "small", hidden: true, style: "display:flex;gap:8px;align-items:center" }, fp, L("Gamitin din ang fingerprint / mukha ng phone na ito para sa branch na ito", "Also unlock this branch with this phone's fingerprint / face"));
@@ -4908,10 +4936,11 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       btn.disabled = true; const id = "b" + uid().replace(/-/g, "").slice(0, 8), now = new Date().toISOString();
       try {
         if (needOwner) { await setLock("owner", await makeLock(op.value)); markUnlocked("owner"); }
-        await saveBranchDoc({ list: [...(S.branches || []), { id, name: name.value.trim(), address: addr.value.trim() || null, createdAt: now, lock: await makeLock(bp.value) }] });
+        await saveBranchDoc({ list: [...(S.branches || []), { id, name: name.value.trim(), address: addr.value.trim() || null, biz: bizSel.value || S.store.bizType || "retail", createdAt: now, lock: await makeLock(bp.value) }] });
         await storeDb("branches").doc(S.rootBase + `branches/${id}/store/profile`).set({ name: name.value.trim(), address: addr.value.trim() || null, bizType: bizSel.value || S.store.bizType || "retail", vatReg: !!S.store.vatReg, createdAt: now, branchOf: S.me || null });
-        const kit = !menuRow.hidden && menuChk.checked ? menuKit(bizSel.value) : null;
-        if (kit) for (const [n, cat, pr, co] of kit) await storeDb("products").doc(S.rootBase + `branches/${id}/products/m` + uid().replace(/-/g, "").slice(0, 10)).set({ name: n, category: cat, price: pr * 100, cost: co * 100, unit: "pc", reorder: 0, barcodes: [], menu: true, archived: false, createdAt: now, sample: true });
+        const kit = !menuRow.hidden && menuChk.checked ? menuKit(bizSel.value) : null, isSvc = /^svc/.test(bizSel.value);
+        if (isSvc) await storeDb("branches").doc(S.rootBase + `branches/${id}/store/profile`).set({ name: name.value.trim(), address: addr.value.trim() || null, bizType: bizSel.value, vatReg: !!S.store.vatReg, createdAt: now, branchOf: S.me || null, incent: { on: true, pct: bizSel.value === "svc-salon" ? 15 : 20, staff: {} } });
+        if (kit) for (const [n, cat, pr, co] of kit) await storeDb("products").doc(S.rootBase + `branches/${id}/products/m` + uid().replace(/-/g, "").slice(0, 10)).set({ name: n, category: cat, price: pr * 100, cost: co * 100, unit: isSvc ? "service" : "pc", reorder: 0, barcodes: [], menu: true, ...(isSvc ? { svc: true } : {}), archived: false, createdAt: now, sample: true });
         dlg.close(); toast(L("Nagawa ang branch account — may sariling PIN", "Branch account created — locked with its own PIN") + (kit ? L(` · ${kit.length} sa menu`, ` · ${kit.length} menu items`) : ""));
         if (wantFinger) { try { await bioRegister(id); toast(L("Naka-on ang fingerprint para sa branch na ito", "Fingerprint is on for this branch")); } catch (e) { toast(bioErr(e) + " " + L("Maaaring i-on mamaya sa Seguridad.", "You can turn it on later in Security.")); } }
         render();
@@ -4937,7 +4966,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         h("p", { style: "margin:0", text: L("Owner PIN ang kailangan para makita ang lahat ng branch.", "The owner PIN is needed to see all branches.") }),
         h("button", { class: "btn primary big", onclick: () => askUnlock(["owner"], L("Owner PIN", "Owner PIN"), () => render()) }, L("Ilagay ang owner PIN", "Enter owner PIN")),
         h("button", { class: "btn", onclick: () => forgotPin() }, L("Nakalimutan ang PIN?", "Forgot PIN?"))));
-    const rows = [{ id: "", name: branchName("") }, ...S.branches.map((x) => ({ id: x.id, name: x.name, address: x.address }))].map((r) => ({ ...r, s: S.branchSum?.[r.id || "main"] || null }));
+    const rows = [{ id: "", name: branchName("") }, ...S.branches.map((x) => ({ id: x.id, name: x.name, address: x.address, biz: x.biz }))].map((r) => ({ ...r, s: S.branchSum?.[r.id || "main"] || null }));
     const tot = (k) => rows.reduce((a, r) => a + (r.s?.[k] || 0), 0);
     return h("div", { class: "view" },
       h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: L("Mga branch", "Branches"), style: "margin-top:8px" })), h("button", { class: "btn primary", onclick: branchForm }, L("+ Branch", "+ Branch"))),
@@ -4946,17 +4975,23 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         h("div", { class: "card kpi" }, h("div", { class: "label", text: L("7 araw · lahat", "7 days · all") }), h("div", { class: "value num", text: peso(tot("d7")) })),
         h("div", { class: "card kpi" }, h("div", { class: "label", text: L("30 araw · lahat", "30 days · all") }), h("div", { class: "value num", text: peso(tot("d30")) })),
         h("div", { class: "card kpi" }, h("div", { class: "label", text: L("Credit · lahat", "Credit · all") }), h("div", { class: "value num", text: peso(tot("utang")) }))),
+      h("div", { class: "pills", id: "brQuick", style: "gap:8px;flex-wrap:wrap;margin-bottom:10px" },
+        h("button", { class: "btn", "data-new": "retail", onclick: () => branchForm("retail") }, L("+ 🏪 Bagong sari-sari (zero stock)", "+ 🏪 New sari-sari store (zero stock)")),
+        h("button", { class: "btn", "data-new": "coffee", onclick: () => branchForm("coffee") }, L("+ ☕ Coffee shop na branch", "+ ☕ Coffee shop branch")),
+        h("button", { class: "btn", "data-new": "food-pay", onclick: () => branchForm("food-pay") }, L("+ 🍔 Burger, fries at drinks", "+ 🍔 Burger, fries & drinks branch")),
+        h("button", { class: "btn", "data-new": "svc-barber", onclick: () => branchForm("svc-barber") }, L("+ 💈 Barber shop na branch", "+ 💈 Barber shop branch")),
+        h("button", { class: "btn", "data-new": "svc-salon", onclick: () => branchForm("svc-salon") }, L("+ 💇 Salon na branch", "+ 💇 Salon branch"))),
       h("div", { class: "card" }, h("div", { class: "table-wrap" }, h("table", {},
-        h("thead", {}, h("tr", {}, [L("Branch", "Branch"), L("Ngayon", "Today"), L("7 araw", "7 days"), L("30 araw", "30 days"), L("Paubos", "Low stock"), L("Huling galaw", "Last active"), ""].map((t, i) => h("th", { class: i && i < 5 ? "r" : null, text: t })))),
-        h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, h("div", { style: "font-weight:600", text: r.name }), r.address ? h("div", { class: "muted small", text: r.address }) : null, (S.branch || "") === r.id ? h("span", { class: "chip ok", text: L("bukas ngayon", "open now") }) : null,
-            h("div", { class: "small", style: "margin-top:4px", "data-lock": r.id || "main" }, lockOf(lockKey(r.id)) ? h("span", { class: "chip ok", text: "🔒 PIN" + (bioId(lockKey(r.id)) ? " · 👆" : "") }) : h("span", { class: "chip low", text: L("⚠ Walang PIN", "⚠ No PIN") }))),
-          h("td", { class: "r num", text: r.s ? peso(r.s.today) : "—" }), h("td", { class: "r num", text: r.s ? peso(r.s.d7) : "—" }), h("td", { class: "r num", text: r.s ? peso(r.s.d30) : "—" }), h("td", { class: "r num", text: r.s ? String(r.s.lowStock || 0) : "—" }),
-          h("td", { class: "small", text: r.s?.lastActiveAt ? relTime(r.s.lastActiveAt) : L("buksan para ma-update", "open to update") }),
-          h("td", {}, h("div", { class: "pills", style: "flex-wrap:nowrap" }, (S.branch || "") === r.id ? null : h("button", { class: "btn sm", onclick: () => switchBranch(r.id) }, (lockOf(lockKey(r.id)) ? "🔒 " : "") + L("Lumipat", "Switch")),
+        h("thead", {}, h("tr", {}, [L("Branch", "Branch"), L("Ngayon", "Today"), L("7 araw", "7 days"), L("30 araw", "30 days"), L("Paubos", "Low stock"), L("Huling galaw", "Last active")].map((t, i) => h("th", { class: i && i < 5 ? "r" : null, text: t })))),
+        h("tbody", {}, rows.map((r) => h("tr", {}, h("td", { style: "min-width:min(230px,62vw)" }, h("div", { style: "font-weight:600", text: r.name }), r.address ? h("div", { class: "muted small", text: r.address }) : null, (S.branch || "") === r.id ? h("span", { class: "chip ok", text: L("bukas ngayon", "open now") }) : null,
+            h("div", { class: "small", style: "margin-top:4px", "data-lock": r.id || "main" }, lockOf(lockKey(r.id)) ? h("span", { class: "chip ok", text: "🔒 PIN" + (bioId(lockKey(r.id)) ? " · 👆" : "") }) : h("span", { class: "chip low", text: L("⚠ Walang PIN", "⚠ No PIN") }), r.id && r.biz ? h("span", { class: "chip", "data-brbiz": r.id, style: "margin-left:4px", text: BR_BIZ[r.biz] || r.biz }) : null),
+            h("div", { class: "pills", style: "flex-wrap:wrap;margin-top:6px;gap:6px" }, (S.branch || "") === r.id ? null : h("button", { class: "btn sm", onclick: () => switchBranch(r.id) }, (lockOf(lockKey(r.id)) ? "🔒 " : "") + L("Lumipat", "Switch")),
             h("button", { class: "btn sm", "data-products": r.id || "main", onclick: () => ((S.branch || "") === r.id ? go("products") : switchBranch(r.id, false, "products")) }, L("Paninda", "Products")),
-            h("button", { class: "btn sm", "data-menu": r.id || "main", onclick: () => { if ((S.branch || "") === r.id) return menuKitDialog(); switchBranch(r.id, false, "products"); setTimeout(() => { if ((S.branch || "") === r.id) menuKitDialog(); }, 900); } }, L("🍽️ Menu", "🍽️ Food menu")),
-            h("button", { class: "btn sm", "aria-label": L(`PIN ng ${r.name}`, `PIN for ${r.name}`), disabled: lockOf("owner") ? null : true, title: lockOf("owner") ? null : L("Mag-set muna ng owner PIN", "Set the owner PIN first"), onclick: () => pinForm(lockKey(r.id), r.name) }, lockOf(lockKey(r.id)) ? L("Palitan ang PIN", "Change PIN") : L("Lagyan ng PIN", "Add PIN"))))))),
-        h("tfoot", {}, h("tr", {}, h("td", { text: L("Kabuuan", "Total") }), h("td", { class: "r num", text: peso(tot("today")) }), h("td", { class: "r num", text: peso(tot("d7")) }), h("td", { class: "r num", text: peso(tot("d30")) }), h("td", { class: "r num", text: String(tot("lowStock")) }), h("td", {}), h("td", {})))))),
+            !r.id && !storeCfg().food ? null : h("button", { class: "btn sm", "data-menu": r.id || "main", onclick: () => { if ((S.branch || "") === r.id) return menuKitDialog(); switchBranch(r.id, false, "products"); setTimeout(() => { if ((S.branch || "") === r.id) menuKitDialog(); }, 900); } }, L("🍽️ Menu", "🍽️ Food menu")),
+            h("button", { class: "btn sm", "aria-label": L(`PIN ng ${r.name}`, `PIN for ${r.name}`), disabled: lockOf("owner") ? null : true, title: lockOf("owner") ? null : L("Mag-set muna ng owner PIN", "Set the owner PIN first"), onclick: () => pinForm(lockKey(r.id), r.name) }, lockOf(lockKey(r.id)) ? L("Palitan ang PIN", "Change PIN") : L("Lagyan ng PIN", "Add PIN")))),
+          h("td", { class: "r num", text: r.s ? peso(r.s.today) : "—" }), h("td", { class: "r num", text: r.s ? peso(r.s.d7) : "—" }), h("td", { class: "r num", text: r.s ? peso(r.s.d30) : "—" }), h("td", { class: "r num", text: r.s ? String(r.s.lowStock || 0) : "—" }),
+          h("td", { class: "small", text: r.s?.lastActiveAt ? relTime(r.s.lastActiveAt) : L("buksan para ma-update", "open to update") })))),
+        h("tfoot", {}, h("tr", {}, h("td", { text: L("Kabuuan", "Total") }), h("td", { class: "r num", text: peso(tot("today")) }), h("td", { class: "r num", text: peso(tot("d7")) }), h("td", { class: "r num", text: peso(tot("d30")) }), h("td", { class: "r num", text: String(tot("lowStock")) }), h("td", {})))))),
       h("p", { class: "muted small", text: L("Naa-update ang bilang ng isang branch tuwing bubuksan ito sa app.", "A branch's figures update whenever that branch is open in the app.") }),
       S.branches.length && !lockOf("owner") ? h("div", { class: "banner", id: "brNoOwner", style: "border-color:var(--bad)" }, L("⚠ Walang owner PIN: kahit sino sa phone na ito ay makakakita ng lahat ng branch. Mag-set ng owner PIN sa ibaba.", "⚠ No owner PIN: anyone on this phone can see every branch. Set the owner PIN below.")) : null,
       securityCard());
@@ -5630,7 +5665,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   function storeCfg() {
     const st = S.store || {}, biz = st.bizType || "retail";
     const bn = Array.isArray(st.bnCats) ? new Set(st.bnCats) : null, med = Array.isArray(st.medCats) ? new Set(st.medCats) : null;
-    return { biz, food: biz.startsWith("food") || biz === "coffee", tabs: biz === "food-tab", kiosk: (biz.startsWith("food") || biz === "coffee") && !!st.kiosk,
+    const svc = biz === "service" || biz.startsWith("svc-");
+    return { biz: biz.startsWith("svc-") ? "service" : biz, kind: biz, svc, incent: svc && st.incent?.on ? st.incent : null, food: biz.startsWith("food") || biz === "coffee", tabs: biz === "food-tab", kiosk: (biz.startsWith("food") || biz === "coffee") && !!st.kiosk,
       callOut: (biz.startsWith("food") || biz === "coffee") && st.callOut !== false, callBy: st.callBy === "name" ? "name" : "number", vatReg: !!st.vatReg, lvm: !NO_LVM.has(biz),
       isMed: (p) => (med ? med.has(p.category || "Other") : MED_RE.test(p.category || "")), isBN: (p) => (bn ? bn.has(p.category || "Other") : BN_RE.test(p.category || "")) };
   }
@@ -5797,6 +5833,23 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   // swipe the dock down to hide search and buttons, up to bring them back
   const dockTouch = (e) => { const t = e.changedTouches?.[0]; if (!t) return; if (e.type === "touchstart") { dockY = t.clientY; return; }
     if (e.target.closest?.("input")) return; const dy = t.clientY - dockY; if (dy > 40 && !dockMin) setDockMin(true); else if (dy < -40 && dockMin) setDockMin(false); };
+  // the main sari-sari store that got the restaurant look from a food menu (before 2026-12-15): one tap puts it back
+  function foodFixBanner() {
+    if (S.branch || !storeCfg().food) return null; const live = S.products.filter((p) => !p.archived), dishes = live.filter((p) => p.menu && p.sample), goods = live.filter((p) => !p.menu);
+    if (S.store.bizBy === "owner" || !(S.store.bizFrom || (goods.length > dishes.length && dishes.length))) return null;
+    const back = S.store.bizFrom && !/^(food|coffee)/.test(S.store.bizFrom) ? S.store.bizFrom : "retail";
+    // clearly a sari-sari store (many shop goods, few dishes): put it back by itself, once, and say so (owner: "no dine in")
+    if (S.store.bizBy !== "owner" && (S.store.bizFrom || (dishes.length && goods.length >= 10 && goods.length > dishes.length * 2))) { let done = false; try { done = localStorage.getItem("kw-foodfix-auto") === "1"; } catch { /* fine */ }
+      if (!done) { try { localStorage.setItem("kw-foodfix-auto", "1"); } catch { /* fine */ } setTimeout(() => document.getElementById("foodFixBtn")?.click(), 300); } }
+    return h("div", { class: "banner", id: "foodFix", style: "border-color:var(--warn)" },
+      h("div", { text: L(`Mukhang sari-sari store ang ${branchName("")}, pero naka-kainan na itsura (Dine-in, Takeout). Walang Dine-in sa sari-sari store.`, `${branchName("")} looks like a sari-sari store but has the restaurant look (Dine-in, Takeout). A sari-sari store has no Dine-in.`) }),
+      h("div", { class: "pills", style: "margin-top:6px" },
+        h("button", { class: "btn sm primary", id: "foodFixBtn", onclick: async (e) => { e.currentTarget.disabled = true; const now = new Date().toISOString();
+          const st = { ...S.store, bizType: back, kiosk: false, updatedAt: now }; delete st.bizFrom; await write("store/profile", st);
+          for (const d of dishes) { const { id: _i, ...rest } = d; await write("products/" + d.id, { ...rest, archived: true, updatedAt: now }); }
+          toast(L(`Balik sa sari-sari ang itsura${dishes.length ? `; tinanggal ang ${dishes.length} sample na pagkain` : ""}. Ilagay ang menu sa branch: Branch → 🍽️ Food menu.`, `Back to the sari-sari look${dishes.length ? `; ${dishes.length} sample dishes taken off` : ""}. Put the menu in a branch: Branch → 🍽️ Food menu.`)); render(); } },
+          "🏪 " + L("Ibalik sa sari-sari", "Back to sari-sari") + (dishes.length ? L(` (alisin ang ${dishes.length} pagkain)`, ` (take off ${dishes.length} dishes)`) : ""))));
+  }
   // food stores: every order is Dine-in or Takeout (kept on the sale, shown on the order slip)
   const orderTypeSeg = () => h("div", { class: "seg ordertype", role: "radiogroup", "aria-label": L("Uri ng order", "Order type") },
     [["dine", L("🍽️ Dine-in", "🍽️ Dine-in")], ["take", L("🛍️ Takeout", "🛍️ Takeout")]].map(([k, l]) => h("button", { role: "radio", "aria-checked": String((cart.orderType || "dine") === k), onclick: () => { cart.orderType = k; render(); } }, l)));
@@ -5823,6 +5876,17 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       if (status === "ready") sayOrder(o); }
     catch { toast(L("Hindi na-save — subukan ulit", "Not saved — try again")); }
   }
+  // the Kitchen screen fills the whole screen (owner, 2026-12-15): no top bar, no bottom menu; the phone's or tablet's own Back button
+  // (or Esc / "⤡ Menu") brings them back. On by default; kw-kitfull remembers the choice.
+  let kitFull = (() => { try { return localStorage.getItem("kw-kitfull") !== "0"; } catch { return true; } })(), kitPushed = false;
+  const setKitFull = (v) => { kitFull = !!v; try { localStorage.setItem("kw-kitfull", kitFull ? "1" : "0"); } catch { /* fine */ }
+    if (kitFull) { try { document.documentElement.requestFullscreen?.({ navigationUI: "hide" })?.catch?.(() => {}); } catch { /* not offered */ } }
+    else if (document.fullscreenElement) { try { document.exitFullscreen(); } catch { /* fine */ } } render(); };
+  // an extra history step while full screen, so Back leaves full screen instead of leaving the Kitchen
+  function kitBack(on) { if (on && !kitPushed) { kitPushed = true; try { history.pushState({ kitfull: 1 }, "", location.href); } catch { kitPushed = false; } } if (!on) kitPushed = false; }
+  addEventListener("popstate", () => { if (kitPushed && view === "home" && sub === "kitchen") { kitPushed = false; kitFull = false; try { localStorage.setItem("kw-kitfull", "0"); } catch { /* fine */ } if (document.fullscreenElement) { try { document.exitFullscreen(); } catch { /* fine */ } } render(); } });
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && kitFull && view === "home" && sub === "kitchen") { kitFull = false; try { localStorage.setItem("kw-kitfull", "0"); } catch { /* fine */ } render(); } });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && kitFull && view === "home" && sub === "kitchen" && !dlg.open) setKitFull(false); });
   function viewKitchen() {
     watchKitchen();
     const mins = (o) => Math.max(0, Math.round((Date.now() - Date.parse(o.at)) / 60000));
@@ -5837,10 +5901,11 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           : h("div", { class: "grid", style: "gap:6px" }, storeCfg().callOut ? h("button", { class: "btn kcall", onclick: () => sayOrder(o) }, L("🔊 Tawagin ulit", "🔊 Call again")) : null,
             h("button", { class: "btn big", onclick: () => kitchenStep(o, "served") }, L("🙌 Naibigay na", "🙌 Served / picked up"))));
     const col = (st, title) => { const list = S.kitchen.filter((o) => o.status === st); return h("section", { class: "kcol" }, h("h2", { text: `${title} (${list.length})` }), list.length ? list.map(card) : h("div", { class: "empty small", text: L("Wala pa", "None") })); };
-    return h("div", { class: "view kitchen" },
+    return h("div", { class: "view kitchen" + (kitFull ? " kfull" : "") },
+      kitFull ? h("button", { class: "posfull-exit", id: "kitExit", "aria-label": L("Ipakita ang menu", "Show the menu"), onclick: () => setKitFull(false) }, "⤡ " + L("Menu", "Menu")) : null,
       h("div", { class: "head" }, h("div", {}, h("h1", { text: L("👨‍🍳 Kusina", "👨‍🍳 Kitchen") }),
         h("div", { class: "muted small", text: L("Buksan ito sa ibang phone, tablet o computer na naka-sign in sa parehong tindahan. Lalabas dito ang bawat order mula sa POS.", "Open this on another phone, tablet or computer signed in to the same store. Every order from the POS shows up here.") })),
-        h("button", { class: "btn sm", onclick: () => go("sell") }, "‹ POS")),
+        h("div", { class: "pills" }, kitFull ? null : h("button", { class: "btn sm", id: "kitFullBtn", onclick: () => setKitFull(true) }, "⛶ " + L("Buong screen", "Full screen")), h("button", { class: "btn sm", onclick: () => go("sell") }, "‹ POS"))),
       S.db ? null : h("div", { class: "note err", text: L("Mag-sign in para gumana ang kusina sa ibang device.", "Sign in so the kitchen works across devices.") }),
       h("div", { class: "kboard" }, col("new", L("🆕 Bago", "🆕 New")), col("preparing", L("🔥 Niluluto", "🔥 Preparing")), col("ready", L("🔔 Handa na", "🔔 Ready"))));
   }
@@ -5854,7 +5919,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const hv = helperVoice(), want = lang === "id" ? "id" : lang === "en" ? "en" : "tl", lg = hv ? (voiceLgOf(hv) || "en") : want !== "en" && !hasNativeVoice(want) ? "en" : want;
     const t = withLang(lg, () => L3(`Order ${no}${nm ? ", para kay " + nm : ""}. ${items}. Handa na po!`, `Order ${no}${nm ? " for " + nm : ""}. ${items}. Ready for pick-up!`, `Pesanan ${no}${nm ? " atas nama " + nm : ""}. ${items}. Sudah siap!`));
     if (!quiet) { try { chime(); } catch { /* no sound */ }
-      if (!NO_VOICE()) setTimeout(() => { try { const sy = speechSynthesis, u = new SpeechSynthesisUtterance(t), re = lg === "tl" ? /^(fil|tl)/i : lg === "id" ? /^id/i : /^en/i;
+      if (!NO_VOICE()) setTimeout(() => { if (realTry(t, lg)) return; /* the realistic voice when it's ready */ try { const sy = speechSynthesis, u = new SpeechSynthesisUtterance(t), re = lg === "tl" ? /^(fil|tl)/i : lg === "id" ? /^id/i : /^en/i;
         const v = hv || (sy.getVoices() || []).find((x) => re.test(x.lang)); /* the helper's one voice */ if (v) { try { u.voice = v; } catch { /* not a real voice object */ } } u.lang = v?.lang || (lg === "tl" ? "fil-PH" : lg === "id" ? "id-ID" : "en-US"); u.rate = 0.95; sy.speak(u); } catch { /* no voice here */ } }, 500); }
     return t;
   }
@@ -6032,6 +6097,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       if (cart.tabId) box.append(h("div", { class: "note", style: "display:flex;justify-content:space-between;gap:8px;align-items:center;background:var(--accent-soft);color:var(--fg)" }, h("b", { text: "🧾 " + cart.tabLabel }),
         h("button", { class: "btn sm", onclick: () => { Object.assign(cart, { lines: [], tabId: "", tabLabel: "", disc: { type: "none" } }); render(); } }, L("Isara muna (naka-save)", "Put away (saved)"))));
       if (storeCfg().food) box.append(orderTypeSeg());
+      if (storeCfg().svc && activeStaff().length) box.append(h("label", { class: "f small" }, L("💈 Sino ang gumawa?", "💈 Who did it?"),
+        h("select", { id: "posWorker", onchange: (e) => { cart.workerId = e.target.value; } }, h("option", { value: "", text: L("— piliin —", "— choose —") }),
+          ...activeStaff().map((x) => h("option", { value: x.id, selected: cart.workerId === x.id, text: x.name })))));
       if (storeCfg().callOut && storeCfg().callBy === "name") box.append(h("label", { class: "f small" }, L("🙋 Pangalan para tawagin (opsyonal)", "🙋 First name to call (optional)"),
         h("input", { type: "text", id: "posCallName", maxlength: 20, autocomplete: "off", value: cart.callName || "", placeholder: L("hal. Ana", "e.g. Ana"), oninput: (e) => { cart.callName = e.target.value; } })));
       if (!c.lines.length) { box.append(h("div", { class: "empty", text: "Tap products to add them here." })); return box; }
@@ -6115,12 +6183,14 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     return h("div", { class: "view selling" + (c.lines.length ? " has-cart" : "") + (dock && dockMin ? " dock-min" : "") + (tabDrawer ? " tab-drawer" : "") },
       drawerMode ? sellDrawer() : null,
       drawerMode && dockMin ? h("button", { class: "posfull-exit", "aria-label": L("Ipakita ang menu", "Show the menu"), onclick: () => setDockMin(false) }, "⤡ " + L("Menu", "Menu")) : null,
+      foodFixBanner(),
       drawerMode ? null : h("div", { class: "sell-head" }, h("h1", { text: "POS" }),
         dock ? null : h("span", { class: "muted small sell-hint", text: "Tap a product, scan with the camera, or use a USB/Bluetooth barcode scanner in the search box." }),
         dock && storeCfg().food ? orderTypeSeg() : null,
         storeCfg().food ? (watchKitchen(), h("button", { class: "btn sm kbtn", id: "kitchenBtn", "aria-label": L("Kusina", "Kitchen screen"), onclick: () => go("home", "kitchen") }, "👨‍🍳",
           S.kitchen.length ? h("b", { class: "num", text: String(S.kitchen.filter((o) => o.status !== "ready").length) + (S.kitchen.some((o) => o.status === "ready") ? " · 🔔" + S.kitchen.filter((o) => o.status === "ready").length : "") }) : null)) : null,
         storeCfg().kiosk ? (watchKiosk(), h("button", { class: "btn sm" + (S.kioskOrders.length ? " primary" : ""), id: "kioskBtn", "aria-label": L("Mga order sa kiosk", "Kiosk orders"), onclick: kioskOrdersDialog }, "🧍", S.kioskOrders.length ? h("b", { class: "num", text: " " + S.kioskOrders.length }) : null)) : null,
+        storeCfg().svc ? h("button", { class: "btn sm", id: "incentBtn", "aria-label": L("Insentibo ng staff", "Staff incentives"), onclick: () => incentReport() }, "💈") : null,
         dock ? h("button", { class: "btn sm" + (storeCfg().tabs ? " primary" : ""), onclick: tabsDialog }, "🧾 " + openTabs().length) : null,
         h("button", { class: "btn sm", "aria-label": sellViewMode === "grid" ? L("Ipakita bilang listahan", "Show as a list") : L("Ipakita bilang grid", "Show as a grid"), title: sellViewMode === "grid" ? "List" : "Grid",
           onclick: () => { sellViewMode = sellViewMode === "grid" ? "list" : "grid"; try { localStorage.setItem("kw-sellview", sellViewMode); } catch { /* ignore */ } render(); } }, sellViewMode === "grid" ? "☰" : "▦"),
@@ -6159,7 +6229,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
             const st = p.menu ? "menu" : q <= 0 ? "out" : q <= (p.reorder || 0) ? "low" : "";
             return h("div", { style: "position:relative", role: "listitem" }, h("button", { class: "tile" + (inCart ? " in" : "") + (q <= 0 && !p.menu ? " oos" : ""), style: "width:100%;height:100%", "aria-label": `${p.name}, ${peso(p.price)}, ${q <= 0 ? "out of stock" : qtyFmt(q) + " in stock"}${inCart ? `, ${inCart.qty} in sale` : ""}`, onclick: () => addToCart(p) },
               h("span", { class: "pwrap" }, productImage(p),
-                h("span", { class: "stockb num " + st, text: p.menu ? L("🍳 Luto", "🍳 Made to order") : q <= 0 ? "Out" : `Stock ${qtyFmt(q)}` })),
+                h("span", { class: "stockb num " + st, text: p.svc ? L("✂️ Serbisyo", "✂️ Service") : p.menu ? L("🍳 Luto", "🍳 Made to order") : q <= 0 ? "Out" : `Stock ${qtyFmt(q)}` })),
               h("span", { class: "body" },
                 h("span", { class: "n", text: p.name }),
                 h("span", { class: "r2" }, h("span", { class: "price num", text: peso(p.price) }), h("span", { class: "inq num", title: L("Nasa benta", "In this sale"), text: inCart ? inCart.qty : "0" })))),
@@ -6190,9 +6260,58 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (dlg.open && view === "sell") mobileRefresh();
     // POS full screen: with the dock hidden (upright) or "Full screen" (sideways), the top bar and bottom menu step aside
     try { document.documentElement.dataset.biz = storeCfg().biz; } catch { /* no store yet */ }
-    document.documentElement.classList.toggle("posfull", view === "sell" && dockMin && (phoneDock() || sellDrawerLayout()));
+    const kFull = view === "home" && sub === "kitchen" && kitFull; kitBack(kFull);
+    document.documentElement.classList.toggle("posfull", (view === "sell" && dockMin && (phoneDock() || sellDrawerLayout())) || kFull);
+    document.documentElement.classList.toggle("kitfull", kFull);
     if (active) { const el = (dlg.open && dlg.querySelector("#" + CSS.escape(active))) || document.getElementById(active); if (el && el !== document.activeElement) { el.focus(); try { el.setSelectionRange(selStart, selStart); } catch { /* not a text input */ } } }
   };
+
+  // ---------- 💈 STAFF INCENTIVES (barber shop, salon; owner, 2026-12-15) ----------
+  // The owner sets a % of each service (one % for everyone, or a different % per staff member). At checkout the cashier picks who did
+  // the service; the sale keeps the worker and the incentive worked out at that moment, so a later % change never rewrites old pay.
+  function incentOf(c) {
+    const C = storeCfg(); if (!C.svc || !cart.workerId) return {};
+    const inc = C.incent, pct = inc ? Math.max(0, Math.min(100, Number(inc.staff?.[cart.workerId] ?? inc.pct) || 0)) : 0;
+    const base = c.lines.filter((l) => l.custom || productById(l.productId)?.svc || productById(l.productId)?.menu).reduce((a, l) => a + l.p.price * l.q, 0);
+    const share = c.subtotal ? base * (c.total / c.subtotal) : 0; // after any discount
+    return { workerId: cart.workerId, incentPct: pct, incentive: Math.round((share * pct) / 100) };
+  }
+  function incentDialog() {
+    const inc = { on: true, pct: storeCfg().kind === "svc-salon" ? 15 : 20, staff: {}, ...(S.store.incent || {}) };
+    const on = h("input", { type: "checkbox", id: "incOn", checked: inc.on !== false });
+    const pct = h("input", { type: "number", id: "incPct", min: 0, max: 100, step: "0.5", inputmode: "decimal", value: String(inc.pct ?? 0), style: "max-width:110px" });
+    const rows = activeStaff().map((x) => [x, h("input", { type: "number", min: 0, max: 100, step: "0.5", inputmode: "decimal", "data-staff": x.id, placeholder: L("pareho", "same"), value: inc.staff?.[x.id] ?? "", style: "max-width:110px" })]);
+    const msg = h("div", { class: "small", role: "alert", style: "min-height:1.2em;color:var(--bad)" });
+    openDialog(L("💈 Insentibo ng staff", "💈 Staff incentives"), h("div", { class: "grid", id: "incentSet" },
+      h("p", { class: "muted small", style: "margin:0", text: L("Porsiyento ng bawat serbisyo na mapupunta sa gumawa nito (hal. 20% ng ₱100 na gupit = ₱20). Pipiliin ng cashier kung sino ang gumawa bago maningil.", "The share of each service that goes to the person who did it (e.g. 20% of a ₱100 haircut = ₱20). The cashier picks who did it before charging.") }),
+      h("label", { class: "small", style: "display:flex;gap:8px;align-items:center;font-weight:600" }, on, L("Bilangin ang insentibo", "Count incentives")),
+      h("label", { class: "f" }, L("% para sa lahat", "% for everyone"), pct),
+      rows.length ? h("div", { class: "grid", style: "gap:6px" }, h("b", { class: "small", text: L("Ibang % para sa isang tao (opsyonal)", "A different % for one person (optional)") }),
+        ...rows.map(([x, inp]) => h("label", { class: "small", style: "display:flex;justify-content:space-between;gap:8px;align-items:center" }, x.name, inp)))
+        : h("p", { class: "muted small", style: "margin:0", text: L("Wala pang staff. Idagdag sila sa Attendance → Staff.", "No staff yet. Add them in Attendance → Staff.") }),
+      msg,
+      h("button", { class: "btn primary big", id: "incSave", onclick: async () => {
+        const n = Number(pct.value); if (!(n >= 0 && n <= 100)) return (msg.textContent = L("0 hanggang 100 lang", "0 to 100 only"));
+        const staff = {}; for (const [x, inp] of rows) if (inp.value !== "") { const v = Number(inp.value); if (!(v >= 0 && v <= 100)) return (msg.textContent = `${x.name}: ` + L("0 hanggang 100 lang", "0 to 100 only")); staff[x.id] = v; }
+        await write("store/profile", { ...S.store, incent: { on: on.checked, pct: n, staff }, updatedAt: new Date().toISOString() }); dlg.close(); toast(L("Na-save ang insentibo", "Incentives saved")); render(); } }, L("I-save", "Save"))));
+  }
+  let incPeriod = "week";
+  function incentReport() {
+    const from = incPeriod === "today" ? new Date(new Date().setHours(0, 0, 0, 0)).getTime() : incPeriod === "week" ? weekStart() : new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
+    const by = new Map();
+    for (const x of S.sales) if (!x.voided && x.workerId && new Date(x.at).getTime() >= from) { const r = by.get(x.workerId) || { n: 0, sales: 0, inc: 0 }; r.n += x.lines.reduce((a, l) => a + l.qty, 0); r.sales += x.total; r.inc += x.incentive || 0; by.set(x.workerId, r); }
+    const nameOf = (id) => S.staff.find((y) => y.id === id)?.name || L("(tinanggal)", "(removed)");
+    const list = [...by.entries()].sort((a, b) => b[1].inc - a[1].inc);
+    openDialog(L("💈 Insentibo ng staff", "💈 Staff incentives"), h("div", { class: "grid", id: "incentRep" },
+      h("div", { class: "seg", role: "radiogroup" }, [["today", L("Ngayon", "Today")], ["week", L("Linggong ito", "This week")], ["month", L("Buwang ito", "This month")]].map(([k, l]) =>
+        h("button", { role: "radio", "aria-checked": String(incPeriod === k), onclick: () => { incPeriod = k; incentReport(); } }, l))),
+      !storeCfg().incent ? h("div", { class: "note", text: L("Naka-off ang insentibo. Buksan sa ⚙️ Setting.", "Incentives are off. Turn them on in ⚙️ Settings.") }) : null,
+      list.length ? h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, [L("Staff", "Staff"), L("Serbisyo", "Services"), L("Benta", "Sales"), L("Insentibo", "Incentive")].map((t, i) => h("th", { class: i ? "r" : null, text: t })))),
+        h("tbody", {}, list.map(([id, r]) => h("tr", { "data-worker": id }, h("td", { text: nameOf(id) }), h("td", { class: "r num", text: String(r.n) }), h("td", { class: "r num", text: peso(r.sales) }), h("td", { class: "r num", style: "font-weight:700", text: peso(r.inc) })))),
+        h("tfoot", {}, h("tr", {}, h("td", { text: L("Kabuuan", "Total") }), h("td", { class: "r num", text: String(list.reduce((a, [, r]) => a + r.n, 0)) }), h("td", { class: "r num", text: peso(list.reduce((a, [, r]) => a + r.sales, 0)) }), h("td", { class: "r num", style: "font-weight:700", text: peso(list.reduce((a, [, r]) => a + r.inc, 0)) })))))
+        : h("div", { class: "empty", text: L("Wala pang serbisyong may pangalan ng gumawa sa panahong ito.", "No services with a staff name in this period yet.") }),
+      h("button", { class: "btn", onclick: () => incentDialog() }, L("⚙️ Setting ng insentibo", "⚙️ Incentive settings"))));
+  }
 
   let charging = false;
   async function charge() {
@@ -6202,18 +6321,21 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       at: new Date().toISOString(), by: S.me || null, method: cart.method, subtotal: c.subtotal, discount: c.disc, discountInfo: c.disc ? c.discInfo : null, total: c.total,
       orderNo: storeCfg().food ? S.sales.filter((x) => dayKey(x.at) === todayKey()).length + 1 : null, orderType: storeCfg().food ? cart.orderType || "dine" : null, kioskNo: cart.kioskNo || null, tabLabel: cart.tabId ? cart.tabLabel : null,
       tendered: cart.method === "cash" ? c.tendered ?? c.total : null, ref: cart.method === "gcash" ? cart.ref.trim() || null : null,
-      customerId: cart.method === "credit" ? cart.customerId : null, voided: false,
+      customerId: cart.method === "credit" ? cart.customerId : null, voided: false, ...incentOf(c),
       lines: c.lines.map((l) => ({ productId: l.custom ? null : l.productId, name: l.p.name, qty: l.q, price: l.p.price, cost: l.p.cost || 0, ...(l.custom ? { custom: true } : {}) })),
     };
     charging = true;
     const id = uid(); // client id: a retried save can never create two sales
     try {
       await write("sales/" + id, sale);
-      if (storeCfg().food) { try { await storeDb("kitchen").doc(S.base + "kitchen/" + id).set({ no: sale.kioskNo || sale.orderNo, type: sale.orderType || "dine", at: sale.at, status: "new", tab: sale.tabLabel || null,
-        lines: sale.lines.map((l) => ({ n: l.name, q: l.qty })), call: storeCfg().callBy === "name" ? callName(cart.callName) || null : null }); window.__kwHub?.soon?.(200); } catch { /* the sale is saved; the kitchen copy is extra */ } }
+      // only food made to order goes to the kitchen (owner, 2026-12-15: "that's canned goods, not food"); canned goods, bottled drinks and
+      // other shop goods are handed over at the counter. A food store with no menu items yet sends everything, as before.
+      const anyMenu = S.products.some((p) => p.menu && !p.archived), cook = anyMenu ? sale.lines.filter((l) => l.custom || productById(l.productId)?.menu) : sale.lines;
+      if (storeCfg().food && cook.length) { try { await storeDb("kitchen").doc(S.base + "kitchen/" + id).set({ no: sale.kioskNo || sale.orderNo, type: sale.orderType || "dine", at: sale.at, status: "new", tab: sale.tabLabel || null,
+        lines: cook.map((l) => ({ n: l.name, q: l.qty })), call: storeCfg().callBy === "name" ? callName(cart.callName) || null : null }); window.__kwHub?.soon?.(200); } catch { /* the sale is saved; the kitchen copy is extra */ } }
       if (cart.kioskId) { const ko = S.kioskOrders.find((o) => o.id === cart.kioskId); await storeDb("kiosk").doc(S.base + "kiosk/" + cart.kioskId).set({ ...(ko || {}), id: undefined, status: "paid", call: null, saleId: id, paidAt: new Date().toISOString() }).catch(() => {}); window.__kwHub?.soon?.(200); }
       if (cart.tabId) await ref("tabs/" + cart.tabId).update({ status: "closed", saleId: id, closedAt: new Date().toISOString() }).catch(() => {});
-      Object.assign(cart, { lines: [], tendered: "", ref: "", discount: "", customerId: "", method: "cash", disc: { type: "none" }, tabId: "", tabLabel: "", kioskId: "", kioskNo: "", callName: "" });
+      Object.assign(cart, { lines: [], tendered: "", ref: "", discount: "", customerId: "", method: "cash", disc: { type: "none" }, tabId: "", tabLabel: "", kioskId: "", kioskNo: "", callName: "", workerId: "" });
       if (dlg.open) dlg.close();
       showReceipt({ id, ...sale }, c.change);
     } catch (e) { toast("Could not save the sale: " + (e?.message || e?.code || "try again")); }
@@ -7644,14 +7766,65 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   // Speech pieces. The phone's own voice (Android app) reads the whole reply in one go, so it flows naturally.
   // A browser voice can stop after ~15 s, so it gets whole sentences joined up to ~220 characters; only a very long
   // sentence is split, at a comma.
+  // what the voice reads: no emoji or symbols (the phone would read their names), no "(Double-check…)" notes in brackets
+  const sayable = (t) => String(t || "").replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\uFE0F\u200D\u20E3•→↑↓▲▼✓✔✕✖]/gu, " ").replace(/\(\s*\)/g, "").replace(/[ \t]+([.,!?])/g, "$1").replace(/\s+/g, " ").trim();
   function zClauses(t) { const txt = String(t).replace(/\s+/g, " ").trim(); if (!txt) return [];
     if (window.KelsonTTS) return [txt];
     const out = []; let cur = "";
     const add = (x) => { if (cur && (cur + " " + x).length > 220) { out.push(cur); cur = x; } else cur = cur ? cur + " " + x : x; };
     for (const sen of txt.split(/(?<=[.!?…])\s+/)) { if (sen.length <= 220) { add(sen); continue; } for (const c of sen.split(/(?<=[,;:])\s+/)) add(c); }
     if (cur) out.push(cur); return out.filter((x) => /[\p{L}\p{N}]/u.test(x)); }
+  // ---------- The realistic voice (owner's request, 2026-12-15): Kokoro, a free natural-sounding voice (Apache-2.0) that runs on the
+  // phone itself. English only: British male "George" (JARVIS style; Auto and Male) or British female "Emma". Downloaded once
+  // (~95 MB, pinned kokoro-js 1.2.1 + model revision; on Wi-Fi by itself, or with "Get" in the voices card), then it works offline.
+  // Tagalog and Bahasa keep the phone's own natural voice. Nothing is sent anywhere: the text is turned into sound on the phone.
+  // A phone too slow to speak in time falls back to its own voice. Settings: kw-zvreal ("off" turns it off).
+  const REAL = { lib: "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js", model: "onnx-community/Kokoro-82M-v1.0-ONNX", rev: "1939ad2a8e416c0acfeecc08a694d14ef25f2231",
+    tts: null, loading: null, err: "", ac: null, src: null, tok: 0, busyUntil: 0, playing: false, rtf: 0 };
+  const realPref = () => { try { return localStorage.getItem("kw-zvreal") || "auto"; } catch { return "auto"; } };
+  const realVoiceId = () => (zVoicePref() === "female" ? "bf_emma" : "bm_george");
+  const realOn = () => realPref() !== "off" && !window.__kwNoRealVoice && !(navigator.webdriver && !window.__kwRealTest);
+  const REAL_CAP = () => window.__kwRealCap || 1.5; // slower than this and the owner would wait: the phone's own voice is used
+  const realReady = () => !!REAL.tts && realOn() && REAL.rtf < REAL_CAP();
+  function realGet(force) { // download and start the voice (once); the browser keeps the files for offline use
+    if (REAL.tts || REAL.loading || !realOn()) return REAL.loading;
+    const c = navigator.connection || {}; if (!force && (c.saveData || /cellular|2g|3g/.test(String(c.type || c.effectiveType || "")) || navigator.onLine === false)) return null;
+    REAL.err = ""; REAL.loading = (async () => {
+      // the voice runs in a background worker, so the app never freezes while it loads or speaks
+      // the model files come from the pinned revision; they are kept where the library looks first, so it never fetches a newer one
+      try { const cache = await caches.open("transformers-cache"); for (const f of ["config.json", "tokenizer.json", "tokenizer_config.json", "onnx/model_quantized.onnx"]) { const key = `https://huggingface.co/${REAL.model}/resolve/main/${f}`;
+        if (!(await cache.match(key))) { const r = await fetch(`https://huggingface.co/${REAL.model}/resolve/${REAL.rev}/${f}`); if (!r.ok) throw new Error("model " + r.status); await cache.put(key, r); } } } catch (e) { if (/model \d/.test(e?.message)) throw e; }
+      const src = `let tts; self.onmessage = async (e) => { const m = e.data; try {
+        if (m.op === "load") { const k = await import(m.lib); try { k.env.wasmPaths = m.wasm; } catch (x) {} tts = await k.KokoroTTS.from_pretrained(m.model, { dtype: "q8", device: "wasm" }); postMessage({ id: m.id, ok: true }); }
+        else { const a = await tts.generate(m.text, { voice: m.voice }); postMessage({ id: m.id, audio: a.audio, sr: a.sampling_rate }, [a.audio.buffer]); }
+      } catch (x) { postMessage({ id: m.id, err: String(x && x.message || x) }); } };`;
+      const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })), { type: "module" }), wait = new Map(); let n = 0;
+      w.onmessage = (e) => { const f = wait.get(e.data.id); if (f) { wait.delete(e.data.id); f(e.data); } };
+      const call = (m) => new Promise((ok, no) => { const id = ++n; wait.set(id, (d) => (d.err ? no(new Error(d.err)) : ok(d))); w.postMessage({ ...m, id }); });
+      await call({ op: "load", lib: REAL.lib, wasm: "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/dist/", model: REAL.model });
+      const t = { generate: (text, o) => call({ op: "gen", text, voice: o.voice }).then((d) => ({ audio: d.audio, sampling_rate: d.sr })) };
+      const t0 = performance.now(), a = await t.generate("Good day. I am your store helper.", { voice: realVoiceId() }); REAL.rtf = (performance.now() - t0) / 1000 / Math.max(0.3, a.audio.length / a.sampling_rate);
+      REAL.tts = t; try { localStorage.setItem("kw-zvreal-got", "1"); } catch { /* fine */ } return t; })().catch((e) => { REAL.err = String(e?.message || e).slice(0, 120); REAL.loading = null; return null; });
+    return REAL.loading; }
+  window.__kwRealVoice = () => ({ ready: realReady(), loading: !!REAL.loading, rtf: REAL.rtf, err: REAL.err, playing: realBusy(), get: () => realGet(true) });
+  function realStop() { REAL.tok++; REAL.playing = false; REAL.busyUntil = 0; try { REAL.src?.stop(); } catch { /* ended */ } REAL.src = null; }
+  const realBusy = () => REAL.playing || Date.now() < REAL.busyUntil;
+  // says English text sentence by sentence: the first sentence plays while the next one is being made
+  async function realSay(text) { realStop(); const tok = REAL.tok, t = REAL.tts; if (!t) return false;
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false; REAL.ac = REAL.ac || new AC(); try { await REAL.ac.resume(); } catch { /* fine */ }
+    const parts = sayable(text).split(/(?<=[.!?])\s+/).reduce((o, x) => { if (o.length && (o[o.length - 1] + " " + x).length < 140) o[o.length - 1] += " " + x; else o.push(x); return o; }, []).filter((x) => /[\p{L}\p{N}]/u.test(x));
+    REAL.playing = true; voice.speaking = true; speakState?.(); let next = parts.length ? t.generate(parts[0], { voice: realVoiceId() }) : null, at = 0;
+    for (let i = 0; i < parts.length && tok === REAL.tok; i++) { let a; try { a = await next; } catch { break; } if (tok !== REAL.tok) break;
+      next = i + 1 < parts.length ? t.generate(parts[i + 1], { voice: realVoiceId() }) : null;
+      const ac = REAL.ac, buf = ac.createBuffer(1, a.audio.length, a.sampling_rate); buf.copyToChannel(a.audio, 0); const src = ac.createBufferSource(); src.buffer = buf; src.connect(ac.destination);
+      at = Math.max(at, ac.currentTime + 0.02); src.start(at); at += buf.duration + 0.12; REAL.src = src; REAL.busyUntil = Date.now() + (at - ac.currentTime) * 1000; }
+    const wait = () => new Promise((r) => { const chk = () => (tok !== REAL.tok || Date.now() >= REAL.busyUntil ? r() : setTimeout(chk, 120)); chk(); }); await wait();
+    if (tok === REAL.tok) { REAL.playing = false; voice.speaking = false; speakState?.(); } return true; }
+  // English with the realistic voice when it is ready (else the phone's voice now, and the realistic voice is fetched for next time on Wi-Fi)
+  function realTry(text, lg) { if (lg !== "en" || !realOn()) return false; if (!realReady()) { realGet(false); return false; }
+    realSay(text).catch(() => {}); return true; }
   // barge-in: the moment the owner types or taps the mic, the helper stops talking
-  function bargeIn() { ttsTok++; try { stopClip(); } catch { /* fine */ } try { if ("speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending)) (ttsTok++, speechSynthesis.cancel()); } catch { /* fine */ } }
+  function bargeIn() { ttsTok++; try { realStop(); } catch { /* fine */ } try { stopClip(); } catch { /* fine */ } try { if ("speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending)) (ttsTok++, speechSynthesis.cancel()); } catch { /* fine */ } }
   // Tagalog/Indonesian text → its English twin, piece by piece (longest first). null if a part has no twin.
   const EN_FIXED = { "Ano ang i-restock": "What to restock", Pinakamabenta: "Best sellers", "Hindi nabebenta": "Not selling", "Kita / tubo": "Profit", Benta: "Sales", "Takbo ng benta": "Sales trend", "Cash sa kaha": "Cash in the drawer", Gastos: "Expenses" };
   function englishOf(text) { let t = String(text || ""); if (!t) return null; const low = (x) => x[0].toLowerCase() + x.slice(1);
@@ -7666,10 +7839,14 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   // pitch, whatever language the reply is in; Tagalog / Indonesian replies are said in English when the voice is English.
   const ZV_PICK = "kw-zvoice-pick";
   const BRIT_M = /UK English Male|\b(Daniel|Arthur|George|Oliver|Harry|Ryan|Thomas)\b|en-gb-x-(rjs|gbd|gbb)/i;
+  const NATURAL_V = /network|natural|neural|enhanced|premium|wavenet|online/i;
   const voicesNow = () => { try { return speechSynthesis.getVoices() || []; } catch { return []; } };
   function helperVoiceAuto() {
     // voices kept on the phone first (they work offline and never fail on a weak signal), online ones last
-    const all0 = voicesNow(), all = [...all0.filter((v) => v.localService !== false), ...all0.filter((v) => v.localService === false)], by = (re) => all.filter((v) => re.test(v.lang));
+    // natural-sounding voices first (Android's online "network" voices, "Natural"/"Enhanced"/"Premium" ones) while online; the
+    // voices kept on the phone when offline (they never fail on a weak signal). The retry below falls back to an on-phone voice.
+    const all0 = voicesNow(), on = navigator.onLine !== false, nat = (v) => NATURAL_V.test(v.name + " " + (v.voiceURI || "")) && (on || v.localService !== false),
+      all = [...all0.filter(nat), ...all0.filter((v) => !nat(v) && v.localService !== false), ...all0.filter((v) => !nat(v) && v.localService === false)], by = (re) => all.filter((v) => re.test(v.lang));
     // Male / Female / Auto (sign-up, Settings, chat menu), owner's decision 2026-12-15: English = a British "JARVIS" style voice
     // (Auto and Male: British male; Female: British female); Tagalog and Bahasa = the phone's own Filipino / Indonesian voice, so it
     // sounds fluent, male or female as chosen (Auto: male)
@@ -7679,10 +7856,11 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     if (fem) return gb.find(isF) || en.find(isF) || gb[0] || en[0] || all[0] || null;
     return gb.find((v) => BRIT_M.test(v.name)) || gb.find(isM) || en.find(isM) || gb[0] || en[0] || all[0] || null; }
   // one pitch for every line: a little deeper for Male, a little higher for Female (higher still when the phone has no female voice)
-  function helperPitch(v) { const g = zVoicePref(); v = v || helperVoice(); if (!v || g === "auto") return 1;
-    try { if (localStorage.getItem(ZV_PICK)) return 1; } catch { /* fine */ } // a voice the owner picked is used as it is
-    const f = F_VOICE.test(v.name) || ANDROID_F.test(v.name); return g === "male" ? 0.92 : f ? 1.08 : 1.3; }
-  function helperVoice() { let want = ""; try { want = localStorage.getItem(ZV_PICK) || ""; } catch { /* fine */ } return (want && voicesNow().find((v) => v.name === want)) || helperVoiceAuto(); }
+  // every voice at its own natural pitch: bending the pitch is what makes a phone voice sound like a robot (owner, 2026-12-15)
+  function helperPitch() { return 1; }
+  function helperVoice() { let want = ""; try { want = localStorage.getItem(ZV_PICK) || ""; } catch { /* fine */ }
+    if (want && /-local$/i.test(want) && navigator.onLine !== false) { const tw = voicesNow().find((v) => v.name === want.replace(/-local$/i, "-network")); if (tw) return tw; }
+    return (want && voicesNow().find((v) => v.name === want)) || helperVoiceAuto(); }
   const voiceLgOf = (v) => (!v ? "" : /^en/i.test(v.lang) ? "en" : /^(fil|tl)/i.test(v.lang) ? "tl" : /^(id|in)\b/i.test(v.lang) ? "id" : "");
   const speakEnglishFor = (lg) => lg !== "en" && zVoiceLangSet() !== "native" && (zVoiceLangSet() === "en" || voiceLgOf(helperVoice()) === "en" || (!helperVoice() && !hasNativeVoice(lg)));
   // a readable name for each phone voice: language and accent, then male / female when the phone says so
@@ -7708,15 +7886,16 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   function zSpeak(text, z, force, rate, opt = {}) { if (NO_VOICE()) return;
     if (!opt.keep && lang !== "en") { const lg0 = textLang(text); if (lg0 !== "en" && speakEnglishFor(lg0)) { const en = opt.en || englishOf(text); if (en) text = en; else if (!hasNativeVoice(lg0) && zVoiceLangSet() !== "native") return; } }
     const tl0 = textLang(text);
+    if (!opt.device && !opt.lg && voiceLgOf(helperVoice()) !== "tl" && voiceLgOf(helperVoice()) !== "id" && realTry(text, tl0)) { ttsTok++; try { speechSynthesis.cancel(); } catch { /* fine */ } return; }
     // the phone's voices can load a moment after the page: wait for them once (up to 1.2 s), so the helper's own voice is used from the
     // first word (not a recorded clip in another voice)
     if ("speechSynthesis" in window && !voicesNow().length && !opt._waited) { let done = false; const again = () => { if (done) return; done = true; try { speechSynthesis.removeEventListener?.("voiceschanged", again); } catch { /* fine */ } zSpeak(text, z, force, rate, { ...opt, keep: true, _waited: true }); };
       try { speechSynthesis.addEventListener?.("voiceschanged", again); } catch { /* fine */ } setTimeout(again, 1200); return; }
-    if (!voicesNow().length && voice.tts) { try { (ttsTok++, voice.tts.stop?.()); voice.tts.speak(String(text).slice(0, 1900), { voice: voice.claudeVoice, ...(textLang(text) === "en" ? { language: "en" } : {}) }).catch(() => {}); } catch { /* fine */ } return; }
+    if (!voicesNow().length && voice.tts) { try { (ttsTok++, voice.tts.stop?.()); voice.tts.speak(sayable(text).slice(0, 1900), { voice: voice.claudeVoice, ...(textLang(text) === "en" ? { language: "en" } : {}) }).catch(() => {}); } catch { /* fine */ } return; }
     if (noDeviceVoice()) { if (force || !zClipDone) { zClipDone = true; playClip(lang !== "en" && zVoiceLangSet() === "native" && kwClipHas("z_" + z[0] + "_" + lang) ? "z_" + z[0] + "_" + lang : "z_" + z[0]); } return; }
     try { if (!("speechSynthesis" in window) || !text) return; const us = [];
       const hv0 = helperVoice(), v = opt.lg && voiceLgOf(hv0) !== opt.lg ? (voicesNow().find((x) => voiceLgOf(x) === opt.lg && x.localService !== false) || voicesNow().find((x) => voiceLgOf(x) === opt.lg) || hv0) : hv0; // the one helper voice, the same for every reply in the chat and in Live talk
-      for (const part of zClauses(text.replace(/[•📊💡📈⚠️✅📩]/gu, " "))) { const u = new SpeechSynthesisUtterance(part); if (v) { try { u.voice = v; } catch { /* keep the language at least */ } u.lang = v.lang; } else u.lang = tl0 === "id" ? "id-ID" : tl0 === "tl" ? "fil-PH" : "en-PH";
+      for (const part of zClauses(sayable(text))) { const u = new SpeechSynthesisUtterance(part); if (v) { try { u.voice = v; } catch { /* keep the language at least */ } u.lang = v.lang; } else u.lang = tl0 === "id" ? "id-ID" : tl0 === "tl" ? "fil-PH" : "en-PH";
         u.pitch = helperPitch(v); u.rate = rate || 1; us.push(u); }
       // never silent: if the voice fails (removed, online-only with no signal, engine error), the rest is said once more with a backup voice
       const tok = ttsTok + 1; let retried = false;
@@ -7743,12 +7922,20 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     toast(android ? L3(`Settings ng phone → Text-to-speech → I-install ang ${lg === "tl" ? "Filipino" : nm} na boses.`, `Phone Settings → Text-to-speech → install the ${lg === "tl" ? "Filipino" : nm} voice.`, `Pengaturan HP → Text-to-speech → pasang suara ${nm}.`)
       : L3(`Magdagdag ng ${lg === "tl" ? "Filipino" : nm} na boses sa settings ng device na ito.`, `Add a ${lg === "tl" ? "Filipino" : nm} voice in this device's settings.`, `Tambahkan suara ${nm} di pengaturan perangkat ini.`));
     return false; }
+  // the realistic English voice: ready / get it (once, free) / downloading / off
+  function realRow(z, redraw) { const pref = realPref(), st = REAL.tts ? "ready" : REAL.loading ? "loading" : "none";
+    const row = h("div", { class: "zv-row", id: "zvReal" }, h("span", { class: "zv-name", text: "✨ " + L3("Totoong boses (English)", "Realistic voice (English)", "Suara alami (English)") + (pref === "off" ? " · " + L3("naka-off", "off", "mati") : st === "ready" ? (REAL.rtf >= REAL_CAP() ? " · " + L3("mabagal sa phone na ito", "too slow on this phone", "terlalu lambat di HP ini") : " ✅") : st === "loading" ? " · " + L3("dina-download…", "downloading…", "mengunduh…") : "") }));
+    if (pref === "off") row.append(h("button", { class: "btn sm", type: "button", onclick: () => { try { localStorage.setItem("kw-zvreal", "auto"); } catch { /* fine */ } redraw(); } }, L3("I-on", "Turn on", "Nyalakan")));
+    else if (st === "ready") row.append(h("button", { class: "btn sm", type: "button", onclick: () => { bargeIn(); realSay(L3("Hello! This is my realistic voice.", "Good day. This is my realistic voice. Shall I check today's sales?", "Hello! This is my realistic voice.")); } }, "▶ " + L3("Pakinggan", "Test", "Coba")),
+      h("button", { class: "btn sm", type: "button", onclick: () => { try { localStorage.setItem("kw-zvreal", "off"); } catch { /* fine */ } bargeIn(); redraw(); } }, L3("I-off", "Off", "Matikan")));
+    else if (st === "none") row.append(h("button", { class: "btn sm primary", type: "button", onclick: () => { const pr = realGet(true); redraw(); toast(L3("Dina-download ang totoong boses (mga 95 MB, isang beses lang, libre).", "Getting the realistic voice (about 95 MB, once, free).", "Mengunduh suara alami (sekitar 95 MB, sekali saja, gratis).")); pr?.then((t) => { redraw(); toast(t ? L3("Handa na ang totoong boses! ✨", "The realistic voice is ready! ✨", "Suara alami siap! ✨") : L3("Hindi na-download. Subukan ulit sa Wi-Fi.", "Couldn't download it. Try again on Wi-Fi.", "Gagal mengunduh. Coba lagi lewat Wi-Fi.")); if (t) realSay("Good day. This is my realistic voice."); }); } }, L3("Kunin (libre)", "Get it (free)", "Ambil (gratis)")));
+    return row; }
   function voicePanel(z, opt = {}) { // each language: ready or not, Test, and Get for the missing ones
     const box = h("div", { class: "zvoices", id: opt.id || "zVoices" });
     const draw = () => { const nat = nativeLg(), langs = lang === "en" ? ["en", "tl", "id"] : [nat, "en"], miss = langs.filter((lg) => !hasNativeVoice(lg));
       box.replaceChildren(
         h("div", { class: "zv-top" }, h("b", { text: "🔊 " + L3("Mga boses ng helper", "The helper's voices", "Suara asisten") }), opt.close ? h("button", { class: "zv-x", type: "button", "aria-label": L3("Isara", "Close", "Tutup"), onclick: opt.close }, "✕") : ""),
-        voicePicker(z),
+        voicePicker(z), realRow(z, draw),
         miss.includes(nat) && lang !== "en" ? h("p", { class: "small", style: "margin:0", text: L3(`Wala pang ${VLANG[nat]()} na boses ang phone na ito, kaya English muna ang boses ko. Libre ang boses at gumagana kahit walang internet pag na-download na.`, `This phone has no ${VLANG[nat]()} voice yet, so I talk in English for now. The voice is free and works offline once downloaded.`, `HP ini belum punya suara ${VLANG[nat]()}, jadi saya pakai bahasa Inggris dulu. Suaranya gratis dan bisa offline setelah diunduh.`) }) : "",
         ...langs.map((lg) => { const ok = hasNativeVoice(lg);
           return h("div", { class: "zv-row", "data-lang": lg }, h("span", { class: "zv-name", text: (ok ? "✅ " : "⬇️ ") + VLANG[lg]() }),
@@ -8058,9 +8245,11 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         OK_TL = "ok|okay|oki|oks|okie|sige|sge|g|gets|gets ko|noted|ah|ahh|ahhh|oh|ohh|ganun pala|gano'?n pala|ayos|galing|nice|wow|sana all|salamat po|cge|k",
         OK_ID = "oke|oke deh|baik|siap|sip|mantap|mantul|oh gitu|gitu ya|okedeh",
         MEH = "wala lang|wala|nothing|never mind|nvm|nevermind|gak apa|ga papa|gapapa|tidak ada|ndak|bored|naiinip|inip",
-        RUDE = "(?:ang )?(?:bobo|tanga|gago|ulol|engot|stupid|dumb|useless|walang kwenta|bodoh|goblok|tolol)(?: mo| ka| you| kamu| banget| talaga)?";
+        RUDE = "(?:ang )?(?:bobo|tanga|gago|ulol|engot|stupid|dumb|useless|walang kwenta|bodoh|goblok|tolol)(?: mo| ka| you| kamu| banget| talaga)?|(?:you'?re|you are|are you|ur) (?:so )?(?:crazy|nuts|stupid|dumb|useless|wrong)|(?:baliw|sira ulo|gila)(?: ka| mo| kamu| ya)?|(?:that'?s|that is) (?:wrong|not what i (?:said|asked)|stupid)|mali ka|salah",
+        QUIET = "(?:i'?m|i am) not (?:talking|speaking)(?: to you)?|not you|not talking to you|hindi ikaw|hindi kita kinakausap|di kita kinakausap|bukan kamu|saya (?:tidak|nggak|gak) bicara(?: sama kamu)?|shh+|quiet|be quiet|tumahimik ka|tahimik|diam";
       const lgOf = (tl, id, en) => tl ? "tl" : id ? "id" : en ? "en" : (ctx.lang || lang);
       if (/^[?¿]+$/.test(raw)) return withLang(ctx.lang || lang, () => [L3("May tanong ka? Sige lang, itanong mo. 🙂", "Got a question? Go ahead, ask me. 🙂", "Ada pertanyaan? Silakan tanya. 🙂"), START]);
+      if (one(QUIET)) return withLang(lgOf(/hindi|kita|tahimik|tumahimik/.test(t), /bukan|saya|diam/.test(t), /not|quiet|sh/.test(t)), () => [L3("Sige, tatahimik muna ako. Kausapin mo lang ako kapag kailangan mo.", "Okay, I'll stay quiet. Just talk to me when you need me.", "Oke, saya diam dulu. Panggil saja kalau perlu."), null]);
       if (one(RUDE)) { const lg = lgOf(/bobo|tanga|gago|ulol|engot|walang kwenta/.test(t), /bodoh|goblok|tolol|kamu|banget/.test(t), /stupid|dumb|useless/.test(t));
         return withLang(lg, () => [pick([L3("Pasensya na kung hindi ko nakuha ang gusto mo. 🙏 Subukan natin ulit: ano'ng kailangan mo?", "Sorry I didn't get what you needed. 🙏 Let's try again: what do you need?", "Maaf kalau saya belum paham maksud Anda. 🙏 Coba lagi ya: Anda perlu apa?"),
           L3("Aray! 😅 Sige, babawi ako. Sabihin mo ulit, mas simple, at aayusin natin.", "Ouch! 😅 Fair enough, let me make it up to you. Tell me again, simply, and we'll sort it out.", "Aduh! 😅 Oke, saya coba lagi. Ceritakan lagi dengan singkat, kita selesaikan.")]),
@@ -8452,7 +8641,9 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         // any permit answer (built-in or not): add what this kind of business needs on top (barber shop, eatery, store)
         if (!force && /(permit|clearance|dti|bir\b|lisensya|license|izin usaha|nib\b)/i.test(q)) { const ex = withLang(ctx.lang || lang, () => bizPermitExtra(q)); if (ex && !t.includes(ex.slice(0, 30))) t = /\n\n⚠️/.test(t) ? t.replace(/\n\n⚠️/, "\n\n" + ex + "\n\n⚠️") : t + "\n\n" + ex; }
         if (!force && ctx.src === "unsure" && S.db && S.me && zaskPref() !== "off") t = t.replace(/\s*(Did you mean one of these\?|Ito ba ang ibig mong sabihin\?|Apakah maksud Anda[^?]*\?)\s*$/, "");
-        if (!force && ctx.src === "unsure" && S.db && S.me && zaskPref() !== "off") { const lg = ctx.lang || lang, pre = /^(Ang karaniwang hakbang|The usual steps|Langkah umum)/.test(t) ? t + "\n\n" : "";
+        if (!force && ctx.src === "unsure" && live && q.split(/\s+/).length < 4 && !/\?\s*$/.test(q)) { const lg = ctx.lang || lang;
+          t = withLang(lg, () => L3(`Pasensya, "${q}" lang ang narinig ko. Pakisabi ang buong tanong? Puwede mo akong tanungin tungkol sa benta, stock, utang o paano gamitin ang scanner.`, `Sorry, I only caught "${q}". Could you say the whole question? You can ask me about sales, stock, credit, or how to use the scanner.`, `Maaf, saya cuma dengar "${q}". Bisa ulangi pertanyaannya? Tanya saja soal penjualan, stok, utang, atau cara pakai pemindai.`)); chips = START; }
+        else if (!force && ctx.src === "unsure" && S.db && S.me && zaskPref() !== "off") { const lg = ctx.lang || lang, pre = /^(Ang karaniwang hakbang|The usual steps|Langkah umum)/.test(t) ? t + "\n\n" : "";
           if (zaskPref() === "on") { zAskQueue(q, lg); t = pre + withLang(lg, () => pick(GETBACK())); }
           else { t = pre + withLang(lg, () => L3("Hmm, hindi ko pa alam ang sagot diyan. Gusto mo, aalamin ko at babalikan kita dito? Ang tanong lang ang ipapadala: walang pangalan, numero o datos ng tindahan.", "Hmm, I don't know that one yet. Want me to find out and get back to you here? Only the question is sent: no names, numbers or store data.", "Hmm, saya belum tahu jawabannya. Mau saya cari tahu dan kabari di sini? Hanya pertanyaannya yang dikirim: tanpa nama, nomor atau data toko."));
             GO["go:zask-yes"] = [withLang(lg, () => L3("📨 Oo, ipasa", "📨 Yes, send it", "📨 Ya, kirim")), () => { setZask("on"); zAskQueue(q, lg); chipsBox.replaceChildren(); say("z", withLang(lg, () => pick(GETBACK())), START); }];
@@ -8534,6 +8725,8 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         if (!t || /^\(?none\)?\.?$/i.test(t) || t.length < 2) { const m = L3("Pasensya, hindi kita narinig nang malinaw. Pakiulit, medyo dahan-dahan.", "Sorry, I didn't catch that. Please say it again, a little slower.", "Maaf, kurang jelas. Tolong ulangi, sedikit pelan.");
           heard.textContent = ""; if (Date.now() - (L.missAt || 0) > 8000) { L.missAt = Date.now(); L.onSay(m, true); } else { ans.textContent = m; L.set("listening"); if (!gem) srTurn(); } return; }
         if ((L.phase === "speaking" || (L.spokeEnd && Date.now() - L.spokeEnd < 6000)) && isEcho(t)) { heard.textContent = ""; if (L.phase !== "speaking") L.set("listening"); if (!gem) setTimeout(srTurn, 200); return; } // only its own voice coming back
+        if ((L.phase === "speaking" || (L.spokeEnd && Date.now() - L.spokeEnd < 6000)) && L.spoken) { const spS = new Set(String(recentSaid()).toLowerCase().split(/[^\p{L}\p{N}']+/u)), ws = t.split(" "); let k = 0;
+          while (k < ws.length - 1 && spS.has(ws[k].toLowerCase().replace(/[^\p{L}\p{N}']/gu, ""))) k++; if (k >= 3) return got(ws.slice(k).join(" "), dur); }
         if (L.phase === "speaking") bargeIn();
         L.quiet = 0; heard.textContent = "“" + t + "”"; ans.textContent = ""; L.heardQ = t;
         // spoke very fast (words per second): the helper says so if it then isn't sure what was meant
@@ -8554,10 +8747,10 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       L.onSay = (text0, raw) => { if (!live) return; L.said++; let shown = null;
         if (!raw) { L.guide = null; const g = guideOf(text0); if (g) { L.guide = { steps: g, i: 0 }; shown = text0; text0 = stepLine(); } }
         let tail = raw || L.guide ? "" : liveTail(text0); if (!raw && L.fast && (CLARIFY.test(text0) || UNSURE_RE.test(text0))) { tail = `${L3("Medyo mabilis ka para sa akin, baka may salitang na-miss ko.", "You spoke a little fast for me, so I may have missed a word.", "Anda bicara agak cepat, mungkin ada kata yang terlewat.")} ${tail}`.trim(); L.fast = false; }
-        const text = tail ? `${text0}\n\n${tail}` : text0; ans.textContent = shown && L.guide ? text0 : text; L.spoken = text; L.spokeEnd = 0; L.set("speaking"); clearTimeout(L.tw); clearTimeout(L.ts);
+        const text = tail ? `${text0}\n\n${tail}` : text0; ans.textContent = shown && L.guide ? text0 : text; L.spoken = text; L.saidLog = [...(L.saidLog || []).filter((x) => Date.now() - x.at < 20000), { text, at: Date.now() }]; L.spokeEnd = 0; L.set("speaking"); clearTimeout(L.tw); clearTimeout(L.ts);
         zSpeak(text, z, true, undefined, { en: ctx.enVoice && !tail ? ctx.enVoice : null }); if (!gem) setTimeout(srTurn, 600);
         const t0 = Date.now(), est = Math.min(20000, 900 + text.length * 70);
-        const done = () => { if (!live || L.phase !== "speaking") return; let on = false; try { on = !!(window.speechSynthesis?.speaking); } catch { /* none */ }
+        const done = () => { if (!live || L.phase !== "speaking") return; let on = realBusy(); try { on = on || !!(window.speechSynthesis?.speaking); } catch { /* none */ }
           if (on || (!NO_VOICE() && noDeviceVoice() && Date.now() - t0 < est) || Date.now() - t0 < 500) { L.ts = setTimeout(done, 250); return; }
           L.quiet = 0; L.spokeEnd = Date.now(); L.set(L.muted ? "muted" : "listening"); if (L.pending) { const p = L.pending; L.pending = null; if (gem) return hear(...p); } if (!gem && !L.rec) srTurn(); };
         L.ts = setTimeout(done, 400); };
@@ -8583,8 +8776,16 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       // the helper's own voice picked up by the mic: most of the words are in what it is saying now
       // an echo repeats a run of the helper's own words in order ("I'm good with sales, stock"); the owner's "the first one" or
       // "what are my sales" only shares loose words with it
-      const isEcho = (t) => { const sp = String(L.spoken || ans.textContent).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean), w = String(t).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-        if (w.length < 3) return false; let best = 0;
+      // also: (nearly) every word heard is one the helper is saying (voice typing in a browser hears the speaker; video 2026-12-15)
+      const recentSaid = () => [L.spoken || ans.textContent, ...(L.saidLog || []).filter((x) => Date.now() - x.at < 20000).map((x) => x.text)].join(" ");
+      const isEcho = (t) => { const sp = String(recentSaid()).toLowerCase().split(/[^\p{L}\p{N}']+/u).filter(Boolean), w = String(t).toLowerCase().split(/[^\p{L}\p{N}']+/u).filter(Boolean);
+        if (!w.length) return false; const spS = new Set(sp), own = w.filter((x) => !spS.has(x)).length;
+        if (w.length <= 2) return own === 0 && w.join("").length >= 4 && !/^(yes|yeah|no|nope|oo|opo|hindi|sige|ya|iya|tidak|next|repeat|back|stop|okay|ok)$/.test(w.join(" "));
+        // mostly its own words: only while it is really talking, and never a question the owner starts ("what are my sales today" right
+        // after it talked about sales is the owner asking again, not an echo)
+        const ask = /^(what|how|why|when|where|who|which|can|could|do|does|is|are|show|tell|ano|anong|ilan|magkano|paano|pano|saan|sino|kailan|bakit|may|meron|apa|berapa|bagaimana|kapan|siapa|di mana|ada)\b/.test(w.join(" "));
+        if (L.phase === "speaking" && !ask && own <= Math.floor(w.length * 0.25)) return true;
+        let best = 0;
         for (let i = 0; i < sp.length; i++) for (let j = 0; j < w.length; j++) { let k = 0; while (sp[i + k] && sp[i + k] === w[j + k]) k++; if (k > best) best = k; }
         return best >= Math.max(3, Math.ceil(w.length * 0.6)); };
       // how-to answers ("how do I use the scanner?") are walked through one step at a time

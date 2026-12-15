@@ -1,5 +1,5 @@
 // Helper voice: pick Male / Female / Auto at sign-up, in Settings, or from the chat menu. The pick is saved
-// in the store profile and on this phone, and the helper speaks with a voice of that kind (or a shifted pitch).
+// in the store profile and on this phone, and the helper speaks with a voice of that kind, always at its natural pitch (a bent pitch sounds robotic; owner, 2026-12-15).
 const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); const errs = []; let fails = 0; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
@@ -25,7 +25,7 @@ const { chromium } = require('playwright');
   await p.click('#zGender'); await p.waitForTimeout(400);
   T(/Voice: Male/.test(await p.locator('#zGender').innerText()) && (await prof())?.helperVoice === 'male', 'tap again: Male, saved', await p.locator('#zGender').innerText());
   const last = await p.evaluate(() => window.__said.at(-1));
-  T(last?.voice === 'English David' && last.pitch < 1, 'Male uses the phone\'s male voice', JSON.stringify(last));
+  T(last?.voice === 'English David' && last.pitch === 1, 'Male uses the phone\'s male voice', JSON.stringify(last));
   // Settings: the select changes it, and Listen speaks with the female voice
   await p.goto('http://localhost:8765/merchant-test.html#home-settings'); await p.waitForSelector('#zVoiceG');
   T(await p.locator('#zVoiceG').inputValue() === 'male', 'Settings shows the saved voice', await p.locator('#zVoiceG').inputValue());
@@ -34,9 +34,9 @@ const { chromium } = require('playwright');
   if (await p.locator('#dlg[open]').count()) { await p.keyboard.press('Escape'); await p.waitForTimeout(300); }
   await p.evaluate(() => (window.__said = [])); await p.click('#zVoiceTest'); await p.waitForTimeout(300);
   const t = await p.evaluate(() => window.__said[0]);
-  T(t?.voice === 'English Samantha' && t.pitch > 1, 'Listen plays the female voice', JSON.stringify(t));
-  // a phone with only a male voice: Female still sounds different (higher pitch)
+  T(t?.voice === 'English Samantha' && t.pitch === 1, 'Listen plays the female voice', JSON.stringify(t));
+  // a phone with only a male voice: the pitch is not bent (that sounds like a robot); the voice is used as it is
   await p.evaluate(() => { const one = [{ name: 'English David', lang: 'en-US' }]; speechSynthesis.getVoices = () => one; window.__said = []; }); await p.click('#zVoiceTest'); await p.waitForTimeout(300);
   const t2 = await p.evaluate(() => window.__said[0]);
-  T(t2 && t2.pitch >= 1.2, 'no female voice on the phone: the pitch is raised instead', JSON.stringify(t2));
+  T(t2 && t2.pitch === 1, 'no female voice on the phone: the voice keeps its natural pitch', JSON.stringify(t2));
   console.log(`\n${fails ? fails + ' FAILED' : 'ALL PASSED'} · errors: ${errs.length ? [...new Set(errs)].join('; ') : 'none'}`); await b.close(); process.exit(fails ? 1 : 0); })();

@@ -31,7 +31,7 @@ const URL0 = process.argv[2]; let ok = 0, bad = 0; const t = (n, c, x) => { c ? 
   t("engine says Gemma 4", (await p.textContent("#engine")).includes("Gemma 4"));
   const t0 = Date.now(); adminAsked = null;
   await p.fill("#cmd", "How many photo reads were there today, and how many were OK? Answer in one sentence."); await p.press("#cmd", "Enter");
-  await p.waitForFunction(() => /Gemma 4 ›/.test(document.querySelector("#log").textContent), null, { timeout: 180000 });
+  await p.waitForFunction(() => /Gemma 4 ›[^]*answered in/.test(document.querySelector("#log").textContent), null, { timeout: 180000 });
   const ans = await p.evaluate(() => [...document.querySelectorAll("#log .ai")].at(-1).textContent);
   console.log("   Gemma 4 answered in " + ((Date.now() - t0) / 1000).toFixed(1) + " s: " + ans.replace(/\s+/g, " ").slice(0, 220));
   t("Gemma 4 answers from the data (14 / 13)", /14/.test(ans) && /13/.test(ans), ans);

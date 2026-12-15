@@ -223,6 +223,21 @@
   right" forgets it. Fragments and the helper's own name heard back (`zJunk`) are never searched or sent. Settings switch `kw-zweb`.
   This replaces "phones never browse" for the chat only. The Super Admin terminal falls back to Gemma 4 on its computer (streamed, ≤60 s,
   timed) when Claude AI isn't set up or fails; `/ask` asks Gemma 4 directly. Test: `zweb.js`.
+- **Terminal answers and shared memory (owner's requests, 2026-12-15):** the Super Admin terminal checks the store chat questions every
+  3 s. Each question has an answer box (✨ Gemma 4 fills it; the Super Admin checks it, then "Send to this store" or "Send + save for all
+  stores"; phone numbers, emails and links are refused for all stores). Auto-answer never overwrites a draft and never answers a question
+  twice (`setAsk(…, onlyOpen)`). Saved answers go to `network/answers` (shared path, question + answer only, ≤500), which every phone reads
+  and answers from first, even offline (`netAnsMatch`). Devices get labels USER1, USER2… (this computer only, renamable) and a **KELSON ID**
+  (`kwId(uid)` → `K-XXXX-XXXX`, from the account id only), shown in the terminal (find by ID) and on the phone in Settings → KELSON account.
+  Kit 1.1.8 opens the terminal in its own app window with a loading screen (no address bar). Tests: `asktest.js`, `terminaltest.js`, `zweb.js`.
+- **🎙 Talk assistant runs the terminal (owner's requests, 2026-12-15):** the terminal's 🎙 Talk is a voice assistant on the Super Admin's
+  computer: Gemma 4 writes down the voice (`input_audio`; the recording never leaves the computer) and answers in short spoken sentences,
+  streamed sentence by sentence, with cut-in and echo guards (Bluetooth speakers). It also operates the terminal by voice or typing
+  ("read the questions", "answer USER1's question", "make it shorter", "send and save for all stores", "any reports?", "reply to report 1
+  saying …", "save an answer for all stores", "find K-…", "rename user 1 to …", "turn Claude off", "auto-answer on", "show the overview",
+  "change voice", "repeat that"): quick commands are understood in the page (`tIntent`), looser ones by Gemma 4 (`tClassify`, one JSON action
+  from a fixed list). It moves to the side and shows the panel it talks about. Anything that reaches a store or changes a setting is read
+  back first and done only after "yes" (`tConfirm`, a store answer only after "send"). Tests: `talktest.js`, `ostest.js` (real Gemma 4).
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

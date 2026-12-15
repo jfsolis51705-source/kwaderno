@@ -46,6 +46,7 @@ const URL0 = process.argv[2]; let ok = 0, bad = 0; const t = (n, c) => { c ? ok+
   await p.click("form.card button[type=submit]"); await p.waitForTimeout(2000);
   await p.goto(URL0 + "#home-settings"); await p.reload(); await p.waitForSelector("#accountCard", { timeout: 15000 });
   t("store owner sees no Super Admin card", !(await p.$("#adminTermCard")));
+  t("the account shows its KELSON ID (the same code the Super Admin terminal shows)", /^K-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(((await p.textContent("#kwIdLine").catch(() => "")) || "").trim()));
   mode = "ready"; claudeOn = true;
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem("kelson-hub-session")); s.admin = true; localStorage.setItem("kelson-hub-session", JSON.stringify(s)); });
   await p.reload(); await p.waitForSelector("#adminTermCard", { timeout: 15000 });

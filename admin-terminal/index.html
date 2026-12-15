@@ -60,6 +60,8 @@ th{color:var(--muted);font-weight:600}td.n{font-family:var(--mono);text-align:ri
 .note ol{margin:6px 0 0 18px;padding:0}
 a{color:var(--acc2)}
 #talk{position:fixed;inset:0;z-index:50;background:rgba(5,8,12,.97);display:flex;flex-direction:column;padding:14px 18px;gap:10px}
+#talk.dock{inset:auto 12px 12px auto;width:min(400px,calc(100vw - 24px));height:min(640px,calc(100vh - 24px));border:1px solid var(--line);border-radius:14px;padding:10px 12px;box-shadow:0 10px 40px rgba(0,0,0,.6)}#talk.dock .orb{transform:scale(.55);margin:-26px 0}#talk.dock .t-top select{max-width:120px}#talk.dock #tTip{display:none}
+.flash{outline:2px solid var(--acc);outline-offset:3px;transition:outline-color 1.2s}
 #talk .t-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#talk .t-top select{max-width:260px}
 #talk .t-mid{display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 0}
 .orb{width:120px;height:120px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#5ff5d4,#1a8f7a 55%,#0b3b35);box-shadow:0 0 40px #2dd4b055;transition:transform .2s}
@@ -149,7 +151,7 @@ a{color:var(--acc2)}
 
 <div id="talk" role="dialog" aria-modal="true" aria-label="Your assistant" hidden>
   <div class="t-top"><b>Your assistant</b><span class="muted small" id="tHear"></span><span style="flex:1"></span>
-    <select id="tMicSel" aria-label="Microphone"></select><select id="tVoice" aria-label="Voice"></select><button id="tClose" aria-label="Close">✕</button></div>
+    <button id="tDock" title="Side panel / full screen">⇔ Side</button><select id="tMicSel" aria-label="Microphone"></select><select id="tVoice" aria-label="Voice"></select><button id="tClose" aria-label="Close">✕</button></div>
   <div class="t-mid"><div id="tOrb" class="orb idle" aria-hidden="true"><i></i></div><div id="tState" aria-live="polite">Starting…</div></div>
   <div id="tLog" aria-live="polite"></div>
   <div class="t-bot"><button id="tMic">⏸ Pause mic</button><button id="tStop">⏹ Stop talking</button>
@@ -464,7 +466,7 @@ a{color:var(--acc2)}
   // the answer is streamed and spoken sentence by sentence as it comes, so it starts talking within a second or two; talk over
   // it to cut in. With a speaker that has a mic, its own voice is ignored: words matching what it just said are dropped, and
   // cutting in needs a voice louder than its echo (or hold Space to talk).
-  const TALK_SYS = "You are the personal assistant of KELSON's Super Admin (the owner of KELSON, a store app for sari-sari stores in the Philippines and warungs in Indonesia). You are talking out loud on a call, so talk like a warm, sharp person: short spoken sentences, usually 1 to 3 per turn, contractions, no lists, no markdown, no emoji, no headings. Lead with the answer. If the request is unclear, ask one short question back. When it helps, end with one brief suggestion or a short follow-up question, not every time. For anything about KELSON (accounts, phones, reports, waiting chat questions, saved answers, photo reads) use only the DATA; never invent numbers. For general questions answer from what you know and say so if you're not sure. Reply in the language the person used (English, Tagalog or Taglish, or Bahasa Indonesia). Never read out emails, phone numbers or long IDs. You can't send money or change settings yourself; say which button to press instead.";
+  const TALK_SYS = "You are the personal assistant of KELSON's Super Admin (the owner of KELSON, a store app for sari-sari stores in the Philippines and warungs in Indonesia). You are talking out loud on a call, so talk like a warm, sharp person: short spoken sentences, usually 1 to 3 per turn, contractions, no lists, no markdown, no emoji, no headings. Lead with the answer. If the request is unclear, ask one short question back. When it helps, end with one brief suggestion or a short follow-up question, not every time. For anything about KELSON (accounts, phones, reports, waiting chat questions, saved answers, photo reads) use only the DATA; never invent numbers. For general questions answer from what you know and say so if you're not sure. Reply in the language the person used (English, Tagalog or Taglish, or Bahasa Indonesia). Never read out emails, phone numbers or long IDs. You can't send money. You CAN operate this terminal: when the person asks you to DO something here (show a panel, read or answer the waiting questions, read reports, reply to a report or mark it fixed, save an answer for all stores, find or rename a device, turn Claude AI or auto-answer on or off, refresh, pause the mic, change your voice, repeat yourself, sign out), reply with exactly one line and nothing else: ACTION {\"do\":\"name\", ...}. Names and fields: show {panel: overview|gemma|questions|memory|reports|areas|usage|terminal}, read_questions, answer_question {user}, answer_all, close_question {user}, read_reports, reply_report {n, text}, fix_report {n}, save_answer {q, a}, read_memory, find {q}, rename {user, to}, claude {on}, auto_answer {on}, refresh, pause_mic, change_voice {kind: male|female|next}, repeat, help, sign_out. For questions, just talk.";
   const T = { on: false, phase: "idle", conv: [], ac: null, stream: null, node: null, src: null, abort: null, cap: null, pre: [], floor: 0.006, echo: 0, loud: 0, quiet: 0,
     paused: false, ptt: false, said: [], lastAt: Date.now(), hear: "gemma", rec: null, idle: null, q: [], speakingN: 0 };
   const tSet = (phase, text) => { T.phase = phase; $("#tOrb").className = "orb " + (T.paused ? "paused" : phase); if (text != null) $("#tState").textContent = text; };
@@ -539,27 +541,176 @@ a{color:var(--acc2)}
     r.onresult = (e) => { const t = [...e.results].slice(e.resultIndex).filter((x) => x.isFinal).map((x) => x[0].transcript).join(" ").trim(); if (!t || T.paused || tIsEcho(t)) return; if (T.phase === "speaking" || T.phase === "thinking") tBarge(); tTurn(t); };
     r.onend = () => { if (T.on && !T.paused) try { r.start(); } catch { /* starting */ } }; try { r.start(); } catch { /* fine */ } tListen(); return true; }
   // ----- one turn: quick local commands first, else Gemma 4 (or Claude when it is on and set up) answers, streamed and spoken
-  async function tTurn(text) { T.lastAt = Date.now(); tBubble("u", text); const lw = text.toLowerCase();
-    if (/^(stop|quiet|tama na|sige na|okay stop|that'?s all|goodbye|bye|paalam)\W*$/.test(lw)) { tHush(); if (/bye|that'?s all|paalam/.test(lw)) { tSay("Okay, talk soon."); setTimeout(tClose, 1800); } else tListen(); return; }
-    if (/\b(answer|sagutin|jawab)\b.*\b(questions?|tanong|pertanyaan)\b/.test(lw)) { const n0 = st.asks.filter((r) => r.status === "open").length;
-      if (!n0) return tSay("There are no chat questions waiting right now.");
-      tSay(`Okay, answering ${n0} waiting question${n0 > 1 ? "s" : ""} now.`); await answerOpen(true); const n1 = st.asks.filter((r) => r.status === "open").length;
-      return tSay(n1 < n0 ? `Done. I answered ${n0 - n1}${n1 ? `, and ${n1} still need${n1 > 1 ? "" : "s"} you` : ""}. You can check them in the questions list.` : "I couldn't answer them just now. Is Gemma 4 still running?"); }
-    if (/\b(refresh|update the numbers|i-refresh)\b/.test(lw)) { try { await loadAll(); } catch { /* shown in the log */ } const o = st.ov || {}; return tSay(`Refreshed. ${o.accounts ?? 0} accounts, ${o.phones_active_7d ?? 0} phones active this week, and ${(() => { const n = st.asks.filter((r) => r.status === "open").length; return n === 1 ? "1 chat question" : n + " chat questions"; })()} waiting.`); }
+  // ----- the assistant runs the terminal by voice: quick commands are understood here; anything looser goes to Gemma 4, which may
+  // answer with one ACTION line. Anything that reaches a store or changes a setting is read back first and done only on "yes".
+  const YES_RE = /^(yes|yeah|yep|yup|sure|ok(ay)?|go( ahead)?|do it|confirm(ed)?|send( it)?|oo|opo|sige|tama|ya|iya|boleh|lanjut)\b/i, NO_RE = /^(no|nope|cancel|don'?t|wag|huwag|hindi|tidak|jangan|batal|never ?mind)\b/i;
+  const PANELS = { overview: "#tiles", gemma: "#gemmaPanel", questions: "#asks", memory: "#memPanel", reports: "#reports", areas: "#areas", usage: "#usage", terminal: "#log" };
+  const spk = (x) => String(x || "").replace(/\+?\d[\d\s-]{6,}\d/g, "a number").replace(/\S+@\S+/g, "an email").replace(/https?:\/\/\S+/g, "a link").replace(/\s+/g, " ").trim();
+  const userOf = (w) => { const m = String(w || "").match(/\b(?:user|yuser|juser)\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/i); if (!m) return null;
+    const k = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }[m[1].toLowerCase()] || m[1]; return "USER" + k; };
+  const numOf = (w) => { const m = String(w || "").match(/\b(?:report|number|no\.?|#)\s*#?\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/i); if (!m) return null;
+    return Number({ one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }[m[1].toLowerCase()] || m[1]); };
+  const openAsks = () => st.asks.filter((r) => r.status === "open");
+  const askFor = (user) => { const open = openAsks(); if (!user) return open[0] || null; return open.find((r) => devLabel(r.path).toUpperCase() === String(user).toUpperCase().replace(/\s+/g, "")) || null; };
+  function tDock(on) { $("#talk").classList.toggle("dock", on); $("#talk").setAttribute("aria-modal", String(!on)); $("#tDock").textContent = on ? "⛶ Full" : "⇔ Side"; }
+  function tShow(name) { const sel = PANELS[name]; const n0 = sel && $(sel); if (!n0) return false; const box = n0.closest(".panel") || n0; tDock(true);
+    box.scrollIntoView({ behavior: "smooth", block: "start" }); box.classList.add("flash"); setTimeout(() => box.classList.remove("flash"), 2500); return true; }
+  function tConfirm(question, run) { T.pending = { run, at: Date.now() }; tSay(question); }
+  // the next waiting question, read out; its answer is then written by Gemma 4 and read back before anything is sent
+  function tReadAsks() { const open = openAsks(); tShow("questions");
+    if (!open.length) return tSay("No chat questions are waiting. All clear.");
+    const few = open.slice(0, 3).map((r) => `${devLabel(r.path)} asked: ${spk(r.text).slice(0, 140)}`).join(". ");
+    tSay(`${open.length === 1 ? "One question is" : open.length + " questions are"} waiting. ${few}.${open.length > 3 ? ` And ${open.length - 3} more.` : ""} Want me to answer ${open.length === 1 ? "it" : "the first one"}?`);
+    T.pending = { run: () => tDraft(open[0]), at: Date.now() }; }
+  async function tDraft(r) { if (!r) return tSay("That one isn't waiting any more."); tShow("questions");
+    if (!(await checkGemma(false))) { T.draft = { r, a: "" }; return tSay(`${devLabel(r.path)} asked: ${spk(r.text)}. Gemma 4 isn't running, so tell me the answer and I'll send it.`); }
+    tSet("thinking", "Writing the answer…"); let a = "";
+    try { a = await gemmaFill(r.text, r.lang, () => {}); } catch (e) { return tSay("I couldn't write it just now. " + (e.message || "")); }
+    T.draft = { r, a }; st.drafts[r.id] = a; st.drafts[r.id + ":by"] = "Gemma 4"; st.askSig = ""; renderAsks();
+    tSay(`For ${devLabel(r.path)}, I'd answer: ${a} Send it, save it for all stores, change it, or skip?`); }
+  async function tDraftTurn(lw, text) { const d = T.draft; if (!d) return false;
+    const send = async (all) => { const a = d.a.trim(); if (a.length < 3) return tSay("There's no answer yet. Tell me what to say.");
+      if (all && /\+?\d[\d\s-]{6,}\d|\S+@\S+|https?:\/\//.test(a)) return tSay("That answer has a number, email or link, so I can't save it for all stores. I can send it to this store only.");
+      try { await setAsk(d.r, { status: "answered", reply: a, by: st.drafts[d.r.id + ":by"] || "Super Admin", answeredAt: new Date().toISOString() }, true); if (all) await memPut({ q: d.r.text, a, lang: d.r.lang || "tl" }); }
+      catch (e) { T.draft = null; return tSay(e.taken ? "Someone already answered that one." : "It didn't send: " + e.message); }
+      delete st.drafts[d.r.id]; T.draft = null; log("sys", (all ? "Answer sent and saved for all stores: " : "Answer sent: ") + String(d.r.text || "").slice(0, 80)); try { await loadAll(); } catch { /* shown */ }
+      const left = openAsks(); tSay(`${all ? "Sent, and saved for every store." : "Sent."}${left.length ? ` ${left.length} more waiting. Next one?` : " That was the last one."}`);
+      if (left.length) T.pending = { run: () => tDraft(left[0]), at: Date.now() }; };
+    const short = lw.split(/\s+/).length <= 8;
+    if (short && /\b(save it|save (it |that )?for (all|every)|send and save|send \+ save|save and send|para sa lahat|all stores|sa lahat)\b/.test(lw) && !/\bdon'?t\b/.test(lw)) { await send(true); return true; }
+    if (short && /^(yes|yeah|ok(ay)?|sure|oo|sige|send|go|ipadala|kirim)\b|\bsend (it|that)\b/.test(lw)) { await send(false); return true; }
+    if (short && /\b(skip|later|leave it|next one|mamaya|nanti)\b/.test(lw)) { T.draft = null; const left = openAsks().filter((x) => x.id !== d.r.id); tSay(left.length ? `Okay, skipped. ${devLabel(left[0].path)} asked: ${spk(left[0].text)}. Answer that one?` : "Okay, I'll leave it for later.");
+      if (left.length) T.pending = { run: () => tDraft(left[0]), at: Date.now() }; return true; }
+    if (short && /\b(close it|not a (real )?question|ignore it|close that)\b/.test(lw)) { T.draft = null; try { await setAsk(d.r, { status: "closed", closedAt: new Date().toISOString(), why: "closed by Super Admin" }); await loadAll(); tSay("Closed. No answer goes to the store."); } catch (e) { tSay("Couldn't close it: " + e.message); } return true; }
+    const own = text.match(/^(?:(?:no,?\s*)?(?:say|tell (?:them|him|her)|the answer is|answer|sabihin mo|sabihin)\s*[:,]?\s+)(.{3,})$/i);
+    if (own && !/^(it|that|the|all|user)\b/i.test(own[1])) { d.a = own[1].trim(); st.drafts[d.r.id] = d.a; st.drafts[d.r.id + ":by"] = "Super Admin"; st.askSig = ""; renderAsks(); tSay(`Okay: ${d.a} Send it?`); return true; }
+    const how = short && lw.match(/\b(shorter|simpler|longer|friendlier|in english|in tagalog|in taglish|in bahasa|more detail|change it|rewrite|iba)\b/);
+    if (how) { tSet("thinking", "Rewriting…"); try { const j0 = await gChat([{ role: "system", content: "Rewrite the answer as asked. Plain text, at most 3 short sentences. Never mention AI. Reply with the new answer only." }, { role: "user", content: `Question: ${d.r.text}\nAnswer: ${d.a}\nChange: ${text}` }], 220);
+        d.a = String(j0 || "").trim() || d.a; st.drafts[d.r.id] = d.a; st.askSig = ""; renderAsks(); tSay(`How's this: ${d.a} Send it?`); } catch (e) { tSay("I couldn't rewrite it: " + e.message); } return true; }
+    return false; }
+  // a guided flow for saving an answer for every store: question, then answer, then read back
+  async function tFlowTurn(text) { const f = T.flow; if (!f) return false;
+    if (NO_RE.test(text.trim())) { T.flow = null; tSay("Okay, cancelled."); return true; }
+    if (f.step === "q") { f.q = text.trim(); f.step = "a"; tSay("Got it. And the answer?"); return true; }
+    if (f.step === "a") { T.flow = null; tSaveAnswer(f.q, text.trim()); return true; } return false; }
+  function tSaveAnswer(q, a) { if (/\+?\d[\d\s-]{6,}\d|\S+@\S+|https?:\/\//.test(q + " " + a)) return tSay("That has a phone number, email or link in it. Take it out and tell me again.");
+    tShow("memory"); $("#memQ").value = q; $("#memA").value = a;
+    tConfirm(`Saving for all stores. Question: ${q}. Answer: ${a.replace(/[.!?]+$/, "")}. Save it?`, async () => { try { await memPut({ q, a, lang: tLang(q) === "en" ? "en" : tLang(q) }); renderMem(); $("#memQ").value = $("#memA").value = ""; tSay(`Saved. Every store's phone gets it within seconds. That's ${st.mem.length === 1 ? "1 saved answer" : st.mem.length + " saved answers"} now.`); } catch (e) { tSay("It didn't save: " + e.message); } }); }
+  function tVoiceChange(kind) { const vs = tVoices().filter((v) => /^en/i.test(v.lang)); if (!vs.length) return tSay("This computer has no other voices.");
+    const fem = /(female|libby|sonia|hazel|susan|emma|mia|maisie|zira|aria|jenny|samantha|karen|moira|tessa|serena|kate)/i; const cur = ls.get("kw-admin-voice");
+    let pool = kind === "female" ? vs.filter((v) => fem.test(v.name)) : kind === "male" ? vs.filter((v) => !fem.test(v.name)) : vs; if (!pool.length) pool = vs;
+    pool.sort((a, b) => vScore(b) - vScore(a)); const i = pool.findIndex((v) => v.name === cur), v = pool[(i + 1) % pool.length];
+    ls.set("kw-admin-voice", v.name); tFillVoices(); tSay(`Okay, this is my new voice. ${/online|natural/i.test(v.name) ? "It's an online voice." : ""} Better?`); }
+  // every action the assistant can take, local or from Gemma 4's ACTION line
+  async function tDo(c) { const d = String(c.do || "").toLowerCase();
+    switch (d) {
+      case "help": return tSay("I can show any panel, read and answer the waiting questions, read reports and reply to them, save an answer for all stores, find or rename a phone, turn Claude AI or auto-answer on or off, refresh the numbers, change my voice, or just talk. Try: answer USER1's question.");
+      case "show": { const p = String(c.panel || "").toLowerCase().replace(/s$/, ""); const key = Object.keys(PANELS).find((k) => k.replace(/s$/, "") === p); if (!key || !tShow(key)) return tSay("Which panel? Overview, questions, memory, reports, areas, usage or Gemma.");
+        if (key === "overview") return tDo({ do: "overview" }); if (key === "questions") return tReadAsks(); if (key === "reports") return tDo({ do: "read_reports" }); if (key === "memory") return tDo({ do: "read_memory" });
+        if (key === "usage") { const u = st.usage[0]; return tSay(u ? `Photo reading, latest day ${u.day}: ${u.reads} reads, ${u.ok} OK, from ${u.accounts} accounts.` : "No photo reads yet."); }
+        if (key === "areas") return tSay(st.areas.length ? `${st.areas.length} areas have 5 or more stores. The biggest is ${st.areas[0].city} with ${st.areas[0].stores}.` : "No area has 5 or more stores yet.");
+        if (key === "gemma") return tSay((await checkGemma(false)) ? "Gemma 4 is running on this computer." : "Gemma 4 isn't running. Start it with the KELSON Super Admin icon.");
+        return tSay("Here's the terminal."); }
+      case "overview": { const o = st.ov || {}; tShow("overview"); return tSay(`${o.accounts ?? 0} accounts and ${o.phones ?? 0} linked phones, ${o.phones_active_7d ?? 0} active this week. ${o.reads_today ?? 0} photo reads today, ${o.reads_ok_today ?? 0} OK. ${o.reports_7d === 1 ? "1 report" : (o.reports_7d ?? 0) + " reports"} this week.`); }
+      case "read_questions": return tReadAsks();
+      case "answer_question": { const r = askFor(c.user && userOf(String(c.user)) || c.user); if (!r) return tSay(c.user ? `I don't see a waiting question from ${c.user}.` : "No chat questions are waiting."); return tDraft(r); }
+      case "close_question": { const r = askFor(c.user && userOf(String(c.user)) || c.user); if (!r) return tSay("I don't see that question waiting.");
+        return tConfirm(`Close ${devLabel(r.path)}'s question, "${spk(r.text).slice(0, 80)}", with no answer?`, async () => { try { await setAsk(r, { status: "closed", closedAt: new Date().toISOString(), why: "closed by Super Admin" }); await loadAll(); tSay("Closed."); } catch (e) { tSay("Couldn't close it: " + e.message); } }); }
+      case "answer_all": { const n0 = openAsks().length; if (!n0) return tSay("There are no chat questions waiting right now.");
+        return tConfirm(`Gemma 4 answers all ${n0} waiting question${n0 > 1 ? "s" : ""} and sends them straight to the stores, without me reading each one to you. Go ahead?`, async () => {
+          tSay("Okay, answering now."); await answerOpen(true); const n1 = openAsks().length;
+          tSay(n1 < n0 ? `Done. I answered ${n0 - n1}${n1 ? `, and ${n1} still need${n1 > 1 ? "" : "s"} you` : ""}.` : "I couldn't answer them just now. Is Gemma 4 still running?"); }); }
+      case "read_reports": { tShow("reports"); const open = st.reports.map((r, i) => [r, i + 1]).filter(([r]) => r.status === "open");
+        if (!open.length) return tSay("No open store reports. Nice.");
+        return tSay(`${open.length} open report${open.length > 1 ? "s" : ""}. ` + open.slice(0, 3).map(([r, i]) => `Number ${i}, from ${spk(r.store || "a store")}: ${spk(r.text).slice(0, 160)}`).join(". ") + ". Want to reply to one?"); }
+      case "reply_report": case "fix_report": { const r = st.reports[Number(c.n) - 1]; if (!r) return tSay("Which report number?"); if (r.status !== "open") return tSay(`Report ${c.n} is already fixed.`);
+        const reply = String(c.text || "").trim() || "Fixed — thank you for reporting it."; tShow("reports");
+        return tConfirm(`Reply to report ${c.n} from ${spk(r.store || "the store")}: "${reply}", and mark it fixed?`, async () => { await fixReport(r, reply); tSay("Done. They'll see it on their phone after its next sync."); }); }
+      case "save_answer": { const q = String(c.q || "").trim(), a = String(c.a || "").trim(); if (q && a) return tSaveAnswer(q, a);
+        T.flow = { step: "q" }; tShow("memory"); return tSay("Sure. What's the question the stores ask?"); }
+      case "read_memory": { tShow("memory"); const m = st.mem.slice(-3).reverse(); return tSay(st.mem.length ? `${st.mem.length} saved answers. Newest: ` + m.map((x) => spk(x.q).slice(0, 80)).join("; ") + "." : "No saved answers yet. Say: save an answer for all stores."); }
+      case "find": { let q = String(c.q || "").trim(); const u = userOf(q); const id = q.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^K/, "");
+        q = u || (id.length >= 4 ? id : q); $("#askFind").value = q; st.askSig = ""; renderAsks(); tShow("questions");
+        const k = $("#asks").querySelectorAll(".rep").length; return tSay(k ? `Found ${k} question${k > 1 ? "s" : ""} for ${u || "that ID"}. They're on the screen.` : `Nothing found for ${u || "that ID"}. Say "clear the search" to see them all.`); }
+      case "clear_find": { $("#askFind").value = ""; st.askSig = ""; renderAsks(); return tSay("Search cleared."); }
+      case "rename": { const from = userOf(String(c.user || "")) || String(c.user || "").toUpperCase(), to = String(c.to || "").trim().replace(/[^\p{L}\d .'-]/gu, "").slice(0, 24);
+        const m = ls.get("kw-admin-labels") || {}; const path = Object.keys(m).find((p) => String(m[p]).toUpperCase() === from.toUpperCase().replace(/\s+/g, ""));
+        if (!path) return tSay(`I don't know a device called ${from}.`); if (!to || /\d{6,}/.test(to)) return tSay("What should I call it? A short label, no phone numbers.");
+        m[path] = to; ls.set("kw-admin-labels", m); st.askSig = ""; renderAsks(); tShow("questions"); return tSay(`Done. ${from} is now ${to}, on this computer only.`); }
+      case "claude": { const on = c.on === true || /^(on|true|yes)$/i.test(String(c.on)); if (on === st.claudeOn) return tSay(`Claude AI is already ${on ? "on" : "off"}.`);
+        return tConfirm(on ? "Turn Claude AI on? Claude then answers here and reads photos online for signed-in phones, which costs per read. Say yes to turn it on." : "Turn Claude AI off? Gemma 4 on this computer answers here, and phones read photos on the phone. Say yes to turn it off.",
+          async () => { await setClaude(on); tSay(st.claudeOn === on ? `Claude AI is ${on ? "on" : "off"} now.` : "The switch didn't change. Check the terminal log."); }); }
+      case "auto_answer": { const on = c.on === true || /^(on|true|yes)$/i.test(String(c.on)); $("#askAuto").checked = on; ls.set("kw-admin-autoask", on);
+        return tSay(on ? "Auto-answer is on. Gemma 4 answers new questions by itself while this is open." : "Auto-answer is off. New questions wait for you."); }
+      case "refresh": { try { await loadAll(); } catch { /* shown in the log */ } const o = st.ov || {}, n = openAsks().length;
+        return tSay(`Refreshed. ${o.accounts ?? 0} accounts, ${o.phones_active_7d ?? 0} phones active this week, and ${n === 1 ? "1 chat question" : n + " chat questions"} waiting.`); }
+      case "pause_mic": { T.paused = true; T.cap = null; $("#tMic").textContent = "▶ Resume mic"; tSay("Mic paused. Press Resume mic, or hold Space, when you need me."); return; }
+      case "change_voice": return tVoiceChange(String(c.kind || "next").toLowerCase());
+      case "repeat": return T.lastSaid ? tSay(T.lastSaid) : tSay("I haven't said anything yet.");
+      case "dock": return tDock(c.on !== false);
+      case "sign_out": return tConfirm("Sign out of the Super Admin terminal?", () => { tClose(); $("#outBtn").click(); });
+      default: return tSay("I can't do that one yet. Say help to hear what I can do."); } }
+  function tParseAction(t) { const m = String(t).replace(/`/g, "").match(/\{[\s\S]*\}/); if (!m) return null; try { const c = JSON.parse(m[0]); return c && typeof c.do === "string" ? c : null; } catch { return null; } }
+  // quick commands, English and Tagalog/Taglish (Bahasa goes to Gemma 4)
+  function tIntent(lw, text) {
+    const u = userOf(lw), n = numOf(lw);
+    if (/^(help|commands|what can you do|anong (kaya|magagawa) mo)\b/.test(lw)) return { do: "help" };
+    if (/^(repeat|say (that|it) again|again|ulitin|ulit|ano ulit)\b|\bcome again\b/.test(lw)) return { do: "repeat" };
+    if (/\b(pause|mute|stop)\b.*\b(mic|microphone|listening)\b/.test(lw)) return { do: "pause_mic" };
+    if (/\b(voice)\b/.test(lw) && /\b(change|switch|another|different|next|female|male|woman|man|babae|lalaki)\b/.test(lw)) return { do: "change_voice", kind: /female|woman|babae/.test(lw) ? "female" : /\b(male|man|lalaki)\b/.test(lw) ? "male" : "next" };
+    if (/\b(full ?screen|bigger|maximi[sz]e)\b/.test(lw)) return { do: "dock", on: false };
+    if (/\b(side|dock|minimi[sz]e|smaller|move aside)\b/.test(lw) && !/\bquestion/.test(lw)) return { do: "dock", on: true };
+    if (/\b(sign|log) ?out\b/.test(lw)) return { do: "sign_out" };
+    if (/\bclaude\b/.test(lw) && /\b(on|off|enable|disable|start|stop|buksan|patayin)\b/.test(lw)) return { do: "claude", on: /\b(on|enable|start|buksan)\b/.test(lw) && !/\b(off|disable|patayin)\b/.test(lw) };
+    if (/\bauto[- ]?answer\b/.test(lw) && /\b(on|off|enable|disable|start|stop)\b/.test(lw)) return { do: "auto_answer", on: /\b(on|enable|start)\b/.test(lw) && !/\b(off|disable|stop)\b/.test(lw) };
+    if (/\b(refresh|update the numbers|reload|i-refresh)\b/.test(lw)) return { do: "refresh" };
+    if (/\b(clear|reset)\b.*\b(search|find|filter)\b/.test(lw)) return { do: "clear_find" };
+    let m = text.match(/\b(?:find|search( for)?|look up|hanapin)\s+(.+)$/i); if (m && !/\b(answer|out how)\b/i.test(m[2])) return { do: "find", q: m[2] };
+    m = text.match(/\b(?:rename|call|name|label)\s+(user\s*\w+)\s+(?:to|as|bilang)\s+(.+)$/i); if (m) return { do: "rename", user: m[1], to: m[2] };
+    if (/\breports?\b/.test(lw) && n) { m = text.match(/(?:saying|say|with|:|that)\s+(.{3,})$/i); if (/\b(reply|answer|tell|sagot)\b/.test(lw)) return { do: "reply_report", n, text: m ? m[1] : "" };
+      if (/\b(fix|fixed|done|close|tapos)\b/.test(lw)) return { do: "fix_report", n }; }
+    if (/\breports?\b/.test(lw) && /\b(read|show|open|any|what|check|list|basahin|may)\b/.test(lw)) return { do: "read_reports" };
+    if (/\b(save|add|remember|teach)\b.*\b(answer|for all|all stores|lahat)\b/.test(lw)) { m = text.match(/question\s*(?:is)?[:,]?\s*(.+?)[,.;]?\s+(?:and\s+)?(?:the\s+)?answer\s*(?:is)?[:,]?\s*(.+)$/i); return { do: "save_answer", q: m?.[1], a: m?.[2] }; }
+    if (/\b(saved answers|answer memory|shared memory)\b/.test(lw)) return { do: "read_memory" };
+    if (/\b(answer|sagutin|jawab)\b.*\b(all|every|lahat|semua)\b/.test(lw)) return { do: "answer_all" };
+    if (/\b(answer|reply to|sagutin)\b/.test(lw) && (u || /\b(next|first|that|this|the) (one|question)\b|\banswer (it|that)\b|\bquestions?\b/.test(lw))) return { do: "answer_question", user: u };
+    if (/\bclose\b/.test(lw) && u) return { do: "close_question", user: u };
+    if (/\b(questions?|tanong|pertanyaan)\b/.test(lw) && /\b(read|any|what|who|show|waiting|list|check|basahin|may|ano)\b/.test(lw)) return { do: "read_questions" };
+    m = lw.match(/\b(?:open|show|go to|scroll to|buksan|ipakita|tingnan)\b.*?\b(overview|gemma|questions?|memory|answers|reports?|areas?|usage|photo reads?|terminal|log)\b/);
+    if (m) return { do: "show", panel: { answers: "memory", photo: "usage", "photo read": "usage", "photo reads": "usage", log: "terminal" }[m[1]] || m[1] };
+    if (/^(overview|status|summary|how are we doing|kumusta)\b/.test(lw)) return { do: "overview" };
+    return null; }
+  async function tTurn(text) { T.lastAt = Date.now(); tBubble("u", text); const lw = text.toLowerCase().trim();
+    if (/^(stop|quiet|tama na|sige na|okay stop|that'?s all|goodbye|bye|paalam)\W*$/.test(lw)) { tHush(); T.pending = null; if (/bye|that'?s all|paalam/.test(lw)) { tSay("Okay, talk soon."); setTimeout(tClose, 1800); } else tListen(); return; }
+    if (T.pending) { const p = T.pending; T.pending = null; if (Date.now() - p.at < 120000) { if (YES_RE.test(lw)) return p.run(); if (NO_RE.test(lw)) return tSay("Okay, I won't."); } }
+    if (await tFlowTurn(text)) return;
+    if (await tDraftTurn(lw, text)) return;
+    const c = tIntent(lw, text); if (c) return tDo(c);
+    if (CMD_RE.test(lw)) { tSet("thinking", "On it…"); const g = await tClassify(text); if (g && g.do !== "none") { T.lastAnswer = { first: null, total: 0, action: g.do }; return tDo(g); } }
     await tAnswer(text); }
-  function tSay(text) { const b = tBubble("a"); const sp = el("span", { class: "s", text }); b.append(sp); T.conv.push({ role: "assistant", content: text }); tSpeak(text, sp); }
+  // looser commands ("can you pull up…", "pakita mo…"): Gemma 4 picks one action from a short list, or "none" for a normal question
+  const CMD_RE = /\b(pull up|bring up|open|show|display|check|go to|turn|switch|set|close|send|save|rename|find|look up|clear|pause|mute|buksan|ipakita|pakita|patayin|tingnan|buka|tampilkan|matikan|nyalakan)\b/;
+  async function tClassify(text) { if (!(await checkGemma(false))) return null;
+    const sys = 'You turn a request to the KELSON Super Admin terminal into one JSON action. Reply with JSON only. Actions: {"do":"show","panel":"overview|gemma|questions|memory|reports|areas|usage|terminal"} (usage = photo reading server use), {"do":"read_questions"}, {"do":"answer_question","user":"USER1"}, {"do":"answer_all"}, {"do":"read_reports"}, {"do":"reply_report","n":1,"text":"..."}, {"do":"fix_report","n":1}, {"do":"save_answer"}, {"do":"read_memory"}, {"do":"find","q":"..."}, {"do":"rename","user":"USER1","to":"..."}, {"do":"claude","on":true}, {"do":"auto_answer","on":true}, {"do":"refresh"}, {"do":"pause_mic"}, {"do":"change_voice","kind":"male|female|next"}, {"do":"sign_out"}. If it is a question or chat, not a request to do something in the terminal, reply {"do":"none"}.';
+    const ex = [["could you bring up the areas", '{"do":"show","panel":"areas"}'], ["pakita mo yung mga tanong ng stores", '{"do":"read_questions"}'], ["how do I price rice?", '{"do":"none"}'], ["shut off claude please", '{"do":"claude","on":false}']];
+    try { const out = await gChat([{ role: "system", content: sys }, ...ex.flatMap(([u, a]) => [{ role: "user", content: u }, { role: "assistant", content: a }]), { role: "user", content: text }], 60);
+      return tParseAction(out); } catch { return null; } }
+  function tSay(text) { T.lastSaid = text; const b = tBubble("a"); const sp = el("span", { class: "s", text }); b.append(sp); T.conv.push({ role: "assistant", content: text }); tSpeak(text, sp); }
   function tData() { const open = st.asks.filter((r) => r.status === "open");
     return context() + `\n\nStore chat questions: ${open.length} waiting, ${st.asks.length} in total. Waiting now: ` + (open.slice(-5).map((r) => `${devLabel(r.path)} asked "${String(r.text || "").slice(0, 120)}"`).join("; ") || "none") + `\nShared answer memory: ${st.mem.length} saved answers.`; }
   async function tAnswer(text) { T.conv.push({ role: "user", content: text }); T.conv = T.conv.slice(-12); tSet("thinking", "Thinking…");
     const b = tBubble("a"); let full = "", pend = "", spoken = 0; const t0 = performance.now(); let first = 0;
     const flush = (all) => { const re = all ? /^[\s\S]+$/ : /^[\s\S]*?[.!?…](?=\s|$)|^[^,;:]{60,}[,;:](?=\s)/; let m;
       while ((m = pend.match(re)) && m[0].trim()) { const seg = m[0]; pend = pend.slice(seg.length); const sp = el("span", { class: "s", text: seg }); b.append(sp); spoken++; tSpeak(seg, sp); if (all) break; } };
-    const onText = (t) => { if (!first) first = performance.now(); const add = t.slice(full.length); full = t; pend += add; flush(false); $("#tLog").scrollTop = $("#tLog").scrollHeight; };
+    let act = null; const onText = (t) => { if (!first) first = performance.now(); const add = t.slice(full.length); full = t; const h = full.trimStart().replace(/^`+/, "");
+      if (act === null) { if (/^action\b/i.test(h)) act = true; else if (h.length < 7 && "action".startsWith(h.toLowerCase())) return; else { act = false; pend = full; } } else if (!act) pend += add;
+      if (!act) flush(false); $("#tLog").scrollTop = $("#tLog").scrollHeight; };
     T.abort = new AbortController(); const sig = T.abort.signal;
     try { if (await checkGemma(false)) await tGemma(text, onText, sig);
       else if (st.claudeOn) { const a = await askClaude(text); onText(a); }
       else throw new Error("Gemma 4 isn't running on this computer.");
-      flush(true); if (!spoken) { b.textContent = full || "…"; tListen(); }
+      if (act || /^\s*`*action\b/i.test(full)) { b.remove(); const c = tParseAction(full); T.conv.push({ role: "assistant", content: "(did: " + (c?.do || "nothing") + ")" }); T.lastAnswer = { first: null, total: (performance.now() - t0) / 1000, action: c?.do || null }; return c ? tDo(c) : tSay("Sorry, I didn't get what to do. Say it another way?"); }
+      if (act === null) pend = full; flush(true); if (!spoken) { b.textContent = full || "…"; tListen(); }
       T.conv.push({ role: "assistant", content: full }); T.lastAnswer = { first: first ? (first - t0) / 1000 : null, total: (performance.now() - t0) / 1000 };
       b.title = `first words ${T.lastAnswer.first?.toFixed(1)} s · whole answer ${T.lastAnswer.total.toFixed(1)} s`; }
     catch (e) { if (sig.aborted) { b.append(el("span", { class: "muted", text: " (cut off)" })); return; } b.remove(); tSay("Sorry, I couldn't answer that just now. " + (e.message || "")); }
@@ -579,10 +730,10 @@ a{color:var(--acc2)}
     const o = st.ov || {}, open = st.asks.filter((r) => r.status === "open").length, h = new Date().getHours();
     tSay(`${h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"}. ${open ? `You have ${open} chat question${open > 1 ? "s" : ""} waiting.` : "Everything's quiet."} What do you need?`);
     clearInterval(T.idle); T.idle = setInterval(() => { if (T.on && !T.paused && Date.now() - T.lastAt > 5 * 60000) { T.paused = true; tHush(); tSet("paused", "Mic off after 5 minutes of quiet. Press Resume mic to talk again."); $("#tMic").textContent = "▶ Resume mic"; } }, 15000); }
-  function tClose() { T.on = false; tHush(); tBarge(); tMicStop(); try { T.rec?.stop(); } catch { /* fine */ } T.rec = null; clearInterval(T.idle); $("#talk").hidden = true; }
+  function tClose() { T.on = false; T.pending = T.draft = T.flow = null; tHush(); tBarge(); tMicStop(); try { T.rec?.stop(); } catch { /* fine */ } T.rec = null; clearInterval(T.idle); $("#talk").hidden = true; }
   async function tMics() { const sel = $("#tMicSel"); try { const ds = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput");
       sel.replaceChildren(...ds.map((d, i) => el("option", { value: d.deviceId, text: d.label || "Microphone " + (i + 1) }))); const keep = ls.get("kw-admin-mic"); if (keep && ds.some((d) => d.deviceId === keep)) sel.value = keep; } catch { sel.hidden = true; } }
-  $("#talkBtn").addEventListener("click", tOpen); $("#tClose").addEventListener("click", tClose);
+  $("#talkBtn").addEventListener("click", tOpen); $("#tDock").addEventListener("click", () => tDock(!$("#talk").classList.contains("dock"))); $("#tClose").addEventListener("click", tClose);
   $("#tStop").addEventListener("click", () => { tBarge(); tListen(); });
   $("#tMic").addEventListener("click", () => { T.paused = !T.paused; T.lastAt = Date.now(); $("#tMic").textContent = T.paused ? "▶ Resume mic" : "⏸ Pause mic"; if (T.paused) { T.cap = null; tSet("paused", "Mic paused"); } else tListen(); });
   $("#tVoice").addEventListener("change", () => ls.set("kw-admin-voice", $("#tVoice").value || null));

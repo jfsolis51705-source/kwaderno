@@ -55,6 +55,10 @@ const { chromium } = require('playwright');
   // Settings switch off: no search
   await p.evaluate(() => localStorage.setItem('kw-zweb', 'off')); const n3 = hits.length; r = await ask('what is chlorophyll in leaves');
   T(hits.length === n3, 'switch off: no search', JSON.stringify(hits.slice(n3)));
+  // the Super Admin's shared answer memory (network/answers) wins over the built-in tips, with no search and nothing sent
+  await p.evaluate(async () => { const db = await window.claude.use('db'); await db.doc('network/answers').set({ items: [{ id: 'm1', q: 'what time should I open the store in the morning', a: 'Open before 6 AM: that is when people buy bread, coffee and load on the way to work and school.', lang: 'en' }], v: 1 }); });
+  await p.waitForTimeout(600); const n4 = hits.length; t0 = Date.now(); r = await ask('what time should I open the store in the morning');
+  T(/before 6 AM/.test(r) && hits.length === n4, `Super Admin's saved answer comes first (${((Date.now() - t0) / 1000).toFixed(1)} s, no search)`, r);
   T(errs.length === 0, 'no page errors', errs.join(' | '));
   console.log(fails ? `${fails} FAILED` : 'ALL PASS'); await b.close(); process.exit(fails ? 1 : 0);
 })();

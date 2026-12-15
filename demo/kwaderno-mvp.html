@@ -1292,7 +1292,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   const offKeep = (key, v) => { try { LDB.doc("offcache/" + key).set({ v: v == null ? null : JSON.parse(JSON.stringify(v)), at: new Date().toISOString() }); } catch { /* storage full or blocked */ } };
   async function offRestore() {
     const apply = { library: (v) => { if (!S.library.length && Array.isArray(v)) { S.library = v; libIdx = null; } }, rules: (v) => { if (!S.rules && v) S.rules = v; },
-      ocr: (v) => { if (!(S.ocrDict.entries || []).length && v) S.ocrDict = { entries: [], ...v }; }, learned: (v) => { if (!S.netLearn && v) { S.netLearn = v; netPack = null; learnRx = null; } }, kb: (v) => { if (!S.kbDb.length && Array.isArray(v)) { S.kbDb = v; kbIdx = null; bizSet = null; } }, insights: (v) => { if (!S.insights && v) S.insights = v; } };
+      ocr: (v) => { if (!(S.ocrDict.entries || []).length && v) S.ocrDict = { entries: [], ...v }; }, learned: (v) => { if (!S.netLearn && v) { S.netLearn = v; netPack = null; learnRx = null; } }, kb: (v) => { if (!S.kbDb.length && Array.isArray(v)) { S.kbDb = v; kbIdx = null; bizSet = null; } }, insights: (v) => { if (!S.insights && v) S.insights = v; }, answers: (v) => { if (!S.netAns && v) S.netAns = v; } };
     for (const [k, fn] of Object.entries(apply)) { try { const d = await LDB.doc("offcache/" + k).get(); if (d.exists) fn(d.data().v); } catch { /* none saved yet */ } }
     render();
   }
@@ -1321,6 +1321,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     if (isSA()) db.collection("stores").onSnapshot((snap) => { S.storesAll = snap.docs.map((d) => ({ id: d.id, ...d.data() })); S.stores = S.storesAll.filter((x) => (x.country || "PH") === adminCountry); try { watchAdminOrders(); } catch { /* later */ } scheduleAuto(); clearTimeout(insightsT); insightsT = setTimeout(publishInsights, 4000); if (view === "admin") render(); }, () => {});
     db.doc("network/rules").onSnapshot((d) => { S.rules = d.exists ? d.data() : null; offKeep("rules", S.rules); render(); }, () => {});
     db.doc("network/learned").onSnapshot((d) => { S.netLearn = d.exists ? d.data() : null; netPack = null; learnRx = null; offKeep("learned", S.netLearn); if (view === "admin") render(); }, () => {});
+    db.doc("network/answers").onSnapshot((d) => { S.netAns = d.exists ? d.data() : null; offKeep("answers", S.netAns); }, () => {}); // the Super Admin's answer memory, every store
     db.doc("network/ocr").onSnapshot((d) => { S.ocrDict = d.exists ? { entries: [], ...d.data() } : { entries: [] }; offKeep("ocr", S.ocrDict); if (view === "admin") render(); }, () => {});
     rootRef("store/penmanship").onSnapshot((d) => { if (d.exists) penMerge(d.data()?.s); }, () => {});
     rootRef("store/ocrlearn").onSnapshot((d) => { S.ocrLearn = d.exists ? { pairs: [], ...d.data() } : { pairs: [] }; queueSummary(); }, () => {});
@@ -8665,11 +8666,11 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         const gem = !force && window.kwAI?.ready?.() && (UNSURE_RE.test(t) || ((zaiPref() === "on" || (live && zaiPref() !== "off")) && ["advice", "faq", "unsure", "feel"].includes(ctx.src)));
         if (gem) { const t0 = Date.now(), tick = setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); if (s >= 4) dots.querySelector(".ztyping").title = s + " s"; let n = dots.querySelector(".zthink"); if (s >= 4) { if (!n) { n = h("span", { class: "muted small zthink", style: "margin-left:6px" }); dots.append(n); } n.textContent = L3(`Nag-iisip pa ako… ${s} s`, `Still thinking… ${s} s`, `Masih mikir… ${s} d`); } }, 1000);
           const done = () => { clearInterval(tick); dots.remove(); };
-          const uns = UNSURE_RE.test(t), mem = uns ? zLearnedMatch(q) : null, lgw = ctx.lang || lang; if (mem) { done(); say("z", mem.a, START); return; }
+          const uns = UNSURE_RE.test(t), mem = uns ? netAnsMatch(q) || zLearnedMatch(q) : null, lgw = ctx.lang || lang; if (mem) { done(); say("z", mem.a, START); return; }
           (uns && webOk(q, force) ? webAnswer(q, lgw).then((r) => (r ? (webSave(q, r.a, lgw), [r.a, webChips(q, lgw)]) : aiAnswer(q, "").then((a) => [a, START])))
             : aiAnswer(q, uns ? "" : t).then((a) => [a, chips && !uns ? chips : START])).then(([a, c]) => { done(); say("z", a, c); }).catch(() => { done(); say("z", t, chips); }); return; }
         // KELSON AI already answered this question for this store before (through the Super Admin): answer it right away, offline
-        if (!force && ctx.src === "unsure") { const m = zLearnedMatch(q); if (m) { dots.remove(); say("z", m.a, START); return; } }
+        if (!force && ctx.src === "unsure") { const m = netAnsMatch(q) || zLearnedMatch(q); if (m) { dots.remove(); say("z", m.a, START); return; } }
         const rest = () => {
         // not sure, no KELSON AI on this phone: the question goes to KELSON (Gemma 4 on the Super Admin's computer) and the answer comes back here
         if (!force && ctx.src === "unsure" && /(permit|clearance|dti|bir\b|tax|buwis|rehistro|register|lisensya|license|izin usaha|nib\b|npwp|pajak)/i.test(q)) { const lg = ctx.lang || lang;
@@ -8963,6 +8964,10 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         const items = [...prev, ...qd.map((x) => ({ ...x, kind: "ask", status: "open", helper: name }))].slice(-30);
         await ref.set({ ...(d.exists ? d.data() : {}), items, updatedAt: new Date().toISOString() }); localStorage.setItem("kw-zask-queue", "[]"); } catch { /* next time */ } }
     const zLearned = () => { try { return JSON.parse(localStorage.getItem("kw-zlearned") || "[]"); } catch { return []; } };
+    // the Super Admin's shared answer memory (network/answers): checked first, works offline once synced
+    function netAnsMatch(q) { const qt = new Set(c100Toks(q)); if (qt.size < 1) return null; let best = null; const lg = ctx.lang || lang;
+      for (const x of S.netAns?.items || []) { if (!x?.q || !x?.a || x.off) continue; const xt = c100Toks(x.q); if (!xt.length) continue; const hit = xt.filter((w) => qt.has(w)).length, sc = hit / Math.max(xt.length, qt.size) + (x.lang === lg ? 0.01 : 0);
+        if (sc >= 0.6 && (!best || sc > best.sc)) best = { ...x, sc }; } return best; }
     function zLearnedMatch(q) { const qt = new Set(c100Toks(q)); if (qt.size < 2) return null; let best = null;
       for (const x of zLearned()) { const xt = c100Toks(x.q); if (!xt.length) continue; const hit = xt.filter((w) => qt.has(w)).length, sc = hit / Math.max(xt.length, qt.size);
         if (sc >= 0.6 && (!best || sc > best.sc)) best = { ...x, sc }; } return best; }
@@ -9017,7 +9022,9 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
       zVoiceOffer(), log, chipsBox, composer()));
     // a different introduction every time the chat opens: time of day, the sign's own voice, and one live thing about the store
     flushReports(); flushAsks(); checkReplies(); window.__kwZRecheck = () => { if (log.isConnected) checkReplies(); };
-    { const poll = setInterval(() => { if (!dlg.open || !log.isConnected) { clearInterval(poll); return; } flushAsks(); checkReplies(); }, 15000); }
+    { let last = 0; const poll = setInterval(() => { if (!dlg.open || !log.isConnected) { clearInterval(poll); return; }
+        let waiting = false; try { waiting = JSON.parse(localStorage.getItem("kw-zask-wait") || "[]").length > 0 || JSON.parse(localStorage.getItem("kw-zask-queue") || "[]").length > 0; } catch { /* fine */ }
+        if (!waiting && Date.now() - last < 15000) return; last = Date.now(); flushAsks(); checkReplies(); }, 3000); } // a waiting question: checked every 3 s
     const last = zChat[zChat.length - 1];
     setTimeout(() => { try { chatPractice(); } catch { /* practice again tomorrow */ } }, 1500);
     if (!last || Date.now() - (last.at || 0) > 2 * 60000) { draw(); setTimeout(() => say("z", zIntro(z), START), zChat.length ? 300 : 0); } else { draw(); showChips(NEXT[ctx.intent] || START); }

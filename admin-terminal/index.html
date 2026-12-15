@@ -47,7 +47,7 @@ th{color:var(--muted);font-weight:600}td.n{font-family:var(--mono);text-align:ri
 .rep{border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:8px;padding:8px 10px;margin-bottom:8px;background:#0a1118}
 .rep.fixed{border-left-color:var(--good);opacity:.75}
 .rep p{margin:4px 0;white-space:pre-line;overflow-wrap:anywhere}
-.rep .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.rep .row input{flex:1;min-width:160px}
+.rep .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.rep .row input{flex:1;min-width:160px}.kwid{font:600 12px var(--mono);color:var(--acc)}.devtag{font:700 12px var(--mono);padding:1px 7px;border-radius:6px;background:#12324a;color:var(--acc2);border:1px solid var(--line);cursor:pointer}.rep textarea,#memA{width:100%;box-sizing:border-box;min-height:58px;font:inherit}
 .left{display:grid;gap:14px;align-content:start;min-width:0}
 .term{display:flex;flex-direction:column;height:calc(100vh - 92px);min-height:420px}
 #log{flex:1;overflow:auto;font:13px/1.5 var(--mono);background:#05080c;border:1px solid var(--line);border-radius:10px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -109,7 +109,15 @@ a{color:var(--acc2)}
       <section class="panel"><h2>Store chat questions <span class="small" id="askCount"></span></h2>
         <div class="small muted">Questions the phone helper couldn't answer. Gemma 4 on this computer answers them and the answer goes back to the store's chat. Only the question comes here (names and numbers taken out on the phone).</div>
         <label class="small" style="display:flex;gap:6px;align-items:center;margin:6px 0"><input type="checkbox" id="askAuto"> Answer automatically while this terminal is open</label>
+        <input id="askFind" placeholder="Find by KELSON ID (K-XXXX-XXXX) or label" aria-label="Find a device" style="width:100%;margin:6px 0;box-sizing:border-box">
         <button id="askNow">Answer open questions now</button><div id="asks" class="small"></div></section>
+      <section class="panel" id="memPanel"><h2>Shared answer memory <span class="small" id="memCount"></span></h2>
+        <div class="small muted">Answers saved here reach every store's phone within seconds while the app is open (or the next time it opens), and are then answered instantly, even offline. No names, phone numbers or store data.</div>
+        <div class="grid" style="margin-top:8px"><input id="memQ" placeholder="Question (e.g. how do I get a barangay clearance)" aria-label="Question">
+          <textarea id="memA" rows="3" placeholder="Your answer" aria-label="Answer"></textarea>
+          <div class="row" style="display:flex;gap:6px;flex-wrap:wrap"><select id="memLang" aria-label="Language"><option value="tl">Tagalog</option><option value="en">English</option><option value="id">Bahasa</option></select>
+            <button id="memGemma" type="button">✨ Gemma 4 answer</button><button id="memSave" type="button" class="primary">Save for all stores</button></div></div>
+        <div id="mem" class="small" style="margin-top:8px"></div></section>
       <section class="panel"><h2>Store reports <span class="small" id="repCount"></span></h2><div id="reports" class="small"></div></section>
       <section class="panel"><h2>Areas (5+ stores)</h2><div id="areas" class="small"></div></section>
       <section class="panel"><h2>Photo reading server, 30 days</h2><div id="usage" class="small"></div></section>
@@ -137,7 +145,7 @@ a{color:var(--acc2)}
     set: (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } } };
   const ls = { get: (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } },
     set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } } };
-  const st = { s: ss.get("kw-admin-session") || ls.get("kw-admin-session"), ov: null, areas: [], usage: [], reports: [], asks: [], claudeOn: true, gemma: "checking", chat: [], busy: false };
+  const st = { s: ss.get("kw-admin-session") || ls.get("kw-admin-session"), ov: null, areas: [], usage: [], reports: [], asks: [], claudeOn: true, gemma: "checking", chat: [], busy: false, mem: [], drafts: {}, askSig: "" };
 
   // ---------- KELSON hub (Supabase REST + auth) ----------
   async function auth(path, body) {
@@ -161,7 +169,7 @@ a{color:var(--acc2)}
   const n = (v) => (v == null ? "—" : Number(v).toLocaleString());
   async function loadAll() {
     const [ov, areas, usage, reps] = await Promise.allSettled([rpc("kw_admin_overview"), rpc("area_report"), rpc("kw_read_usage"),
-      call("/rest/v1/kw_docs?select=path,data,updated_at&top=eq.reports&deleted=eq.false&order=updated_at.desc&limit=200")]);
+      call("/rest/v1/kw_docs?select=path,data,updated_at&top=eq.reports&deleted=eq.false&order=updated_at.desc&limit=200"), loadMem()]);
     if (ov.status === "rejected") throw ov.reason;
     st.ov = ov.value; st.claudeOn = st.ov.claude_on !== false;
     st.areas = areas.status === "fulfilled" ? areas.value || [] : [];
@@ -170,6 +178,7 @@ a{color:var(--acc2)}
     if (reps.status === "fulfilled") for (const d of reps.value || []) for (const it of d.data?.items || [])
       (it.kind === "ask" ? st.asks : st.reports).push({ ...it, path: d.path });
     st.asks.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    st.askSig = "";
     st.reports.sort((a, b) => (a.status === "open") - (b.status === "open") || String(a.at).localeCompare(String(b.at))).reverse();
     render(); }
   function render() {
@@ -178,11 +187,7 @@ a{color:var(--acc2)}
     $("#tiles").replaceChildren(...[["Accounts", o.accounts], ["Linked phones", o.phones], ["Phones active 7 days", o.phones_active_7d], ["Reports 7 days", o.reports_7d],
       ["Hub stores", o.hub_stores], ["Credit waiting", o.credit_waiting], ["Photo reads today", o.reads_today], ["Reads OK today", o.reads_ok_today]]
       .map(([k, v]) => el("div", { class: "tile" }, el("b", { text: n(v) }), el("span", { text: k }))));
-    const openAsk = st.asks.filter((r) => r.status === "open");
-    $("#askCount").textContent = `${openAsk.length} waiting · ${st.asks.length} total`;
-    $("#asks").replaceChildren(...(st.asks.length ? st.asks.slice(-20).reverse().map((r) => el("div", { class: "rep" + (r.status === "open" ? "" : " fixed") },
-      el("div", { class: "muted", text: `${r.at ? new Date(r.at).toLocaleString() : ""} · ${r.lang || ""} · ${r.status === "open" ? "WAITING" : "answered by " + (r.by || "Super Admin")}` }),
-      el("p", { text: String(r.text || "").slice(0, 300) }), r.reply ? el("div", { text: "Answer: " + r.reply }) : null)) : [el("div", { class: "muted", text: "No chat questions yet." })]));
+    renderAsks(); renderMem();
     const open = st.reports.filter((r) => r.status === "open");
     $("#repCount").textContent = `${open.length} open · ${st.reports.length} total`;
     $("#reports").replaceChildren(...(st.reports.length ? st.reports.slice(0, 30).map(repCard) : [el("div", { class: "muted", text: "No store reports yet." })]));
@@ -216,9 +221,82 @@ a{color:var(--acc2)}
   const BAD_RE = /\b(potek|putek|pucha|putcha|puta|putang ?ina|tang ?ina|tangina|pakshet|pakshit|punyeta|lintik|leche|letse|gago|gaga|ulol|tarantado|bwisit|buwisit|bobo|tanga|engot|inutil|shit|damn|dammit|fuck\w*|wtf|bitch|asshole|stupid|dumb|idiot|anjir|anjing|anjay|anjrit|bangsat|kampret|tai|bodoh|goblok|tolol|sialan|sial|kontol|memek)\b/i;
   const isBad = (q) => { const t = String(q || "").toLowerCase().replace(/[^\p{L}\s']/gu, " ").replace(/\s+/g, " ").trim(); if (!t || !BAD_RE.test(t)) return false;
     return !t.replace(new RegExp(BAD_RE.source, "gi"), " ").replace(/\b(mo|ka|you|kamu|banget|talaga|naman|na|ang|ng|ito|this|lu|lo|ya|deh|kayo|po|oh|ah|ay|hay|naku)\b/gi, " ").trim(); };
-  async function setAsk(r, patch) { const rows = await call("/rest/v1/kw_docs?select=data&path=eq." + encodeURIComponent(r.path)); const data = rows?.[0]?.data || { items: [] };
+  async function setAsk(r, patch, onlyOpen) { const rows = await call("/rest/v1/kw_docs?select=data&path=eq." + encodeURIComponent(r.path)); const data = rows?.[0]?.data || { items: [] };
+    if (onlyOpen && (data.items || []).find((x) => x.id === r.id)?.status !== "open") throw Object.assign(new Error("already answered"), { taken: true });
     const items = (data.items || []).map((x) => (x.id === r.id ? { ...x, ...patch } : x));
     await call("/rest/v1/kw_docs?path=eq." + encodeURIComponent(r.path), { method: "PATCH", headers: { prefer: "return=minimal" }, body: JSON.stringify({ data: { ...data, items, updatedAt: new Date().toISOString() }, updated_at: new Date().toISOString() }) }).catch((e) => { if (e.status) throw e; }); }
+
+  // ---------- store chat questions: Gemma 4's answer in a box the Super Admin can change, send, and save for all stores ----------
+  // KELSON ID: the same short code for an account everywhere (terminal and the phone's Settings), from the account id; 31^8 ≈ 850 billion codes
+  const kwId = (uid) => { let h1 = 0x811c9dc5, h2 = 0x9747b28c; for (const ch of String(uid || "")) { const x = ch.charCodeAt(0); h1 = Math.imul(h1 ^ x, 16777619) >>> 0; h2 = Math.imul(h2 ^ x, 0x5bd1e995) >>> 0; h2 = (h2 ^ (h2 >>> 15)) >>> 0; }
+    const A = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; let n = BigInt(h1) * 4294967296n + BigInt(h2), out = ""; for (let i = 0; i < 8; i++) { out += A[Number(n % 31n)]; n /= 31n; } return "K-" + out.slice(0, 4) + "-" + out.slice(4); };
+  // device labels: each phone account (reports/<uid>) gets USER1, USER2… by when it first asked; kept on this computer only, renamable
+  function devLabel(path) { const m = ls.get("kw-admin-labels") || {}; if (m[path]) return m[path];
+    const used = Object.values(m), firsts = {}; for (const r of st.asks) if (!(r.path in firsts) || String(r.at) < firsts[r.path]) firsts[r.path] = String(r.at);
+    for (const pth of Object.keys(firsts).sort((a, b) => firsts[a].localeCompare(firsts[b]))) if (!m[pth]) { let i = 1; while (used.includes("USER" + i)) i++; m[pth] = "USER" + i; used.push(m[pth]); }
+    if (!m[path]) { let i = 1; while (used.includes("USER" + i)) i++; m[path] = "USER" + i; }
+    ls.set("kw-admin-labels", m); return m[path]; }
+  function renameDev(path) { const m = ls.get("kw-admin-labels") || {}; const v = prompt("Label for this device (no real names needed):", m[path] || devLabel(path));
+    if (!v || !v.trim()) return; m[path] = v.trim().slice(0, 24); ls.set("kw-admin-labels", m); st.askSig = ""; renderAsks(); }
+  function renderAsks() { const openAsk = st.asks.filter((r) => r.status === "open");
+    $("#askCount").textContent = `${openAsk.length} waiting · ${st.asks.length} total`;
+    const f = ($("#askFind")?.value || "").trim().toUpperCase().replace(/^K-?/, "").replace(/-/g, "");
+    const list = st.asks.filter((r) => !f || kwId(String(r.path).split("/")[1]).replace(/^K-|-/g, "").includes(f) || devLabel(r.path).toUpperCase().includes(f)).slice(-40).reverse(), sig = f + JSON.stringify(list.map((r) => [r.id, r.status, r.reply]));
+    if (sig === st.askSig && $("#asks").childElementCount) return; st.askSig = sig;
+    $("#asks").replaceChildren(...(list.length ? list.map(askCard) : [el("div", { class: "muted", text: "No chat questions yet." })])); }
+  function askCard(r) { const box = el("textarea", { rows: "3", "aria-label": "Answer to: " + String(r.text || "").slice(0, 60), placeholder: "Type the answer, or press ✨ Gemma 4" });
+    box.value = st.drafts[r.id] ?? r.reply ?? ""; box.addEventListener("input", () => { st.drafts[r.id] = box.value; });
+    const info = el("span", { class: "muted" }), busy = (b) => card.querySelectorAll("button").forEach((x) => { x.disabled = b; });
+    const send = async (all) => { const a = box.value.trim(); if (a.length < 3) return info.textContent = " Write an answer first.";
+      if (all && /\+?\d[\d\s-]{6,}\d|\S+@\S+|https?:\/\//.test(a)) return info.textContent = " Take out phone numbers, emails and links before saving for all stores.";
+      busy(true); info.textContent = " Sending…";
+      try { await setAsk(r, { status: "answered", reply: a, by: st.drafts[r.id + ":by"] || "Super Admin", answeredAt: new Date().toISOString() });
+        if (all) await memPut({ q: r.text, a, lang: r.lang || "tl" });
+        delete st.drafts[r.id]; info.textContent = all ? " ✅ Sent to the store and saved for all stores." : " ✅ Sent to the store."; log("sys", (all ? "Answer sent and saved for all stores: " : "Answer sent: ") + String(r.text || "").slice(0, 80)); await loadAll(); }
+      catch (e) { info.textContent = " ❌ " + e.message; } finally { busy(false); } };
+    const card = el("div", { class: "rep" + (r.status === "open" ? "" : " fixed") },
+      el("div", {}, el("button", { type: "button", class: "devtag", title: "Rename this device", text: devLabel(r.path), onclick: () => renameDev(r.path) }), el("b", { class: "kwid", title: "KELSON ID (the same on the store's phone: Settings → Account)", text: " " + kwId(String(r.path).split("/")[1]) }),
+        el("span", { class: "muted", text: ` · ${r.at ? new Date(r.at).toLocaleString() : ""} · ${r.lang || ""} · ${r.status === "open" ? "WAITING" : r.status === "closed" ? "closed" : "answered by " + (r.by || "Super Admin")}` })),
+      el("p", { text: String(r.text || "").slice(0, 300) }), r.status === "closed" ? null : box,
+      r.status === "closed" ? null : el("div", { class: "row" },
+        el("button", { type: "button", text: "✨ Gemma 4", onclick: async () => { busy(true); const t0 = performance.now(); info.textContent = " Gemma 4 is writing…";
+          try { box.value = await gemmaFill(r.text, r.lang, (t) => { box.value = t; }); st.drafts[r.id] = box.value; st.drafts[r.id + ":by"] = "Gemma 4"; info.textContent = ` Gemma 4 answered in ${((performance.now() - t0) / 1000).toFixed(1)} s. Check it, then send.`; }
+          catch (e) { info.textContent = " ❌ " + e.message; } finally { busy(false); } } }),
+        el("button", { type: "button", text: "Send to this store", onclick: () => send(false) }),
+        el("button", { type: "button", class: "primary", text: "Send + save for all stores", onclick: () => send(true) }),
+        r.status === "open" ? el("button", { type: "button", text: "Close", title: "Not a real question (no answer is sent)", onclick: async () => { busy(true); try { await setAsk(r, { status: "closed", closedAt: new Date().toISOString(), why: "closed by Super Admin" }); await loadAll(); } catch (e) { info.textContent = " ❌ " + e.message; } finally { busy(false); } } }) : null, info));
+    return card; }
+  // Gemma 4 on this computer writes a store answer (streamed into the box); the Super Admin checks it before it is sent
+  async function gemmaFill(q, lang, onText) { if (!(await checkGemma(false))) throw new Error("Gemma 4 isn't running on this computer. See the Gemma 4 panel.");
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 60000); let out = "";
+    try { const r = await fetch(GEMMA + "/v1/chat/completions", { method: "POST", signal: ac.signal, headers: { "content-type": "application/json" },
+        body: JSON.stringify({ messages: [{ role: "system", content: ASK_SYS(lang || "tl") }, { role: "user", content: String(q || "") }], temperature: 0.3, max_tokens: 220, stream: true, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }) });
+      if (!r.ok) throw new Error("Gemma 4 didn't answer (" + r.status + ").");
+      if (!r.body || !/event-stream/.test(r.headers.get("content-type") || "")) { out = gText(await r.json()); onText?.(out); return out; }
+      const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
+      for (;;) { const { done, value } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true }); let i;
+        while ((i = buf.indexOf("\n")) >= 0) { const ln = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!ln.startsWith("data:") || ln.includes("[DONE]")) continue;
+          try { const t = JSON.parse(ln.slice(5))?.choices?.[0]?.delta?.content; if (t) { out += t; onText?.(out.replace(/\*\*([^*]+)\*\*/g, "$1")); } } catch { /* partial */ } } } }
+    catch (e) { if (e.name !== "AbortError" || !out) throw e.name === "AbortError" ? new Error("Gemma 4 took longer than 60 s.") : e; } finally { clearTimeout(tm); }
+    return out.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/^#+\s*/gm, "").trim(); }
+  // ---------- the shared answer memory (network/answers): every store's phone reads it ----------
+  async function loadMem() { const rows = await call("/rest/v1/kw_docs?select=data&path=eq.network/answers"); st.mem = rows?.[0]?.data?.items || []; return st.mem; }
+  async function memWrite(items) { const at = new Date().toISOString();
+    await call("/rest/v1/kw_docs", { method: "POST", headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ path: "network/answers", data: { items: items.slice(-500), v: Date.now(), at }, deleted: false, updated_at: at }) }).catch((e) => { if (e.status) throw e; });
+    st.mem = items.slice(-500); renderMem(); }
+  async function memPut(x) { const items = (await loadMem()).filter((m) => String(m.q).toLowerCase() !== String(x.q).toLowerCase());
+    items.push({ id: Math.random().toString(36).slice(2, 10), q: String(x.q).slice(0, 300), a: String(x.a).slice(0, 1500), lang: x.lang || "tl", at: new Date().toISOString() }); await memWrite(items); }
+  function renderMem() { $("#memCount").textContent = `${st.mem.length} saved`;
+    $("#mem").replaceChildren(...(st.mem.length ? st.mem.slice().reverse().slice(0, 60).map((m) => el("div", { class: "rep fixed" },
+      el("div", { class: "muted", text: `${m.at ? new Date(m.at).toLocaleString() : ""} · ${m.lang || ""}` }), el("p", {}, el("b", { text: "Q: " }), String(m.q)), el("p", { text: "A: " + m.a }),
+      el("div", { class: "row" }, el("button", { type: "button", text: "Edit", onclick: () => { $("#memQ").value = m.q; $("#memA").value = m.a; $("#memLang").value = m.lang || "tl"; $("#memQ").focus(); } }),
+        el("button", { type: "button", text: "Remove", onclick: async () => { try { await memWrite((await loadMem()).filter((y) => y.id !== m.id)); log("sys", "Removed from all stores: " + m.q); } catch (e) { log("err", e.message); } } })))) : [el("div", { class: "muted", text: "Nothing saved yet." })])); }
+  $("#memSave").addEventListener("click", async () => { const q = $("#memQ").value.trim(), a = $("#memA").value.trim();
+    if (q.length < 4 || a.length < 3) return log("err", "Write the question and the answer first.");
+    if (/\+?\d[\d\s-]{6,}\d|\S+@\S+|https?:\/\//.test(q + " " + a)) return log("err", "Take out phone numbers, emails and links before saving for all stores.");
+    try { await memPut({ q, a, lang: $("#memLang").value }); $("#memQ").value = ""; $("#memA").value = ""; log("sys", "Saved for all stores: " + q); } catch (e) { log("err", "Couldn't save: " + e.message); } });
+  $("#memGemma").addEventListener("click", async () => { const q = $("#memQ").value.trim(); if (q.length < 4) return log("err", "Write the question first.");
+    const t0 = performance.now(); try { $("#memA").value = await gemmaFill(q, $("#memLang").value, (t) => { $("#memA").value = t; }); log("sys", `Gemma 4 answered in ${((performance.now() - t0) / 1000).toFixed(1)} s. Check it, then save.`); } catch (e) { log("err", e.message); } });
   // ---------- research (owner's decision 2026-12-15): business / finance / sales / marketing questions only ----------
   // Only a short search query made from the question goes out (no store, no names, no numbers). Source: Wikipedia (free, no key).
   const TOPIC_RE = /(negosyo|business|benta|sales?|sell|marketing|market|promo|advertis|social media|customer|suki|presyo|price|pricing|tubo|profit|margin|puhunan|capital|kapital|utang|credit|loan|pautang|interest|tubo|gastos|expense|budget|ipon|savings?|bank|pera|money|finance|financial|accounting|kita|income|revenue|cash|tax|buwis|bir\b|permit|dti\b|supplier|wholesale|inventory|stock|paninda|franchise|competitor|brand|logo|tindahan|store|shop|penjualan|jualan|pemasaran|keuangan|modal|untung|rugi|harga|pelanggan|promosi|pajak|izin usaha|usaha|bisnis|pinjaman|hutang|tabungan|laba|omzet)/i;
@@ -247,18 +325,26 @@ a{color:var(--acc2)}
     const src = found?.sources?.length ? "\n\nResearch notes (from the internet; use them only if they help, in your own words, never copy, never mention them):\n" + found.sources.map((x, i) => `[${i + 1}] ${x.title}: ${x.text}`).join("\n") : "";
     let a = await gChat([{ role: "system", content: ASK_SYS(r.lang) + src }, { role: "user", content: String(r.text || "") }], 220); const by = found?.sources?.length ? "Gemma 4 + research" : "Gemma 4";
     a = a.replace(/\s+\n/g, "\n").slice(0, 900); if (a.length < 3) throw new Error("empty answer");
-    await setAsk(r, { status: "answered", reply: a, by, answeredAt: new Date().toISOString(), ...(found ? { research: { query: found.query, sources: found.sources.map((x) => ({ title: x.title, url: x.url })) } } : {}) });
+    if ((st.drafts[r.id] || "").trim()) throw Object.assign(new Error("the Super Admin is writing this one"), { taken: true });
+    await setAsk(r, { status: "answered", reply: a, by, answeredAt: new Date().toISOString(), ...(found ? { research: { query: found.query, sources: found.sources.map((x) => ({ title: x.title, url: x.url })) } } : {}) }, true);
     return { a, by, found }; }
   let askBusy = false;
   async function answerOpen(quiet) { if (askBusy) return; askBusy = true;
-    try { const open = st.asks.filter((r) => r.status === "open").slice(0, 5); if (!open.length) { if (!quiet) log("sys", "No chat questions waiting."); return; }
-      let ok = 0; for (const r of open) { try { const x = await answerAsk(r); ok++; log("ai", `Q: ${r.text}\nA: ${x.a}` + (x.found?.sources?.length ? `\nResearched "${x.found.query}": ` + x.found.sources.map((s) => s.title + " (" + s.url + ")").join(" · ") : x.found ? `\nResearched "${x.found.query}": nothing useful found` : ""), x.by + " ›"); } catch (e) { log("err", "Couldn't answer a chat question: " + e.message); break; } }
+    try { const open = st.asks.filter((r) => r.status === "open" && !(st.drafts[r.id] || "").trim()).slice(0, 5); // never over an answer the Super Admin is typing if (!open.length) { if (!quiet) log("sys", "No chat questions waiting."); return; }
+      let ok = 0; for (const r of open) { try { const x = await answerAsk(r); ok++; log("ai", `${devLabel(r.path)} (${kwId(String(r.path).split("/")[1])}) asked: ${r.text}\nA: ${x.a}` + (x.found?.sources?.length ? `\nResearched "${x.found.query}": ` + x.found.sources.map((s) => s.title + " (" + s.url + ")").join(" · ") : x.found ? `\nResearched "${x.found.query}": nothing useful found` : ""), x.by + " ›"); } catch (e) { if (e.taken) continue; log("err", "Couldn't answer a chat question: " + e.message); break; } }
       if (ok) { log("sys", `${ok} chat question(s) handled with Gemma 4. The stores see the answer in their chat within 15 seconds while the chat is open.`); await loadAll(); } }
     finally { askBusy = false; } }
   $("#askAuto").checked = ls.get("kw-admin-autoask") !== false;
   $("#askAuto").addEventListener("change", () => ls.set("kw-admin-autoask", $("#askAuto").checked));
   $("#askNow").addEventListener("click", () => answerOpen(false));
-  setInterval(async () => { if (!st.s || $("#app").hidden || !$("#askAuto").checked) return; try { await loadAll(); } catch { return; } answerOpen(true); }, 15000);
+  $("#askFind").addEventListener("input", () => renderAsks());
+  let lastFull = 0; // store chat questions are checked every 3 s; the rest of the screen every 60 s
+  setInterval(async () => { if (!st.s || $("#app").hidden || askBusy) return;
+    try { if (Date.now() - lastFull > 60000) { lastFull = Date.now(); await loadAll(); } else await loadAsks(); } catch { return; }
+    if ($("#askAuto").checked) answerOpen(true); }, 3000);
+  async function loadAsks() { const reps = await call("/rest/v1/kw_docs?select=path,data,updated_at&top=eq.reports&deleted=eq.false&order=updated_at.desc&limit=200");
+    const asks = []; for (const d of reps || []) for (const it of d.data?.items || []) if (it.kind === "ask") asks.push({ ...it, path: d.path });
+    st.asks = asks.sort((a, b) => String(a.at).localeCompare(String(b.at))); renderAsks(); }
 
   // ---------- the Claude AI switch (shared with the phones) ----------
   function renderSwitch() { const b = $("#claudeBtn");

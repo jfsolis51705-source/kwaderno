@@ -9,25 +9,34 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   // ----- store owner: Shelf Scan with the SKU universe -----
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
   await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-scanai', 'off'); localStorage.setItem('kw-ai-auto', 'off'); window.__asked = [];
-    const answer = (user) => { const lines = user.match(/^\d+\. .+$/gm) || [], uni = lines.find((l) => /Young's Town Sardines/.test(l)), n = uni ? +uni.split('.')[0] : 0;
-      return JSON.stringify([{ n: 1, name: 'x', facings: 2, box_2d: [100, 50, 500, 300] }, { n, name: "Young's Town", facings: 5, box_2d: [100, 400, 500, 900] }, { n: 0, name: 'Argentna Corned Beef', facings: 7, box_2d: [550, 100, 950, 600] }]); };
+    // strip 0: the store's own brand · strip 1: "Young's Town" (KELSON's product list) · strip 2: "Argentna" (misspelled) · the rest: none
+    let reads = 0; const said = () => [window.__ownWord, "Young's Town", 'Argentna'];
+    const answer = (image, user) => {
+      if (/Write the brand name exactly/.test(user)) { const i = reads++; window.__last = i; return said()[i] || 'none'; }
+      if (/Choose one:/.test(user)) { window.__asked.push(user); const i = window.__last, w = { 0: window.__ownWord, 1: "Young's Town", 2: 'Argentina' }[i];
+        const opts = [...user.matchAll(/([A-H])\. ([^\n]+?)(?=  [A-H]\. |\n)/g)], hit = w && opts.find((m) => m[2].toLowerCase() === w.toLowerCase());
+        return hit ? hit[1] : (opts.find((m) => /none of these/.test(m[2])) || [])[1] || 'none'; }
+      return 'ok'; };
     window.KelsonAI = { status: () => JSON.stringify({ capable: true, state: 'ready', size: 1, got: 0, total: 1, ramGB: 8, err: '' }),
-      generate: (id, image, system, user) => { window.__asked.push(user); const first = window.__asked.length === 1; setTimeout(() => window.__kwAIev('done', id, first ? answer(user) : '[]'), 30); return 'queued'; },
+      generate: (id, image, system, user) => { setTimeout(() => window.__kwAIev('done', id, answer(image, user)), 5); return 'queued'; },
       stop() {}, download: () => 'started', cancel() {}, remove() {} }; });
   await ctx.addInitScript({ content: BRIDGE });
   const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto('http://localhost:8765/phone-test.html#home'); await p.waitForTimeout(2500);
+  await p.goto('http://localhost:8765/phone-test.html#products'); await p.waitForTimeout(2500);
+  const ownName = await p.locator('.view .list li .trunc').first().innerText().catch(() => ''); await p.evaluate((w) => { window.__ownWord = w; }, ownName.split(/\s+/)[0]);
+  await p.goto('http://localhost:8765/phone-test.html#home'); await p.waitForTimeout(1500);
   await p.locator('.app', { hasText: 'Scanner' }).click(); await p.click('#scShelf'); await p.waitForSelector('#ssCard'); await p.selectOption('#ssRows', '1');
   const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#ssTake')]); await fc.setFiles(IMG);
-  await p.waitForSelector('#ssList', { timeout: 30000 }).catch(() => {});
-  const prompt = await p.evaluate(() => window.__asked[0] || '');
-  T(/Young's Town Sardines in Tomato Sauce 155g/.test(prompt) && /Argentina Corned Beef 150g/.test(prompt), 'KELSON AI is given the SKU universe after the store\'s own products');
+  await p.waitForSelector('#ssList', { timeout: 60000 }).catch(() => {});
+  const asked = await p.evaluate(() => window.__asked);
+  T(asked.some((u) => /Young's Town/.test(u)) && asked.some((u) => /Argentina/.test(u)), 'brands from the SKU universe are offered when the read matches them', asked.join(' || '));
   const rows = await p.$$eval('#ssList .ss-row', (a) => a.map((x) => x.innerText));
-  T(rows.some((r) => /Young's Town Sardines in Tomato Sauce 155g/.test(r) && /in KELSON's product list/.test(r)), 'a universe product picked by number shows with its checked name', rows.join(' || '));
-  T(rows.some((r) => /Argentina Corned Beef 150g/.test(r)), 'a misspelled name read from the shelf ("Argentna") finds its product in the universe', rows.join(' || '));
+  T(rows.some((r) => /Young's Town Sardines in Tomato Sauce 155g/.test(r) && /in KELSON's product list/.test(r)), 'a universe product shows with its checked name', rows.join(' || '));
+  T(rows.some((r) => /Argentina Corned Beef 150g/.test(r)), 'a misspelled read ("Argentna") finds its product in the universe', rows.join(' || '));
   T(/only an estimate to guide you/.test(await p.innerText('#ssEstimate').catch(() => '')), 'the counts are marked as an estimate to guide the owner, who corrects them');
-  T(rows.some((r) => /seen: ~2/.test(r)), 'counts shown with ~ (about)');
-  const own = (rows[0].match(/^\d+\s*\n?(.+?)\n/) || [])[1];
+  T(rows.some((r) => /seen: ~\d/.test(r)), 'counts shown with ~ (about)', rows.join(' || '));
+  const first = p.locator('#ssList .ss-row').first();
+  if (await first.locator('.ss-pick').count()) { await first.locator('.ss-pick').selectOption({ index: 1 }); await p.waitForTimeout(300); }
   p.once('dialog', (d) => d.accept('Fixed Name Test 155g')); await p.locator('#ssList .ss-row').first().locator('.ss-fix').click(); await p.waitForTimeout(300);
   T(/Fixed Name Test 155g/.test(await p.locator('#ssList .ss-row').first().innerText()), 'the owner fixes a name with ✏️');
   await p.click('#ssSave'); await p.waitForTimeout(1500);

@@ -238,6 +238,11 @@
   "change voice", "repeat that"): quick commands are understood in the page (`tIntent`), looser ones by Gemma 4 (`tClassify`, one JSON action
   from a fixed list). It moves to the side and shows the panel it talks about. Anything that reaches a store or changes a setting is read
   back first and done only after "yes" (`tConfirm`, a store answer only after "send"). Tests: `talktest.js`, `ostest.js` (real Gemma 4).
+  **Auto-answer and history (owner's request, 2026-12-15):** with "Answer automatically" on (the default), Gemma 4 answers new store
+  questions by itself and, while 🎙 Talk is open, says what was asked and what it answered. **Answer history** (panel and "show the
+  history") keeps every answered question on the Super Admin's computer (`kw-admin-history`, ≤3000; the phones keep only their latest):
+  device label, KELSON ID, question, answer, who answered (Gemma 4 / Gemma 4 + research / Super Admin), Gemma 4's time (`gemmaMs`),
+  search and "Gemma 4 only".
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

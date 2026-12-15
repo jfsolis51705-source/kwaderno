@@ -1,0 +1,976 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>KELSON Super Admin terminal</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#070b10">
+<style>
+:root{--bg:#070b10;--panel:#0d141c;--line:#1c2a38;--text:#d6e2ee;--muted:#7f93a8;--acc:#36d7b7;--acc2:#5ab0ff;--warn:#ffb547;--bad:#ff6b6b;--good:#5ee38b;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 var(--sans)}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:#111c27;border-radius:8px;padding:7px 12px}
+button:hover{border-color:var(--acc2)}
+.google{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1f1f1f;border-color:#dadce0;font-weight:600;padding:10px}
+.or{text-align:center}
+.signin .row{display:flex;gap:8px;flex-wrap:wrap}.signin .row button{flex:1}
+.installbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--acc);border-radius:10px;padding:10px}.installbar span{flex:1;min-width:180px}
+#installHelp{white-space:pre-line}
+button.primary{background:var(--acc);color:#04140f;border-color:var(--acc);font-weight:700}
+input,textarea{background:#0a1118;border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+input[type=checkbox]{width:auto;flex:none;padding:0}
+.hist{border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:8px;padding:8px 10px;margin-bottom:8px;background:#0a1118}.hist.closed{border-left-color:var(--muted);opacity:.7}.hist .q{margin:4px 0 2px;font-weight:600}.hist .a{margin:0;white-space:pre-wrap}
+input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc2);outline-offset:1px}
+.muted{color:var(--muted)}.small{font-size:12.5px}.mono{font-family:var(--mono)}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line);background:#0a1017;position:sticky;top:0;z-index:2}
+header h1{font-size:15px;margin:0;letter-spacing:.04em}
+header .sp{flex:1}
+.badge{font:12px var(--mono);padding:4px 9px;border-radius:99px;border:1px solid var(--line)}
+.switch{display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:99px;font-weight:700}
+.switch .dot{width:10px;height:10px;border-radius:50%;background:var(--muted)}
+.switch.on{border-color:var(--acc);color:var(--acc)}.switch.on .dot{background:var(--acc);box-shadow:0 0 8px var(--acc)}
+.switch.off{border-color:var(--warn);color:var(--warn)}.switch.off .dot{background:var(--warn)}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:14px;padding:14px 16px;max-width:1500px;margin:0 auto}
+@media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+.panel h2{font-size:13px;margin:0 0 10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.tile{border:1px solid var(--line);border-radius:10px;padding:9px 10px;background:#0a1118}
+.tile b{display:block;font:600 22px var(--mono);color:var(--acc)}
+.tile span{font-size:12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}td.n{font-family:var(--mono);text-align:right}
+.rep{border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:8px;padding:8px 10px;margin-bottom:8px;background:#0a1118}
+.rep.fixed{border-left-color:var(--good);opacity:.75}
+.rep p{margin:4px 0;white-space:pre-line;overflow-wrap:anywhere}
+.rep .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.rep .row input{flex:1;min-width:160px}.kwid{font:600 12px var(--mono);color:var(--acc)}.devtag{font:700 12px var(--mono);padding:1px 7px;border-radius:6px;background:#12324a;color:var(--acc2);border:1px solid var(--line);cursor:pointer}.rep textarea,#memA{width:100%;box-sizing:border-box;min-height:58px;font:inherit}
+.left{display:grid;gap:14px;align-content:start;min-width:0}
+.term{display:flex;flex-direction:column;height:calc(100vh - 92px);min-height:420px}
+#log{flex:1;overflow:auto;font:13px/1.5 var(--mono);background:#05080c;border:1px solid var(--line);border-radius:10px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+#log .me{color:var(--acc2)}#log .ai{color:var(--text)}#log .sys{color:var(--muted)}#log .err{color:var(--bad)}#log .who{color:var(--acc);font-weight:700}#log .time{color:var(--muted);font-size:12px}
+.prompt{display:flex;gap:8px;margin-top:8px;align-items:center}.prompt span{font:700 14px var(--mono);color:var(--acc)}
+.signin{max-width:380px;margin:12vh auto;padding:22px}
+.signin h1{font-size:18px;margin:0 0 4px}
+.grid{display:grid;gap:10px}
+.note{border:1px dashed var(--line);border-radius:10px;padding:10px 12px;font-size:13px}
+.note ol{margin:6px 0 0 18px;padding:0}
+a{color:var(--acc2)}
+#talk{position:fixed;inset:0;z-index:50;background:rgba(5,8,12,.97);display:flex;flex-direction:column;padding:14px 18px;gap:10px}
+#talk.dock{inset:auto 12px 12px auto;width:min(400px,calc(100vw - 24px));height:min(640px,calc(100vh - 24px));border:1px solid var(--line);border-radius:14px;padding:10px 12px;box-shadow:0 10px 40px rgba(0,0,0,.6)}#talk.dock .orb{transform:scale(.55);margin:-26px 0}#talk.dock .t-top select{max-width:120px}#talk.dock #tTip{display:none}
+.flash{outline:2px solid var(--acc);outline-offset:3px;transition:outline-color 1.2s}
+#talk .t-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#talk .t-top select{max-width:260px}
+#talk .t-mid{display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 0}
+.orb{width:120px;height:120px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#5ff5d4,#1a8f7a 55%,#0b3b35);box-shadow:0 0 40px #2dd4b055;transition:transform .2s}
+.orb i{width:46%;height:46%;border-radius:50%;background:#e6fff9;opacity:.25}
+.orb.listening{animation:breathe 2.4s ease-in-out infinite}.orb.hearing{transform:scale(1.12);box-shadow:0 0 70px #2dd4b0aa}
+.orb.thinking{animation:spin 1.1s linear infinite;background:conic-gradient(#2dd4b0,#4aa3ff,#2dd4b0)}.orb.speaking{animation:talkpulse .45s ease-in-out infinite alternate}
+.orb.paused{filter:grayscale(1);opacity:.5}
+@keyframes breathe{50%{transform:scale(1.05)}}@keyframes spin{to{transform:rotate(360deg)}}@keyframes talkpulse{to{transform:scale(1.09)}}
+@media (prefers-reduced-motion:reduce){.orb{animation:none!important}}
+#tState{font-size:15px;color:var(--muted)}
+#tLog{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px;max-width:860px;width:100%;margin:0 auto}
+#tLog .u,#tLog .a{padding:8px 12px;border-radius:12px;max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.5}
+#tLog .u{align-self:flex-end;background:#12324a}#tLog .a{align-self:flex-start;background:#0f1a22;border:1px solid var(--line)}
+#tLog .a span.s{opacity:.55;transition:opacity .25s}#tLog .a span.s.on,#tLog .a span.s.done{opacity:1}#tLog .a span.s.on{color:#bff7ea}
+#talk .t-bot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:860px;width:100%;margin:0 auto}#talk .t-bot input{flex:1;min-width:200px}
+#tTip{max-width:860px;width:100%;margin:0 auto}kbd{border:1px solid var(--line);border-radius:4px;padding:0 4px;font:12px var(--mono)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<!-- KELSON Super Admin desktop terminal. Super Admin accounts only. Store chat questions: Gemma 4 on this computer only, never Claude.
+     Your own terminal chat: Claude online (kw-admin-ai, the "Claude AI" switch on)
+     or Gemma 4 on this computer (llama-server from the desktop kit, switch off). Data comes from the KELSON hub (Supabase);
+     replies to store reports reach the store's phone. Nothing here is stored except the sign-in for this browser tab. -->
+<section id="signin" class="panel signin grid" hidden>
+  <h1>KELSON Super Admin terminal</h1>
+  <div class="installbar small" hidden><span>Put KELSON Super Admin on this computer (Desktop and Start menu icon, opens in its own window).</span><button type="button" class="primary installBtn">Install on this computer</button></div>
+  <p class="muted small" style="margin:0">Sign in with your Super Admin KELSON account (the same one as on your phone).</p>
+  <button id="siGoogle" type="button" class="google"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg> Continue with Google</button>
+  <div class="or small muted">or with your email</div>
+  <form id="siForm" class="grid">
+    <input id="siEmail" type="email" autocomplete="username" placeholder="Email" required>
+    <input id="siPass" type="password" autocomplete="current-password" placeholder="Password">
+    <button class="primary" id="siBtn" type="submit">Sign in</button>
+    <div class="row small"><button id="siLink" type="button">Email me a sign-in link</button><button id="siForgot" type="button">Forgot password?</button></div>
+    <label class="small muted"><input id="siKeep" type="checkbox" checked> Keep me signed in on this computer</label>
+  </form>
+  <form id="pwForm" class="grid" hidden>
+    <b>Set a new password</b>
+    <input id="pwNew" type="password" autocomplete="new-password" placeholder="New password (at least 8 characters)" minlength="8" required>
+    <button class="primary" type="submit">Save password and open the terminal</button>
+  </form>
+  <div id="siMsg" class="small" role="status"></div>
+  <div id="installHelp" class="small muted" hidden></div>
+</section>
+
+<div id="app" hidden>
+  <header>
+    <h1>KELSON ▸ SUPER ADMIN</h1>
+    <span class="badge" id="who"></span>
+    <span class="sp"></span>
+    <span class="badge" id="engine" title="Who answers in the terminal"></span>
+    <button class="switch" id="claudeBtn" aria-pressed="true"><span class="dot"></span><span id="claudeTxt">Claude AI: …</span></button>
+    <a id="screensBtn" href="../app/#admin-desktop" target="_blank" rel="noopener" title="All stores, AI data, approvals" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit;border:1px solid currentColor;border-radius:8px;padding:6px 10px">🛡 Super Admin screens</a>
+    <button class="installBtn" hidden title="Install on this computer">⤓ Install</button>
+    <button id="talkBtn" class="primary" title="Talk with your assistant (hold Space to talk)">🎙 Talk</button>
+    <button id="refreshBtn" title="Refresh the numbers">⟳</button>
+    <button id="outBtn">Sign out</button>
+  </header>
+  <main>
+    <div class="left">
+      <section class="panel"><h2>Overview <span class="small" id="ovAt"></span></h2><div class="tiles" id="tiles"></div></section>
+      <section class="panel" id="gemmaPanel"><h2>Gemma 4 on this computer <span class="badge" id="gemmaState">…</span></h2>
+        <div id="gemmaBody" class="small"></div></section>
+      <section class="panel"><h2>Store chat questions <span class="small" id="askCount"></span></h2>
+        <div class="small muted">Questions the phone helper couldn't answer. Gemma 4 on this computer answers them and the answer goes back to the store's chat. Only the question comes here (names and numbers taken out on the phone).</div>
+        <label class="small" style="display:flex;gap:6px;align-items:center;margin:6px 0"><input type="checkbox" id="askAuto"> Answer automatically while this terminal is open</label>
+        <input id="askFind" placeholder="Find by KELSON ID (K-XXXX-XXXX) or label" aria-label="Find a device" style="width:100%;margin:6px 0;box-sizing:border-box">
+        <button id="askNow">Answer open questions now</button><div id="asks" class="small"></div></section>
+      <section class="panel" id="histPanel"><h2>Answer history <span class="small" id="histCount"></span></h2>
+        <div class="small muted">Every store question and its answer, newest first, kept on this computer (the phones keep only their latest ones).</div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><input id="histFind" placeholder="Search questions, answers, USER1 or K-…" aria-label="Search the history" style="flex:1;min-width:180px">
+          <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="histGemma"> Gemma 4 only</label></div>
+        <div id="hist" class="small"></div><button id="histMore" type="button" hidden>Show more</button></section>
+      <section class="panel" id="memPanel"><h2>Shared answer memory <span class="small" id="memCount"></span></h2>
+        <div class="small muted">Answers saved here reach every store's phone within seconds while the app is open (or the next time it opens), and are then answered instantly, even offline. No names, phone numbers or store data.</div>
+        <div class="grid" style="margin-top:8px"><input id="memQ" placeholder="Question (e.g. how do I get a barangay clearance)" aria-label="Question">
+          <textarea id="memA" rows="3" placeholder="Your answer" aria-label="Answer"></textarea>
+          <div class="row" style="display:flex;gap:6px;flex-wrap:wrap"><select id="memLang" aria-label="Language"><option value="tl">Tagalog</option><option value="en">English</option><option value="id">Bahasa</option></select>
+            <button id="memGemma" type="button">✨ Gemma 4 answer</button><button id="memSave" type="button" class="primary">Save for all stores</button></div></div>
+        <div id="mem" class="small" style="margin-top:8px"></div></section>
+      <section class="panel"><h2>Store reports <span class="small" id="repCount"></span></h2><div id="reports" class="small"></div></section>
+      <section class="panel"><h2>Areas (5+ stores)</h2><div id="areas" class="small"></div></section>
+      <section class="panel"><h2>Photo reading server, 30 days</h2><div id="usage" class="small"></div></section>
+    </div>
+    <section class="panel term"><h2>Terminal <span class="small">/help for commands</span></h2>
+      <div id="log" aria-live="polite"></div>
+      <form class="prompt" id="cmdForm"><span>›</span><input id="cmd" autocomplete="off" placeholder="Ask anything about KELSON, or type /help"><button class="primary" type="submit">Send</button></form>
+    </section>
+  </main>
+</div>
+
+<div id="talk" role="dialog" aria-modal="true" aria-label="Your assistant" hidden>
+  <div class="t-top"><b>Your assistant</b><span class="muted small" id="tHear"></span><span style="flex:1"></span>
+    <button id="tDock" title="Side panel / full screen">⇔ Side</button><select id="tMicSel" aria-label="Microphone"></select><select id="tVoice" aria-label="Voice"></select><button id="tClose" aria-label="Close">✕</button></div>
+  <div class="t-mid"><div id="tOrb" class="orb idle" aria-hidden="true"><i></i></div><div id="tState" aria-live="polite">Starting…</div></div>
+  <div id="tLog" aria-live="polite"></div>
+  <div class="t-bot"><button id="tMic">⏸ Pause mic</button><button id="tStop">⏹ Stop talking</button>
+    <input id="tIn" placeholder="…or type here and press Enter" aria-label="Type to your assistant"><span class="muted small" id="tSpace">Hold <kbd>Space</kbd> to talk</span></div>
+  <div class="muted small" id="tTip"></div>
+</div>
+<script src="kw-tts.js"></script>
+<script src="ai-bridge.js"></script>
+<script>
+(() => {
+  "use strict";
+  const HUB = { url: "https://njzuhthfvlaapzgzosbu.supabase.co", key: "sb_publishable_MQSK8Hrfm1-cY-r-ZJFvIw_jlE48Bvd" };
+  const LOCAL = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname) && location.port === "8080";
+  const GEMMA = LOCAL ? location.origin : "http://127.0.0.1:8080";
+  const DL = "https://jfsolis51705-source.github.io/kwaderno/admin/";
+  const WIN = DL + "KELSON-Super-Admin-Setup.exe", NIX = DL + "install-kelson-terminal.sh", KIT = DL + "kelson-terminal-kit.zip";
+  const $ = (s) => document.querySelector(s);
+  const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) { if (k === "text") e.textContent = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (v != null) e.setAttribute(k, v); }
+    for (const c of kids.flat()) if (c != null) e.append(c.nodeType ? c : String(c)); return e; };
+  const ss = { get: (k) => { try { return JSON.parse(sessionStorage.getItem(k) || "null"); } catch { return null; } },
+    set: (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } } };
+  const ls = { get: (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } },
+    set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } } };
+  const st = { s: ss.get("kw-admin-session") || ls.get("kw-admin-session"), ov: null, areas: [], usage: [], reports: [], asks: [], claudeOn: true, gemma: "checking", chat: [], busy: false, mem: [], drafts: {}, askSig: "" };
+
+  // ---------- KELSON hub (Supabase REST + auth) ----------
+  async function auth(path, body) {
+    const r = await fetch(HUB.url + "/auth/v1/" + path, { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.msg || j.error_description || j.message || "HTTP " + r.status); return j; }
+  function keep(t) { st.s = { access: t.access_token, refresh: t.refresh_token, exp: Date.now() + (t.expires_in || 3600) * 1000, email: t.user?.email || st.s?.email };
+    const keepHere = ls.get("kw-admin-keep") !== false; ss.set("kw-admin-session", st.s); ls.set("kw-admin-session", keepHere ? st.s : null);
+    if (st.s.email) ls.set("kw-admin-email", st.s.email); }
+  async function token() { if (!st.s) throw new Error("signed out");
+    if (Date.now() > st.s.exp - 60000) keep(await auth("token?grant_type=refresh_token", { refresh_token: st.s.refresh })); return st.s.access; }
+  async function call(path, opt = {}) {
+    const r = await fetch(HUB.url + path, { ...opt, headers: { apikey: HUB.key, authorization: "Bearer " + (await token()), "content-type": "application/json", ...(opt.headers || {}) } });
+    const j = await r.json().catch(() => null); if (!r.ok) throw Object.assign(new Error((j && (j.message || j.error)) || "HTTP " + r.status), { status: r.status, body: j }); return j; }
+  const rpc = (name, args = {}) => call("/rest/v1/rpc/" + name, { method: "POST", body: JSON.stringify(args) });
+
+  // ---------- terminal log ----------
+  function log(kind, text, who) { const L = $("#log"), line = el("div", { class: kind });
+    if (who) line.append(el("span", { class: "who", text: who + " " })); line.append(String(text)); L.append(line); L.scrollTop = L.scrollHeight; return line; }
+
+  // ---------- data ----------
+  const n = (v) => (v == null ? "—" : Number(v).toLocaleString());
+  async function loadAll() {
+    const [ov, areas, usage, reps] = await Promise.allSettled([rpc("kw_admin_overview"), rpc("area_report"), rpc("kw_read_usage"),
+      call("/rest/v1/kw_docs?select=path,data,updated_at&top=eq.reports&deleted=eq.false&order=updated_at.desc&limit=200"), loadMem()]);
+    if (ov.status === "rejected") throw ov.reason;
+    st.ov = ov.value; st.claudeOn = st.ov.claude_on !== false;
+    st.areas = areas.status === "fulfilled" ? areas.value || [] : [];
+    st.usage = usage.status === "fulfilled" ? usage.value || [] : [];
+    st.reports = []; st.asks = [];
+    if (reps.status === "fulfilled") for (const d of reps.value || []) for (const it of d.data?.items || [])
+      (it.kind === "ask" ? st.asks : st.reports).push({ ...it, path: d.path });
+    st.asks.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    st.askSig = "";
+    st.reports.sort((a, b) => (a.status === "open") - (b.status === "open") || String(a.at).localeCompare(String(b.at))).reverse();
+    render(); }
+  function render() {
+    const o = st.ov || {};
+    $("#ovAt").textContent = o.at ? "updated " + new Date(o.at).toLocaleTimeString() : "";
+    $("#tiles").replaceChildren(...[["Accounts", o.accounts], ["Linked phones", o.phones], ["Phones active 7 days", o.phones_active_7d], ["Reports 7 days", o.reports_7d],
+      ["Hub stores", o.hub_stores], ["Credit waiting", o.credit_waiting], ["Photo reads today", o.reads_today], ["Reads OK today", o.reads_ok_today]]
+      .map(([k, v]) => el("div", { class: "tile" }, el("b", { text: n(v) }), el("span", { text: k }))));
+    renderAsks(); renderMem();
+    const open = st.reports.filter((r) => r.status === "open");
+    $("#repCount").textContent = `${open.length} open · ${st.reports.length} total`;
+    $("#reports").replaceChildren(...(st.reports.length ? st.reports.slice(0, 30).map(repCard) : [el("div", { class: "muted", text: "No store reports yet." })]));
+    $("#areas").replaceChildren(st.areas.length ? table(["City", "Stores", "Sharing sales", "Sales 30 days"], st.areas.map((a) => [a.city, n(a.stores), n(a.sales_stores), n(a.sales_30d)]))
+      : el("div", { class: "muted", text: "No area has 5 or more stores yet (smaller areas stay hidden for privacy)." }));
+    $("#usage").replaceChildren(st.usage.length ? table(["Day", "Reads", "OK", "Accounts", "Tokens", "Avg s"], st.usage.map((u) => [u.day, n(u.reads), n(u.ok), n(u.accounts), n(u.tokens), u.avg_ms == null ? "—" : (u.avg_ms / 1000).toFixed(1)]))
+      : el("div", { class: "muted", text: "No photo reads yet." }));
+    renderSwitch(); }
+  const table = (head, rows) => el("table", {}, el("thead", {}, el("tr", {}, head.map((h, i) => el("th", { text: h, style: i ? "text-align:right" : null })))),
+    el("tbody", {}, rows.map((r) => el("tr", {}, r.map((c, i) => el("td", { text: String(c), class: i ? "n" : null }))))));
+  function repCard(r, i) { const inp = el("input", { placeholder: "Reply (shows in the store's chat on their phone)", "aria-label": "Reply to " + (r.store || "store") });
+    return el("div", { class: "rep" + (r.status === "open" ? "" : " fixed") },
+      el("div", {}, el("b", { text: `#${i + 1} ${r.store || "Store"}` }), el("span", { class: "muted", text: ` · ${r.at ? new Date(r.at).toLocaleString() : ""} · ${r.status === "open" ? "OPEN" : "fixed"}` })),
+      el("p", { text: String(r.text || "").slice(0, 1000) }),
+      r.reply ? el("div", { class: "muted", text: "Your reply: " + r.reply }) : null,
+      r.status === "open" ? el("div", { class: "row" }, inp, el("button", { class: "primary", onclick: () => fixReport(r, inp.value) }, "Reply + mark fixed")) : null); }
+  async function fixReport(r, reply) {
+    try { const rows = await call("/rest/v1/kw_docs?select=data&path=eq." + encodeURIComponent(r.path)); const data = rows?.[0]?.data || { items: [] };
+      const items = (data.items || []).map((x) => (x.id === r.id ? { ...x, status: "fixed", reply: String(reply || "").trim() || "Fixed — thank you for reporting it.", fixedAt: new Date().toISOString() } : x));
+      await call("/rest/v1/kw_docs?path=eq." + encodeURIComponent(r.path), { method: "PATCH", headers: { prefer: "return=minimal" }, body: JSON.stringify({ data: { ...data, items, updatedAt: new Date().toISOString() }, updated_at: new Date().toISOString() }) }).catch((e) => { if (e.status) throw e; });
+      log("sys", `Report from ${r.store || "store"} marked fixed. The store sees your reply on its phone after its next sync.`); await loadAll();
+    } catch (e) { log("err", "Couldn't save the reply: " + e.message); } }
+
+  // ---------- store chat questions: Gemma 4 on this computer answers, the answer goes back to the store's chat ----------
+  const ASK_SYS = (lang) => `You are KELSON AI, the helper inside the KELSON store app for small neighbourhood stores (sari-sari stores in the Philippines, warungs in Indonesia). A store owner asked the in-app helper this question and it didn't know the answer. Reply only in ${({ tl: "Tagalog", en: "English", id: "Bahasa Indonesia" })[lang] || "English"}, in at most 3 short sentences, plain text, warm and practical, the way a smart friend who runs a store would talk: natural everyday words (natural Taglish is fine for Tagalog, everyday Bahasa for Indonesian), no lists, no textbook tone. Be concrete: give the actual steps, documents or names first, not just "ask someone". Never mention KELSON AI, Gemma, Claude or that you are an AI. You have no data about this store: never state its sales, stock, credit or money amounts; say which KELSON screen shows them (Sell, Stock, Credit, Reports, Scan, Bills). For permits, taxes, loans, police, health or legal matters give general guidance and tell them to check with the barangay, municipal office or the proper government office. Do not name any company, brand, app or AI other than KELSON. If the question is not about running a store or using KELSON, say kindly that you help with the store.`;
+  // Gemma 4 can "think" first: the answer is in content; if only reasoning came back, keep its last paragraph
+  const gText = (j) => { const m = j?.choices?.[0]?.message || {}; let t = String(m.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+    if (!t && m.reasoning_content) t = String(m.reasoning_content).trim().split(/\n\s*\n/).pop() || "";
+    return t.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/^#+\s*/gm, "").trim(); };
+  // bad expressions and insults are not answered: the question is closed with no reply (owner's decision)
+  const BAD_RE = /\b(potek|putek|pucha|putcha|puta|putang ?ina|tang ?ina|tangina|pakshet|pakshit|punyeta|lintik|leche|letse|gago|gaga|ulol|tarantado|bwisit|buwisit|bobo|tanga|engot|inutil|shit|damn|dammit|fuck\w*|wtf|bitch|asshole|stupid|dumb|idiot|anjir|anjing|anjay|anjrit|bangsat|kampret|tai|bodoh|goblok|tolol|sialan|sial|kontol|memek)\b/i;
+  const isBad = (q) => { const t = String(q || "").toLowerCase().replace(/[^\p{L}\s']/gu, " ").replace(/\s+/g, " ").trim(); if (!t || !BAD_RE.test(t)) return false;
+    return !t.replace(new RegExp(BAD_RE.source, "gi"), " ").replace(/\b(mo|ka|you|kamu|banget|talaga|naman|na|ang|ng|ito|this|lu|lo|ya|deh|kayo|po|oh|ah|ay|hay|naku)\b/gi, " ").trim(); };
+  async function setAsk(r, patch, onlyOpen) { const rows = await call("/rest/v1/kw_docs?select=data&path=eq." + encodeURIComponent(r.path)); const data = rows?.[0]?.data || { items: [] };
+    if (onlyOpen && (data.items || []).find((x) => x.id === r.id)?.status !== "open") throw Object.assign(new Error("already answered"), { taken: true });
+    const items = (data.items || []).map((x) => (x.id === r.id ? { ...x, ...patch } : x));
+    await call("/rest/v1/kw_docs?path=eq." + encodeURIComponent(r.path), { method: "PATCH", headers: { prefer: "return=minimal" }, body: JSON.stringify({ data: { ...data, items, updatedAt: new Date().toISOString() }, updated_at: new Date().toISOString() }) }).catch((e) => { if (e.status) throw e; }); }
+
+  // ---------- store chat questions: Gemma 4's answer in a box the Super Admin can change, send, and save for all stores ----------
+  // KELSON ID: the same short code for an account everywhere (terminal and the phone's Settings), from the account id; 31^8 ≈ 850 billion codes
+  const kwId = (uid) => { let h1 = 0x811c9dc5, h2 = 0x9747b28c; for (const ch of String(uid || "")) { const x = ch.charCodeAt(0); h1 = Math.imul(h1 ^ x, 16777619) >>> 0; h2 = Math.imul(h2 ^ x, 0x5bd1e995) >>> 0; h2 = (h2 ^ (h2 >>> 15)) >>> 0; }
+    const A = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; let n = BigInt(h1) * 4294967296n + BigInt(h2), out = ""; for (let i = 0; i < 8; i++) { out += A[Number(n % 31n)]; n /= 31n; } return "K-" + out.slice(0, 4) + "-" + out.slice(4); };
+  // device labels: each phone account (reports/<uid>) gets USER1, USER2… by when it first asked; kept on this computer only, renamable
+  function devLabel(path) { const m = ls.get("kw-admin-labels") || {}; if (m[path]) return m[path];
+    const used = Object.values(m), firsts = {}; for (const r of st.asks) if (!(r.path in firsts) || String(r.at) < firsts[r.path]) firsts[r.path] = String(r.at);
+    for (const pth of Object.keys(firsts).sort((a, b) => firsts[a].localeCompare(firsts[b]))) if (!m[pth]) { let i = 1; while (used.includes("USER" + i)) i++; m[pth] = "USER" + i; used.push(m[pth]); }
+    if (!m[path]) { let i = 1; while (used.includes("USER" + i)) i++; m[path] = "USER" + i; }
+    ls.set("kw-admin-labels", m); return m[path]; }
+  function renameDev(path) { const m = ls.get("kw-admin-labels") || {}; const v = prompt("Label for this device (no real names needed):", m[path] || devLabel(path));
+    if (!v || !v.trim()) return; m[path] = v.trim().slice(0, 24); ls.set("kw-admin-labels", m); st.askSig = ""; renderAsks(); }
+  function renderAsks() { histSave(st.asks); try { renderHist(); } catch { /* panel not ready */ } const openAsk = st.asks.filter((r) => r.status === "open");
+    $("#askCount").textContent = `${openAsk.length} waiting · ${st.asks.length} total`;
+    const f = ($("#askFind")?.value || "").trim().toUpperCase().replace(/^K-?/, "").replace(/-/g, "");
+    const list = st.asks.filter((r) => !f || kwId(String(r.path).split("/")[1]).replace(/^K-|-/g, "").includes(f) || devLabel(r.path).toUpperCase().includes(f)).slice(-40).reverse(), sig = f + JSON.stringify(list.map((r) => [r.id, r.status, r.reply]));
+    if (sig === st.askSig && $("#asks").childElementCount) return; st.askSig = sig;
+    $("#asks").replaceChildren(...(list.length ? list.map(askCard) : [el("div", { class: "muted", text: "No chat questions yet." })])); }
+  function askCard(r) { const box = el("textarea", { rows: "3", "aria-label": "Answer to: " + String(r.text || "").slice(0, 60), placeholder: "Type the answer, or press ✨ Gemma 4" });
+    box.value = st.drafts[r.id] ?? r.reply ?? ""; box.addEventListener("input", () => { st.drafts[r.id] = box.value; });
+    const info = el("span", { class: "muted" }), busy = (b) => card.querySelectorAll("button").forEach((x) => { x.disabled = b; });
+    const send = async (all) => { const a = box.value.trim(); if (a.length < 3) return info.textContent = " Write an answer first.";
+      if (all && /\+?\d[\d\s-]{6,}\d|\S+@\S+|https?:\/\//.test(a)) return info.textContent = " Take out phone numbers, emails and links before saving for all stores.";
+      busy(true); info.textContent = " Sending…";
+      try { await setAsk(r, { status: "answered", reply: a, by: st.drafts[r.id + ":by"] || "Super Admin", answeredAt: new Date().toISOString() });
+        if (all) await memPut({ q: r.text, a, lang: r.lang || "tl" });
+        delete st.drafts[r.id]; info.textContent = all ? " ✅ Sent to the store and saved for all stores." : " ✅ Sent to the store."; log("sys", (all ? "Answer sent and saved for all stores: " : "Answer sent: ") + String(r.text || "").slice(0, 80)); await loadAll(); }
+      catch (e) { info.textContent = " ❌ " + e.message; } finally { busy(false); } };
+    const card = el("div", { class: "rep" + (r.status === "open" ? "" : " fixed") },
+      el("div", {}, el("button", { type: "button", class: "devtag", title: "Rename this device", text: devLabel(r.path), onclick: () => renameDev(r.path) }), el("b", { class: "kwid", title: "KELSON ID (the same on the store's phone: Settings → Account)", text: " " + kwId(String(r.path).split("/")[1]) }),
+        el("span", { class: "muted", text: ` · ${r.at ? new Date(r.at).toLocaleString() : ""} · ${r.lang || ""} · ${r.status === "open" ? "WAITING" : r.status === "closed" ? "closed" : "answered by " + (r.by || "Super Admin")}` })),
+      el("p", { text: String(r.text || "").slice(0, 300) }), r.status === "closed" ? null : box,
+      r.status === "closed" ? null : el("div", { class: "row" },
+        el("button", { type: "button", text: "✨ Gemma 4", onclick: async () => { busy(true); const t0 = performance.now(); info.textContent = " Gemma 4 is writing…";
+          try { box.value = await gemmaFill(r.text, r.lang, (t) => { box.value = t; }); st.drafts[r.id] = box.value; st.drafts[r.id + ":by"] = "Gemma 4"; info.textContent = ` Gemma 4 answered in ${((performance.now() - t0) / 1000).toFixed(1)} s. Check it, then send.`; }
+          catch (e) { info.textContent = " ❌ " + e.message; } finally { busy(false); } } }),
+        el("button", { type: "button", text: "Send to this store", onclick: () => send(false) }),
+        el("button", { type: "button", class: "primary", text: "Send + save for all stores", onclick: () => send(true) }),
+        r.status === "open" ? el("button", { type: "button", text: "Close", title: "Not a real question (no answer is sent)", onclick: async () => { busy(true); try { await setAsk(r, { status: "closed", closedAt: new Date().toISOString(), why: "closed by Super Admin" }); await loadAll(); } catch (e) { info.textContent = " ❌ " + e.message; } finally { busy(false); } } }) : null, info));
+    return card; }
+  // Gemma 4 on this computer writes a store answer (streamed into the box); the Super Admin checks it before it is sent
+  async function gemmaFill(q, lang, onText) { if (!(await checkGemma(false))) throw new Error("Gemma 4 isn't running on this computer. See the Gemma 4 panel.");
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 60000); let out = "";
+    try { const r = await gfetch("/v1/chat/completions", { method: "POST", signal: ac.signal, headers: { "content-type": "application/json" },
+        body: JSON.stringify({ messages: [{ role: "system", content: ASK_SYS(lang || "tl") }, { role: "user", content: String(q || "") }], temperature: 0.3, max_tokens: 220, stream: true, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }) });
+      if (!r.ok) throw new Error("Gemma 4 didn't answer (" + r.status + ").");
+      if (!r.body || !/event-stream/.test(r.headers.get("content-type") || "")) { out = gText(await r.json()); onText?.(out); return out; }
+      const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
+      for (;;) { const { done, value } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true }); let i;
+        while ((i = buf.indexOf("\n")) >= 0) { const ln = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!ln.startsWith("data:") || ln.includes("[DONE]")) continue;
+          try { const t = JSON.parse(ln.slice(5))?.choices?.[0]?.delta?.content; if (t) { out += t; onText?.(out.replace(/\*\*([^*]+)\*\*/g, "$1")); } } catch { /* partial */ } } } }
+    catch (e) { if (e.name !== "AbortError" || !out) throw e.name === "AbortError" ? new Error("Gemma 4 took longer than 60 s.") : e; } finally { clearTimeout(tm); }
+    return out.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/^#+\s*/gm, "").trim(); }
+  // ---------- the shared answer memory (network/answers): every store's phone reads it ----------
+  async function loadMem() { const rows = await call("/rest/v1/kw_docs?select=data&path=eq.network/answers"); st.mem = rows?.[0]?.data?.items || []; return st.mem; }
+  async function memWrite(items) { const at = new Date().toISOString();
+    await call("/rest/v1/kw_docs", { method: "POST", headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ path: "network/answers", data: { items: items.slice(-500), v: Date.now(), at }, deleted: false, updated_at: at }) }).catch((e) => { if (e.status) throw e; });
+    st.mem = items.slice(-500); renderMem(); }
+  async function memPut(x) { const items = (await loadMem()).filter((m) => String(m.q).toLowerCase() !== String(x.q).toLowerCase());
+    items.push({ id: Math.random().toString(36).slice(2, 10), q: String(x.q).slice(0, 300), a: String(x.a).slice(0, 1500), lang: x.lang || "tl", at: new Date().toISOString() }); await memWrite(items); }
+  function renderMem() { $("#memCount").textContent = `${st.mem.length} saved`;
+    $("#mem").replaceChildren(...(st.mem.length ? st.mem.slice().reverse().slice(0, 60).map((m) => el("div", { class: "rep fixed" },
+      el("div", { class: "muted", text: `${m.at ? new Date(m.at).toLocaleString() : ""} · ${m.lang || ""}` }), el("p", {}, el("b", { text: "Q: " }), String(m.q)), el("p", { text: "A: " + m.a }),
+      el("div", { class: "row" }, el("button", { type: "button", text: "Edit", onclick: () => { $("#memQ").value = m.q; $("#memA").value = m.a; $("#memLang").value = m.lang || "tl"; $("#memQ").focus(); } }),
+        el("button", { type: "button", text: "Remove", onclick: async () => { try { await memWrite((await loadMem()).filter((y) => y.id !== m.id)); log("sys", "Removed from all stores: " + m.q); } catch (e) { log("err", e.message); } } })))) : [el("div", { class: "muted", text: "Nothing saved yet." })])); }
+  $("#memSave").addEventListener("click", async () => { const q = $("#memQ").value.trim(), a = $("#memA").value.trim();
+    if (q.length < 4 || a.length < 3) return log("err", "Write the question and the answer first.");
+    if (/\+?\d[\d\s-]{6,}\d|\S+@\S+|https?:\/\//.test(q + " " + a)) return log("err", "Take out phone numbers, emails and links before saving for all stores.");
+    try { await memPut({ q, a, lang: $("#memLang").value }); $("#memQ").value = ""; $("#memA").value = ""; log("sys", "Saved for all stores: " + q); } catch (e) { log("err", "Couldn't save: " + e.message); } });
+  $("#memGemma").addEventListener("click", async () => { const q = $("#memQ").value.trim(); if (q.length < 4) return log("err", "Write the question first.");
+    const t0 = performance.now(); try { $("#memA").value = await gemmaFill(q, $("#memLang").value, (t) => { $("#memA").value = t; }); log("sys", `Gemma 4 answered in ${((performance.now() - t0) / 1000).toFixed(1)} s. Check it, then save.`); } catch (e) { log("err", e.message); } });
+  // ---------- research (owner's decision 2026-12-15): business / finance / sales / marketing questions only ----------
+  // Only a short search query made from the question goes out (no store, no names, no numbers). Source: Wikipedia (free, no key).
+  const TOPIC_RE = /(negosyo|business|benta|sales?|sell|marketing|market|promo|advertis|social media|customer|suki|presyo|price|pricing|tubo|profit|margin|puhunan|capital|kapital|utang|credit|loan|pautang|interest|tubo|gastos|expense|budget|ipon|savings?|bank|pera|money|finance|financial|accounting|kita|income|revenue|cash|tax|buwis|bir\b|permit|dti\b|supplier|wholesale|inventory|stock|paninda|franchise|competitor|brand|logo|tindahan|store|shop|penjualan|jualan|pemasaran|keuangan|modal|untung|rugi|harga|pelanggan|promosi|pajak|izin usaha|usaha|bisnis|pinjaman|hutang|tabungan|laba|omzet)/i;
+  async function gChat(messages, max_tokens) { const res = await gfetch("/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ messages, temperature: 0.3, max_tokens, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }) });
+    const j = await res.json().catch(() => ({})); if (!res.ok) throw new Error("Gemma 4 didn't answer (" + res.status + ")."); return gText(j); }
+  async function isBizQ(q) { if (TOPIC_RE.test(q)) return true;
+    try { return /^\s*yes/i.test(await gChat([{ role: "user", content: "Is this question about business, finance, money, sales or marketing? Answer only yes or no.\n\n" + q }], 3)); } catch { return false; } }
+  const scrubQ = (q) => String(q || "").replace(/https?:\/\/\S+/g, " ").replace(/\S+@\S+/g, " ").replace(/\d[\d\s-]{5,}\d/g, " ").replace(/\[(name|number)\]/g, " ").replace(/\s+/g, " ").trim();
+  async function wiki(lang, query) {
+    const u = `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&srlimit=2&format=json&origin=*`;
+    const sr = await (await fetch(u)).json(); const ids = (sr?.query?.search || []).map((x) => x.pageid); if (!ids.length) return [];
+    const ex = await (await fetch(`https://${lang}.wikipedia.org/w/api.php?action=query&prop=extracts|info&inprop=url&exintro=1&explaintext=1&pageids=${ids.join("|")}&format=json&origin=*`)).json();
+    return Object.values(ex?.query?.pages || {}).filter((pg) => pg.extract).map((pg) => ({ title: pg.title, url: pg.fullurl || `https://${lang}.wikipedia.org/?curid=${pg.pageid}`, text: String(pg.extract).slice(0, 1200) })); }
+  async function research(q, lang) {
+    let query = scrubQ(await gChat([{ role: "user", content: "Write one short English web search query (max 6 words) to research this store owner's question. Reply with the query only.\n\n" + scrubQ(q) }], 20).catch(() => "")).replace(/["'`]/g, "").slice(0, 80);
+    if (query.length < 3) query = scrubQ(q).slice(0, 80);
+    const tasks = [wiki("en", query)]; if (lang === "id") tasks.push(wiki("id", query)); if (lang === "tl") tasks.push(wiki("tl", query));
+    const got = (await Promise.all(tasks.map((t) => t.catch(() => [])))).flat().slice(0, 3);
+    return { query, sources: got }; }
+  // store chat questions are answered by Gemma 4 on this computer only, never by Claude (owner's decision); short and fast
+  async function answerAsk(r) {
+    if (isBad(r.text)) { await setAsk(r, { status: "closed", closedAt: new Date().toISOString(), why: "bad expression" }); return { a: "(not answered: bad expression)", by: "closed", closed: true }; }
+    if (!(await checkGemma(false))) throw new Error("Gemma 4 isn't running on this computer. Start it with the start script (KELSON Super Admin), then the questions are answered here.");
+    let found = null; if (await isBizQ(String(r.text || ""))) { try { found = await research(r.text, r.lang); } catch { found = null; } }
+    const src = found?.sources?.length ? "\n\nResearch notes (from the internet; use them only if they help, in your own words, never copy, never mention them):\n" + found.sources.map((x, i) => `[${i + 1}] ${x.title}: ${x.text}`).join("\n") : "";
+    const g0 = performance.now(); let a = await gChat([{ role: "system", content: ASK_SYS(r.lang) + src }, { role: "user", content: String(r.text || "") }], 220); const by = found?.sources?.length ? "Gemma 4 + research" : "Gemma 4";
+    a = a.replace(/\s+\n/g, "\n").slice(0, 900); if (a.length < 3) throw new Error("empty answer");
+    if ((st.drafts[r.id] || "").trim()) throw Object.assign(new Error("the Super Admin is writing this one"), { taken: true });
+    await setAsk(r, { status: "answered", reply: a, by, gemmaMs: Math.round(performance.now() - g0), answeredAt: new Date().toISOString(), ...(found ? { research: { query: found.query, sources: found.sources.map((x) => ({ title: x.title, url: x.url })) } } : {}) }, true);
+    return { a, by, found }; }
+  let askBusy = false;
+  async function answerOpen(quiet) { if (askBusy) return; askBusy = true;
+    try { const open = st.asks.filter((r) => r.status === "open" && !(st.drafts[r.id] || "").trim()).slice(0, 5); // never over an answer the Super Admin is typing if (!open.length) { if (!quiet) log("sys", "No chat questions waiting."); return; }
+      let ok = 0; for (const r of open) { try { const x = await answerAsk(r); ok++; if (T.on && !x.closed) tSay(`${devLabel(r.path)} asked: ${spk(r.text).slice(0, 140)}. ${x.by === "Gemma 4 + research" ? "I looked it up and answered" : "I answered"}: ${x.a}`); log("ai", `${devLabel(r.path)} (${kwId(String(r.path).split("/")[1])}) asked: ${r.text}\nA: ${x.a}` + (x.found?.sources?.length ? `\nResearched "${x.found.query}": ` + x.found.sources.map((s) => s.title + " (" + s.url + ")").join(" · ") : x.found ? `\nResearched "${x.found.query}": nothing useful found` : ""), x.by + " ›"); } catch (e) { if (e.taken) continue; log("err", "Couldn't answer a chat question: " + e.message); break; } }
+      if (ok) { log("sys", `${ok} chat question(s) handled with Gemma 4. The stores see the answer in their chat within 15 seconds while the chat is open.`); await loadAll(); } }
+    finally { askBusy = false; } }
+  $("#askAuto").checked = ls.get("kw-admin-autoask") !== false;
+  $("#askAuto").addEventListener("change", () => ls.set("kw-admin-autoask", $("#askAuto").checked));
+  $("#askNow").addEventListener("click", () => answerOpen(false));
+  $("#askFind").addEventListener("input", () => renderAsks());
+  let lastFull = 0; // store chat questions are checked every 3 s; the rest of the screen every 60 s
+  setInterval(async () => { if (!st.s || $("#app").hidden || askBusy) return;
+    try { if (Date.now() - lastFull > 60000) { lastFull = Date.now(); await loadAll(); } else await loadAsks(); } catch { return; }
+    if ($("#askAuto").checked && st.eng !== "desk") answerOpen(true); }, 3000); // linked to the desktop: the desktop answers them
+  // ----- answer history: kept on this computer (the phones keep only their latest questions), at most 3000
+  const HKEY = "kw-admin-history"; let histN = 40;
+  function histSave(list) { const h = ls.get(HKEY) || {}; let ch = false;
+    for (const r of list) { if (r.status === "open" || !r.id) continue; const k = r.path + "|" + r.id, o = h[k];
+      const x = { q: String(r.text || "").slice(0, 400), a: String(r.reply || "").slice(0, 1200), by: r.status === "closed" ? "closed" : r.by || "Super Admin", lang: r.lang || "", at: r.at || "", ans: r.answeredAt || r.closedAt || "", ms: r.gemmaMs || null, path: r.path, src: (r.research?.sources || []).map((s) => s.title).slice(0, 3) };
+      if (!o || o.a !== x.a || o.by !== x.by) { h[k] = x; ch = true; } }
+    if (!ch) return; const keys = Object.keys(h).sort((a, b) => String(h[b].ans || h[b].at).localeCompare(String(h[a].ans || h[a].at)));
+    const out = {}; for (const k of keys.slice(0, 3000)) out[k] = h[k]; ls.set(HKEY, out); st.histSig = ""; }
+  function renderHist() { const h = ls.get(HKEY) || {}, f = ($("#histFind").value || "").trim().toLowerCase(), g = $("#histGemma").checked;
+    let rows = Object.values(h).sort((a, b) => String(b.ans || b.at).localeCompare(String(a.ans || a.at)));
+    const total = rows.length, gem = rows.filter((x) => /gemma/i.test(x.by)).length;
+    rows = rows.filter((x) => (!g || /gemma/i.test(x.by)) && (!f || (x.q + " " + x.a + " " + devLabel(x.path) + " " + kwId(String(x.path).split("/")[1])).toLowerCase().includes(f.replace(/^k-?/, "k-"))));
+    const sig = f + g + histN + rows.length + (rows[0]?.ans || ""); if (sig === st.histSig) return; st.histSig = sig;
+    $("#histCount").textContent = `${total} answered · ${gem} by Gemma 4`;
+    const secs = (x) => x.ms ? (x.ms / 1000).toFixed(1) + " s" : x.at && x.ans ? (() => { const d = (new Date(x.ans) - new Date(x.at)) / 1000; return d < 120 ? Math.round(d) + " s after asking" : d < 7200 ? Math.round(d / 60) + " min after asking" : Math.round(d / 3600) + " h after asking"; })() : "";
+    $("#hist").replaceChildren(...(rows.length ? rows.slice(0, histN).map((x) => el("div", { class: "hist" + (x.by === "closed" ? " closed" : "") },
+      el("div", {}, el("b", { class: "devtag", text: devLabel(x.path) }), el("b", { class: "kwid", text: " " + kwId(String(x.path).split("/")[1]) }),
+        el("span", { class: "muted", text: ` · ${x.at ? new Date(x.at).toLocaleString() : ""} · ${x.lang}` })),
+      el("p", { class: "q", text: "Q: " + x.q }), x.by === "closed" ? el("p", { class: "a muted", text: "Closed, no answer sent." }) : el("p", { class: "a", text: "A: " + x.a }),
+      x.by === "closed" ? null : el("div", { class: "muted", text: `by ${x.by}${secs(x) ? " · " + secs(x) : ""}${x.src?.length ? " · research: " + x.src.join(", ") : ""}` })))
+      : [el("div", { class: "muted", text: total ? "Nothing matches." : "No answered questions yet." })]));
+    $("#histMore").hidden = rows.length <= histN; }
+  $("#histFind").addEventListener("input", renderHist); $("#histGemma").addEventListener("change", renderHist); $("#histMore").addEventListener("click", () => { histN += 40; renderHist(); });
+  async function loadAsks() { const reps = await call("/rest/v1/kw_docs?select=path,data,updated_at&top=eq.reports&deleted=eq.false&order=updated_at.desc&limit=200");
+    const asks = []; for (const d of reps || []) for (const it of d.data?.items || []) if (it.kind === "ask") asks.push({ ...it, path: d.path });
+    st.asks = asks.sort((a, b) => String(a.at).localeCompare(String(b.at))); renderAsks(); }
+
+  // ---------- the Claude AI switch (shared with the phones) ----------
+  function renderSwitch() { const b = $("#claudeBtn");
+    b.className = "switch " + (st.claudeOn ? "on" : "off"); b.setAttribute("aria-pressed", String(st.claudeOn));
+    $("#claudeTxt").textContent = st.claudeOn ? "Claude AI: ON" : "Claude AI: OFF";
+    b.title = st.claudeOn ? "Click to turn Claude AI off: Gemma 4 on this computer answers here, and phones read photos with their own on-phone KELSON AI"
+      : "Click to turn Claude AI on: Claude answers here and reads photos for signed-in phones";
+    $("#engine").textContent = st.claudeOn ? "answers: Claude AI (online), Gemma 4 if it can't" : "answers: Gemma 4 (this computer)"; }
+  async function setClaude(on) {
+    try { const r = await rpc("kw_set_claude", { p_on: on }); st.claudeOn = r?.claude_on !== false; renderSwitch();
+      log("sys", st.claudeOn ? "Claude AI is ON. Claude answers here; signed-in phones get photos read online."
+        : "Claude AI is OFF. Gemma 4 on this computer answers here; phones read photos with their own on-phone KELSON AI.");
+      if (!st.claudeOn) checkGemma(true);
+    } catch (e) { log("err", "Couldn't change the switch: " + e.message); } }
+
+  // ---------- Gemma 4 on this computer (llama-server from the desktop kit) ----------
+  async function checkGemma(say) {
+    st.eng = await engine(); st.gemma = st.eng ? "ready" : "off";
+    const where = { local: "on this computer", desk: "on your desktop (linked)", phone: "on this phone" }[st.eng];
+    $("#gemmaState").textContent = st.eng ? "running " + where : "not running";
+    $("#gemmaState").style.color = st.gemma === "ready" ? "var(--good)" : "var(--warn)";
+    const A = window.kwAI, as = A?.status?.() || {};
+    const phoneBox = APP && A && st.eng !== "phone" ? el("div", { class: "note", style: "margin-top:8px" }, el("b", { text: as.state === "ready" ? "Gemma 4 is on this phone too" : as.state === "downloading" ? `Downloading Gemma 4 to this phone… ${as.total ? Math.round(100 * as.got / as.total) : 0}%` : "Gemma 4 on this phone (for when your desktop is off)" }),
+      as.state === "ready" || as.state === "downloading" ? null : el("div", { class: "muted", text: `One-time download, about ${as.size ? (as.size / 1e9).toFixed(1) : "3"} GB, checked file by file. Then it answers with no desktop and no internet.${as.capable === false && !as.canTry ? " This phone may be too small for it." : ""}` }),
+      as.state === "ready" || as.state === "downloading" ? null : el("button", { type: "button", class: "primary", text: as.metered ? "Download (on mobile data)" : "Download Gemma 4", onclick: () => { A.download(!!as.metered); setTimeout(() => checkGemma(false), 800); } })) : null;
+    $("#gemmaBody").replaceChildren(st.eng === "local" ? el("div", { text: `Gemma 4 is running on this computer (${GEMMA}). With Claude AI off, it answers in the terminal. Nothing it reads leaves this computer. Your Super Admin app on your phone uses it while this is open.` })
+      : st.eng === "desk" ? el("div", {}, el("div", { text: "Linked to your desktop: its Gemma 4 answers here, and answers the stores' questions while it is open. When it is off, this phone's own Gemma 4 takes over." }), phoneBox)
+      : st.eng === "phone" ? el("div", { text: "Your desktop is off, so Gemma 4 on this phone answers (slower than the desktop; nothing it reads leaves the phone). When the desktop is on again, it takes over by itself." })
+      : APP ? el("div", {}, el("div", { text: "Your desktop isn't on, and Gemma 4 isn't on this phone yet. Start KELSON Super Admin on your desktop, or download Gemma 4 to this phone." }), phoneBox)
+      : el("div", { class: "note" }, el("b", { text: "Start Gemma 4 (one-time download, about 2.9 GB)" }),
+        el("ol", {}, el("li", {}, "Windows: download ", el("a", { href: WIN, download: "KELSON-Super-Admin-Setup.exe", text: "KELSON-Super-Admin-Setup.exe" }), " and run it (if Windows SmartScreen shows, click More info, then Run anyway). Mac or Linux: download ",
+            el("a", { href: NIX, download: "install-kelson-terminal.sh", text: "install-kelson-terminal.sh" }), " and run: sh install-kelson-terminal.sh"),
+          el("li", { text: "It installs a “KELSON Super Admin” icon on your Desktop and starts it. Next time, just double-click the icon." }),
+          el("li", { text: "It checks every file, starts Gemma 4 and opens this terminal at http://127.0.0.1:8080. It picks the strongest Gemma 4 your memory allows: 26B-A4B (24 GB+), E4B (10 GB+) or E2B." })),
+        LOCAL ? null : el("div", { class: "muted", style: "margin-top:6px", text: "Tip: open the terminal from http://127.0.0.1:8080 once Gemma 4 runs; this web copy can only reach it if your browser allows local access." })));
+    if (say && st.gemma !== "ready") log("sys", "Gemma 4 isn't running on this computer yet. See the Gemma 4 panel to start it.");
+    return st.gemma === "ready"; }
+
+  // ---------- Gemma 4 link (owner's decision 2026-12-15): the Super Admin app on a phone uses the Super Admin's desktop when it is on
+  // (the desktop's Gemma 4 answers through two admin-only docs in the KELSON hub: admin/link-phone carries the phone's requests,
+  // admin/link-desk the desktop's heartbeat and answers; nothing else, and answers are dropped after a few minutes). When the desktop
+  // is off, the phone's own Gemma 4 (KELSON AI, on-phone) answers. The desktop terminal itself always uses its own llama-server.
+  const APP = location.hostname === "appassets.androidplatform.net" || !!window.kwAI; // the Super Admin app (Android), or a test standing in for it
+  const LK = { desk: null, deskAt: 0, readAt: 0, phoneAt: 0, reqs: [], done: new Set(), busy: false, lastBeat: 0, lastPhoneBeat: 0 };
+  const fresh = (at, ms) => at && Date.now() - new Date(at).getTime() < ms;
+  const linkGet = async (p) => { const rows = await call("/rest/v1/kw_docs?select=data,updated_at&path=eq." + encodeURIComponent(p)); return rows?.[0]?.data || null; };
+  const linkPut = (p, data) => call("/rest/v1/kw_docs", { method: "POST", headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ path: p, data, deleted: false, updated_at: new Date().toISOString() }) }).catch((e) => { if (e.status) throw e; });
+  async function deskFresh(force) { if (!st.s) return false; if (force || Date.now() - LK.readAt > 8000) { LK.readAt = Date.now(); try { LK.desk = await linkGet("admin/link-desk"); } catch { /* offline */ } }
+    return !!LK.desk && fresh(LK.desk.at, 45000) && LK.desk.gemma === true; }
+  async function engine() { // which Gemma 4 answers here: "local" (this computer), "desk" (linked desktop), "phone" (this phone), or null
+    if (!APP) { try { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 2500); const r = await fetch(GEMMA + "/v1/models", { signal: ac.signal }); clearTimeout(t); if (r.ok) return "local"; } catch { /* not on this computer */ } }
+    if (await deskFresh()) return "desk";
+    if (window.kwAI?.ready?.()) return "phone"; return null; }
+  // the phone's own Gemma 4: one system + one user text (earlier turns written into it), optional voice recording
+  async function phoneAsk(b, onText) { const ms = b.messages || [], sys = ms.filter((m) => m.role === "system").map((m) => m.content).join("\n\n"), rest = ms.filter((m) => m.role !== "system"), last = rest.at(-1) || { content: "" };
+    const parts = Array.isArray(last.content) ? last.content : [{ type: "text", text: String(last.content || "") }], au = parts.find((x) => x.type === "input_audio"), txt = parts.filter((x) => x.type === "text").map((x) => x.text).join("\n");
+    const hist = rest.slice(0, -1).map((m) => (m.role === "user" ? "Super Admin: " : "You: ") + (typeof m.content === "string" ? m.content : "")).join("\n");
+    return window.kwAI.ask({ system: sys, user: (hist ? "Conversation so far:\n" + hist + "\n\nNow: " : "") + txt, audio: au ? "data:audio/wav;base64," + au.input_audio.data : "", max: Math.min(500, b.max_tokens || 300), onText, timeout: 120000 }); }
+  // through the desktop: the request goes into admin/link-phone; the desktop answers into admin/link-desk
+  async function deskAsk(b) { const id = "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    LK.reqs = [...LK.reqs.filter((x) => Date.now() - x.t < 90000), { id, t: Date.now(), at: new Date().toISOString(), body: { messages: b.messages, max_tokens: Math.min(500, b.max_tokens || 300), temperature: b.temperature ?? 0.4 } }].slice(-4);
+    await linkPut("admin/link-phone", { at: new Date().toISOString(), reqs: LK.reqs }); LK.lastPhoneBeat = Date.now();
+    const t0 = Date.now(); try { while (Date.now() - t0 < 60000) { await new Promise((r) => setTimeout(r, 1200)); await deskFresh(true); const x = LK.desk?.res?.[id];
+        if (x) { LK.reqs = LK.reqs.filter((q) => q.id !== id); if (x.err) throw new Error("Your desktop's Gemma 4: " + x.err); return x.text; } } }
+    finally { LK.reqs = LK.reqs.filter((q) => q.id !== id); }
+    if (window.kwAI?.ready?.()) { st.eng = "phone"; return phoneAsk(b); } throw new Error("Your desktop didn't answer in 60 s."); }
+  const sse = (gen) => { const enc = new TextEncoder(); return new Response(new ReadableStream({ async start(c) { let sent = "";
+      try { await gen((full) => { const d = String(full).slice(sent.length); sent = String(full); if (d) c.enqueue(enc.encode("data: " + JSON.stringify({ choices: [{ delta: { content: d } }] }) + "\n\n")); }); } catch (e) { c.error(e); return; }
+      c.enqueue(enc.encode("data: [DONE]\n\n")); c.close(); } }), { headers: { "content-type": "text/event-stream" } }); };
+  // every Gemma 4 call in this page goes through here
+  async function gfetch(path, opt = {}) { if (!st.eng || st.eng === "local") { if (st.eng !== "local") st.eng = await engine(); if (st.eng === "local" || (!st.eng && !APP)) return fetch(GEMMA + path, opt); if (!st.eng) throw new Error("Gemma 4 isn't available: your desktop is off and it isn't on this phone yet."); }
+    if (path === "/v1/models" || path === "/health") return new Response("{}", { status: st.eng ? 200 : 503 });
+    const b = JSON.parse(opt.body || "{}"), run = st.eng === "desk" ? (on) => deskAsk(b).then((t) => { on(t); return t; }) : (on) => phoneAsk(b, on).then((t) => { on(t); return t; });
+    if (opt.signal?.aborted) throw new DOMException("aborted", "AbortError");
+    if (b.stream) return sse(run); const t = await run(() => {}); return new Response(JSON.stringify({ choices: [{ message: { content: t } }] }), { headers: { "content-type": "application/json" } }); }
+  // desktop side: a heartbeat every 15 s; while the phone app is open (its heartbeat is fresh) its requests are checked every 2.5 s
+  async function deskServe() { if (APP || !st.s || $("#app").hidden || st.eng !== "local" || LK.busy) return; LK.busy = true;
+    try { const now = Date.now(); let ph = null;
+      let ap = null; // admin/link-app: the KELSON app's Shelf Audit (Super Admin signed in) asking for photo reads
+      if (now - LK.phoneAt < 70000 || now - (LK.peekAt || 0) > 14000) { LK.peekAt = now; [ph, ap] = await Promise.all(["admin/link-phone", "admin/link-app"].map((d) => linkGet(d).catch(() => null)));
+        if ((ph && fresh(ph.at, 60000)) || (ap && fresh(ap.at, 60000))) LK.phoneAt = now; }
+      const res = { ...(LK.res || {}) }; let changed = false;
+      const pics = (q) => (q.body?.messages || []).some((m) => Array.isArray(m.content) && m.content.some((c) => c.type === "image_url"));
+      for (const q of [...(ph && fresh(ph.at, 90000) ? ph.reqs || [] : []), ...(ap && fresh(ap.at, 200000) ? ap.reqs || [] : [])]) { if (LK.done.has(q.id) || !fresh(q.at, 200000)) continue; LK.done.add(q.id); const t0 = performance.now();
+        try { const r = await gfetch("/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: q.body?.messages || [], max_tokens: Math.min(pics(q) ? 1200 : 500, q.body?.max_tokens || 300), temperature: q.body?.temperature ?? 0.4, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }) });
+          const j = await r.json(); res[q.id] = { text: gText(j), ms: Math.round(performance.now() - t0), at: new Date().toISOString() }; }
+        catch (e) { res[q.id] = { err: e.message, at: new Date().toISOString() }; }
+        changed = true; log("sys", `Answered a request from ${q.id.startsWith("a") ? "the KELSON app's Shelf Audit" : "your Super Admin app"} in ${((performance.now() - t0) / 1000).toFixed(1)} s.`); }
+      for (const k of Object.keys(res)) if (!fresh(res[k].at, 180000)) { delete res[k]; changed = true; } LK.res = res;
+      // the "desktop is on" heartbeat is written only while a Super Admin app was seen in the last 2 min: no phone, no writes
+      if (changed || (now - LK.phoneAt < 120000 && now - LK.lastBeat > 14000)) { LK.lastBeat = now; await linkPut("admin/link-desk", { at: new Date().toISOString(), gemma: true, model: "Gemma 4", res }); } }
+    catch { /* offline: next time */ } finally { LK.busy = false; } }
+  setInterval(deskServe, 2500);
+  // phone side: a heartbeat every 15 s while the app is open, so the desktop checks for requests quickly
+  setInterval(async () => { if (!APP || !st.s || $("#app").hidden || Date.now() - LK.lastPhoneBeat < 15000) return; LK.lastPhoneBeat = Date.now();
+    try { await linkPut("admin/link-phone", { at: new Date().toISOString(), reqs: LK.reqs }); } catch { /* offline */ } const e = await engine(); if (e !== st.eng) { st.eng = e; checkGemma(false); } }, 5000);
+
+  // ---------- AI ----------
+  function context() { const o = st.ov || {};
+    const reps = st.reports.slice(0, 25).map((r, i) => `#${i + 1} [${r.status}] ${r.store || "Store"} (${r.at || ""}): ${String(r.text || "").replace(/\s+/g, " ").slice(0, 300)}${r.reply ? " | reply: " + r.reply : ""}`);
+    return [`Overview (${o.at || "now"}): ` + JSON.stringify({ ...o, at: undefined }),
+      "Areas: " + JSON.stringify(st.areas), "Photo reading server, last 30 days: " + JSON.stringify(st.usage.slice(0, 30)),
+      "Store reports (newest first):\n" + (reps.join("\n") || "none")].join("\n\n"); }
+  const SYS = "You are the assistant in the KELSON Super Admin terminal. KELSON is a store app for small neighbourhood stores (sari-sari stores in the Philippines, warung in Indonesia). For questions about KELSON, answer from the data below; if it doesn't answer, say which command shows more (/overview, /areas, /reports, /usage). For any other question (business, money, a new topic, general knowledge), answer it directly from what you know, like a helpful person, in 2 to 5 short sentences; say so plainly if you aren't sure. Be short: numbers first, then one or two suggestions. Never repeat customer names, phone numbers or addresses.";
+  const GEMMA_MS = 60000, GEMMA_TOK = 400;
+  async function askClaude(q) {
+    const r = await fetch(HUB.url + "/functions/v1/kw-admin-ai", { method: "POST", headers: { apikey: HUB.key, authorization: "Bearer " + (await token()), "content-type": "application/json" },
+      body: JSON.stringify({ context: context(), messages: [...st.chat.slice(-10), { role: "user", content: q }] }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error({ not_set: "Claude AI isn't set up yet: add ANTHROPIC_API_KEY in Supabase → Edge Functions → Secrets.", off: "Claude AI is off.", not_admin: "Super Admin accounts only.", too_many: "Today's 300 answers are used up.", busy: "Claude is busy; try again in a minute.", bad_key: "The Claude API key was refused; check the secret in Supabase." }[j.error] || "Claude didn't answer (" + (j.error || r.status) + ")."); e.code = j.error || "http"; throw e; }
+    return String(j.text || "").trim(); }
+  // Gemma 4 on this computer: streamed, so the first words show in a few seconds; at most GEMMA_TOK tokens and GEMMA_MS ms
+  async function askGemma(q, onText) {
+    if (!(await checkGemma(false))) throw new Error("Gemma 4 isn't running on this computer. See the Gemma 4 panel to start it.");
+    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), GEMMA_MS); let out = "", cut = false;
+    const clean = (t) => t.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").replace(/\*\*([^*]+)\*\*/g, "$1").replace(/^#+\s*/gm, "").trim();
+    try { const r = await gfetch("/v1/chat/completions", { method: "POST", signal: ac.signal, headers: { "content-type": "application/json" },
+        body: JSON.stringify({ messages: [{ role: "system", content: SYS + "\n\n<data>\n" + context() + "\n</data>" }, ...st.chat.slice(-6), { role: "user", content: q }],
+          temperature: 0.3, max_tokens: GEMMA_TOK, stream: true, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }) });
+      if (!r.ok) throw new Error("Gemma 4 didn't answer (" + r.status + ").");
+      if (!r.body || !/event-stream/.test(r.headers.get("content-type") || "")) { const j = await r.json().catch(() => ({})); out = gText(j); onText?.(out); return { text: out, cut }; }
+      const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
+      for (;;) { const { done, value } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true });
+        let i; while ((i = buf.indexOf("\n")) >= 0) { const ln = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+          if (!ln.startsWith("data:")) continue; const d = ln.slice(5).trim(); if (d === "[DONE]") continue;
+          try { const j = JSON.parse(d), x = j?.choices?.[0]; const t = x?.delta?.content ?? x?.message?.content ?? ""; if (t) { out += t; onText?.(clean(out)); }
+            if (x?.finish_reason === "length") cut = true; } catch { /* partial line */ } } } }
+    catch (e) { if (e.name !== "AbortError") throw e; cut = true; if (!out) throw new Error("Gemma 4 took longer than " + GEMMA_MS / 1000 + " s. Try a shorter question, or close other programs."); }
+    finally { clearTimeout(timer); }
+    return { text: clean(out), cut }; }
+  const secs = (t0) => ((performance.now() - t0) / 1000).toFixed(1) + " s";
+  async function gemmaAnswer(q, note) {
+    const t0 = performance.now(), line = log("ai", "…", "Gemma 4 ›"), body = document.createTextNode("…"); line.lastChild.replaceWith(body);
+    const L = $("#log"); let first = 0;
+    const r = await askGemma(q, (t) => { if (!first) first = performance.now(); body.data = t; L.scrollTop = L.scrollHeight; });
+    const a = r.text || "(no answer)"; body.data = a;
+    line.append(el("span", { class: "time", text: `\n(${note ? note + " · " : ""}first words in ${first ? ((first - t0) / 1000).toFixed(1) + " s" : "-"}, answered in ${secs(t0)}${r.cut ? ", cut short" : ""})` }));
+    return a; }
+  async function ask(q, force) {
+    if (st.busy) return; st.busy = true; let wait = null;
+    try { let a;
+      if (st.claudeOn && force !== "gemma") { const t0 = performance.now(); wait = log("sys", "Claude AI is thinking…");
+        try { a = (await askClaude(q)) || "(no answer)"; wait.remove(); wait = null; const line = log("ai", a, "Claude AI ›"); line.append(el("span", { class: "time", text: `\n(answered in ${secs(t0)})` })); }
+        catch (e) { wait?.remove(); wait = null;
+          if (e.code === "not_admin" || !(await checkGemma(false))) throw e;
+          a = await gemmaAnswer(q, (e.code === "not_set" ? "Claude AI isn't set up" : "Claude AI didn't answer") + ", so Gemma 4 on this computer answered"); } }
+      else a = await gemmaAnswer(q);
+      st.chat.push({ role: "user", content: q }, { role: "assistant", content: a }); st.chat = st.chat.slice(-20); }
+    catch (e) { wait?.remove(); log("err", e.message); } finally { st.busy = false; } }
+
+
+  // ---------- 🎙 Talk: the Super Admin's own assistant, by voice (Gemma 4 on this computer hears and answers) ----------
+  // It listens all the time (pause any time), Gemma 4 writes down what you said on this computer (your voice never leaves it),
+  // the answer is streamed and spoken sentence by sentence as it comes, so it starts talking within a second or two; talk over
+  // it to cut in. With a speaker that has a mic, its own voice is ignored: words matching what it just said are dropped, and
+  // cutting in needs a voice louder than its echo (or hold Space to talk).
+  const TALK_SYS = "You are the personal assistant of KELSON's Super Admin (the owner of KELSON, a store app for sari-sari stores in the Philippines and warungs in Indonesia). You are talking out loud on a call, so talk like a warm, sharp person: short spoken sentences, usually 1 to 3 per turn, contractions, no lists, no markdown, no emoji, no headings. Lead with the answer. If the request is unclear, ask one short question back. When it helps, end with one brief suggestion or a short follow-up question, not every time. For anything about KELSON (accounts, phones, reports, waiting chat questions, saved answers, photo reads) use only the DATA; never invent numbers. For general questions answer from what you know and say so if you're not sure. Reply in the language the person used (English, Tagalog or Taglish, or Bahasa Indonesia). Never read out emails, phone numbers or long IDs. You can't send money. You CAN operate this terminal: when the person asks you to DO something here (show a panel, read or answer the waiting questions, read reports, reply to a report or mark it fixed, save an answer for all stores, find or rename a device, turn Claude AI or auto-answer on or off, refresh, pause the mic, change your voice, repeat yourself, sign out), reply with exactly one line and nothing else: ACTION {\"do\":\"name\", ...}. Names and fields: show {panel: overview|gemma|questions|memory|reports|areas|usage|terminal}, read_questions, answer_question {user}, answer_all, close_question {user}, read_reports, reply_report {n, text}, fix_report {n}, save_answer {q, a}, read_memory, find {q}, rename {user, to}, claude {on}, auto_answer {on}, refresh, pause_mic, change_voice {kind: male|female|next}, repeat, help, sign_out. For questions, just talk.";
+  const T = { on: false, phase: "idle", conv: [], ac: null, stream: null, node: null, src: null, abort: null, cap: null, pre: [], floor: 0.006, echo: 0, loud: 0, quiet: 0,
+    paused: false, ptt: false, said: [], lastAt: Date.now(), hear: "gemma", rec: null, idle: null, q: [], speakingN: 0 };
+  const tSet = (phase, text) => { T.phase = phase; $("#tOrb").className = "orb " + (T.paused ? "paused" : phase); if (text != null) $("#tState").textContent = text; };
+  const tBubble = (cls, text) => { const d = el("div", { class: cls }); if (text != null) d.textContent = text; $("#tLog").append(d); $("#tLog").scrollTop = $("#tLog").scrollHeight; return d; };
+  // ----- voices: the Super Admin's pick, else a British male (JARVIS style); Tagalog and Bahasa use the computer's own voice for them
+  const tVoices = () => (window.speechSynthesis?.getVoices?.() || []);
+  const vScore = (v) => (/natural/i.test(v.name) ? 40 : 0) + (/^en-GB/i.test(v.lang) ? 20 : /^en/i.test(v.lang) ? 8 : 0) + (/(ryan|george|thomas|daniel|uk english male|arthur|oliver)/i.test(v.name) ? 15 : 0) - (/(female|libby|sonia|hazel|susan|emma|mia|maisie)/i.test(v.name) ? 6 : 0);
+  function tFillVoices() { const vs = tVoices().filter((v) => /^(en|fil|tl|id)/i.test(v.lang)).sort((a, b) => vScore(b) - vScore(a)); const sel = $("#tVoice"), keep = ls.get("kw-admin-voice");
+    sel.replaceChildren(el("option", { value: "", text: "Voice: Auto (British male)" }), ...vs.map((v) => el("option", { value: v.name, text: `${v.name}${v.localService ? "" : " (online)"}` })));
+    sel.value = keep && vs.some((v) => v.name === keep) ? keep : ""; }
+  function tVoiceFor(text) { const vs = tVoices(); if (!vs.length) return null; const lg = tLang(text), pick = ls.get("kw-admin-voice");
+    if (lg === "en" && pick) { const v = vs.find((x) => x.name === pick); if (v) return v; }
+    if (lg === "tl") return vs.find((v) => /^fil|^tl/i.test(v.lang) && /natural/i.test(v.name)) || vs.find((v) => /^fil|^tl/i.test(v.lang)) || null;
+    if (lg === "id") return vs.find((v) => /^id/i.test(v.lang) && /natural/i.test(v.name)) || vs.find((v) => /^id/i.test(v.lang)) || null;
+    return vs.filter((v) => /^en/i.test(v.lang)).sort((a, b) => vScore(b) - vScore(a))[0] || vs[0]; }
+  const tLang = (t) => { const w = String(t).toLowerCase(); const tl = (w.match(/\b(ang|ng|mga|po|ko|mo|ka|ba|naman|lang|kasi|yung|sa|ito|hindi|oo|sige|paano|ano)\b/g) || []).length, id = (w.match(/\b(yang|dan|saya|tidak|untuk|dengan|ini|itu|apa|bagaimana|bisa|sudah|belum|kita)\b/g) || []).length;
+    return tl >= 2 && tl >= id ? "tl" : id >= 2 ? "id" : "en"; };
+  const sayable = (t) => String(t).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").replace(/[*_#`>|]/g, "").replace(/\s+/g, " ").trim();
+  // ----- speaking: each sentence is spoken as soon as it is written (no waiting for the whole answer)
+  function tSpeak(text, span) { const t = sayable(text); if (!t) { span?.classList.add("done"); return; } T.said.push({ t: t.toLowerCase(), at: Date.now() }); T.said = T.said.slice(-12);
+    T.speakingN++; tSet("speaking", "Speaking… (talk to cut in)");
+    const done = () => { if (u._d) return; u._d = 1; clearTimeout(u._t); span?.classList.remove("on"); span?.classList.add("done"); T.speakingN = Math.max(0, T.speakingN - 1); if (!T.speakingN && T.phase === "speaking") tListen(); };
+    const u = new SpeechSynthesisUtterance(t); const v = tVoiceFor(t); if (v) { u.voice = v; u.lang = v.lang; } u.rate = 1.04; u.pitch = 1;
+    u.onstart = () => span?.classList.add("on"); u.onend = done; u.onerror = done;
+    u._t = setTimeout(done, 2500 + t.split(/\s+/).length * 450); // some computers never report the end of a line
+    try { if (window.speechSynthesis) speechSynthesis.speak(u); else done(); } catch { done(); } }
+  function tHush() { try { speechSynthesis.cancel(); } catch { /* none */ } T.speakingN = 0; $("#tLog").querySelectorAll(".a span.s:not(.done)").forEach((x) => x.classList.add("done")); }
+  // ----- the mic: voice starts a recording, ~0.7 s of quiet ends it; a short ring buffer keeps the first syllable
+  async function tMicStart() {
+    const dev = ls.get("kw-admin-mic"); T.stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: dev ? { ideal: dev } : undefined, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    T.ac = new (window.AudioContext || window.webkitAudioContext)(); T.src = T.ac.createMediaStreamSource(T.stream); T.node = T.ac.createScriptProcessor(2048, 1, 1);
+    T.src.connect(T.node); T.node.connect(T.ac.destination); const fr = 2048 / T.ac.sampleRate;
+    T.node.onaudioprocess = (e) => { const x = e.inputBuffer.getChannelData(0); let sum = 0; for (let i = 0; i < x.length; i++) sum += x[i] * x[i]; const rms = Math.sqrt(sum / x.length), buf = new Float32Array(x);
+      e.outputBuffer.getChannelData(0).fill(0);
+      if (T.paused || !T.on) { T.cap = null; return; }
+      const speaking = T.phase === "speaking";
+      if (speaking) T.echo = T.echo * 0.9 + rms * 0.1; else T.echo *= 0.97;
+      const thr = speaking ? Math.max(0.03, T.floor * 5, T.echo * 2.2) : Math.max(0.012, T.floor * 3);
+      if (!T.cap) { T.pre.push(buf); if (T.pre.length > Math.ceil(0.35 / fr)) T.pre.shift();
+        if (!speaking && T.phase !== "hearing") T.floor = T.floor * 0.97 + Math.min(rms, 0.05) * 0.03;
+        T.loud = (rms > thr || T.ptt) ? T.loud + 1 : 0;
+        if (T.loud >= (speaking ? 4 : 3)) { T.cap = { bufs: [...T.pre], n: 0, quiet: 0 }; T.pre = []; T.loud = 0; if (speaking || T.phase === "thinking") tBarge(); tSet("hearing", "Listening…"); T.lastAt = Date.now(); } return; }
+      T.cap.bufs.push(buf); T.cap.n += fr; T.cap.quiet = (rms > Math.max(0.008, T.floor * 2) || T.ptt) ? 0 : T.cap.quiet + fr;
+      if ((T.cap.quiet >= 0.7 && !T.ptt) || T.cap.n >= 15) { const c = T.cap; T.cap = null; tHeard(c.bufs, T.ac.sampleRate); } }; }
+  function tMicStop() { try { T.node?.disconnect(); T.src?.disconnect(); T.stream?.getTracks().forEach((t) => t.stop()); T.ac?.close(); } catch { /* gone */ } T.ac = T.stream = T.node = T.src = null; T.cap = null; }
+  const tListen = () => { if (!T.on) return; tSet("listening", T.paused ? "Mic paused" : "Listening… just talk"); };
+  function tBarge() { tHush(); if (T.abort) { T.abort.abort(); T.abort = null; } }
+  // 16 kHz mono WAV with a little quiet at the end (Gemma 4 hears it better)
+  function tWav(bufs, rate) { const all = new Float32Array(bufs.reduce((n, b) => n + b.length, 0)); let o = 0; for (const b of bufs) { all.set(b, o); o += b.length; }
+    const k = rate / 16000, n = Math.floor(all.length / k), pad = 9600, pcm = new Int16Array(n + pad);
+    for (let i = 0; i < n; i++) { const v = Math.max(-1, Math.min(1, all[Math.floor(i * k)])); pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
+    const buf = new ArrayBuffer(44 + pcm.length * 2), d = new DataView(buf), w = (p, s2) => [...s2].forEach((ch, i) => d.setUint8(p + i, ch.charCodeAt(0)));
+    w(0, "RIFF"); d.setUint32(4, 36 + pcm.length * 2, true); w(8, "WAVEfmt "); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 16000, true); d.setUint32(28, 32000, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); w(36, "data"); d.setUint32(40, pcm.length * 2, true);
+    new Int16Array(buf, 44).set(pcm); let bin = ""; const u8 = new Uint8Array(buf); for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(bin); }
+  // its own voice coming back through the speaker's mic: mostly the words it just said
+  function tIsEcho(t) { const w = String(t).toLowerCase().match(/[\p{L}\d']+/gu) || []; if (!w.length) return true;
+    const recent = T.said.filter((x) => Date.now() - x.at < 25000).map((x) => x.t).join(" "); if (!recent) return false;
+    const own = w.filter((x) => recent.includes(x)).length; return w.length >= 2 && own / w.length >= 0.7; }
+  async function tHeard(bufs, rate) { const secs = bufs.reduce((n, b) => n + b.length, 0) / rate; if (secs < 0.45) return tListen();
+    tSet("thinking", "Got it…"); const t0 = performance.now(); let text = "";
+    // a small Gemma 4 now and then repeats the instruction instead of the words (seen on the phone path, which has no temperature): ask once more
+    const ECHO = /write down exactly what is said|reply with the words only|if nobody speaks/i, wav = tWav(bufs, rate);
+    try { for (let i = 0; i < 2; i++) { const r = await gfetch("/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: [{ role: "user", content: [{ type: "input_audio", input_audio: { data: wav, format: "wav" } }, { type: "text", text: "Write down exactly what is said in this recording (English, Tagalog or Bahasa Indonesia). Reply with the words only. If nobody speaks, reply with nothing." }] }], temperature: 0, max_tokens: 120, chat_template_kwargs: { enable_thinking: false } }) });
+        if (!r.ok) throw new Error("hear " + r.status); text = gText(await r.json()).replace(/^["“]|["”]$/g, "").trim(); if (!ECHO.test(text)) break; }
+      if (ECHO.test(text)) { tSet("listening", "I didn't catch that. Say it again?"); return tListen(); } }
+    catch (e) { if (!tBrowserHear()) { tSet("listening", "Gemma 4 can't hear on this computer yet. Type below, or update the kit."); } return; }
+    T.lastHearMs = performance.now() - t0;
+    if (!text || /^\W*$/.test(text) || /^\(?(silence|no speech|inaudible|music|noise)\)?\.?$/i.test(text)) return tListen();
+    if (tIsEcho(text)) return tListen();
+    tTurn(text); }
+  // a computer whose Gemma 4 can't hear: the browser's own voice typing (online in most browsers), if there is one
+  function tBrowserHear() { const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR || T.rec) return !!T.rec;
+    T.hear = "browser"; $("#tHear").textContent = "· hearing with the browser's voice typing"; tMicStop();
+    const r = new SR(); r.continuous = true; r.interimResults = false; r.lang = "en-PH"; T.rec = r;
+    r.onresult = (e) => { const t = [...e.results].slice(e.resultIndex).filter((x) => x.isFinal).map((x) => x[0].transcript).join(" ").trim(); if (!t || T.paused || tIsEcho(t)) return; if (T.phase === "speaking" || T.phase === "thinking") tBarge(); tTurn(t); };
+    r.onend = () => { if (T.on && !T.paused) try { r.start(); } catch { /* starting */ } }; try { r.start(); } catch { /* fine */ } tListen(); return true; }
+  // ----- one turn: quick local commands first, else Gemma 4 (or Claude when it is on and set up) answers, streamed and spoken
+  // ----- the assistant runs the terminal by voice: quick commands are understood here; anything looser goes to Gemma 4, which may
+  // answer with one ACTION line. Anything that reaches a store or changes a setting is read back first and done only on "yes".
+  const YES_RE = /^(yes|yeah|yep|yup|sure|ok(ay)?|go( ahead)?|do it|confirm(ed)?|send( it)?|oo|opo|sige|tama|ya|iya|boleh|lanjut)\b/i, NO_RE = /^(no|nope|cancel|don'?t|wag|huwag|hindi|tidak|jangan|batal|never ?mind)\b/i;
+  const PANELS = { history: "#hist", overview: "#tiles", gemma: "#gemmaPanel", questions: "#asks", memory: "#memPanel", reports: "#reports", areas: "#areas", usage: "#usage", terminal: "#log" };
+  const spk = (x) => String(x || "").replace(/\+?\d[\d\s-]{6,}\d/g, "a number").replace(/\S+@\S+/g, "an email").replace(/https?:\/\/\S+/g, "a link").replace(/\s+/g, " ").trim();
+  const userOf = (w) => { const m = String(w || "").match(/\b(?:user|yuser|juser)\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/i); if (!m) return null;
+    const k = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }[m[1].toLowerCase()] || m[1]; return "USER" + k; };
+  const numOf = (w) => { const m = String(w || "").match(/\b(?:report|number|no\.?|#)\s*#?\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/i); if (!m) return null;
+    return Number({ one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }[m[1].toLowerCase()] || m[1]); };
+  const openAsks = () => st.asks.filter((r) => r.status === "open");
+  const askFor = (user) => { const open = openAsks(); if (!user) return open[0] || null; return open.find((r) => devLabel(r.path).toUpperCase() === String(user).toUpperCase().replace(/\s+/g, "")) || null; };
+  function tDock(on) { $("#talk").classList.toggle("dock", on); $("#talk").setAttribute("aria-modal", String(!on)); $("#tDock").textContent = on ? "⛶ Full" : "⇔ Side"; }
+  function tShow(name) { const sel = PANELS[name]; const n0 = sel && $(sel); if (!n0) return false; const box = n0.closest(".panel") || n0; tDock(true);
+    box.scrollIntoView({ behavior: "smooth", block: "start" }); box.classList.add("flash"); setTimeout(() => box.classList.remove("flash"), 2500); return true; }
+  function tConfirm(question, run) { T.pending = { run, at: Date.now() }; tSay(question); }
+  // the next waiting question, read out; its answer is then written by Gemma 4 and read back before anything is sent
+  function tReadAsks() { const open = openAsks(); tShow("questions");
+    if (!open.length) return tSay("No chat questions are waiting. All clear.");
+    if ($("#askAuto").checked) { tSay(`${open.length === 1 ? "One question is" : open.length + " questions are"} waiting. Answering now.`); return answerOpen(true); }
+    const few = open.slice(0, 3).map((r) => `${devLabel(r.path)} asked: ${spk(r.text).slice(0, 140)}`).join(". ");
+    tSay(`${open.length === 1 ? "One question is" : open.length + " questions are"} waiting. ${few}.${open.length > 3 ? ` And ${open.length - 3} more.` : ""} Want me to answer ${open.length === 1 ? "it" : "the first one"}?`);
+    T.pending = { run: () => tDraft(open[0]), at: Date.now() }; }
+  let d0ms = null; async function tDraft(r) { if (!r) return tSay("That one isn't waiting any more."); tShow("questions");
+    if (!(await checkGemma(false))) { T.draft = { r, a: "" }; return tSay(`${devLabel(r.path)} asked: ${spk(r.text)}. Gemma 4 isn't running, so tell me the answer and I'll send it.`); }
+    tSet("thinking", "Writing the answer…"); let a = "";
+    const g0 = performance.now(); try { a = await gemmaFill(r.text, r.lang, () => {}); d0ms = Math.round(performance.now() - g0); } catch (e) { return tSay("I couldn't write it just now. " + (e.message || "")); }
+    T.draft = { r, a }; st.drafts[r.id] = a; st.drafts[r.id + ":by"] = "Gemma 4"; st.askSig = ""; renderAsks();
+    tSay(`For ${devLabel(r.path)}, I'd answer: ${a} Send it, save it for all stores, change it, or skip?`); }
+  async function tDraftTurn(lw, text) { const d = T.draft; if (!d) return false;
+    const send = async (all) => { const a = d.a.trim(); if (a.length < 3) return tSay("There's no answer yet. Tell me what to say.");
+      if (all && /\+?\d[\d\s-]{6,}\d|\S+@\S+|https?:\/\//.test(a)) return tSay("That answer has a number, email or link, so I can't save it for all stores. I can send it to this store only.");
+      try { await setAsk(d.r, { status: "answered", reply: a, by: st.drafts[d.r.id + ":by"] || "Super Admin", ...(st.drafts[d.r.id + ":by"] === "Gemma 4" && d0ms ? { gemmaMs: d0ms } : {}), answeredAt: new Date().toISOString() }, true); if (all) await memPut({ q: d.r.text, a, lang: d.r.lang || "tl" }); }
+      catch (e) { T.draft = null; return tSay(e.taken ? "Someone already answered that one." : "It didn't send: " + e.message); }
+      delete st.drafts[d.r.id]; T.draft = null; log("sys", (all ? "Answer sent and saved for all stores: " : "Answer sent: ") + String(d.r.text || "").slice(0, 80)); try { await loadAll(); } catch { /* shown */ }
+      const left = openAsks(); tSay(`${all ? "Sent, and saved for every store." : "Sent."}${left.length ? ` ${left.length} more waiting. Next one?` : " That was the last one."}`);
+      if (left.length) T.pending = { run: () => tDraft(left[0]), at: Date.now() }; };
+    const short = lw.split(/\s+/).length <= 8;
+    if (short && /\b(save it|save (it |that )?for (all|every)|send and save|send \+ save|save and send|para sa lahat|all stores|sa lahat)\b/.test(lw) && !/\bdon'?t\b/.test(lw)) { await send(true); return true; }
+    if (short && /^(yes|yeah|ok(ay)?|sure|oo|sige|send|go|ipadala|kirim)\b|\bsend (it|that)\b/.test(lw)) { await send(false); return true; }
+    if (short && /\b(skip|later|leave it|next one|mamaya|nanti)\b/.test(lw)) { T.draft = null; const left = openAsks().filter((x) => x.id !== d.r.id); tSay(left.length ? `Okay, skipped. ${devLabel(left[0].path)} asked: ${spk(left[0].text)}. Answer that one?` : "Okay, I'll leave it for later.");
+      if (left.length) T.pending = { run: () => tDraft(left[0]), at: Date.now() }; return true; }
+    if (short && /\b(close it|not a (real )?question|ignore it|close that)\b/.test(lw)) { T.draft = null; try { await setAsk(d.r, { status: "closed", closedAt: new Date().toISOString(), why: "closed by Super Admin" }); await loadAll(); tSay("Closed. No answer goes to the store."); } catch (e) { tSay("Couldn't close it: " + e.message); } return true; }
+    const own = text.match(/^(?:(?:no,?\s*)?(?:say|tell (?:them|him|her)|the answer is|answer|sabihin mo|sabihin)\s*[:,]?\s+)(.{3,})$/i);
+    if (own && !/^(it|that|the|all|user)\b/i.test(own[1])) { d.a = own[1].trim(); st.drafts[d.r.id] = d.a; st.drafts[d.r.id + ":by"] = "Super Admin"; st.askSig = ""; renderAsks(); tSay(`Okay: ${d.a} Send it?`); return true; }
+    const how = short && lw.match(/\b(shorter|simpler|longer|friendlier|in english|in tagalog|in taglish|in bahasa|more detail|change it|rewrite|iba)\b/);
+    if (how) { tSet("thinking", "Rewriting…"); try { const j0 = await gChat([{ role: "system", content: "Rewrite the answer as asked. Plain text, at most 3 short sentences. Never mention AI. Reply with the new answer only." }, { role: "user", content: `Question: ${d.r.text}\nAnswer: ${d.a}\nChange: ${text}` }], 220);
+        d.a = String(j0 || "").trim() || d.a; st.drafts[d.r.id] = d.a; st.askSig = ""; renderAsks(); tSay(`How's this: ${d.a} Send it?`); } catch (e) { tSay("I couldn't rewrite it: " + e.message); } return true; }
+    return false; }
+  // a guided flow for saving an answer for every store: question, then answer, then read back
+  async function tFlowTurn(text) { const f = T.flow; if (!f) return false;
+    if (NO_RE.test(text.trim())) { T.flow = null; tSay("Okay, cancelled."); return true; }
+    if (f.step === "q") { f.q = text.trim(); f.step = "a"; tSay("Got it. And the answer?"); return true; }
+    if (f.step === "a") { T.flow = null; tSaveAnswer(f.q, text.trim()); return true; } return false; }
+  function tSaveAnswer(q, a) { if (/\+?\d[\d\s-]{6,}\d|\S+@\S+|https?:\/\//.test(q + " " + a)) return tSay("That has a phone number, email or link in it. Take it out and tell me again.");
+    tShow("memory"); $("#memQ").value = q; $("#memA").value = a;
+    tConfirm(`Saving for all stores. Question: ${q}. Answer: ${a.replace(/[.!?]+$/, "")}. Save it?`, async () => { try { await memPut({ q, a, lang: tLang(q) === "en" ? "en" : tLang(q) }); renderMem(); $("#memQ").value = $("#memA").value = ""; tSay(`Saved. Every store's phone gets it within seconds. That's ${st.mem.length === 1 ? "1 saved answer" : st.mem.length + " saved answers"} now.`); } catch (e) { tSay("It didn't save: " + e.message); } }); }
+  function tVoiceChange(kind) { const vs = tVoices().filter((v) => /^en/i.test(v.lang)); if (!vs.length) return tSay("This computer has no other voices.");
+    const fem = /(female|libby|sonia|hazel|susan|emma|mia|maisie|zira|aria|jenny|samantha|karen|moira|tessa|serena|kate)/i; const cur = ls.get("kw-admin-voice");
+    let pool = kind === "female" ? vs.filter((v) => fem.test(v.name)) : kind === "male" ? vs.filter((v) => !fem.test(v.name)) : vs; if (!pool.length) pool = vs;
+    pool.sort((a, b) => vScore(b) - vScore(a)); const i = pool.findIndex((v) => v.name === cur), v = pool[(i + 1) % pool.length];
+    ls.set("kw-admin-voice", v.name); tFillVoices(); tSay(`Okay, this is my new voice. ${/online|natural/i.test(v.name) ? "It's an online voice." : ""} Better?`); }
+  // every action the assistant can take, local or from Gemma 4's ACTION line
+  async function tDo(c) { let d = String(c.do || "").toLowerCase().replace(/^(show|open)_/, ""); if (d !== "history" && PANELS[d.replace(/s$/, "")] !== undefined || /^(areas|reports|questions|usage|overview|gemma|memory|terminal)$/.test(d)) { if (d !== "overview") { c = { do: "show", panel: d }; d = "show"; } }
+    switch (d) {
+      case "help": return tSay("I can show any panel, read and answer the waiting questions, read reports and reply to them, save an answer for all stores, find or rename a phone, turn Claude AI or auto-answer on or off, refresh the numbers, change my voice, or just talk. Try: answer USER1's question.");
+      case "show": { const p = String(c.panel || "").toLowerCase().replace(/s$/, ""); const key = Object.keys(PANELS).find((k) => k.replace(/s$/, "") === p); if (!key || !tShow(key)) return tSay("Which panel? Overview, questions, memory, reports, areas, usage or Gemma.");
+        if (key === "overview") return tDo({ do: "overview" }); if (key === "questions") return tReadAsks(); if (key === "reports") return tDo({ do: "read_reports" }); if (key === "memory") return tDo({ do: "read_memory" }); if (key === "history") return tDo({ do: "history" });
+        if (key === "usage") { const u = st.usage[0]; return tSay(u ? `Photo reading, latest day ${u.day}: ${u.reads} reads, ${u.ok} OK, from ${u.accounts} accounts.` : "No photo reads yet."); }
+        if (key === "areas") return tSay(st.areas.length ? `${st.areas.length} areas have 5 or more stores. The biggest is ${st.areas[0].city} with ${st.areas[0].stores}.` : "No area has 5 or more stores yet.");
+        if (key === "gemma") return tSay((await checkGemma(false)) ? "Gemma 4 is running on this computer." : "Gemma 4 isn't running. Start it with the KELSON Super Admin icon.");
+        return tSay("Here's the terminal."); }
+      case "overview": { const o = st.ov || {}; tShow("overview"); return tSay(`${o.accounts ?? 0} accounts and ${o.phones ?? 0} linked phones, ${o.phones_active_7d ?? 0} active this week. ${o.reads_today ?? 0} photo reads today, ${o.reads_ok_today ?? 0} OK. ${o.reports_7d === 1 ? "1 report" : (o.reports_7d ?? 0) + " reports"} this week.`); }
+      case "read_questions": return tReadAsks();
+      case "answer_question": { const r = askFor(c.user && userOf(String(c.user)) || c.user); if (!r) return tSay(c.user ? `I don't see a waiting question from ${c.user}.` : "No chat questions are waiting."); return tDraft(r); }
+      case "close_question": { const r = askFor(c.user && userOf(String(c.user)) || c.user); if (!r) return tSay("I don't see that question waiting.");
+        return tConfirm(`Close ${devLabel(r.path)}'s question, "${spk(r.text).slice(0, 80)}", with no answer?`, async () => { try { await setAsk(r, { status: "closed", closedAt: new Date().toISOString(), why: "closed by Super Admin" }); await loadAll(); tSay("Closed."); } catch (e) { tSay("Couldn't close it: " + e.message); } }); }
+      case "answer_all": { const n0 = openAsks().length; if (!n0) return tSay("There are no chat questions waiting right now.");
+        return tConfirm(`Gemma 4 answers all ${n0} waiting question${n0 > 1 ? "s" : ""} and sends them straight to the stores, without me reading each one to you. Go ahead?`, async () => {
+          tSay("Okay, answering now."); await answerOpen(true); const n1 = openAsks().length;
+          tSay(n1 < n0 ? `Done. I answered ${n0 - n1}${n1 ? `, and ${n1} still need${n1 > 1 ? "" : "s"} you` : ""}.` : "I couldn't answer them just now. Is Gemma 4 still running?"); }); }
+      case "read_reports": { tShow("reports"); const open = st.reports.map((r, i) => [r, i + 1]).filter(([r]) => r.status === "open");
+        if (!open.length) return tSay("No open store reports. Nice.");
+        return tSay(`${open.length} open report${open.length > 1 ? "s" : ""}. ` + open.slice(0, 3).map(([r, i]) => `Number ${i}, from ${spk(r.store || "a store")}: ${spk(r.text).slice(0, 160)}`).join(". ") + ". Want to reply to one?"); }
+      case "reply_report": case "fix_report": { const r = st.reports[Number(c.n) - 1]; if (!r) return tSay("Which report number?"); if (r.status !== "open") return tSay(`Report ${c.n} is already fixed.`);
+        const reply = String(c.text || "").trim() || "Fixed — thank you for reporting it."; tShow("reports");
+        return tConfirm(`Reply to report ${c.n} from ${spk(r.store || "the store")}: "${reply}", and mark it fixed?`, async () => { await fixReport(r, reply); tSay("Done. They'll see it on their phone after its next sync."); }); }
+      case "save_answer": { const q = String(c.q || "").trim(), a = String(c.a || "").trim(); if (q && a) return tSaveAnswer(q, a);
+        T.flow = { step: "q" }; tShow("memory"); return tSay("Sure. What's the question the stores ask?"); }
+      case "history": { tShow("history"); const h = Object.values(ls.get(HKEY) || {}).filter((x) => x.by !== "closed").sort((a, b) => String(b.ans || b.at).localeCompare(String(a.ans || a.at)));
+        return tSay(h.length ? `${h.length} answered so far, ${h.filter((x) => /gemma/i.test(x.by)).length} by Gemma 4. Latest: ` + h.slice(0, 2).map((x) => `${devLabel(x.path)} asked ${spk(x.q).slice(0, 90)}, and the answer was: ${spk(x.a).slice(0, 160)}`).join(". ") : "No answered questions yet."); }
+      case "read_memory": { tShow("memory"); const m = st.mem.slice(-3).reverse(); return tSay(st.mem.length ? `${st.mem.length} saved answers. Newest: ` + m.map((x) => spk(x.q).slice(0, 80)).join("; ") + "." : "No saved answers yet. Say: save an answer for all stores."); }
+      case "find": { let q = String(c.q || "").trim(); const u = userOf(q); const id = q.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^K/, "");
+        q = u || (id.length >= 4 ? id : q); $("#askFind").value = q; st.askSig = ""; renderAsks(); tShow("questions");
+        const k = $("#asks").querySelectorAll(".rep").length; return tSay(k ? `Found ${k} question${k > 1 ? "s" : ""} for ${u || "that ID"}. They're on the screen.` : `Nothing found for ${u || "that ID"}. Say "clear the search" to see them all.`); }
+      case "clear_find": { $("#askFind").value = ""; st.askSig = ""; renderAsks(); return tSay("Search cleared."); }
+      case "rename": { const from = userOf(String(c.user || "")) || String(c.user || "").toUpperCase(), to = String(c.to || "").trim().replace(/[^\p{L}\d .'-]/gu, "").slice(0, 24);
+        const m = ls.get("kw-admin-labels") || {}; const path = Object.keys(m).find((p) => String(m[p]).toUpperCase() === from.toUpperCase().replace(/\s+/g, ""));
+        if (!path) return tSay(`I don't know a device called ${from}.`); if (!to || /\d{6,}/.test(to)) return tSay("What should I call it? A short label, no phone numbers.");
+        m[path] = to; ls.set("kw-admin-labels", m); st.askSig = ""; renderAsks(); tShow("questions"); return tSay(`Done. ${from} is now ${to}, on this computer only.`); }
+      case "claude": { const on = c.on === true || /^(on|true|yes)$/i.test(String(c.on)); if (on === st.claudeOn) return tSay(`Claude AI is already ${on ? "on" : "off"}.`);
+        return tConfirm(on ? "Turn Claude AI on? Claude then answers here and reads photos online for signed-in phones, which costs per read. Say yes to turn it on." : "Turn Claude AI off? Gemma 4 on this computer answers here, and phones read photos on the phone. Say yes to turn it off.",
+          async () => { await setClaude(on); tSay(st.claudeOn === on ? `Claude AI is ${on ? "on" : "off"} now.` : "The switch didn't change. Check the terminal log."); }); }
+      case "auto_answer": { const on = c.on === true || /^(on|true|yes)$/i.test(String(c.on)); $("#askAuto").checked = on; ls.set("kw-admin-autoask", on);
+        return tSay(on ? "Auto-answer is on. Gemma 4 answers new questions by itself while this is open." : "Auto-answer is off. New questions wait for you."); }
+      case "refresh": { try { await loadAll(); } catch { /* shown in the log */ } const o = st.ov || {}, n = openAsks().length;
+        return tSay(`Refreshed. ${o.accounts ?? 0} accounts, ${o.phones_active_7d ?? 0} phones active this week, and ${n === 1 ? "1 chat question" : n + " chat questions"} waiting.`); }
+      case "pause_mic": { T.paused = true; T.cap = null; $("#tMic").textContent = "▶ Resume mic"; tSay("Mic paused. Press Resume mic, or hold Space, when you need me."); return; }
+      case "change_voice": return tVoiceChange(String(c.kind || "next").toLowerCase());
+      case "repeat": return T.lastSaid ? tSay(T.lastSaid) : tSay("I haven't said anything yet.");
+      case "dock": return tDock(c.on !== false);
+      case "sign_out": return tConfirm("Sign out of the Super Admin terminal?", () => { tClose(); $("#outBtn").click(); });
+      default: return tSay("I can't do that one yet. Say help to hear what I can do."); } }
+  function tParseAction(t) { const m = String(t).replace(/`/g, "").match(/\{[\s\S]*\}/); if (!m) return null; try { const c = JSON.parse(m[0]); return c && typeof c.do === "string" ? c : null; } catch { return null; } }
+  // quick commands, English and Tagalog/Taglish (Bahasa goes to Gemma 4)
+  function tIntent(lw, text) {
+    const u = userOf(lw), n = numOf(lw);
+    if (/^(help|commands|what can you do|anong (kaya|magagawa) mo)\b/.test(lw)) return { do: "help" };
+    if (/^(repeat|say (that|it) again|again|ulitin|ulit|ano ulit)\b|\bcome again\b/.test(lw)) return { do: "repeat" };
+    if (/\b(pause|mute|stop)\b.*\b(mic|microphone|listening)\b/.test(lw)) return { do: "pause_mic" };
+    if (/\b(voice)\b/.test(lw) && /\b(change|switch|another|different|next|female|male|woman|man|babae|lalaki)\b/.test(lw)) return { do: "change_voice", kind: /female|woman|babae/.test(lw) ? "female" : /\b(male|man|lalaki)\b/.test(lw) ? "male" : "next" };
+    if (/\b(full ?screen|bigger|maximi[sz]e)\b/.test(lw)) return { do: "dock", on: false };
+    if (/\b(side|dock|minimi[sz]e|smaller|move aside)\b/.test(lw) && !/\bquestion/.test(lw)) return { do: "dock", on: true };
+    if (/\b(sign|log) ?out\b/.test(lw)) return { do: "sign_out" };
+    if (/\bclaude\b/.test(lw) && /\b(on|off|enable|disable|start|stop|buksan|patayin)\b/.test(lw)) return { do: "claude", on: /\b(on|enable|start|buksan)\b/.test(lw) && !/\b(off|disable|patayin)\b/.test(lw) };
+    if (/\bauto[- ]?answer\b/.test(lw) && /\b(on|off|enable|disable|start|stop)\b/.test(lw)) return { do: "auto_answer", on: /\b(on|enable|start)\b/.test(lw) && !/\b(off|disable|stop)\b/.test(lw) };
+    if (/\b(refresh|update the numbers|reload|i-refresh)\b/.test(lw)) return { do: "refresh" };
+    if (/\b(clear|reset)\b.*\b(search|find|filter)\b/.test(lw)) return { do: "clear_find" };
+    let m = text.match(/\b(?:find|search( for)?|look up|hanapin)\s+(.+)$/i); if (m && !/\b(answer|out how)\b/i.test(m[2])) return { do: "find", q: m[2] };
+    m = text.match(/\b(?:rename|call|name|label)\s+(user\s*\w+)\s+(?:to|as|bilang)\s+(.+)$/i); if (m) return { do: "rename", user: m[1], to: m[2] };
+    if (/\breports?\b/.test(lw) && n) { m = text.match(/(?:saying|say|with|:|that)\s+(.{3,})$/i); if (/\b(reply|answer|tell|sagot)\b/.test(lw)) return { do: "reply_report", n, text: m ? m[1] : "" };
+      if (/\b(fix|fixed|done|close|tapos)\b/.test(lw)) return { do: "fix_report", n }; }
+    if (/\breports?\b/.test(lw) && /\b(read|show|open|any|what|check|list|basahin|may)\b/.test(lw)) return { do: "read_reports" };
+    if (/\b(save|add|remember|teach)\b.*\b(answer|for all|all stores|lahat)\b/.test(lw)) { m = text.match(/question\s*(?:is)?[:,]?\s*(.+?)[,.;]?\s+(?:and\s+)?(?:the\s+)?answer\s*(?:is)?[:,]?\s*(.+)$/i); return { do: "save_answer", q: m?.[1], a: m?.[2] }; }
+    if (/\b(history|what did you answer|past answers|previous answers|kasaysayan)\b/.test(lw)) return { do: "history" };
+    if (/\b(saved answers|answer memory|shared memory)\b/.test(lw)) return { do: "read_memory" };
+    if (/\b(answer|sagutin|jawab)\b.*\b(all|every|lahat|semua)\b/.test(lw)) return { do: "answer_all" };
+    if (/\b(answer|reply to|sagutin)\b/.test(lw) && (u || /\b(next|first|that|this|the) (one|question)\b|\banswer (it|that)\b|\bquestions?\b/.test(lw))) return { do: "answer_question", user: u };
+    if (/\bclose\b/.test(lw) && u) return { do: "close_question", user: u };
+    if (/\b(questions?|tanong|pertanyaan)\b/.test(lw) && /\b(read|any|what|who|show|waiting|list|check|basahin|may|ano)\b/.test(lw)) return { do: "read_questions" };
+    m = lw.match(/\b(?:open|show|go to|scroll to|buksan|ipakita|tingnan)\b.*?\b(overview|gemma|questions?|memory|answers|reports?|areas?|usage|photo reads?|terminal|log)\b/);
+    if (m) return { do: "show", panel: { answers: "memory", photo: "usage", "photo read": "usage", "photo reads": "usage", log: "terminal" }[m[1]] || m[1] };
+    if (/^(overview|status|summary|how are we doing|kumusta)\b/.test(lw)) return { do: "overview" };
+    return null; }
+  async function tTurn(text) { T.lastAt = Date.now(); tBubble("u", text); const lw = text.toLowerCase().trim();
+    if (/^(stop|quiet|tama na|sige na|okay stop|that'?s all|goodbye|bye|paalam)\W*$/.test(lw)) { tHush(); T.pending = null; if (/bye|that'?s all|paalam/.test(lw)) { tSay("Okay, talk soon."); setTimeout(tClose, 1800); } else tListen(); return; }
+    if (T.pending) { const p = T.pending; T.pending = null; if (Date.now() - p.at < 120000) { if (YES_RE.test(lw)) return p.run(); if (NO_RE.test(lw)) return tSay("Okay, I won't."); } }
+    if (await tFlowTurn(text)) return;
+    if (await tDraftTurn(lw, text)) return;
+    const c = tIntent(lw, text); if (c) return tDo(c);
+    if (CMD_RE.test(lw)) { tSet("thinking", "On it…"); const g = await tClassify(text); if (g && g.do !== "none") { T.lastAnswer = { first: null, total: 0, action: g.do }; return tDo(g); } }
+    await tAnswer(text); }
+  // looser commands ("can you pull up…", "pakita mo…"): Gemma 4 picks one action from a short list, or "none" for a normal question
+  const CMD_RE = /\b(pull up|bring up|open|show|display|check|go to|turn|switch|set|close|send|save|rename|find|look up|clear|pause|mute|buksan|ipakita|pakita|patayin|tingnan|buka|tampilkan|matikan|nyalakan)\b/;
+  async function tClassify(text) { if (!(await checkGemma(false))) return null;
+    const sys = 'You turn a request to the KELSON Super Admin terminal into one JSON action. Reply with JSON only. Actions: {"do":"show","panel":"overview|gemma|questions|history|memory|reports|areas|usage|terminal"}, {"do":"history"} (past questions and answers). Panel usage = the photo reading server use., {"do":"read_questions"}, {"do":"answer_question","user":"USER1"}, {"do":"answer_all"}, {"do":"read_reports"}, {"do":"reply_report","n":1,"text":"..."}, {"do":"fix_report","n":1}, {"do":"save_answer"}, {"do":"read_memory"}, {"do":"find","q":"..."}, {"do":"rename","user":"USER1","to":"..."}, {"do":"claude","on":true}, {"do":"auto_answer","on":true}, {"do":"refresh"}, {"do":"pause_mic"}, {"do":"change_voice","kind":"male|female|next"}, {"do":"sign_out"}. If it is a question or chat, not a request to do something in the terminal, reply {"do":"none"}.';
+    const ex = [["could you bring up the areas", '{"do":"show","panel":"areas"}'], ["pakita mo yung mga tanong ng stores", '{"do":"read_questions"}'], ["how do I price rice?", '{"do":"none"}'], ["shut off claude please", '{"do":"claude","on":false}']];
+    try { const out = await gChat([{ role: "system", content: sys }, ...ex.flatMap(([u, a]) => [{ role: "user", content: u }, { role: "assistant", content: a }]), { role: "user", content: text }], 60);
+      return tParseAction(out); } catch { return null; } }
+  function tSay(text) { T.lastSaid = text; const b = tBubble("a"); const sp = el("span", { class: "s", text }); b.append(sp); T.conv.push({ role: "assistant", content: text }); tSpeak(text, sp); }
+  function tData() { const open = st.asks.filter((r) => r.status === "open");
+    return context() + `\n\nStore chat questions: ${open.length} waiting, ${st.asks.length} in total. Waiting now: ` + (open.slice(-5).map((r) => `${devLabel(r.path)} asked "${String(r.text || "").slice(0, 120)}"`).join("; ") || "none") + `\nShared answer memory: ${st.mem.length} saved answers.`; }
+  async function tAnswer(text) { T.conv.push({ role: "user", content: text }); T.conv = T.conv.slice(-12); tSet("thinking", "Thinking…");
+    const b = tBubble("a"); let full = "", pend = "", spoken = 0; const t0 = performance.now(); let first = 0;
+    const flush = (all) => { const re = all ? /^[\s\S]+$/ : /^[\s\S]*?[.!?…](?=\s|$)|^[^,;:]{60,}[,;:](?=\s)/; let m;
+      while ((m = pend.match(re)) && m[0].trim()) { const seg = m[0]; pend = pend.slice(seg.length); const sp = el("span", { class: "s", text: seg }); b.append(sp); spoken++; tSpeak(seg, sp); if (all) break; } };
+    let act = null; const onText = (t) => { if (!first) first = performance.now(); const add = t.slice(full.length); full = t; const h = full.trimStart().replace(/^`+/, "");
+      if (act === null) { if (/^action\b/i.test(h)) act = true; else if (h.length < 7 && "action".startsWith(h.toLowerCase())) return; else { act = false; pend = full; } } else if (!act) pend += add;
+      if (!act) flush(false); $("#tLog").scrollTop = $("#tLog").scrollHeight; };
+    T.abort = new AbortController(); const sig = T.abort.signal;
+    try { if (await checkGemma(false)) await tGemma(text, onText, sig);
+      else if (st.claudeOn) { const a = await askClaude(text); onText(a); }
+      else throw new Error("Gemma 4 isn't running on this computer.");
+      if (act || /^\s*`*action\b/i.test(full)) { b.remove(); const c = tParseAction(full); T.conv.push({ role: "assistant", content: "(did: " + (c?.do || "nothing") + ")" }); T.lastAnswer = { first: null, total: (performance.now() - t0) / 1000, action: c?.do || null }; return c ? tDo(c) : tSay("Sorry, I didn't get what to do. Say it another way?"); }
+      if (act === null) pend = full; flush(true); if (!spoken) { b.textContent = full || "…"; tListen(); }
+      T.conv.push({ role: "assistant", content: full }); T.lastAnswer = { first: first ? (first - t0) / 1000 : null, total: (performance.now() - t0) / 1000 };
+      b.title = `first words ${T.lastAnswer.first?.toFixed(1)} s · whole answer ${T.lastAnswer.total.toFixed(1)} s`; }
+    catch (e) { if (sig.aborted) { b.append(el("span", { class: "muted", text: " (cut off)" })); return; } b.remove(); tSay("Sorry, I couldn't answer that just now. " + (e.message || "")); }
+    finally { if (T.abort?.signal === sig) T.abort = null; } }
+  async function tGemma(text, onText, signal) { const r = await gfetch("/v1/chat/completions", { method: "POST", signal, headers: { "content-type": "application/json" },
+      body: JSON.stringify({ messages: [{ role: "system", content: TALK_SYS + "\n\n<DATA>\n" + tData() + "\n</DATA>" }, ...T.conv.slice(-11, -1), { role: "user", content: text }], temperature: 0.5, max_tokens: 260, stream: true, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }) });
+    if (!r.ok || !r.body) throw new Error("Gemma 4 didn't answer (" + r.status + ").");
+    const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "", out = "";
+    for (;;) { const { done, value } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true }); let i;
+      while ((i = buf.indexOf("\n")) >= 0) { const ln = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!ln.startsWith("data:") || ln.includes("[DONE]")) continue;
+        try { const d = JSON.parse(ln.slice(5))?.choices?.[0]?.delta?.content; if (d) { out += d; onText(out.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/^#+\s*/gm, "")); } } catch { /* partial line */ } } } }
+  // ----- open / close
+  async function tOpen() { if (T.on) return; $("#talk").hidden = false; T.on = true; T.paused = false; T.conv = []; $("#tLog").replaceChildren(); tFillVoices(); $("#tHear").textContent = "";
+    $("#tTip").textContent = st.eng === "desk" ? "Your voice is written down by Gemma 4 on your desktop (linked) and goes only to your desktop. When the desktop is off, Gemma 4 on this phone does it and nothing leaves the phone."
+      : st.eng === "phone" ? "Your voice is written down by Gemma 4 on this phone and never leaves it. Voices marked (online) send the words being spoken to the voice's maker; pick another voice to keep everything here."
+      : "Your voice is written down by Gemma 4 on this computer and never leaves it. Voices marked (online) send the words being spoken to the voice's maker; pick another voice to keep everything here. With a speaker that has its own mic, choosing the computer's mic keeps the sound clearer.";
+    if (APP) $("#tSpace").hidden = true;
+    if (!(await checkGemma(false))) tSet("paused", "Gemma 4 isn't running. Start it with the KELSON Super Admin icon, or type below.");
+    try { await tMicStart(); await tMics(); } catch (e) { if (!tBrowserHear()) { T.paused = true; tSet("paused", "No microphone allowed. Allow the mic for this page, or type below."); } }
+    const o = st.ov || {}, open = st.asks.filter((r) => r.status === "open").length, h = new Date().getHours();
+    tSay(`${h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"}. ${open ? `You have ${open} chat question${open > 1 ? "s" : ""} waiting.` : "Everything's quiet."} What do you need?`);
+    clearInterval(T.idle); T.idle = setInterval(() => { if (T.on && !T.paused && Date.now() - T.lastAt > 5 * 60000) { T.paused = true; tHush(); tSet("paused", "Mic off after 5 minutes of quiet. Press Resume mic to talk again."); $("#tMic").textContent = "▶ Resume mic"; } }, 15000); }
+  function tClose() { T.on = false; T.pending = T.draft = T.flow = null; tHush(); tBarge(); tMicStop(); try { T.rec?.stop(); } catch { /* fine */ } T.rec = null; clearInterval(T.idle); $("#talk").hidden = true; }
+  async function tMics() { const sel = $("#tMicSel"); try { const ds = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput");
+      sel.replaceChildren(...ds.map((d, i) => el("option", { value: d.deviceId, text: d.label || "Microphone " + (i + 1) }))); const keep = ls.get("kw-admin-mic"); if (keep && ds.some((d) => d.deviceId === keep)) sel.value = keep; } catch { sel.hidden = true; } }
+  $("#talkBtn").addEventListener("click", tOpen); $("#tDock").addEventListener("click", () => tDock(!$("#talk").classList.contains("dock"))); $("#tClose").addEventListener("click", tClose);
+  $("#tStop").addEventListener("click", () => { tBarge(); tListen(); });
+  $("#tMic").addEventListener("click", () => { T.paused = !T.paused; T.lastAt = Date.now(); $("#tMic").textContent = T.paused ? "▶ Resume mic" : "⏸ Pause mic"; if (T.paused) { T.cap = null; tSet("paused", "Mic paused"); } else tListen(); });
+  $("#tVoice").addEventListener("change", () => ls.set("kw-admin-voice", $("#tVoice").value || null));
+  $("#tMicSel").addEventListener("change", async () => { ls.set("kw-admin-mic", $("#tMicSel").value); tMicStop(); try { await tMicStart(); } catch { /* shown */ } });
+  $("#tIn").addEventListener("keydown", (e) => { if (e.key === "Enter" && $("#tIn").value.trim()) { const t = $("#tIn").value.trim(); $("#tIn").value = ""; tBarge(); tTurn(t); } });
+  addEventListener("keydown", (e) => { if (!T.on || e.code !== "Space" || e.target === $("#tIn") || e.repeat) return; e.preventDefault(); T.ptt = true; if (T.phase === "speaking" || T.phase === "thinking") tBarge(); });
+  addEventListener("keyup", (e) => { if (e.code === "Space" && T.ptt) { T.ptt = false; if (T.cap) T.cap.quiet = 0.7; } });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && T.on) tClose(); });
+  try { speechSynthesis.onvoiceschanged = () => { if (T.on) tFillVoices(); }; } catch { /* no voices */ }
+  window.__kwTalk = T;
+  // ---------- commands ----------
+  const HELP = `Commands:
+  /overview          the numbers at the top, as text
+  /reports           open store reports (newest first)
+  /reply N text      reply to report #N and mark it fixed (the store sees it on its phone)
+  /areas             area totals (areas with 5+ stores)
+  /usage             photo reading server, last 30 days
+  /claude on|off     the Claude AI switch (off: Gemma 4 on this computer answers, phones read offline)
+  /gemma             is Gemma 4 running on this computer?
+  /talk              talk with your assistant by voice (or press 🎙 Talk)
+  /ask question      ask Gemma 4 on this computer (even with Claude AI on); shows how fast it answered
+  /asks             answer the store chat questions that are waiting (Gemma 4 on this computer)
+  /refresh           reload everything
+  /clear             clear this screen
+Anything else is a question for the AI.`;
+  async function run(line) { const t = line.trim(); if (!t) return; log("me", t, "you ›");
+    const [c, ...rest] = t.split(/\s+/), arg = rest.join(" ");
+    if (!c.startsWith("/")) return ask(t);
+    switch (c.toLowerCase()) {
+      case "/help": return log("sys", HELP);
+      case "/clear": $("#log").replaceChildren(); return;
+      case "/asks": return answerOpen(false);
+      case "/refresh": try { await loadAll(); log("sys", "Refreshed."); } catch (e) { log("err", e.message); } return;
+      case "/overview": return log("sys", Object.entries(st.ov || {}).filter(([k]) => k !== "at").map(([k, v]) => `${k.padEnd(18)} ${v}`).join("\n"));
+      case "/areas": return log("sys", st.areas.length ? st.areas.map((a) => `${String(a.city).padEnd(22)} stores ${a.stores}  sharing ${a.sales_stores}  sales30d ${n(a.sales_30d)}`).join("\n") : "No area has 5 or more stores yet.");
+      case "/usage": return log("sys", st.usage.length ? st.usage.map((u) => `${u.day}  reads ${u.reads}  ok ${u.ok}  accounts ${u.accounts}  tokens ${u.tokens}`).join("\n") : "No photo reads yet.");
+      case "/reports": { const open = st.reports.map((r, i) => [r, i]).filter(([r]) => r.status === "open");
+        return log("sys", open.length ? open.map(([r, i]) => `#${i + 1} ${r.store || "Store"} · ${r.at || ""}\n   ${String(r.text || "").slice(0, 300)}`).join("\n") : "No open reports."); }
+      case "/reply": { const m = arg.match(/^#?(\d+)\s+([\s\S]+)$/); const r = m && st.reports[Number(m[1]) - 1];
+        if (!r) return log("err", "Use: /reply N your reply   (N from /reports)"); if (r.status !== "open") return log("err", "That report is already fixed.");
+        return fixReport(r, m[2]); }
+      case "/claude": { const v = arg.toLowerCase(); if (v !== "on" && v !== "off") return log("sys", "Claude AI is " + (st.claudeOn ? "ON" : "OFF") + ". Use /claude on or /claude off.");
+        return setClaude(v === "on"); }
+      case "/talk": return tOpen();
+      case "/ask": return arg ? ask(arg, "gemma") : log("sys", "Use: /ask your question");
+      case "/gemma": { const ok = await checkGemma(false); return log("sys", ok ? `Gemma 4 is running at ${GEMMA}.` : "Gemma 4 isn't running. See the Gemma 4 panel to start it."); }
+      default: return log("err", "Unknown command. Type /help."); } }
+
+  // ---------- start ----------
+  async function start() {
+    $("#signin").hidden = true; $("#app").hidden = false; $("#who").textContent = st.s?.email || "";
+    log("sys", "KELSON Super Admin terminal. Type /help for commands, or ask a question.");
+    try { await loadAll(); } catch (e) {
+      if (/not allowed/i.test(e.message)) { log("err", "This account is not a Super Admin."); return; }
+      if (/refresh token|signed out|invalid jwt|jwt expired/i.test(e.message)) { ss.set("kw-admin-session", null); ls.set("kw-admin-session", null); st.s = null;
+        $("#app").hidden = true; $("#signin").hidden = false; say("Please sign in again."); return; }
+      log("err", "Couldn't load the numbers: " + e.message); }
+    checkGemma(false); }
+  const here = () => location.origin + location.pathname;
+  const say = (t) => { $("#siMsg").textContent = t; };
+  const authMsg = (e) => /provider is not enabled|unsupported provider/i.test(e) ? "Google sign-in isn't turned on yet for KELSON accounts (Super Admin: Supabase → Authentication → Sign In / Providers → Google)."
+    : /invalid login/i.test(e) ? "Wrong email or password. Use “Email me a sign-in link” or “Forgot password?” below." : e;
+  $("#siEmail").value = ls.get("kw-admin-email") || "";
+  $("#siKeep").checked = ls.get("kw-admin-keep") !== false;
+  $("#siKeep").addEventListener("change", () => { ls.set("kw-admin-keep", $("#siKeep").checked); if (!$("#siKeep").checked) ls.set("kw-admin-session", null); });
+  $("#siForm").addEventListener("submit", async (ev) => { ev.preventDefault(); const b = $("#siBtn");
+    const email = $("#siEmail").value.trim().toLowerCase(); if (!$("#siPass").value) { say("Type your password, or use “Email me a sign-in link”."); return; }
+    b.disabled = true; say("Signing in…"); ls.set("kw-admin-email", email);
+    try { keep(await auth("token?grant_type=password", { email, password: $("#siPass").value }));
+      $("#siPass").value = ""; say(""); await start(); }
+    catch (e) { say("Couldn't sign in: " + authMsg(e.message)); } finally { b.disabled = false; } });
+  // Google: Supabase sends the browser to Google and back here with the session in the address (#access_token=…)
+  // hide "Continue with Google" while Google sign-in is not switched on in the KELSON hub (it would only fail)
+  fetch(HUB.url + "/auth/v1/settings", { headers: { apikey: HUB.key } }).then((r) => r.json()).then((j) => {
+    if (j && j.external && j.external.google === false) { $("#siGoogle").hidden = true; const o = document.querySelector(".or"); if (o) o.hidden = true; } }).catch(() => {});
+  $("#siGoogle").addEventListener("click", () => { location.href = HUB.url + "/auth/v1/authorize?provider=google&redirect_to=" + encodeURIComponent(here()); });
+  async function emailLink(kind) { const email = $("#siEmail").value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { say("Type your email first."); $("#siEmail").focus(); return; }
+    ls.set("kw-admin-email", email); say("Sending…");
+    try { if (kind === "link") await auth("otp?redirect_to=" + encodeURIComponent(here()), { email, create_user: false });
+      else await auth("recover?redirect_to=" + encodeURIComponent(here()), { email });
+      say(`Check ${email} (also Spam). Open the email on this computer and click the link: it brings you back here signed in.`); }
+    catch (e) { say("Couldn't send the email: " + (/signups not allowed|not found/i.test(e.message) ? "there is no KELSON account with that email." : authMsg(e.message))); } }
+  $("#siLink").addEventListener("click", () => emailLink("link"));
+  $("#siForgot").addEventListener("click", () => emailLink("recover"));
+  $("#pwForm").addEventListener("submit", async (ev) => { ev.preventDefault();
+    try { const r = await fetch(HUB.url + "/auth/v1/user", { method: "PUT", headers: { apikey: HUB.key, authorization: "Bearer " + (await token()), "content-type": "application/json" }, body: JSON.stringify({ password: $("#pwNew").value }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.msg || j.message || "HTTP " + r.status);
+      $("#pwNew").value = ""; $("#pwForm").hidden = true; say(""); await start(); }
+    catch (e) { say("Couldn't save the password: " + e.message); } });
+  // back from Google or an email link: take the session out of the address so it isn't left in history
+  async function fromRedirect() {
+    const h = new URLSearchParams(location.hash.slice(1)); if (!h.has("access_token") && !h.has("error_description") && !h.has("error")) return false;
+    history.replaceState(null, "", here());
+    if (!h.has("access_token")) { $("#signin").hidden = false; say("Couldn't sign in: " + (h.get("error_description") || h.get("error")).replace(/\+/g, " ")); return true; }
+    const t = { access_token: h.get("access_token"), refresh_token: h.get("refresh_token"), expires_in: +h.get("expires_in") || 3600 };
+    try { const r = await fetch(HUB.url + "/auth/v1/user", { headers: { apikey: HUB.key, authorization: "Bearer " + t.access_token } }); t.user = await r.json(); } catch { /* email shown later */ }
+    keep(t);
+    if (h.get("type") === "recovery") { $("#signin").hidden = false; $("#siForm").hidden = true; $("#siGoogle").hidden = true; document.querySelector(".or").hidden = true;
+      $("#pwForm").hidden = false; say("Signed in from your email. Choose a new password."); return true; }
+    await start(); return true; }
+  $("#cmdForm").addEventListener("submit", (ev) => { ev.preventDefault(); const v = $("#cmd").value; $("#cmd").value = ""; run(v); });
+  $("#claudeBtn").addEventListener("click", () => setClaude(!st.claudeOn));
+  $("#refreshBtn").addEventListener("click", () => run("/refresh"));
+  $("#outBtn").addEventListener("click", async () => { try { await call("/auth/v1/logout", { method: "POST" }); } catch { /* offline */ }
+    ss.set("kw-admin-session", null); ls.set("kw-admin-session", null); st.s = null; location.reload(); });
+  setInterval(() => { if (st.s && !document.hidden) loadAll().catch(() => {}); }, 60000);
+  // keep the free database awake: when the terminal opens and every 6 h while it stays open, one call that reads no table (kw_ping)
+  const ping = () => fetch(HUB.url + "/rest/v1/rpc/kw_ping", { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: "{}", cache: "no-store" }).catch(() => {});
+  ping(); setInterval(ping, 6 * 3600e3);
+  // ---------- install on this computer (browser app: no setup file, no SmartScreen) ----------
+  let installEv = null;
+  const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const showInstall = (on) => { document.querySelectorAll(".installBtn").forEach((b) => { b.hidden = !on; });
+    const bar = document.querySelector(".installbar"); if (bar) bar.hidden = !on; };
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || LOCAL)) navigator.serviceWorker.register("admin-sw.js").catch(() => {});
+  addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEv = e; showInstall(!standalone()); });
+  addEventListener("appinstalled", () => { installEv = null; showInstall(false); const h = $("#installHelp"); h.hidden = false;
+    h.textContent = "Installed. Open “KELSON Super Admin” from the Start menu or your Desktop."; });
+  // the message goes inside the install box itself, so it is seen right where the person clicked
+  const barSay = (msg, btn) => { const bar = document.querySelector(".installbar"); if (!bar) return; bar.hidden = false;
+    bar.querySelector("span").textContent = msg; bar.querySelectorAll(".installBtn").forEach((x) => { x.hidden = !btn; }); };
+  const ALREADY = "KELSON Super Admin is already installed on this computer. Click “Open in app” at the right of the address bar, or open “KELSON Super Admin” from the Start menu or Desktop.";
+  const installed = async () => { try { return !!(navigator.getInstalledRelatedApps && (await navigator.getInstalledRelatedApps()).length); } catch { return false; } };
+  document.querySelectorAll(".installBtn").forEach((b) => b.addEventListener("click", async () => {
+    if (installEv) { installEv.prompt(); const r = await installEv.userChoice.catch(() => null); if (r?.outcome === "accepted") showInstall(false); installEv = null; return; }
+    if (await installed()) return barSay(ALREADY, false);
+    barSay("If it doesn’t open an install window: it may already be installed (look for “Open in app” at the right of the address bar). Otherwise: Chrome menu ⋮ → Cast, save and share → Install page as app. Edge: menu ⋯ → Apps → Install this site as an app.", false); }));
+  if (!standalone() && !installEv) setTimeout(async () => { if (standalone() || installEv) return; if (await installed()) barSay(ALREADY, false); else barSay(document.querySelector(".installbar span")?.textContent || "", true); }, 1500);
+  fromRedirect().then((done) => { if (done) return; if (st.s) start(); else $("#signin").hidden = false; });
+})();
+</script>
+</body>
+</html>

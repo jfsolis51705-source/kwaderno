@@ -17,7 +17,7 @@ const { chromium } = require('playwright');
   // 1. Tagalog chat on a phone with only an English voice: the offer shows, Get opens the app's voice download
   let [ctx, p] = await open('tl', ['en-US'], true);
   T(await p.locator('#zVoiceSlot #zVoices').count() === 1, 'tl, no Filipino voice: voice offer shows in the chat');
-  const rows = await p.locator('#zVoices .zv-row').evaluateAll((a) => a.map((r) => r.dataset.lang + ':' + r.innerText.replace(/\s+/g, ' ')));
+  const rows = await p.locator('#zVoices .zv-row').evaluateAll((a) => a.filter((r) => r.dataset.lang).map((r) => r.dataset.lang + ':' + r.innerText.replace(/\s+/g, ' ')));
   console.log('rows:', rows.join(' | ')); T(rows.length === 2 && /^tl:⬇️/.test(rows[0]) && /^en:✅/.test(rows[1]), 'lists Tagalog (missing) and English (ready)', rows);
   await p.locator('#zVoices .zv-row[data-lang=tl] button').click(); await p.waitForTimeout(300);
   T(JSON.stringify(await p.evaluate(() => window.__inst)) === '["fil"]', 'Get → KelsonTTS.installVoice("fil")', await p.evaluate(() => JSON.stringify(window.__inst)));

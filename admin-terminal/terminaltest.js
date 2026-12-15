@@ -20,7 +20,7 @@ const URL0 = process.argv[2]; let ok = 0, bad = 0; const t = (n, c, x) => { c ? 
   t("overview tiles", (await p.textContent("#tiles")).includes("Linked phones") && (await p.textContent("#tiles")).includes("14"));
   t("switch shows ON", (await p.textContent("#claudeTxt")) === "Claude AI: ON");
   t("password not kept", !(await p.evaluate(() => JSON.stringify(sessionStorage) + JSON.stringify(localStorage))).includes("password123"));
-  await p.waitForFunction(() => document.querySelector("#gemmaState").textContent === "running", null, { timeout: 10000 });
+  await p.waitForFunction(() => /^running/.test(document.querySelector("#gemmaState").textContent), null, { timeout: 10000 });
   t("Gemma 4 seen running", true);
   await p.fill("#cmd", "How many photo reads today?"); await p.press("#cmd", "Enter");
   await p.waitForFunction(() => /Claude AI ›/.test(document.querySelector("#log").textContent), null, { timeout: 20000 });

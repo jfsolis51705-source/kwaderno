@@ -3700,7 +3700,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       else if (s.state === "ready") kids.push(h("div", { class: "pills" }, h("b", { class: "pill", text: "✓ " + L3("Naka-install", "Installed", "Terpasang") }), h("span", { class: "muted small", text: gb(s.size) })),
         h("button", { class: "btn sm", id: "aiRemove", onclick: () => { if (confirm(L3("Burahin ang KELSON AI sa phone? Babalik sa dating pagbasa.", "Remove KELSON AI from this phone? Reading goes back to the usual reader.", "Hapus KELSON AI dari ponsel? Pembacaan kembali ke cara biasa."))) { try { localStorage.setItem("kw-ai-auto", "off"); } catch { /* fine */ } A.remove(); } } }, L3("Burahin", "Remove", "Hapus")));
       else if (s.state === "downloading") kids.push(h("progress", { max: s.total, value: s.got, style: "width:100%" }), h("div", { class: "muted small", text: `${gb(s.got)} / ${gb(s.total)}` }),
-        h("button", { class: "btn sm", onclick: () => { try { localStorage.setItem("kw-ai-auto", "off"); } catch { /* fine */ } A.cancel(); } }, L3("Itigil (itutuloy mamaya)", "Pause (resumes later)", "Jeda (lanjut nanti)")));
+        h("button", { class: "btn sm", onclick: () => { try { localStorage.setItem("kw-ai-auto", "off"); } catch { /* fine */ } A.cancel(); } }, L3("Itigil (pindutin ang Download para ituloy)", "Pause (tap Download to continue)", "Jeda (ketuk Unduh untuk lanjut)")));
       else { if (s.err && s.err !== "cancelled") kids.push(h("div", { class: "muted small", text: "⚠ " + s.err }));
         kids.push(h("button", { class: "btn", id: "aiGet", onclick: () => { try { localStorage.removeItem("kw-ai-auto"); } catch { /* fine */ } let r = A.download(false);
           if (r === "metered" && confirm(L3(`Hindi Wi-Fi ito. ${gb(s.size)} ang download, gagamit ng data mo. Ituloy?`, `This isn't Wi-Fi. The download is ${gb(s.size)} and uses your mobile data. Continue?`, `Ini bukan Wi-Fi. Unduhan ${gb(s.size)} memakai kuota Anda. Lanjutkan?`))) r = A.download(true);
@@ -3726,7 +3726,16 @@ Return JSON: {"text": string}`;
   // the phone app downloads KELSON AI by itself, on Wi-Fi only, once; Pause or Remove in Settings stops that
   function autoGetPhoneAI() { const A = window.kwAI; if (!A?.capable?.()) return;
     try { if (localStorage.getItem("kw-ai-auto") === "off") return; } catch { return; }
-    const st = A.status().state; if (st === "none" || !st) A.download(false); }
+    const st = A.status().state; if (!(st === "none" || !st)) return;
+    const r = A.download(false); // Wi-Fi only (the phone refuses mobile data), enough free space, resumes where it stopped
+    if (r === "downloading" && !autoGetPhoneAI.told) { autoGetPhoneAI.told = true; const gb = ((A.status().size || 0) / 1e9).toFixed(1);
+      toast(L3(`Kinukuha ang KELSON AI sa Wi-Fi (${gb} GB, isang beses lang). Itigil sa Settings → KELSON AI.`, `Getting KELSON AI on Wi-Fi (${gb} GB, only once). Pause it in Settings → KELSON AI.`, `Mengunduh KELSON AI lewat Wi-Fi (${gb} GB, sekali saja). Jeda di Settings → KELSON AI.`)); } }
+  // started by itself right after the app opens, again when the person comes back to the app or the phone is back online
+  if (window.kwAI) { setTimeout(() => { try { autoGetPhoneAI(); } catch { /* next time */ } }, 8000);
+    const again = () => { try { autoGetPhoneAI(); } catch { /* next time */ } };
+    window.addEventListener("online", () => setTimeout(again, 5000));
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(again, 3000); });
+    setInterval(again, 15 * 60 * 1000); }
   function aiWhoLine() { autoGetPhoneAI(); window.kwReadServer?.gemmaReady?.().catch?.(() => {}); const w = aiWhoNow();
     if (w === "server") return h("div", { class: "small", id: "tsFullWho", text: L3("✅ KELSON AI ang babasa (online, sa reading server ng KELSON).", "✅ KELSON AI reads it (online, on KELSON's reading server).", "✅ KELSON AI membacanya (online, di server baca KELSON).") });
     if (w === "phone") return h("div", { class: "small", id: "tsFullWho", text: L("✅ KELSON AI sa phone ang babasa (offline).", "✅ KELSON AI on this phone reads it (offline).") });

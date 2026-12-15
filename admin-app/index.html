@@ -430,7 +430,8 @@ a{color:var(--acc2)}
     const A = window.kwAI, as = A?.status?.() || {};
     const phoneBox = APP && A && st.eng !== "phone" ? el("div", { class: "note", style: "margin-top:8px" }, el("b", { text: as.state === "ready" ? "Gemma 4 is on this phone too" : as.state === "downloading" ? `Downloading Gemma 4 to this phone… ${as.total ? Math.round(100 * as.got / as.total) : 0}%` : "Gemma 4 on this phone (for when your desktop is off)" }),
       as.state === "ready" || as.state === "downloading" ? null : el("div", { class: "muted", text: `One-time download, about ${as.size ? (as.size / 1e9).toFixed(1) : "3"} GB, checked file by file. Then it answers with no desktop and no internet.${as.capable === false && !as.canTry ? " This phone may be too small for it." : ""}` }),
-      as.state === "ready" || as.state === "downloading" ? null : el("button", { type: "button", class: "primary", text: as.metered ? "Download (on mobile data)" : "Download Gemma 4", onclick: () => { A.download(!!as.metered); setTimeout(() => checkGemma(false), 800); } })) : null;
+      as.state === "downloading" ? el("button", { type: "button", id: "gPause", text: "Pause (doesn't restart by itself)", onclick: () => { try { localStorage.setItem("kw-ai-auto", "off"); } catch { /* fine */ } A.cancel(); setTimeout(() => checkGemma(false), 800); } }) : null,
+      as.state === "ready" || as.state === "downloading" ? null : el("button", { type: "button", class: "primary", text: as.metered ? "Download (on mobile data)" : "Download Gemma 4", onclick: () => { try { localStorage.removeItem("kw-ai-auto"); } catch { /* fine */ } A.download(!!as.metered); setTimeout(() => checkGemma(false), 800); } })) : null;
     $("#gemmaBody").replaceChildren(st.eng === "local" ? el("div", { text: `Gemma 4 is running on this computer (${GEMMA}). With Claude AI off, it answers in the terminal. Nothing it reads leaves this computer. Your Super Admin app on your phone uses it while this is open.` })
       : st.eng === "desk" ? el("div", {}, el("div", { text: "Linked to your desktop: its Gemma 4 answers here, and answers the stores' questions while it is open. When it is off, this phone's own Gemma 4 takes over." }), phoneBox)
       : st.eng === "phone" ? el("div", { text: "Your desktop is off, so Gemma 4 on this phone answers (slower than the desktop; nothing it reads leaves the phone). When the desktop is on again, it takes over by itself." })
@@ -499,6 +500,11 @@ a{color:var(--acc2)}
       if (changed || (now - LK.phoneAt < 120000 && now - LK.lastBeat > 14000)) { LK.lastBeat = now; await linkPut("admin/link-desk", { at: new Date().toISOString(), gemma: true, model: "Gemma 4", res }); } }
     catch { /* offline: next time */ } finally { LK.busy = false; } }
   setInterval(deskServe, 2500);
+  // the Super Admin app gets Gemma 4 for the phone by itself, on Wi-Fi only, once (Pause in the Gemma 4 card turns this off)
+  function autoGemmaPhone() { const A = window.kwAI; if (!APP || !A?.capable?.()) return; try { if (localStorage.getItem("kw-ai-auto") === "off") return; } catch { return; }
+    const s = A.status(); if (s.state && s.state !== "none") return; if (A.download(false) === "downloading") log("sys", `Getting Gemma 4 for this phone on Wi-Fi (${((s.size || 0) / 1e9).toFixed(1)} GB, only once).`); }
+  if (APP) { setTimeout(() => { try { autoGemmaPhone(); } catch { /* next time */ } }, 8000); setInterval(() => { try { autoGemmaPhone(); } catch { /* next time */ } }, 15 * 60 * 1000);
+    window.addEventListener("online", () => setTimeout(() => { try { autoGemmaPhone(); } catch { /* next time */ } }, 5000)); }
   // phone side: a heartbeat every 15 s while the app is open, so the desktop checks for requests quickly
   setInterval(async () => { if (!APP || !st.s || $("#app").hidden || Date.now() - LK.lastPhoneBeat < 15000) return; LK.lastPhoneBeat = Date.now();
     try { await linkPut("admin/link-phone", { at: new Date().toISOString(), reqs: LK.reqs }); } catch { /* offline */ } const e = await engine(); if (e !== st.eng) { st.eng = e; checkGemma(false); } }, 5000);

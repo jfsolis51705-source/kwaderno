@@ -243,6 +243,14 @@
   history") keeps every answered question on the Super Admin's computer (`kw-admin-history`, ≤3000; the phones keep only their latest):
   device label, KELSON ID, question, answer, who answered (Gemma 4 / Gemma 4 + research / Super Admin), Gemma 4's time (`gemmaMs`),
   search and "Gemma 4 only".
+- **Gemma 4 link: desktop first, phone when it is off (owner's decision, 2026-12-15):** the Super Admin terminal page also runs as the
+  Super Admin app on a phone (`APP`: the Android shell or any page with `window.kwAI`). Every Gemma 4 call goes through `gfetch`:
+  `engine()` picks Gemma 4 on this computer (`local`), else the Super Admin's **desktop** while its terminal is open (`desk`: the phone
+  puts the request in `admin/link-phone`, the desktop answers it with its own Gemma 4 into `admin/link-desk`, heartbeat every 14 s,
+  fresh for 45 s; admin-only paths, no store data, results kept 3 min), else **Gemma 4 on the phone** (`phone`: `kwAI.ask`, KELSON AI
+  download from the Gemma 4 card). It switches by itself both ways. A linked phone doesn't auto-answer store questions (the desktop
+  does); with the desktop off the phone does. Hearing retries once when Gemma 4 repeats the instruction instead of the words.
+  Test: `admin-terminal/linktest.js` (two pages, one hub, real Gemma 4).
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.
@@ -272,7 +280,7 @@
   Filipino canteen, burger, coffee, milk tea, bakery, food stall; no brand names); the branch becomes a food business; dishes with no photo
   show food pictures (`foodEmoji`, the phone's emoji, offline). Tests: `kiosk.js`, `callout.js`, `menufood.js`.
 - **Super Admin is not in the store app (owner's decision, 2026-12-15):** it is for the developers and the company owner. No floating
-  Super Admin button in the store app (it only shows inside the Super Admin screens, as "🏪 My store"); the Android phone app never opens
+  Super Admin button in the store app, and no "🏪 My store" button inside the Super Admin screens either; the Android phone app never opens
   `#admin` and shows no Super Admin card in Settings. Open it on a computer: the Super Admin terminal (gh-pages `/admin/` → "🛡 Super
   Admin screens") or the app's `#admin-desktop`.
 - **Nothing is saved without the person's check.** Receipt lines go to stock-in to check, a bill goes to the bill form,

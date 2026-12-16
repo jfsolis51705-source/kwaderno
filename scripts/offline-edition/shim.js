@@ -32,6 +32,7 @@
 })();
 (() => {
   const HUB = { url: "https://njzuhthfvlaapzgzosbu.supabase.co", key: "sb_publishable_MQSK8Hrfm1-cY-r-ZJFvIw_jlE48Bvd" };
+  const RESET_URL = "https://jfsolis51705-source.github.io/kwaderno/reset/";
   const DBN = "kelson-offline-cloud", mem = new Map(), subs = new Set(); let dbp = null, loaded = null;
   const open = () => (dbp ??= new Promise((res, rej) => { const r = indexedDB.open(DBN, 2);
     r.onupgradeneeded = () => { const d = r.result; if (!d.objectStoreNames.contains("docs")) d.createObjectStore("docs"); if (!d.objectStoreNames.contains("keys")) d.createObjectStore("keys"); };
@@ -93,7 +94,10 @@
     async signUp(email, password) {
       const r = await fetch(HUB.url + "/functions/v1/kw-signup", { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: JSON.stringify({ email, password }) });
       const j = await r.json().catch(() => ({}));
-      if (r.status === 403 && j.error === "confirm_needed") { await this.auth("signup", { email, password }); return { confirm: true }; } // Super Admin: confirms by email first
+      if (r.status === 403 && j.error === "confirm_needed") { // Super Admin: confirms by email first
+        const u = await this.auth("signup", { email, password }), ids = u.identities ?? u.user?.identities;
+        if (Array.isArray(ids) && !ids.length) throw Object.assign(new Error("exists"), { code: "exists" }); // already has an account: no email is sent for a repeat sign-up
+        return { confirm: true }; }
       if (!r.ok) throw Object.assign(new Error(j.error || "HTTP " + r.status), { code: j.error || r.status });
       return this.signIn(email, password);
     },
@@ -114,6 +118,8 @@
       for (const k of mem.keys()) if (/^(stores|claims|reports)\//.test(k)) outbox.add(k); saveOutbox();
       return { ok: true, admin: !!who.admin };
     },
+    /** Forgot password: KELSON's sign-in service emails a reset link that opens the site's /reset/ page (new password there). */
+    async recover(email) { await this.auth("recover?redirect_to=" + encodeURIComponent(RESET_URL), { email: String(email).trim().toLowerCase() }); return true; },
     async claim() { const r = await this.rest("kw_owners", { method: "POST", headers: { prefer: "return=minimal" }, body: JSON.stringify({ sid: me }) });
       if (!r.ok && r.status !== 409) throw new Error("claim " + r.status); this.s.stores = [...new Set([...(this.s.stores || []), me])]; ls.set("kelson-hub-session", this.s); },
     async signOut() { try { await this.rest("../auth/v1/logout", { method: "POST" }); } catch { /* offline: the session is forgotten here anyway */ }

@@ -274,6 +274,12 @@
   4680; each with its own products and sales), in one save (`LDB.putMany`). Everything is marked `demo: true`; the store summary says
   `sample: true` so the Super Admin can hide it; "Remove demo data" takes it all away and leaves real records. Data stays on the device
   like any store data (nothing is put into the database for it). Test: `demostore.js`.
+- **Forgot password and repeat sign-up (owner's report, 2026-12-16):** "Create account" with an email that already has an account says
+  so (a Super Admin email's repeat sign-up gets no email from the sign-in service: `identities: []` → `exists`). Sign in → "Forgot
+  password?" (`H.recover`) asks the sign-in service for a reset email whose link opens gh-pages `/reset/` (source
+  `scripts/offline-edition/reset.html`: takes the key out of the address, saves a new password ≥8, nothing else). The old encrypted
+  backup stays locked with the old password; on "password changed" the sign-in offers "Continue without the old backup". Delivery
+  depends on the project's email sender and allowed redirect URLs (Supabase dashboard). Test: `scripts/offline-edition/accounttest.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

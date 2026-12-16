@@ -248,6 +248,18 @@
   history") keeps every answered question on the Super Admin's computer (`kw-admin-history`, ≤3000; the phones keep only their latest):
   device label, KELSON ID, question, answer, who answered (Gemma 4 / Gemma 4 + research / Super Admin), Gemma 4's time (`gemmaMs`),
   search and "Gemma 4 only".
+- **Full power on the desktop, fast mode on phones (owner's request, 2026-12-16):** only with Gemma 4 on the Super Admin's own
+  computer (`FULL()` = `st.eng === "local"`): 🧠 it thinks before answering store chat questions, answer drafts and typed terminal chat
+  (`enable_thinking: true`, +1200 tokens, ≤180 s; the thinking stays in llama.cpp's `reasoning_content` and is never sent; the answer is
+  marked `thought: true` and 🧠 in the history; switch `kw-admin-think` in the Gemma 4 panel, on by default); 🎙 Talk remembers 40 turns
+  (phone 12) and typed chat 30 (phone 6), but Talk never thinks (voice must stay quick); loose commands are held to a fixed JSON shape
+  (`T_SCHEMA` via `response_format: json_schema`, so they are never misread). The panel shows which Gemma 4 size is loaded, its memory
+  (context) and the last answer's speed (`gSpeed`). Linked to the desktop or on a phone, Gemma 4 stays in fast mode (no thinking, short
+  memory). Measured on the 4-core test computer with E2B: a store answer 8 s fast, ~59 s thought through; a bigger desktop is faster.
+  **📊 Answer quality** (in Answer history, from this computer's history only): questions asked again and again that aren't saved
+  for all stores ("Check + save for all" fills the box), Gemma 4's average and slowest times, how many were thought through or researched.
+  **Saved answers older than 90 days** show "⏳ check again" (prices, fees, permit steps change); "✓ Still right" renews the date.
+  Tests: `asktest.js` (default fast; `THINK=1` full power), `ostest.js`, `terminaltest.js`.
 - **Gemma 4 link: desktop first, phone when it is off (owner's decision, 2026-12-15):** the Super Admin terminal page also runs as the
   Super Admin app on a phone (`APP`: the Android shell or any page with `window.kwAI`). Every Gemma 4 call goes through `gfetch`:
   `engine()` picks Gemma 4 on this computer (`local`), else the Super Admin's **desktop** while its terminal is open (`desk`: the phone

@@ -4924,9 +4924,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const st = S.store || {}, C = storeCfg(), R = rules(), PK = storeCountry() !== "PH"; // Philippine law cards only for the Philippines
     const cats = [...new Set(activeProducts().map((p) => p.category || "Other"))].sort();
     const bnSel = new Set(Array.isArray(st.bnCats) ? st.bnCats : cats.filter((c) => BN_RE.test(c))), medSel = new Set(Array.isArray(st.medCats) ? st.medCats : cats.filter((c) => MED_RE.test(c)));
-    let biz = C.biz, vat = C.vatReg, kioskOn = !!st.kiosk, callOn = st.callOut !== false, callBy = st.callBy === "name" ? "name" : "number";
+    let biz = C.biz, vat = C.vatReg, dineOn = !!st.dineOpt, kioskOn = !!st.kiosk, callOn = st.callOut !== false, callBy = st.callBy === "name" ? "name" : "number";
     const save = async (btn) => { btn.disabled = true;
-      try { await write("store/profile", { ...S.store, bizType: biz, bizBy: "owner", bizFrom: null, ...(/^svc/.test(biz) && !S.store.incent ? { incent: { on: true, pct: biz === "svc-salon" ? 15 : 20, staff: {} } } : {}), vatReg: vat, kiosk: /^(food|coffee)/.test(biz) && kioskOn, callOut: callOn, callBy, bnCats: [...bnSel], medCats: [...medSel], updatedAt: new Date().toISOString() }); toast(L("Na-save ang setting", "Settings saved"));
+      try { await write("store/profile", { ...S.store, bizType: biz, bizBy: "owner", bizFrom: null, ...(/^svc/.test(biz) && !S.store.incent ? { incent: { on: true, pct: biz === "svc-salon" ? 15 : 20, staff: {} } } : {}), vatReg: vat, kiosk: /^(food|coffee)/.test(biz) && kioskOn, dineOpt: /^(retail|grocery)$/.test(biz) && dineOn, callOut: callOn, callBy, bnCats: [...bnSel], medCats: [...medSel], updatedAt: new Date().toISOString() }); toast(L("Na-save ang setting", "Settings saved"));
         // a food business with no menu yet: offer the sample menu (made to order, edit or delete any item)
         const kit = menuKit(biz);
         if (/^(food|coffee)/.test(biz) && !S.products.some((p) => p.menu && !p.archived) && (await askYes(L("Lagyan ng sample na menu?", "Add a sample menu?"),
@@ -4943,7 +4943,12 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     // 🧍 Self-order kiosk: only offered to food businesses (restaurant / canteen, fast food, coffee shop, milk tea, bakery, food stall)
     const kioskBox = h("div", { class: "grid", id: "kioskSet", style: "gap:6px" });
     const drawKiosk = () => { if (/^svc/.test(biz)) { kioskBox.hidden = false; return kioskBox.replaceChildren(h("button", { class: "btn", id: "incentSetBtn", onclick: () => incentDialog() }, L("💈 Setting ng insentibo ng staff", "💈 Staff incentive settings"))); }
-      const food = /^(food|coffee)/.test(biz); kioskBox.hidden = !food; if (!food) return kioskBox.replaceChildren();
+      const food = /^(food|coffee)/.test(biz);
+      // a sari-sari or convenience store that also sells cooked food can turn on Dine-in / Takeout (off by default; owner, 2026-12-16)
+      if (/^(retail|grocery)$/.test(biz)) { kioskBox.hidden = false; return kioskBox.replaceChildren(h("label", { class: "small", style: "display:flex;gap:8px;align-items:center;font-weight:600" },
+        h("input", { type: "checkbox", id: "dineChk", checked: dineOn, onchange: (e) => { dineOn = e.target.checked; } }), L("🍽️ May lutong pagkain din (Dine-in / Takeout sa POS)", "🍽️ Also sells cooked food (Dine-in / Takeout in the POS)")),
+        h("div", { class: "muted small", text: L("Naka-off ito sa karamihan ng sari-sari store. I-on kung may lugaw, ulam o kape na kinakain sa tindahan.", "Off for most sari-sari stores. Turn it on if you sell food that people eat at the store (lugaw, ulam, coffee).") })); }
+      kioskBox.hidden = !food; if (!food) return kioskBox.replaceChildren();
       kioskBox.replaceChildren(h("label", { class: "small", style: "display:flex;gap:8px;align-items:center;font-weight:600" }, h("input", { type: "checkbox", id: "kioskChk", checked: kioskOn, onchange: (e) => { kioskOn = e.target.checked; } }),
         L("🧍 Self-order kiosk: mga customer ang mag-o-order sa tablet", "🧍 Self-order kiosk: customers order on a tablet")),
         h("div", { class: "muted small", text: L("Ilagay ang tablet sa counter at buksan ang POS → 🧍 Kiosk. Pipili ang customer ng Dine-in o Takeout at ng pagkain, at kukuha ng order number (hal. K12). Magbabayad sila sa counter: lalabas ang order sa POS, at pagkabayad, pupunta sa kusina. Walang pangalan o bayad na kinukuha ang kiosk.",
@@ -4988,7 +4993,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       privacyCard(), dataCard(), demoStoreCard(),
       alertSettingsCard(),
       PK ? null : h("div", { class: "banner small" }, h("b", { text: L(`Batas na sinusunod (ayon sa KELSON, as of ${R.asOf}): `, `Rules followed (kept by KELSON, as of ${R.asOf}): `) }), R.basis),
-      h("button", { class: "btn primary big", onclick: (e) => save(e.currentTarget) }, L("I-save", "Save")));
+      h("button", { class: "btn primary big", id: "bizSave", onclick: (e) => save(e.currentTarget) }, L("I-save", "Save")));
   }
 
 
@@ -5321,6 +5326,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
             h("div", { class: "small", style: "margin-top:4px", "data-lock": r.id || "main" }, lockOf(lockKey(r.id)) ? h("span", { class: "chip ok", text: "🔒 PIN" + (bioId(lockKey(r.id)) ? " · 👆" : "") }) : h("span", { class: "chip low", text: L("⚠ Walang PIN", "⚠ No PIN") }), r.id && r.biz ? h("span", { class: "chip", "data-brbiz": r.id, style: "margin-left:4px", text: BR_BIZ[r.biz] || r.biz }) : null),
             h("div", { class: "pills", style: "flex-wrap:wrap;margin-top:6px;gap:6px" }, (S.branch || "") === r.id ? null : h("button", { class: "btn sm", onclick: () => switchBranch(r.id) }, (lockOf(lockKey(r.id)) ? "🔒 " : "") + L("Lumipat", "Switch")),
             h("button", { class: "btn sm", "data-products": r.id || "main", onclick: () => ((S.branch || "") === r.id ? go("products") : switchBranch(r.id, false, "products")) }, L("Paninda", "Products")),
+            h("button", { class: "btn sm", "data-edit": r.id || "main", onclick: () => storeEditDialog(r.id) }, L("✏️ Ayusin", "✏️ Edit store")),
             !r.id && !storeCfg().food ? null : h("button", { class: "btn sm", "data-menu": r.id || "main", onclick: () => { if ((S.branch || "") === r.id) return menuKitDialog(); switchBranch(r.id, false, "products"); setTimeout(() => { if ((S.branch || "") === r.id) menuKitDialog(); }, 900); } }, L("🍽️ Menu", "🍽️ Food menu")),
             h("button", { class: "btn sm", "aria-label": L(`PIN ng ${r.name}`, `PIN for ${r.name}`), disabled: lockOf("owner") ? null : true, title: lockOf("owner") ? null : L("Mag-set muna ng owner PIN", "Set the owner PIN first"), onclick: () => pinForm(lockKey(r.id), r.name) }, lockOf(lockKey(r.id)) ? L("Palitan ang PIN", "Change PIN") : L("Lagyan ng PIN", "Add PIN")))),
           h("td", { class: "r num", text: r.s ? peso(r.s.today) : "—" }), h("td", { class: "r num", text: r.s ? peso(r.s.d7) : "—" }), h("td", { class: "r num", text: r.s ? peso(r.s.d30) : "—" }), h("td", { class: "r num", text: r.s ? String(r.s.lowStock || 0) : "—" }),
@@ -5338,6 +5344,51 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const lockKey = (id) => id || "main";
   const lockOf = (key) => key === "owner" ? S.branchDoc?.ownerLock || null : key === "main" ? S.branchDoc?.mainLock || null : S.branches.find((x) => x.id === key)?.lock || null;
   const keyName = (key) => key === "owner" ? L("May-ari (owner)", "Owner") : branchName(key === "main" ? "" : key);
+  /** ✏️ Edit store (owner's request, 2026-12-16): each store's own name and kind. A coffee shop or burger store gets its ready menu,
+   *  POS (Dine-in/Takeout, food pictures) and self-order kiosk; a barber shop its services and staff incentives; a sari-sari store
+   *  goes back to shop goods. Goods of the old kind are archived (can be brought back in Products), never deleted. Runs in the open store. */
+  const STORE_KINDS = () => [["retail", L("🏪 Sari-sari store", "🏪 Sari-sari store")], ["grocery", "🛒 Grocery / mini-mart"], ["coffee", "☕ Coffee shop"],
+    ["food-pay", L("🍔 Burger, fries at drinks (fast food)", "🍔 Burger, fries & drinks (fast food)")], ["food-tab", L("🍽️ Kainan / canteen", "🍽️ Restaurant / canteen")], ["food-drinks", "🧋 Milk tea / juice bar"],
+    ["food-bakery", "🥐 Bakery"], ["food-stall", L("🍢 Food stall / karinderya", "🍢 Food stall / eatery")], ["svc-barber", "💈 Barber shop"], ["svc-salon", "💇 Salon"]];
+  function storeEditDialog(id) {
+    id = id || "";
+    if ((S.branch || "") !== id) return switchBranch(id, false, "home", () => { go("home", "branches"); setTimeout(() => storeEditDialog(id), 300); });
+    const cur = S.store.bizType || "retail", name = h("input", { type: "text", id: "seName", maxlength: 60, value: (id ? S.branches.find((x) => x.id === id)?.name : S.store.name) || "" });
+    const kind = h("select", { id: "seKind" }, STORE_KINDS().map(([k, l]) => h("option", { value: k, selected: k === cur }, l)));
+    const isFoodK = (k) => /^(food|coffee)/.test(k), isSvcK = (k) => /^svc/.test(k), isShopK = (k) => !isFoodK(k) && !isSvcK(k);
+    const live = () => S.products.filter((p) => !p.archived);
+    const menuChk = h("input", { type: "checkbox", id: "seMenu", checked: true }), offChk = h("input", { type: "checkbox", id: "seOff", checked: true });
+    const menuRow = h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, menuChk, h("span", { id: "seMenuTxt" }));
+    const offRow = h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, offChk, h("span", { id: "seOffTxt" }));
+    const other = (k) => live().filter((p) => (isShopK(k) ? p.menu || p.svc : isSvcK(k) ? !p.svc : !p.menu || p.svc)); // what doesn't belong in the new kind
+    const sync = () => { const k = kind.value, kit = isShopK(k) ? null : menuKit(k), have = new Set(live().map((p) => p.name.toLowerCase())), add = kit ? kit.filter(([n]) => !have.has(n.toLowerCase())).length : 0, off = other(k);
+      menuRow.hidden = !add; $("#seMenuTxt", menuRow).textContent = L(`Ilagay ang handang menu (${add} item, puwedeng palitan ang presyo)`, `Add the ready menu (${add} items; change prices any time)`);
+      offRow.hidden = !off.length; $("#seOffTxt", offRow).textContent = L(`Alisin sa POS ang ${off.length} paninda na hindi para sa ${STORE_KINDS().find((x) => x[0] === k)[1]} (naka-archive, maibabalik sa Paninda)`, `Take the ${off.length} products that don't belong in a ${STORE_KINDS().find((x) => x[0] === k)[1]} off the POS (archived; bring back in Products)`); };
+    kind.onchange = sync;
+    const msg = h("div", { class: "small", role: "alert", style: "min-height:1.2em;color:var(--bad)" });
+    const btn = h("button", { class: "btn primary big", id: "seSave", onclick: async () => {
+      const nm = name.value.trim(), k = kind.value; if (!nm) return (msg.textContent = L("Ilagay ang pangalan", "Enter the name"));
+      btn.disabled = true; const now = new Date().toISOString();
+      try {
+        const st = { ...S.store, name: nm, bizType: k, bizBy: "owner", kiosk: isFoodK(k) ? (S.store.kiosk ?? true) : false, callOut: isFoodK(k) ? S.store.callOut ?? true : S.store.callOut, updatedAt: now };
+        if (isSvcK(k) && !S.store.incent) st.incent = { on: true, pct: k === "svc-salon" ? 15 : 20, staff: {} };
+        delete st.bizFrom; delete st.id; await write("store/profile", st);
+        if (!offRow.hidden && offChk.checked) for (const d of other(k)) { const { id: _i, ...rest } = d; await write("products/" + d.id, { ...rest, archived: true, offFor: k, updatedAt: now }); }
+        if (!menuRow.hidden && menuChk.checked) { const have = new Set(live().map((p) => p.name.toLowerCase()));
+          for (const [n, cat, pr, co] of menuKit(k)) { if (have.has(n.toLowerCase())) continue;
+            await write("products/m" + uid().replace(/-/g, "").slice(0, 10), { name: n, category: cat, price: pr * 100, cost: co * 100, unit: isSvcK(k) ? "service" : "pc", reorder: 0, barcodes: [], menu: true, ...(isSvcK(k) ? { svc: true } : kitOpts(n, cat) ? { opts: kitOpts(n, cat) } : {}), archived: false, createdAt: now, sample: true }); } }
+        if (isShopK(k)) for (const p of S.products.filter((p) => p.archived && p.offFor && !p.menu && !p.svc)) { const { id: _i, ...rest } = p; delete rest.offFor; await write("products/" + p.id, { ...rest, archived: false, updatedAt: now }); } // back to sari-sari: its goods come back
+        if (id) await saveBranchDoc({ list: S.branches.map((x) => (x.id === id ? { ...x, name: nm, biz: k } : x)) });
+        else { try { localStorage.setItem("kw-mainbiz", k); } catch { /* fine */ } if (S.branchSum?.main) S.branchSum.main.name = nm; }
+        dlg.close(); toast(L(`Na-save: ${nm} · ${STORE_KINDS().find((x) => x[0] === k)[1]}`, `Saved: ${nm} · ${STORE_KINDS().find((x) => x[0] === k)[1]}`)); go(isShopK(k) ? "home" : "sell");
+      } catch (e) { btn.disabled = false; msg.textContent = L("Hindi na-save: ", "Could not save: ") + (e?.message || ""); }
+    } }, L("I-save", "Save"));
+    openDialog(L("✏️ Ayusin ang tindahan", "✏️ Edit store"), h("div", { class: "grid", id: "storeEdit" },
+      h("label", { class: "f" }, L("Pangalan", "Name"), name), h("label", { class: "f" }, L("Anong klaseng tindahan?", "What kind of store?"), kind), menuRow, offRow,
+      h("p", { class: "muted small", style: "margin:0", text: L("Coffee shop at fast food: sariling menu, POS na may Dine-in/Takeout at larawan ng pagkain, kitchen screen at self-order kiosk. Barber shop: mga serbisyo at incentive ng tauhan.", "Coffee shop and fast food: their own menu, a POS with Dine-in/Takeout and food pictures, the kitchen screen and the self-order kiosk. Barber shop: services and staff incentives.") }),
+      msg, btn));
+    sync();
+  }
   async function saveBranchDoc(patch) { const d = { ...(S.branchDoc || {}), list: S.branches || [], ...patch }; for (const k of Object.keys(d)) if (d[k] === undefined) delete d[k]; await rootRef("store/branches").set(d); S.branchDoc = d; S.branches = d.list || []; }
   async function makeLock(pin) { const salt = uid().replace(/-/g, "").slice(0, 16); return { salt, hash: await sha256(salt + ":" + pin), setAt: new Date().toISOString() }; }
   async function setLock(key, lock) {
@@ -5828,6 +5879,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           made.push(demoFill(S.rootBase + `branches/${id}/`, skus, 11 + i * 17, pairs, food));
         }
         await demoPutAll(pairs); await saveBranchDoc({ list });
+        if (/^(food|coffee|svc)/.test(S.store.bizType || "")) await write("store/profile", { ...S.store, bizType: "retail", bizBy: "owner", kiosk: false, dineOpt: false, updatedAt: now }); // the demo main store is a sari-sari store (Nena's)
         dlg.close();
         toast(L(`Demo store: ${main.products} paninda, ${main.sales} benta · Branch 1–4: ${made.reduce((a, x) => a + x.products, 0)} paninda`, `Demo store: ${main.products} products, ${main.sales} sales · Branch 1–4: ${made.reduce((a, x) => a + x.products, 0)} products`));
         go("home", "branches");
@@ -6173,7 +6225,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const st = S.store || {}, biz = st.bizType || "retail";
     const bn = Array.isArray(st.bnCats) ? new Set(st.bnCats) : null, med = Array.isArray(st.medCats) ? new Set(st.medCats) : null;
     const svc = biz === "service" || biz.startsWith("svc-");
-    return { biz: biz.startsWith("svc-") ? "service" : biz, kind: biz, svc, incent: svc && st.incent?.on ? st.incent : null, food: biz.startsWith("food") || biz === "coffee", tabs: biz === "food-tab", kiosk: (biz.startsWith("food") || biz === "coffee") && !!st.kiosk,
+    return { biz: biz.startsWith("svc-") ? "service" : biz, kind: biz, svc, incent: svc && st.incent?.on ? st.incent : null, food: biz.startsWith("food") || biz === "coffee", dine: biz.startsWith("food") || biz === "coffee" || (!svc && !!st.dineOpt), tabs: biz === "food-tab", kiosk: (biz.startsWith("food") || biz === "coffee") && !!st.kiosk,
       callOut: (biz.startsWith("food") || biz === "coffee") && st.callOut !== false, callBy: st.callBy === "name" ? "name" : "number", vatReg: !!st.vatReg, lvm: !NO_LVM.has(biz),
       isMed: (p) => (med ? med.has(p.category || "Other") : MED_RE.test(p.category || "")), isBN: (p) => (bn ? bn.has(p.category || "Other") : BN_RE.test(p.category || "")) };
   }
@@ -6707,7 +6759,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       const box = h("div", { class: "grid", style: "gap:12px" });
       if (cart.tabId) box.append(h("div", { class: "note", style: "display:flex;justify-content:space-between;gap:8px;align-items:center;background:var(--accent-soft);color:var(--fg)" }, h("b", { text: "🧾 " + cart.tabLabel }),
         h("button", { class: "btn sm", onclick: () => { Object.assign(cart, { lines: [], tabId: "", tabLabel: "", disc: { type: "none" } }); render(); } }, L("Isara muna (naka-save)", "Put away (saved)"))));
-      if (storeCfg().food) box.append(orderTypeSeg());
+      if (storeCfg().dine) box.append(orderTypeSeg());
       if (storeCfg().svc && activeStaff().length) box.append(h("label", { class: "f small" }, L("💈 Sino ang gumawa?", "💈 Who did it?"),
         h("select", { id: "posWorker", onchange: (e) => { cart.workerId = e.target.value; } }, h("option", { value: "", text: L("— piliin —", "— choose —") }),
           ...activeStaff().map((x) => h("option", { value: x.id, selected: cart.workerId === x.id, text: x.name })))));
@@ -6797,7 +6849,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       foodFixBanner(),
       drawerMode ? null : h("div", { class: "sell-head" }, h("h1", { text: "POS" }),
         dock ? null : h("span", { class: "muted small sell-hint", text: "Tap a product, scan with the camera, or use a USB/Bluetooth barcode scanner in the search box." }),
-        dock && storeCfg().food ? orderTypeSeg() : null,
+        dock && storeCfg().dine ? orderTypeSeg() : null,
         storeCfg().food ? (watchKitchen(), h("button", { class: "btn sm kbtn", id: "kitchenBtn", "aria-label": L("Kusina", "Kitchen screen"), onclick: () => go("home", "kitchen") }, "👨‍🍳",
           S.kitchen.length ? h("b", { class: "num", text: String(S.kitchen.filter((o) => o.status !== "ready").length) + (S.kitchen.some((o) => o.status === "ready") ? " · 🔔" + S.kitchen.filter((o) => o.status === "ready").length : "") }) : null)) : null,
         storeCfg().kiosk ? (watchKiosk(), h("button", { class: "btn sm" + (S.kioskOrders.length ? " primary" : ""), id: "kioskBtn", "aria-label": L("Mga order sa kiosk", "Kiosk orders"), onclick: kioskOrdersDialog }, "🧍", S.kioskOrders.length ? h("b", { class: "num", text: " " + S.kioskOrders.length }) : null)) : null,
@@ -6930,7 +6982,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const c = cartCalc();
     const sale = {
       at: new Date().toISOString(), by: S.me || null, method: cart.method, subtotal: c.subtotal, discount: c.disc, discountInfo: c.disc ? c.discInfo : null, total: c.total,
-      orderNo: storeCfg().food ? S.sales.filter((x) => dayKey(x.at) === todayKey()).length + 1 : null, orderType: storeCfg().food ? cart.orderType || "dine" : null, kioskNo: cart.kioskNo || null, tabLabel: cart.tabId ? cart.tabLabel : null,
+      orderNo: storeCfg().food ? S.sales.filter((x) => dayKey(x.at) === todayKey()).length + 1 : null, orderType: storeCfg().dine ? cart.orderType || "dine" : null, kioskNo: cart.kioskNo || null, tabLabel: cart.tabId ? cart.tabLabel : null,
       tendered: cart.method === "cash" ? c.tendered ?? c.total : null, ref: cart.method === "gcash" ? cart.ref.trim() || null : null,
       customerId: cart.method === "credit" ? cart.customerId : null, voided: false, ...incentOf(c),
       lines: c.lines.map((l) => ({ productId: l.custom ? l.custom.of || null : l.productId, name: l.p.name, qty: l.q, price: l.p.price, cost: l.p.cost || 0, ...(l.custom ? (l.custom.of ? { opt: true } : { custom: true }) : {}) })),
@@ -8059,6 +8111,8 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         h("tbody", {}, rows.slice(0, 200).map((x) => h("tr", {}, h("td", { text: when(x.at) }), h("td", { text: x.discountInfo.type === "pwd" ? "PWD" : "Senior" }), h("td", { text: x.discountInfo.name }), h("td", { text: x.discountInfo.idNo }), h("td", { class: "r num", text: peso(discOf(x)) }), h("td", { class: "r num", text: peso(vatOf(x.discountInfo)) })))),
         h("tfoot", {}, h("tr", {}, h("td", { text: L("Kabuuan", "Total"), colspan: 4 }), h("td", { class: "r num", text: peso(rows.reduce((a, x) => a + discOf(x), 0)) }), h("td", { class: "r num", text: peso(rows.reduce((a, x) => a + vatOf(x.discountInfo), 0)) }))))));
   }
+  // 1 year: one row per month (newest first)
+  const monthRows = (rows) => { const m = new Map(); for (const [d, r] of rows) { const k = d.slice(0, 7), x = m.get(k) || { n: 0, cash: 0, gcash: 0, credit: 0, total: 0, profit: 0 }; for (const f of Object.keys(x)) x[f] += r[f] || 0; m.set(k, x); } return [...m.entries()]; };
   function viewReports() {
     if (!repOpen()) { range = 1; plPeriod = "day"; } // locked again: back to today's report
     const since = new Date(); since.setHours(0, 0, 0, 0); since.setDate(since.getDate() - (range - 1));
@@ -8101,10 +8155,10 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     };
     return h("div", { class: "view" },
       h("div", { class: "head" }, h("h1", { text: "Reports" }), h("div", { class: "pills" },
-        [[1, "Today"], [7, "7 days"], [30, "30 days"]].map(([n, l]) => h("button", { id: "rep" + n, "aria-pressed": String(range === n), onclick: () => (n === 1 ? (range = 1, render()) : ownerGate(() => { range = n; render(); })) }, n === 1 ? l : lockTag(l))),
+        [[1, "Today"], [7, "7 days"], [30, "30 days"], [365, L("1 taon", "1 year")]].map(([n, l]) => h("button", { id: "rep" + n, "aria-pressed": String(range === n), onclick: () => (n === 1 ? (range = 1, render()) : ownerGate(() => { range = n; render(); })) }, n === 1 ? l : lockTag(l))),
         h("button", { class: "btn sm", onclick: () => exportCsv(csv()) }, "Download CSV"),
         repOpen() ? h("button", { class: "btn sm", id: "repLock", onclick: () => { repOkUntil = 0; render(); } }, L("🔒 I-lock", "🔒 Lock")) : null)),
-      h("p", { class: "muted small", style: "margin:-4px 0 0", text: repOpen() ? L("Bukas ang report ng may-ari (10 minuto).", "Owner reports are open (10 minutes).") : L("Ang report ngayong araw ay para sa lahat. Ang 7 at 30 araw ay kailangan ng owner PIN.", "Today's report is for everyone. 7 and 30 days need the owner PIN.") }),
+      h("p", { class: "muted small", style: "margin:-4px 0 0", text: repOpen() ? L("Bukas ang report ng may-ari (10 minuto).", "Owner reports are open (10 minutes).") : L("Ang report ngayong araw ay para sa lahat. Ang 7 at 30 araw ay kailangan ng owner PIN.", "Today's report is for everyone. 7 days, 30 days and 1 year need the owner PIN.") }),
       h("div", { class: "grid kpis" },
         h("div", { class: "card kpi" }, h("div", { class: "label", text: "Sales" }), h("div", { class: "value num", text: peso(tot.total) }), h("div", { class: "muted small", text: `${tot.n} sale(s)` })),
         h("div", { class: "card kpi" }, h("div", { class: "label", text: "Gross profit" }), h("div", { class: "value num", style: "color:var(--good)", text: peso(tot.profit) })),
@@ -8115,9 +8169,9 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         h("div", { class: "card kpi" }, h("div", { class: "label", text: "Stock value now" }), h("div", { class: "value num", text: peso(inv.reduce((a, x) => a + Math.max(0, x.q) * (x.p.cost || 0), 0)) }))),
       plCard(),
       allBranchCard(),
-      h("div", { class: "card" }, h("h2", { text: "Daily sales", style: "margin-bottom:6px" }), h("div", { class: "table-wrap" }, h("table", {},
+      h("div", { class: "card" }, h("h2", { text: range >= 365 ? L("Benta bawat buwan", "Monthly sales") : "Daily sales", style: "margin-bottom:6px" }), h("div", { class: "table-wrap" }, h("table", {},
         h("thead", {}, h("tr", {}, ["Date", "Sales", "Cash", "E-wallet", "Credit", "Total", "Profit"].map((x, i) => h("th", { class: i ? "r" : "", text: x })))),
-        h("tbody", {}, dayRows.map(([d, r]) => h("tr", {}, h("td", { text: new Date(d + "T00:00").toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" }) }), h("td", { class: "r num", text: r.n }), [r.cash, r.gcash, r.credit, r.total, r.profit].map((v) => h("td", { class: "r num", text: peso(v) }))))),
+        h("tbody", {}, (range >= 365 ? monthRows(dayRows) : dayRows).map(([d, r]) => h("tr", {}, h("td", { text: d.length === 7 ? new Date(d + "-01T00:00").toLocaleDateString("en-PH", { month: "long", year: "numeric" }) : new Date(d + "T00:00").toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" }) }), h("td", { class: "r num", text: r.n }), [r.cash, r.gcash, r.credit, r.total, r.profit].map((v) => h("td", { class: "r num", text: peso(v) }))))),
         h("tfoot", {}, h("tr", {}, h("td", { text: "Total" }), h("td", { class: "r num", text: tot.n }), [tot.cash, tot.gcash, tot.credit, tot.total, tot.profit].map((v) => h("td", { class: "r num", text: peso(v) }))))))),
       seniorPwdCard(since),
       h("div", { class: "card", id: "repStockIn" }, h("h2", { text: L3("Stock-in (mga delivery)", "Stock-in (deliveries)", "Stok masuk (pengiriman)"), style: "margin-bottom:6px" }),

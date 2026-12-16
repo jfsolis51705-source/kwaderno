@@ -202,7 +202,7 @@
 - **Kitchen screen in full screen (owner, 2026-12-15):** 👨‍🍳 Kitchen opens full screen (top bar and bottom menu hidden; `kw-kitfull`,
   "⤡ Menu" / "⛶ Full screen"); the device's own Back button leaves full screen and stays on the Kitchen. Only made-to-order items
   (`product.menu` or custom items) go to the kitchen: canned goods and bottled drinks are handed over at the counter. Test: `kitfull.js`.
-- **Branches of different kinds, never mixed (owner, 2026-12-15):** Branches shows quick buttons: 🏪 new sari-sari store (zero stock,
+- **Branches of different kinds, never mixed (owner, 2026-12-15):** only the **main store** creates branches (owner, 2026-12-16: inside a branch there is no + Branch, `#brMainOnly`; "Keep products apart" switches to the main store first). + Branch opens the form with the quick kinds at the top (`#brQuick`, "What kind of branch?"): 🏪 new sari-sari store (zero stock,
   nothing copied), ☕ coffee shop, 🍔 burger, fries & drinks, 💈 barber shop, 💇 salon. The main store keeps its old data. Each branch
   has its own products; its type is kept in the branch list (`biz`) and shown on its row, and its buttons sit under its name (no
   sideways scrolling on a phone). A ready menu is never added to a branch that already sells something else: it offers a new branch

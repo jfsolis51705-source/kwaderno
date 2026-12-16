@@ -67,7 +67,8 @@ final class Updater {
                 if (!k.matches("[A-Za-z0-9@._/-]+") || k.contains("..") || k.startsWith("/") || !sha.matches("[0-9a-f]{64}")) throw new Exception("bad entry " + k);
                 byte[] data = null;
                 if (sha.equals(old.optString(k))) { try { data = readAll(open("/app/" + k)); } catch (Exception e) { data = null; } } // unchanged: reuse the phone's copy
-                if (data == null || !sha.equals(sha256(data))) data = get(site + k, 60 << 20);
+                // ?v=<version>: the site's web cache keeps a file up to ~10 minutes, so ask for this version's copy, not a cached older one
+                if (data == null || !sha.equals(sha256(data))) data = get(site + k + "?v=" + ver, 60 << 20);
                 if (!sha.equals(sha256(data))) throw new Exception("checksum " + k); // never use a file that doesn't match
                 File out = new File(part, "app/" + k); out.getParentFile().mkdirs(); write(out, data);
             }

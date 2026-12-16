@@ -9797,11 +9797,20 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
           msg.textContent = L("Ibinabalik ang tindahan mo…", "Bringing your store back…"); const x = await H.restore(); toast(L(`Naibalik: ${x.docs} record`, `Restored: ${x.docs} records`)); setTimeout(() => location.reload(), 600); return;
         }
         dlg.close(); toast(r?.admin ? L("Naka-sign in bilang Super Admin", "Signed in as Super Admin") : L("Naka-sign in — nagsi-sync na", "Signed in — syncing now")); setTimeout(() => location.reload(), 500);
-      } catch (err) { go2.disabled = false; msg.textContent = err?.code === "badkey" ? L("Iba na ang password mula noong huling backup, kaya hindi ito mabuksan.", "The password changed since the last backup, so it can't be opened.") : errText(err); }
+      } catch (err) { go2.disabled = false;
+        if (err?.code === "badkey") { msg.textContent = L("Iba na ang password mula noong huling backup, kaya hindi ito mabuksan.", "The password changed since the last backup, so it can't be opened.");
+          if (H.claim && !document.getElementById("hubFresh")) msg.after(h("button", { class: "btn", type: "button", id: "hubFresh", onclick: async () => { try { await H.claim(); dlg.close(); toast(L("Naka-sign in — bagong simula sa phone na ito", "Signed in — starting fresh on this phone")); setTimeout(() => location.reload(), 500); } catch { toast(L("Subukan ulit", "Try again")); } } },
+            L("Magpatuloy nang wala ang lumang backup", "Continue without the old backup")));
+        } else msg.textContent = errText(err); }
     } },
       h("label", { class: "f" }, "Email", email), h("label", { class: "f" }, L("Password (8 letra o higit pa)", "Password (at least 8 characters)"), pw), msg,
       h("p", { class: "muted small", style: "margin:0", text: L("Ang password din ang susi ng backup mo. Hindi ito alam ng KELSON.", "Your password is also the key to your backup. KELSON does not know it.") }),
       go2,
+      mode === "signin" && H.recover ? h("button", { class: "btn ghost sm", type: "button", id: "hubForgot", onclick: async (e) => {
+        const em = email.value.trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { msg.textContent = L("I-type muna ang email mo", "Type your email first"); email.focus(); return; }
+        e.currentTarget.disabled = true; msg.textContent = L("Nagpapadala…", "Sending…");
+        try { await H.recover(em); msg.textContent = L(`Tingnan ang ${em} (pati Spam). Buksan ang link, pumili ng bagong password, saka mag-sign in dito. Ang lumang backup ay naka-lock sa lumang password.`, `Check ${em} (also Spam). Open the link, choose a new password, then sign in here with it. The old backup stays locked with the old password.`); }
+        catch (err) { e.currentTarget.disabled = false; msg.textContent = /rate|429|seconds/i.test(String(err?.code) + err?.message) ? L("Masyadong madalas — subukan ulit mamaya", "Too many tries — try again in a while") : errText(err); } } }, L("Nakalimutan ang password?", "Forgot password?")) : null,
       h("button", { class: "btn", type: "button", onclick: () => { dlg.close(); hubDialog(mode === "signup" ? "signin" : "signup"); } }, mode === "signup" ? L("May account na ako — mag-sign in", "I have an account — sign in") : L("Wala pa akong account — gumawa", "No account yet — create one"))));
   }
   // ---------- account first (downloadable app only) ----------

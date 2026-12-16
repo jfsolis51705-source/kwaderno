@@ -11,7 +11,7 @@ const { chromium, devices } = require('playwright');
   const branches = async () => { await d.goto(U + '#home-branches'); await d.waitForTimeout(900); await unlock(); };
   const mainGoods = await d.evaluate(() => [...window.__store.keys()].filter((k) => /^products\//.test(k)).length);
   const quick = async (biz, pin, owner) => {
-    await branches(); await d.locator(`#brQuick [data-new="${biz}"]`).click(); await d.waitForSelector('#brName'); await d.waitForTimeout(400);
+    await branches(); await d.locator("#brAdd").click(); await d.waitForSelector("#brName"); await d.locator(`#brQuick [data-new="${biz}"]`).click(); await d.waitForTimeout(400);
     await d.fill('#brPin', pin); await d.fill('#brPin2', pin); if (owner) { await d.fill('#brOwnerPin', '2580'); await d.fill('#brOwnerPin2', '2580'); }
     const nm = await d.inputValue('#brName');
     await d.getByRole('button', { name: 'Create branch account' }).click(); await d.waitForTimeout(900);
@@ -51,7 +51,10 @@ const { chromium, devices } = require('playwright');
   await d.keyboard.press('Escape'); await branches(); await d.locator('tbody tr', { hasText: 'Barber shop' }).locator('[data-menu]').click(); await d.waitForSelector('#menuKits');
   await d.locator('#menuKits [data-kit="burger"]').click(); await d.waitForSelector('#noMix');
   T(!(await prods(barber.id)).some((p) => /Burger/.test(p.name)), 'burger menu NOT mixed into the barber shop');
-  await d.locator('#noMix button').click(); await d.waitForSelector('#brName'); await d.waitForTimeout(400);
+  await d.locator('#noMix button').click(); await d.waitForTimeout(500); await unlock(); await d.waitForSelector('#brName');
+  T(!(await d.locator('#brMainOnly').count()), '…switching to the main store first (only the main store creates branches)'); await d.waitForTimeout(400);
   T(await d.inputValue('#brBiz') === 'food-pay', '…it offers "+ New branch" for the burger shop instead');
+  await d.keyboard.press('Escape'); await d.locator('tbody tr', { hasText: 'Barber shop' }).getByRole('button', { name: /Switch/ }).click(); await d.waitForTimeout(500); await unlock('7391'); await d.goto(U + '#home-branches'); await d.waitForTimeout(900); await unlock('7391');
+  T(!(await d.locator('#brAdd').count()) && (await d.locator('#brMainOnly').count()) === 1, 'inside a branch: no + Branch, only the main store can create one');
   T(!errs.length, 'no page errors', errs.join(' | '));
   console.log(fails ? `FAILED (${fails})` : 'ALL PASSED'); await b.close(); process.exit(fails ? 1 : 0); })();

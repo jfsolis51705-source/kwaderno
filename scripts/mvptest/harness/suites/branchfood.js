@@ -11,7 +11,7 @@ const { chromium, devices } = require('playwright');
   const unlock = async (pin = '2580') => { if (await d.locator('#lockPin').count()) { await d.fill('#lockPin', pin); await d.locator('#dlg').getByRole('button', { name: 'Unlock' }).click(); await d.waitForTimeout(500); } };
   const branches = async () => { await d.goto(U + '#home-branches'); await d.waitForTimeout(900); await unlock(); };
   const quick = async (biz, pin, owner) => {
-    await branches(); await d.locator(`#brQuick [data-new="${biz}"]`).click(); await d.waitForSelector('#brName'); await d.waitForTimeout(400);
+    await branches(); await d.locator("#brAdd").click(); await d.waitForSelector("#brName"); await d.locator(`#brQuick [data-new="${biz}"]`).click(); await d.waitForTimeout(400);
     const nm = await d.inputValue('#brName'), sel = await d.inputValue('#brBiz');
     T(sel === biz && nm && await d.locator('#brMenu').isVisible() && await d.locator('#brMenu').isChecked(), `quick button fills the form (${nm}, ${sel}, sample menu ticked)`, nm + ' ' + sel);
     await d.fill('#brPin', pin); await d.fill('#brPin2', pin); if (owner) { await d.fill('#brOwnerPin', '2580'); await d.fill('#brOwnerPin2', '2580'); }

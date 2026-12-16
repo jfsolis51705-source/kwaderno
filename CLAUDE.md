@@ -269,6 +269,11 @@
   download from the Gemma 4 card). It switches by itself both ways. A linked phone doesn't auto-answer store questions (the desktop
   does); with the desktop off the phone does. Hearing retries once when Gemma 4 repeats the instruction instead of the words.
   Test: `admin-terminal/linktest.js` (two pages, one hub, real Gemma 4).
+- **🧪 Demo store (owner's request, 2026-12-16):** Settings → 🧪 Demo store (main store only) fills this device with 60 generic sari-sari
+  products (`DEMO_SKUS`, demo prices), opening stock (a few low on purpose), 2 weeks of sales, and Branch 1–4 (PINs 1357, 2468, 3579,
+  4680; each with its own products and sales), in one save (`LDB.putMany`). Everything is marked `demo: true`; the store summary says
+  `sample: true` so the Super Admin can hide it; "Remove demo data" takes it all away and leaves real records. Data stays on the device
+  like any store data (nothing is put into the database for it). Test: `demostore.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

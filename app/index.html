@@ -5143,13 +5143,14 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
 
 
   // ---------- BRANCHES: one owner, several stores; switch between them and see them all together ----------
-  function switchBranch(id, ok, dest) {
+  function switchBranch(id, ok, dest, then) {
     const key = lockKey(id);
-    if (!ok && lockOf(key) && !isUnlocked(key)) return askUnlock([key, "owner"], L(`PIN ng ${branchName(id)}`, `PIN for ${branchName(id)}`), () => switchBranch(id, true, dest));
+    if (!ok && lockOf(key) && !isUnlocked(key)) return askUnlock([key, "owner"], L(`PIN ng ${branchName(id)}`, `PIN for ${branchName(id)}`), () => switchBranch(id, true, dest, then));
     S.branch = id || ""; try { localStorage.setItem("kw-branch:" + (S.me || "owner"), S.branch); } catch { /* ignore */ }
     Object.assign(cart, { lines: [], tabId: "", tabLabel: "", disc: { type: "none" } }); askState.res = null;
     subscribeStore(); go(dest || "home");
     toast(L(`Lumipat sa ${branchName(S.branch)}`, `Switched to ${branchName(S.branch)}`));
+    if (then) setTimeout(then, 450);
   }
   const branchName = (id) => (!id ? S.branchSum?.main?.name || L("Pangunahing tindahan", "Main store") : S.branches.find((x) => x.id === id)?.name || id);
   /** Why a new PIN can't be used, or "" when it's fine. */
@@ -5214,7 +5215,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         const kind = S.store.bizType || "retail", mine = S.products.filter((p) => !p.archived);
         if (mine.length && kind !== biz) { dlg.close(); return openDialog(L("Huwag paghaluin ang paninda", "Keep products apart"), h("div", { class: "grid", id: "noMix" },
           h("p", { style: "margin:0", text: L(`May ${mine.length} paninda na ang ${branchName(S.branch)}. Para hindi maghalo, gawin ang ${name()} bilang sariling branch.`, `${branchName(S.branch)} already has ${mine.length} products. So they don't mix, make the ${name()} its own branch.`) }),
-          h("button", { class: "btn primary big", onclick: () => { dlg.close(); go("home", "branches"); setTimeout(() => branchForm(biz), 400); } }, L(`+ Bagong branch: ${name()}`, `+ New branch: ${name()}`)))); }
+          h("button", { class: "btn primary big", onclick: () => { dlg.close(); if (S.branch) return switchBranch("", false, "home", () => { go("home", "branches"); setTimeout(() => branchForm(biz), 300); }); go("home", "branches"); setTimeout(() => branchForm(biz), 400); } }, L(`+ Bagong branch: ${name()}`, `+ New branch: ${name()}`)))); }
         e.currentTarget.disabled = true; const have = new Set(S.products.filter((p) => !p.archived).map((p) => p.name.toLowerCase())), now = new Date().toISOString(); let n = 0;
         for (const [nm, cat, pr, co] of SAMPLE_MENU[key]) { if (have.has(nm.toLowerCase())) continue; await write("products/m" + uid().replace(/-/g, "").slice(0, 10), { name: nm, category: cat, price: pr * 100, cost: co * 100, unit: "pc", reorder: 0, barcodes: [], menu: true, ...(/^svc/.test(biz) ? { svc: true, unit: "service" } : kitOpts(nm, cat) ? { opts: kitOpts(nm, cat) } : {}), archived: false, createdAt: now, sample: true }); n++; }
         if (!isFood && S.branch) { await write("store/profile", { ...S.store, bizType: biz, bizFrom: S.store.bizType || "retail", ...(/^svc/.test(biz) && !S.store.incent ? { incent: { on: true, pct: biz === "svc-salon" ? 15 : 20, staff: {} } } : {}), updatedAt: now }); try { if (S.branches.some((x) => x.id === S.branch)) await saveBranchDoc({ list: S.branches.map((x) => x.id === S.branch ? { ...x, biz } : x) }); } catch {} } // the branch becomes a food business (its own look, Dine-in/Takeout, kitchen)
@@ -5240,6 +5241,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (!S.ready || !S.branchDocLoaded || dlg.open) { if (n < 40) setTimeout(() => pickAfterLogin(n + 1), 400); return; }
     try { localStorage.removeItem("kw-pick-store"); } catch { /* fine */ } if ((S.branches || []).length) storePicker(); }, 1200);
   function branchForm(preBiz) {
+    // only the main store creates branches (owner's rule, 2026-12-16)
+    if (S.branch) return toast(L("Sa pangunahing tindahan lang puwedeng gumawa ng branch", "Only the main store can create a branch"));
     const pinIn = (id) => h("input", { type: "password", inputmode: "numeric", maxlength: 6, autocomplete: "new-password", class: "pinin", id });
     const name = h("input", { type: "text", id: "brName", maxlength: 60, placeholder: L("hal. Aling Nena — Brgy. San Roque", "e.g. Aling Nena — Brgy. San Roque") }), addr = h("input", { type: "text", id: "brAddr", maxlength: 120 });
     const bizSel = h("select", { id: "brBiz", onchange: () => { menuRow.hidden = !/^(food|coffee|svc)/.test(bizSel.value); } },
@@ -5272,7 +5275,17 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         render();
       } catch (e) { btn.disabled = false; msg.textContent = L("Hindi na-save: ", "Could not save: ") + (e?.code || ""); }
     } }, L("Gawin ang branch account", "Create branch account"));
+    // quick picks: the kind of branch, inside + Branch (owner's request, 2026-12-16)
+    const PRESET = { retail: L("Bagong sari-sari store", "New sari-sari store"), coffee: "Coffee shop", "food-pay": L("Burger, fries at drinks", "Burger, fries & drinks"), "svc-barber": "Barber shop", "svc-salon": "Salon" };
+    const quick = h("div", { class: "pills", id: "brQuick", style: "gap:8px;flex-wrap:wrap" },
+      [["retail", L("🏪 Bagong sari-sari (zero stock)", "🏪 New sari-sari store (zero stock)")], ["coffee", L("☕ Coffee shop", "☕ Coffee shop")], ["food-pay", L("🍔 Burger, fries at drinks", "🍔 Burger, fries & drinks")],
+        ["svc-barber", "💈 Barber shop"], ["svc-salon", "💇 Salon"]].map(([k, t]) => h("button", { class: "btn sm" + (preBiz === k ? " primary" : ""), type: "button", "data-new": k, onclick: (ev) => {
+          const cur = name.value.trim(); if (!cur || Object.values(PRESET).includes(cur)) name.value = PRESET[k];
+          bizSel.value = k; menuRow.hidden = !/^(food|coffee|svc)/.test(k);
+          quick.querySelectorAll("button").forEach((b) => b.classList.toggle("primary", b === ev.currentTarget)); name.focus();
+        } }, t)));
     openDialog(L("Bagong branch account", "New branch account"), h("div", { class: "grid" },
+      h("div", { class: "f" }, h("span", { class: "small", text: L("Anong klaseng branch?", "What kind of branch?") }), quick),
       h("label", { class: "f" }, L("Pangalan ng branch", "Branch name"), name), h("label", { class: "f" }, L("Address (opsyonal)", "Address (optional)"), addr),
       h("label", { class: "f" }, L("Uri ng negosyo", "Business type"), bizSel), menuRow,
       h("div", { class: "note", style: "display:grid;gap:8px;margin:0" }, h("b", { text: L("🔒 PIN ng branch (kailangan)", "🔒 Branch PIN (required)") }),
@@ -5295,18 +5308,13 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const rows = [{ id: "", name: branchName("") }, ...S.branches.map((x) => ({ id: x.id, name: x.name, address: x.address, biz: x.biz }))].map((r) => ({ ...r, s: S.branchSum?.[r.id || "main"] || null }));
     const tot = (k) => rows.reduce((a, r) => a + (r.s?.[k] || 0), 0);
     return h("div", { class: "view" },
-      h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: L("Mga branch", "Branches"), style: "margin-top:8px" })), h("button", { class: "btn primary", onclick: branchForm }, L("+ Branch", "+ Branch"))),
+      h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: L("Mga branch", "Branches"), style: "margin-top:8px" })), S.branch ? null : h("button", { class: "btn primary", id: "brAdd", onclick: branchForm }, L("+ Branch", "+ Branch"))),
       h("div", { class: "grid kpis" },
         h("div", { class: "card kpi" }, h("div", { class: "label", text: L("Benta ngayon · lahat", "Sales today · all") }), h("div", { class: "value num", text: peso(tot("today")) })),
         h("div", { class: "card kpi" }, h("div", { class: "label", text: L("7 araw · lahat", "7 days · all") }), h("div", { class: "value num", text: peso(tot("d7")) })),
         h("div", { class: "card kpi" }, h("div", { class: "label", text: L("30 araw · lahat", "30 days · all") }), h("div", { class: "value num", text: peso(tot("d30")) })),
         h("div", { class: "card kpi" }, h("div", { class: "label", text: L("Credit · lahat", "Credit · all") }), h("div", { class: "value num", text: peso(tot("utang")) }))),
-      h("div", { class: "pills", id: "brQuick", style: "gap:8px;flex-wrap:wrap;margin-bottom:10px" },
-        h("button", { class: "btn", "data-new": "retail", onclick: () => branchForm("retail") }, L("+ 🏪 Bagong sari-sari (zero stock)", "+ 🏪 New sari-sari store (zero stock)")),
-        h("button", { class: "btn", "data-new": "coffee", onclick: () => branchForm("coffee") }, L("+ ☕ Coffee shop na branch", "+ ☕ Coffee shop branch")),
-        h("button", { class: "btn", "data-new": "food-pay", onclick: () => branchForm("food-pay") }, L("+ 🍔 Burger, fries at drinks", "+ 🍔 Burger, fries & drinks branch")),
-        h("button", { class: "btn", "data-new": "svc-barber", onclick: () => branchForm("svc-barber") }, L("+ 💈 Barber shop na branch", "+ 💈 Barber shop branch")),
-        h("button", { class: "btn", "data-new": "svc-salon", onclick: () => branchForm("svc-salon") }, L("+ 💇 Salon na branch", "+ 💇 Salon branch"))),
+      S.branch ? h("div", { class: "note", id: "brMainOnly", text: L("🔒 Sa pangunahing tindahan lang puwedeng gumawa ng bagong branch. Lumipat muna sa pangunahing tindahan.", "🔒 Only the main store can create a new branch. Switch to the main store first.") }) : null,
       h("div", { class: "card" }, h("div", { class: "table-wrap" }, h("table", {},
         h("thead", {}, h("tr", {}, [L("Branch", "Branch"), L("Ngayon", "Today"), L("7 araw", "7 days"), L("30 araw", "30 days"), L("Paubos", "Low stock"), L("Huling galaw", "Last active")].map((t, i) => h("th", { class: i && i < 5 ? "r" : null, text: t })))),
         h("tbody", {}, rows.map((r) => h("tr", {}, h("td", { style: "min-width:min(230px,62vw)" }, h("div", { style: "font-weight:600", text: r.name }), r.address ? h("div", { class: "muted small", text: r.address }) : null, (S.branch || "") === r.id ? h("span", { class: "chip ok", text: L("bukas ngayon", "open now") }) : null,

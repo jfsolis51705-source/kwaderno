@@ -71,6 +71,7 @@ window.__kwOwnDevice = true; // this copy runs on the store owner's own phone (t
   // the fingerprint opens it again. "Log out" with it off, or turning it off, signs out for real.
   const bio = { n: 0, wait: new Map(),
     avail() { try { return !!window.KelsonBio?.available?.(); } catch { return false; } },
+    kind() { try { return window.KelsonBio?.kind?.() || (this.avail() ? "finger" : ""); } catch { return ""; } }, // "finger" or "lock" (the phone's screen lock)
     ask(title, cancel) { return new Promise((res) => { if (!this.avail()) return res(false); const id = "b" + (++this.n); this.wait.set(id, res);
       try { window.KelsonBio.check(id, title || "KELSON", cancel || "Use password"); } catch { this.wait.delete(id); res(false); } }); } };
   window.__kwBio = (id, ok) => { const f = bio.wait.get(id); if (f) { bio.wait.delete(id); f(!!ok); } };
@@ -79,7 +80,7 @@ window.__kwOwnDevice = true; // this copy runs on the store owner's own phone (t
     st: { busy: false, lastSync: ls.get("kelson-hub-last"), error: null, backupAt: ls.get("kelson-hub-backup-at") },
     listeners: new Set(),
     emit() { for (const f of this.listeners) { try { f(this.status()); } catch { /* ignore */ } } },
-    status() { return { signedIn: !!this.s, email: this.s?.email || null, admin: !!this.s?.admin, store: me, pending: outbox.size, lastSync: this.st.lastSync, busy: this.st.busy, error: this.st.error, backupAt: this.st.backupAt, online: navigator.onLine !== false, bio: { avail: bio.avail(), on: !!ls.get("kelson-bio"), email: ls.get("kelson-bio")?.email || null } }; },
+    status() { return { signedIn: !!this.s, email: this.s?.email || null, admin: !!this.s?.admin, store: me, pending: outbox.size, lastSync: this.st.lastSync, busy: this.st.busy, error: this.st.error, backupAt: this.st.backupAt, online: navigator.onLine !== false, bio: { avail: bio.avail(), kind: bio.kind(), on: !!ls.get("kelson-bio"), email: ls.get("kelson-bio")?.email || null } }; },
     async auth(path, body) {
       const r = await fetch(HUB.url + "/auth/v1/" + path, { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.msg || j.error_description || j.message || "HTTP " + r.status), { code: j.error_code || j.code || r.status }); return j;
@@ -116,9 +117,7 @@ window.__kwOwnDevice = true; // this copy runs on the store owner's own phone (t
       this.keep(t); this.st.error = null;
       let salt = null; try { const r = await this.rest("kw_backup?select=salt,sid,updated_at"); const row = r.ok ? (await r.json())[0] : null; salt = row?.salt || null; this.backupRow = row || null; } catch { /* no backup yet */ }
       salt ||= b64(crypto.getRandomValues(new Uint8Array(16)));
-      const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
-      const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: unb64(salt), iterations: 310000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
-      await keyStore("put", "backup:" + this.s.uid, { key, salt });
+      await this.makeKey(password, salt);
       const who = await this.whoami(); this.keep(t, { admin: !!who.admin, stores: who.stores || [] });
       const hasStore = await localStoreDocs().then((x) => x.length > 0).catch(() => true);
       if (!who.stores.includes(me) && who.stores.length && !hasStore) return { restore: who.stores[who.stores.length - 1], backup: this.backupRow };
@@ -127,6 +126,25 @@ window.__kwOwnDevice = true; // this copy runs on the store owner's own phone (t
       for (const k of mem.keys()) if (/^(stores|claims|reports)\//.test(k)) outbox.add(k); saveOutbox();
       return { ok: true, admin: !!who.admin };
     },
+    async makeKey(password, salt) {
+      const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+      const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: unb64(salt), iterations: 310000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+      await keyStore("put", "backup:" + this.s.uid, { key, salt }); },
+    /** New password while signed in (after a fingerprint / screen-lock log-in or an email code): the sign-in service gets the new
+     *  password, and this phone's store is backed up again, locked with it (the old backup only opened with the old password). */
+    async changePassword(password) {
+      if (!this.s) throw Object.assign(new Error("signed out"), { code: "signed_out" }); if (String(password).length < 8) throw Object.assign(new Error("password"), { code: "password" });
+      const r = await fetch(HUB.url + "/auth/v1/user", { method: "PUT", headers: { apikey: HUB.key, authorization: "Bearer " + (await this.token()), "content-type": "application/json" }, body: JSON.stringify({ password }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.msg || j.message || "HTTP " + r.status), { code: j.error_code || j.code || r.status });
+      await this.makeKey(password, b64(crypto.getRandomValues(new Uint8Array(16)))); ls.set("kelson-hub-backup-sum", null);
+      if (ls.get("kelson-bio")) await keyStore("del", "bio:session"); // a locked sign-in from before is no longer needed
+      try { await this.backup(true); } catch { /* backs up at the next sync */ } this.emit(); return true; },
+    /** Forgot password with the 6-digit code from the reset email (no link to open): signs in, then sets the new password. */
+    async recoverCode(email, code, password) {
+      const t = await this.auth("verify", { type: "recovery", email: String(email).trim().toLowerCase(), token: String(code).replace(/\D/g, "") });
+      this.keep(t); this.st.error = null; await this.changePassword(password);
+      try { const who = await this.whoami(); this.keep(t, { admin: !!who.admin, stores: who.stores || [] }); if (!who.stores.includes(me)) await this.claim(); } catch { /* syncs later */ }
+      ls.set("kelson-hub-cursor", null); this.soon(1500); return { ok: true }; },
     /** Forgot password: KELSON's sign-in service emails a reset link that opens the site's /reset/ page (new password there). */
     async recover(email) { await this.auth("recover?redirect_to=" + encodeURIComponent(RESET_URL), { email: String(email).trim().toLowerCase() }); return true; },
     async claim() { const r = await this.rest("kw_owners", { method: "POST", headers: { prefer: "return=minimal" }, body: JSON.stringify({ sid: me }) });
@@ -135,6 +153,8 @@ window.__kwOwnDevice = true; // this copy runs on the store owner's own phone (t
     async bioSet(on) { if (!on) { ls.set("kelson-bio", null); await keyStore("del", "bio:session"); this.emit(); return true; }
       if (!this.s || !bio.avail()) return false; if (!(await bio.ask("KELSON", "Cancel"))) return false;
       ls.set("kelson-bio", { email: this.s.email, uid: this.s.uid }); this.emit(); return true; },
+    /** Confirm it's the owner (fingerprint, or the screen lock on a phone without one) before a sensitive change, e.g. a new password. */
+    bioCheck() { return bio.ask("KELSON", "Cancel"); },
     /** Log out with fingerprint on: lock only (the sign-in waits on this phone for the fingerprint). */
     async bioLock() { if (!this.s || !ls.get("kelson-bio")) return false; await keyStore("put", "bio:session", this.s); this.s = null; ls.set("kelson-hub-session", null); this.emit(); return true; },
     async bioSignIn() { const kept = await keyStore("get", "bio:session"); if (!kept || !ls.get("kelson-bio")) throw Object.assign(new Error("no fingerprint sign-in on this phone"), { code: "nobio" });

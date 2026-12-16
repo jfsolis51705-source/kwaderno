@@ -32,7 +32,7 @@ const BASE = process.argv[2]; let ok = 0, bad = 0; const t = (n, c, g = "") => {
   await p.fill("#hubEmail", "Owner@Example.com"); await p.click("#hubForgot"); await p.waitForTimeout(800);
   const rec = seen.find((x) => /\/recover/.test(x.u));
   t("reset link asked for, opening the site's /reset/ page", !!rec && /redirect_to=https%3A%2F%2F[^&]*%2Freset%2F/.test(rec.u) && JSON.parse(rec.body).email === "owner@example.com", rec && rec.u);
-  t("tells the owner to check the email and about the old backup", /Check owner@example\.com/.test(await p.locator("#hubMsg").innerText()) && /old backup/.test(await p.locator("#hubMsg").innerText()));
+  t("tells the owner to check the email (code or link) and about the old backup", /Check owner@example\.com[\s\S]*6-digit code/.test(await p.locator("#hubMsg").innerText()) && /old backup/.test(await p.locator("#hubCodeBox").innerText()));
   await p.screenshot({ path: (process.env.SHOTS || ".") + "/forgot.png" });
   // 3) the reset page
   const r2 = await ctx.newPage(); r2.on("pageerror", (e) => errs.push(e.message));

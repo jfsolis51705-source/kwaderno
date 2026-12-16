@@ -294,6 +294,14 @@
   a full Sign out in Settings turns it off. **Which store?** (`storePicker`) after every log-in when there are branches: each store
   with its name and kind; a coffee shop branch opens with its coffee menu, POS and Dine-in/Takeout. The demo's Branch 2 is now a
   ☕ coffee shop (menu items with choices, dine/take sales). Tests: `storepick.js`, `demostore.js`, `scripts/offline-edition/phone{protect,menu,bio}.js`.
+- **Passwords without email (owner's requests, 2026-12-16: "Forgot password use fingerprint", "Fingerprint is the best option to
+  change password"):** on a phone with no fingerprint, the phone's own screen lock (PIN / pattern) stands in (`KelsonBio.kind()` = "lock",
+  Android 10+, APK 43). KELSON menu → 🔑 Change password asks for the fingerprint / screen lock first (`H.bioCheck`), then the new
+  password (`H.changePassword`: sign-in service + a new backup key, the store backed up again with it). Forgot password with
+  fingerprint log-in on: no email, the fingerprint opens the account, then a new password. Otherwise the reset email; the app takes its
+  **6-digit code** (`H.recoverCode` → `/auth/v1/verify` type recovery), the link still works too. The code only arrives once the owner
+  adds `{{ .Token }}` to Supabase → Authentication → Emails → Reset Password. The "KELSON · Confidential" watermark is gone everywhere
+  (owner's request). Tests: `scripts/offline-edition/phonepw.js`, `accounttest.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

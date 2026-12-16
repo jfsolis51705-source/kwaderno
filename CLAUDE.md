@@ -199,6 +199,12 @@
 - **No Dine-in in a sari-sari store (owner, 2026-12-15):** 🍽️ Food menu only changes a **branch** into a food business; from the main
   sari-sari store it asks which branch. A main store that got the restaurant look that way shows "🏪 Back to sari-sari" in POS (sample
   dishes taken off, its goods untouched). Product drawings (`foodEmoji`) show for any product with no photo, in every store. Test: `sarisari.js`.
+- **✏️ Edit store, Dine-in option, 1-year report (owner, 2026-12-16):** Branches → ✏️ Edit store on every row (main too; it opens that
+  store first, PIN asked) sets its name and kind (`storeEditDialog`, `STORE_KINDS`): coffee shop / fast food get their ready menu, Dine-in/Takeout
+  POS and the kiosk on; barber/salon their services and staff incentive; goods of the old kind are archived (`offFor`), never deleted, and come
+  back when the store returns to sari-sari. A sari-sari or grocery store has **no Dine-in/Takeout** unless the owner turns on Settings → Business type →
+  "🍽️ Also sells cooked food" (`store.dineOpt`, off by default; `storeCfg().dine`). Loading the demo makes the main store a sari-sari store.
+  Reports → **1 year** (owner PIN) shows monthly rows (`monthRows`). Test: `storeedit.js`.
 - **Kitchen screen in full screen (owner, 2026-12-15):** 👨‍🍳 Kitchen opens full screen (top bar and bottom menu hidden; `kw-kitfull`,
   "⤡ Menu" / "⛶ Full screen"); the device's own Back button leaves full screen and stays on the Kitchen. Only made-to-order items
   (`product.menu` or custom items) go to the kitchen: canned goods and bottled drinks are handed over at the counter. Test: `kitfull.js`.

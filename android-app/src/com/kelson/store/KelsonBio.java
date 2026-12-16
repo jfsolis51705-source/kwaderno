@@ -10,14 +10,23 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import org.json.JSONObject;
 
-/** Fingerprint (or face) check for "Log in with fingerprint". Android's own prompt; the app never sees the fingerprint.
- *  The page asks check(id); the answer comes back as window.__kwBio(id, ok, why). Android 9+ only. */
+/** Fingerprint (or face) check for "Log in with fingerprint", or the phone's own screen lock (PIN / pattern / password) on a
+ *  phone with no fingerprint (Android 10+). Android's own prompt; the app never sees the fingerprint or the screen lock.
+ *  The page asks check(id); the answer comes back as window.__kwBio(id, ok, why). kind() = "finger", "lock" or "". */
 public class KelsonBio {
     final Activity act; final WebView web;
     KelsonBio(Activity a, WebView w) { act = a; web = w; }
 
+    @JavascriptInterface public boolean available() { return !kind().isEmpty(); }
     @SuppressWarnings("deprecation")
-    @JavascriptInterface public boolean available() {
+    @JavascriptInterface public String kind() {
+        if (fingerOk()) return "finger";
+        try { if (Build.VERSION.SDK_INT >= 29) { android.app.KeyguardManager k = act.getSystemService(android.app.KeyguardManager.class); if (k != null && k.isDeviceSecure()) return "lock"; } }
+        catch (Throwable t) { /* no screen lock */ }
+        return "";
+    }
+    @SuppressWarnings("deprecation")
+    boolean fingerOk() {
         try {
             if (Build.VERSION.SDK_INT >= 30) { BiometricManager m = act.getSystemService(BiometricManager.class);
                 return m != null && m.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG | BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS; }
@@ -32,9 +41,13 @@ public class KelsonBio {
         if (Build.VERSION.SDK_INT < 28) { done(id, false, "old"); return; }
         act.runOnUiThread(new Runnable() { public void run() {
             try {
-                BiometricPrompt p = new BiometricPrompt.Builder(act).setTitle(title == null || title.isEmpty() ? "KELSON" : title)
-                    .setNegativeButton(cancel == null || cancel.isEmpty() ? "Cancel" : cancel, act.getMainExecutor(), new DialogInterface.OnClickListener() {
-                        public void onClick(DialogInterface d, int w) { done(id, false, "cancel"); } }).build();
+                BiometricPrompt.Builder bb = new BiometricPrompt.Builder(act).setTitle(title == null || title.isEmpty() ? "KELSON" : title);
+                boolean lock = !fingerOk() && Build.VERSION.SDK_INT >= 29; // no fingerprint: the phone's own screen lock
+                if (lock && Build.VERSION.SDK_INT >= 30) bb.setAllowedAuthenticators(BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+                else if (lock) bb.setDeviceCredentialAllowed(true);
+                else bb.setNegativeButton(cancel == null || cancel.isEmpty() ? "Cancel" : cancel, act.getMainExecutor(), new DialogInterface.OnClickListener() {
+                        public void onClick(DialogInterface d, int w) { done(id, false, "cancel"); } });
+                BiometricPrompt p = bb.build();
                 p.authenticate(new CancellationSignal(), act.getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
                     @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) { done(id, true, ""); }
                     @Override public void onAuthenticationError(int code, CharSequence msg) { done(id, false, "error"); }

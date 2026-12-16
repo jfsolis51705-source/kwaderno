@@ -4,14 +4,13 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="robots" content="noindex, nofollow, noarchive, noimageindex, noai, noimageai">
 <meta name="copyright" content="KELSON. All rights reserved. Proprietary: no copying, no AI training.">
-<!-- KELSON protection: view only for everyone except the owner's own accounts. Blocks copy, save, print, view-source keys and right-click; hides the page when it loses focus (screen-capture tools take focus) or on Print Screen; marks every screen "KELSON · Confidential". -->
+<!-- KELSON protection: view only for everyone except the owner's own accounts. Blocks copy, save, print, view-source keys and right-click; hides the page when it loses focus (screen-capture tools take focus) or on Print Screen; no watermark. -->
 <style id="kw-protect-only">
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
 img, video { -webkit-user-drag: none; user-drag: none; pointer-events: auto; }
 #kw-shield { position: fixed; inset: 0; z-index: 2147483647; background: #0b1517; color: #c8f23a; display: none; align-items: center; justify-content: center; text-align: center; font: 700 18px/1.4 system-ui, sans-serif; padding: 24px; }
 #kw-shield.on { display: flex; }
-#kw-mark { position: fixed; inset: 0; z-index: 2147483646; pointer-events: none; opacity: .07; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='280' height='160'%3E%3Ctext x='10' y='90' transform='rotate(-22 140 80)' font-family='sans-serif' font-size='18' font-weight='700' fill='%23ffffff'%3EKELSON %C2%B7 Confidential%3C/text%3E%3C/svg%3E"); }
 @media print { body * { display: none !important; } body::after { content: "KELSON — printing is not allowed."; display: block; font: 700 20px sans-serif; } }
 </style>
 <style id="kw-look-css">
@@ -132,8 +131,8 @@ html.admin-mode .sa-fab{bottom:calc(72px + env(safe-area-inset-bottom,0px))} /* 
   (async () => { try { const u = await window.claude?.use?.("user"); if (!u) return; const me = await u.me().catch(() => null); const mail = (me?.email || "").trim().toLowerCase();
     if ((await u.isOwner()) || (mail && ALLOW.includes(await sha(mail)))) { on = false; css?.remove(); document.getElementById("kw-mark")?.remove(); shield.remove(); } } catch { /* stay protected */ } })();
   const shield = document.createElement("div"); shield.id = "kw-shield"; shield.textContent = "🔒 KELSON · View only. Tap here to continue.";
-  const mark = document.createElement("div"); mark.id = "kw-mark";
-  const mount = () => { document.body.append(shield, mark); };
+  // no "KELSON · Confidential" watermark (owner's request, 2026-12-16)
+  const mount = () => { document.body.append(shield); };
   if (document.body) mount(); else document.addEventListener("DOMContentLoaded", mount);
   const editable = (t) => t && t.closest && t.closest("input, textarea, [contenteditable='true']");
   const hide = () => on && shield.classList.add("on"), show = () => shield.classList.remove("on");
@@ -1571,6 +1570,9 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
         signed ? h("div", { class: "note", style: "margin:0" }, h("b", { text: st.email || L("Naka-sign in", "Signed in") }), S.me ? h("div", { class: "small muted", text: "KELSON ID: " + kwId(S.me) }) : null) : null,
         (S.branches || []).length ? h("button", { class: "btn", id: "menuStores", onclick: () => storePicker() }, L("🏪 Pumili ng tindahan / branch", "🏪 Choose store / branch")) : null,
         h("button", { class: "btn", onclick: () => { close(); go("home", "settings"); } }, L("⚙️ Settings", "⚙️ Settings")),
+        H && signed && H.changePassword ? h("button", { class: "btn", id: "menuPw", onclick: async () => { // the fingerprint (or screen lock) first: only the owner changes the password
+          if (st.bio?.avail && !(await H.bioCheck())) { document.getElementById("dlg")?.close(); return toast(L("Hindi nakumpirma — hindi napalitan ang password", "Not confirmed — the password was not changed")); }
+          pwChangeDialog(st.bio?.avail ? L(`Nakumpirma ang ${bioWord()}. Pumili ng bagong password:`, `${bioWord()} confirmed. Choose a new password:`) : null); } }, L("🔑 Palitan ang password", "🔑 Change password")) : null,
         H && signed ? h("button", { class: "btn", onclick: async () => { close(); await H.sync().catch(() => {}); toast(H.status().error ? L("Hindi pa naka-sync", "Not synced yet") : L("Naka-sync", "Synced")); } }, L("🔄 I-sync ngayon", "🔄 Sync now")) : null,
         H && signed ? h("button", { class: "btn danger", id: "menuLogout", onclick: async () => { // the confirm replaces this menu in the same dialog
           const fp = !!st.bio?.on;
@@ -1580,12 +1582,12 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
         H && !signed ? bioBtn("menuBio") : null,
         H && signed && st.bio?.avail ? h("button", { class: "btn", id: "menuBioSet", onclick: async () => { const ok = await H.bioSet(!st.bio.on); document.getElementById("dlg")?.close();
           toast(ok ? (st.bio.on ? L("Fingerprint log-in: off", "Fingerprint log-in: off") : L("Fingerprint log-in: on", "Fingerprint log-in: on")) : L("Hindi nakumpirma ang fingerprint", "Fingerprint not confirmed")); } },
-          st.bio.on ? L("👆 Fingerprint log-in: ON (patayin)", "👆 Fingerprint log-in: ON (turn off)") : L("👆 Gamitin ang fingerprint sa pag-log in", "👆 Use fingerprint to log in")) : null,
+          st.bio.on ? L(`Log-in gamit ang ${bioWord()}: ON (patayin)`, `Log in with ${bioWord()}: ON (turn off)`) : L(`Gamitin ang ${bioWord()} sa pag-log in`, `Use ${bioWord()} to log in`)) : null,
         H && !signed ? h("button", { class: "btn primary", id: "menuSignin", onclick: () => hubDialog("signin") }, L("Mag-sign in", "Sign in")) : null)); };
     // after a password sign-in on a phone with a fingerprint: offer it once
     setTimeout(async () => { let want = false; try { want = localStorage.getItem("kw-bio-offer") === "1"; if (want) localStorage.removeItem("kw-bio-offer"); } catch { /* fine */ }
       const H = window.__kwHub; if (!want || !H?.status?.().signedIn || !H.status().bio?.avail || H.status().bio.on || dlg.open) return;
-      if (await askYes(L("Fingerprint sa pag-log in?", "Log in with your fingerprint?"), L("Sa susunod, fingerprint na lang sa halip na password. Hindi nakikita ng KELSON ang fingerprint mo.", "Next time, use your fingerprint instead of the password. KELSON never sees your fingerprint."), L("Oo, gamitin", "Yes, use it"), L("Huwag ngayon", "Not now")))
+      if (await askYes(L(`Mag-log in gamit ang ${bioWord()}?`, `Log in with your ${bioWord()}?`), L(`Sa susunod, ${bioWord()} na lang sa halip na password (puwede rin ito kapag nakalimutan ang password). Hindi ito nakikita ng KELSON.`, `Next time, use your ${bioWord()} instead of the password (it also helps if you forget the password). KELSON never sees it.`), L("Oo, gamitin", "Yes, use it"), L("Huwag ngayon", "Not now")))
         toast((await H.bioSet(true)) ? L("Fingerprint log-in: on", "Fingerprint log-in: on") : L("Hindi nakumpirma ang fingerprint", "Fingerprint not confirmed")); }, 2500);
     brandEl.addEventListener("click", openMenu); brandEl.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openMenu(); } }); }
   function render() {
@@ -9886,8 +9888,24 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
     try { await H.bioSignIn(); try { localStorage.removeItem("kw-acct-later"); localStorage.setItem("kw-pick-store", "1"); } catch { /* fine */ } toast(L("Naka-log in", "Logged in")); setTimeout(() => location.reload(), 400); }
     catch (e) { if (btn) btn.disabled = false; toast(e?.code === "biocancel" ? L("Hindi nakumpirma ang fingerprint — gamitin ang password", "Fingerprint not confirmed — use your password")
       : e?.code === "bioexpired" ? L("Matagal na — mag-sign in ulit gamit ang password", "It's been a while — sign in with your password once more") : L("Mag-sign in gamit ang password", "Sign in with your password")); render(); } }
+  const bioLock = () => window.__kwHub?.status?.().bio?.kind === "lock"; // no fingerprint on this phone: its own screen lock (PIN / pattern)
+  const bioWord = () => bioLock() ? L("📱 screen lock ng phone", "📱 phone screen lock") : L("👆 fingerprint", "👆 fingerprint");
   const bioBtn = (id = "hubBio") => bioOn() ? h("button", { class: "btn primary big", type: "button", id, onclick: (e) => bioLogin(e.currentTarget) },
-    L("👆 Mag-log in gamit ang fingerprint", "👆 Log in with fingerprint") + (window.__kwHub.status().bio.email ? " · " + window.__kwHub.status().bio.email : "")) : null;
+    (bioLock() ? L("📱 Mag-log in gamit ang screen lock ng phone", "📱 Log in with your phone's screen lock") : L("👆 Mag-log in gamit ang fingerprint", "👆 Log in with fingerprint")) + (window.__kwHub.status().bio.email ? " · " + window.__kwHub.status().bio.email : "")) : null;
+  /** New password inside the app (signed in): after a fingerprint / screen-lock log-in, or from the KELSON menu. */
+  function pwChangeDialog(why) {
+    const H = window.__kwHub; if (!H?.changePassword) return;
+    const p1 = h("input", { type: "password", id: "pwNew1", autocomplete: "new-password", minlength: 8, required: true }), p2 = h("input", { type: "password", id: "pwNew2", autocomplete: "new-password", minlength: 8, required: true });
+    const msg = h("div", { class: "small", role: "alert", style: "min-height:1.2em" }), go3 = h("button", { class: "btn primary big", type: "submit", id: "pwSave" }, L("I-save ang bagong password", "Save the new password"));
+    openDialog(L("🔑 Bagong password", "🔑 New password"), h("form", { class: "grid", onsubmit: async (e) => { e.preventDefault();
+      if (p1.value.length < 8) return (msg.textContent = L("8 letra o higit pa", "At least 8 characters")); if (p1.value !== p2.value) return (msg.textContent = L("Hindi magkapareho", "The two don't match"));
+      go3.disabled = true; msg.textContent = L("Sine-save…", "Saving…");
+      try { await H.changePassword(p1.value); dlg.close(); toast(L("Napalitan ang password — naka-backup na ulit gamit ito", "Password changed — your backup is locked with it now")); setTimeout(() => location.reload(), 700); }
+      catch (err) { go3.disabled = false; msg.textContent = /failed to fetch|network/i.test(String(err?.message)) ? L("Kailangan ng internet", "This needs internet") : /same|different/i.test(String(err?.message)) ? L("Iba dapat sa lumang password", "Choose a password different from the old one") : L("Hindi na-save: ", "Not saved: ") + String(err?.code || err?.message || "").slice(0, 60); } } },
+      why ? h("p", { class: "small", style: "margin:0", text: why }) : null,
+      h("label", { class: "f" }, L("Bagong password (8 letra o higit pa)", "New password (at least 8 characters)"), p1), h("label", { class: "f" }, L("Ulitin", "Repeat it"), p2), msg, go3,
+      h("p", { class: "muted small", style: "margin:0", text: L("Ito na rin ang susi ng backup mo. Hindi ito alam ng KELSON.", "It is also the key to your backup. KELSON does not know it.") })));
+  }
   function hubDialog(mode) {
     const H = window.__kwHub; if (!H) return;
     const email = h("input", { type: "email", id: "hubEmail", autocomplete: "email", required: true, placeholder: "name@gmail.com" });
@@ -9925,10 +9943,29 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
       h("p", { class: "muted small", style: "margin:0", text: L("Ang password din ang susi ng backup mo. Hindi ito alam ng KELSON.", "Your password is also the key to your backup. KELSON does not know it.") }),
       go2,
       mode === "signin" && H.recover ? h("button", { class: "btn ghost sm", type: "button", id: "hubForgot", onclick: async (e) => {
-        const em = email.value.trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { msg.textContent = L("I-type muna ang email mo", "Type your email first"); email.focus(); return; }
-        e.currentTarget.disabled = true; msg.textContent = L("Nagpapadala…", "Sending…");
-        try { await H.recover(em); msg.textContent = L(`Tingnan ang ${em} (pati Spam). Buksan ang link, pumili ng bagong password, saka mag-sign in dito. Ang lumang backup ay naka-lock sa lumang password.`, `Check ${em} (also Spam). Open the link, choose a new password, then sign in here with it. The old backup stays locked with the old password.`); }
-        catch (err) { e.currentTarget.disabled = false; msg.textContent = /rate|429|seconds/i.test(String(err?.code) + err?.message) ? L("Masyadong madalas — subukan ulit mamaya", "Too many tries — try again in a while") : errText(err); } } }, L("Nakalimutan ang password?", "Forgot password?")) : null,
+        if (bioOn() && !document.getElementById("hubForgotBio")) { // this phone can still open the account: no email needed
+          e.currentTarget.before(h("div", { class: "note grid", id: "hubForgotBio", style: "margin:0;gap:8px" },
+            h("span", { class: "small", text: L(`Mabubuksan pa ng phone na ito ang account mo gamit ang ${bioWord()}. Pagkatapos, pumili ng bagong password.`, `This phone can still open your account with your ${bioWord()}. Then choose a new password.`) }),
+            h("button", { class: "btn primary", type: "button", id: "hubForgotBioGo", onclick: async (ev) => { const fb = ev.currentTarget; fb.disabled = true;
+              try { await H.bioSignIn(); pwChangeDialog(L("Naka-log in ka. Pumili ng bagong password:", "You're logged in. Choose a new password:")); }
+              catch (err) { fb.disabled = false; msg.textContent = err?.code === "biocancel" ? L("Hindi nakumpirma — subukan ulit o gamitin ang email", "Not confirmed — try again or use email") : L("Gamitin ang email sa ibaba", "Use the email option below"); } } },
+              bioLock() ? L("📱 Buksan gamit ang screen lock", "📱 Open with screen lock") : L("👆 Buksan gamit ang fingerprint", "👆 Open with fingerprint"))));
+          return; }
+        const fbtn = e.currentTarget, em = email.value.trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { msg.textContent = L("I-type muna ang email mo", "Type your email first"); email.focus(); return; }
+        fbtn.disabled = true; msg.textContent = L("Nagpapadala…", "Sending…");
+        try { await H.recover(em); msg.textContent = L(`Tingnan ang ${em} (pati Spam). I-type dito ang 6-digit code, o buksan ang link.`, `Check ${em} (also Spam). Type the 6-digit code here, or open the link.`);
+          if (H.recoverCode && !document.getElementById("hubCodeBox")) { const code = h("input", { id: "hubCode", inputmode: "numeric", autocomplete: "one-time-code", maxlength: 10, placeholder: "123456" });
+            const n1 = h("input", { type: "password", id: "hubNew1", autocomplete: "new-password", minlength: 8 }), n2 = h("input", { type: "password", id: "hubNew2", autocomplete: "new-password", minlength: 8 });
+            msg.after(h("div", { class: "note grid", id: "hubCodeBox", style: "margin:0;gap:8px" },
+              h("label", { class: "f" }, L("Code mula sa email", "Code from the email"), code), h("label", { class: "f" }, L("Bagong password (8 letra o higit pa)", "New password (at least 8 characters)"), n1), h("label", { class: "f" }, L("Ulitin", "Repeat it"), n2),
+              h("button", { class: "btn primary", type: "button", id: "hubCodeGo", onclick: async (ev) => { const cb = ev.currentTarget;
+                if (!/^\d{6,10}$/.test(code.value.replace(/\s/g, ""))) return (msg.textContent = L("I-type ang code mula sa email", "Type the code from the email"));
+                if (n1.value.length < 8) return (msg.textContent = L("Ang password ay dapat 8 letra o higit pa", "The password needs at least 8 characters")); if (n1.value !== n2.value) return (msg.textContent = L("Hindi magkapareho ang bagong password", "The new passwords don't match"));
+                cb.disabled = true; msg.textContent = L("Sandali…", "One moment…");
+                try { await H.recoverCode(em, code.value, n1.value); try { localStorage.setItem("kw-pick-store", "1"); } catch { /* fine */ } dlg.close(); toast(L("Napalitan ang password — naka-log in ka", "Password changed — you're logged in")); setTimeout(() => location.reload(), 600); }
+                catch (err) { cb.disabled = false; msg.textContent = /expired|invalid|otp/i.test(String(err?.code) + err?.message) ? L("Mali o luma na ang code — magpadala ulit", "Wrong or old code — send a new one") : errText(err); } } }, L("I-save at mag-log in", "Save and log in")),
+              h("p", { class: "muted small", style: "margin:0", text: L("Ang lumang backup ay naka-lock sa lumang password; ang tindahan sa phone na ito ay iba-backup gamit ang bago.", "The old backup stays locked with the old password; the store on this phone is backed up again with the new one.") }))); } }
+        catch (err) { fbtn.disabled = false; msg.textContent = /rate|429|seconds/i.test(String(err?.code) + err?.message) ? L("Masyadong madalas — subukan ulit mamaya", "Too many tries — try again in a while") : errText(err); } } }, L("Nakalimutan ang password?", "Forgot password?")) : null,
       h("button", { class: "btn", type: "button", onclick: () => { dlg.close(); hubDialog(mode === "signup" ? "signin" : "signup"); } }, mode === "signup" ? L("May account na ako — mag-sign in", "I have an account — sign in") : L("Wala pa akong account — gumawa", "No account yet — create one"))));
   }
   // ---------- account first (downloadable app only) ----------

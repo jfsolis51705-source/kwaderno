@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
     if (/auth\/v1\/token/.test(u)) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ access_token: 'a2', refresh_token: 'r2', expires_in: 3600, user: { id: 'u1', email: 'owner@example.com' } }) });
     return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }); });
   const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message)); await p.goto('http://localhost:8796/app/index.html'); await p.waitForTimeout(5000);
-  await p.click('#brandMenu'); await p.waitForSelector('#menuBioSet'); T(/Use fingerprint/.test(await p.locator('#menuBioSet').innerText()), 'menu offers "Use fingerprint to log in"');
+  await p.click('#brandMenu'); await p.waitForSelector('#menuBioSet'); T(/Use .*fingerprint/.test(await p.locator('#menuBioSet').innerText()), 'menu offers "Use fingerprint to log in"');
   await p.click('#menuBioSet'); await p.waitForTimeout(500); T(await p.evaluate(() => window.__kwHub.status().bio.on && window.__fpAsked === 1), 'turning it on asks for the fingerprint first');
   await p.click('#brandMenu'); await p.click('#menuLogout'); T(/fingerprint/.test(await p.locator('#dlg').innerText()), 'Log out says: next time, use your fingerprint');
   await p.locator('#dlg').getByRole('button', { name: 'Log out' }).click(); await p.waitForTimeout(4000);

@@ -284,6 +284,20 @@
   and erased when served or paid. **🍽️ Food menu per branch:** Branch → 🍽️ Food menu picks a ready menu of real dishes (`MENU_KITS`:
   Filipino canteen, burger, coffee, milk tea, bakery, food stall; no brand names); the branch becomes a food business; dishes with no photo
   show food pictures (`foodEmoji`, the phone's emoji, offline). Tests: `kiosk.js`, `callout.js`, `menufood.js`.
+- **Kiosk v2, the self-order flow for restaurants, coffee shops and other food businesses (owner's reference photos, 2026-12-15;
+  our own look, no brand names or logos):** start screen = 🍽️ Dine-in / 🛍️ Takeout cards plus (PH) "Senior citizen or PWD? Order at
+  the counter so your discount is given" (the ID is checked there); a step bar (1 Dine-in/Takeout ✓, 2 Choose food, 3 Check order, 4 Pay at
+  the counter); a picture category rail (▲▼) with ⭐ Favourites first (best sellers) and a favourites banner that turns every 5 s
+  (not with reduced motion); item cards with price, + and a count badge; bottom bar ♿ (moves everything lower and bigger), Items, Total,
+  Cancel, View my order. Tapping an item opens its screen: quantity, **choices** ("Drink · choose 1 of 2", +₱ extras) and optional
+  **add-ons** (`product.opts = [{g, req, c:[{n, a}]}]`, `a` in centavos). The owner types them in the menu item form ("Choices & add-ons":
+  `Drink: Iced tea, Soft drink +6` / `Add-ons (optional): Extra rice +20`, `optParse`/`optFormat`); the sample menus come with ready
+  ones (`KIT_OPTS`: meals, burgers, fries, coffee, milk tea, shakes). Check order: Back, Clear order, Dine-in/Takeout toggle, each line
+  with its choices, ✏️ Edit, −/+, "Anything else?" (drinks, desserts and sides not yet in the order), total, Cancel / Place order.
+  The kiosk order line keeps `o` (choices) and `p` (price with extras); the POS loads it as its own line still linked to the product
+  (`custom.of` → sale line `productId` + `opt: true`: stock and reports count it) and the kitchen sees "Burger Meal (Soft drink)".
+  **🙋 Assist me** writes `kiosk/h…` `{kind:"assist"}` (no order, nothing personal; at most every 30 s); the POS chimes and says "The
+  kiosk needs help". Test: `kiosk.js`.
 - **Super Admin is not in the store app (owner's decision, 2026-12-15):** it is for the developers and the company owner. No floating
   Super Admin button in the store app, and no "🏪 My store" button inside the Super Admin screens either; the Android phone app never opens
   `#admin` and shows no Super Admin card in Settings. Open it on a computer: the Super Admin terminal (gh-pages `/admin/` → "🛡 Super

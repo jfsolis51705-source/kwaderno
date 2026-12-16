@@ -33,6 +33,8 @@ img, video { -webkit-user-drag: none; user-drag: none; pointer-events: auto; }
 .zorb .zdot { position: absolute; right: 2px; bottom: 3px; width: 11px; height: 11px; border-radius: 50%; background: #34d399; box-shadow: 0 0 8px #34d399; border: 2px solid #050b12 }
 .zorb .zbdg { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #ef4444; color: #fff; font: 700 11px/20px system-ui, sans-serif; text-shadow: none; box-shadow: 0 0 10px rgba(239,68,68,.8); animation: zpulse 1.6s ease-in-out infinite }
 @keyframes zspin { to { transform: rotate(360deg) } }
+.lite .zorb::before, .lite .zorb::after { animation: none } .lite .zorb { box-shadow: 0 0 0 1px color-mix(in srgb, var(--zc) 60%, transparent), 0 6px 14px rgba(0,0,0,.4) }
+:root.lite.tech header, :root.lite.tech .topbar { backdrop-filter: none; background: #06101a }
 @keyframes zpulse { 50% { transform: scale(1.15) } }
 @media (prefers-reduced-motion: reduce) { .zorb::before, .zorb::after, .zorb .zbdg { animation: none } }
 .zlogo { display: inline-grid; place-items: center; border-radius: 50%; color: #fff; font-weight: 700; line-height: 1; flex: none; font-family: "Segoe UI Symbol", "Noto Sans Symbols", system-ui, sans-serif }
@@ -122,6 +124,8 @@ html.admin-mode .sa-fab{bottom:calc(72px + env(safe-area-inset-bottom,0px))} /* 
 (() => {
   let on = true; // protected until the viewer is known to be the owner or an approved Editor
   const css = document.getElementById("kw-protect-only"); // only the copy protection rules: the app's look stays
+  // the downloaded app (Android app / install link) is the store owner's own copy on their own phone: no lock screen, no watermark
+  if (window.__kwOwnDevice) { css?.remove(); return; }
   // only the owner's own accounts may copy or take screenshots; the addresses are kept as one-way SHA-256 fingerprints, never as text
   const ALLOW = ["15d1bf08eb3a66eea487c21a67e25659235b3be5ffd98bff7562ff7f8cd513cc", "6f57deb616b6eb93d935389b5180bca1bfc0c03ae25d62282f015d0187b1c28b"];
   const sha = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -1558,6 +1562,32 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   }
   const langBtn = $("#langToggle");
   langBtn.addEventListener("click", () => { const order = ["en", "tl", "id", ...(country() === "PK" ? ["ur"] : [])]; lang = order[(order.indexOf(lang) + 1) % order.length]; try { localStorage.setItem("kw-lang", lang); } catch { /* ignore */ } lastRoute = ""; render(); });
+  // tap KELSON at the top: a small account menu (the phone app's account: KELSON ID, Settings, Log out / Sign in)
+  const brandEl = document.querySelector("header .brand");
+  if (brandEl) { brandEl.setAttribute("role", "button"); brandEl.tabIndex = 0; brandEl.id = "brandMenu"; brandEl.style.cursor = "pointer"; brandEl.title = L("Menu", "Menu");
+    const openMenu = () => { const H = window.__kwHub, st = H?.status?.() || {}, signed = !!(H && st.signedIn);
+      const close = () => document.getElementById("dlg")?.close();
+      openDialog("KELSON", h("div", { class: "grid", id: "brandMenuBox" },
+        signed ? h("div", { class: "note", style: "margin:0" }, h("b", { text: st.email || L("Naka-sign in", "Signed in") }), S.me ? h("div", { class: "small muted", text: "KELSON ID: " + kwId(S.me) }) : null) : null,
+        (S.branches || []).length ? h("button", { class: "btn", id: "menuStores", onclick: () => storePicker() }, L("🏪 Pumili ng tindahan / branch", "🏪 Choose store / branch")) : null,
+        h("button", { class: "btn", onclick: () => { close(); go("home", "settings"); } }, L("⚙️ Settings", "⚙️ Settings")),
+        H && signed ? h("button", { class: "btn", onclick: async () => { close(); await H.sync().catch(() => {}); toast(H.status().error ? L("Hindi pa naka-sync", "Not synced yet") : L("Naka-sync", "Synced")); } }, L("🔄 I-sync ngayon", "🔄 Sync now")) : null,
+        H && signed ? h("button", { class: "btn danger", id: "menuLogout", onclick: async () => { // the confirm replaces this menu in the same dialog
+          const fp = !!st.bio?.on;
+          if (!(await askYes(L("Mag-log out?", "Log out?"), fp ? L("Sa susunod, mag-log in gamit ang fingerprint mo. Mananatili sa phone ang records mo.", "Next time, log in with your fingerprint. Your records stay on this phone.")
+            : L("Mananatili sa phone ang records mo. Hihinto ang sync at backup hanggang mag-sign in ulit.", "Your records stay on this phone. Sync and backup stop until you sign in again."), L("Log out", "Log out"), L("Huwag", "Cancel")))) return;
+          if (fp) await H.bioLock(); else await H.signOut(); location.reload(); } }, L("🚪 Log out", "🚪 Log out")) : null,
+        H && !signed ? bioBtn("menuBio") : null,
+        H && signed && st.bio?.avail ? h("button", { class: "btn", id: "menuBioSet", onclick: async () => { const ok = await H.bioSet(!st.bio.on); document.getElementById("dlg")?.close();
+          toast(ok ? (st.bio.on ? L("Fingerprint log-in: off", "Fingerprint log-in: off") : L("Fingerprint log-in: on", "Fingerprint log-in: on")) : L("Hindi nakumpirma ang fingerprint", "Fingerprint not confirmed")); } },
+          st.bio.on ? L("👆 Fingerprint log-in: ON (patayin)", "👆 Fingerprint log-in: ON (turn off)") : L("👆 Gamitin ang fingerprint sa pag-log in", "👆 Use fingerprint to log in")) : null,
+        H && !signed ? h("button", { class: "btn primary", id: "menuSignin", onclick: () => hubDialog("signin") }, L("Mag-sign in", "Sign in")) : null)); };
+    // after a password sign-in on a phone with a fingerprint: offer it once
+    setTimeout(async () => { let want = false; try { want = localStorage.getItem("kw-bio-offer") === "1"; if (want) localStorage.removeItem("kw-bio-offer"); } catch { /* fine */ }
+      const H = window.__kwHub; if (!want || !H?.status?.().signedIn || !H.status().bio?.avail || H.status().bio.on || dlg.open) return;
+      if (await askYes(L("Fingerprint sa pag-log in?", "Log in with your fingerprint?"), L("Sa susunod, fingerprint na lang sa halip na password. Hindi nakikita ng KELSON ang fingerprint mo.", "Next time, use your fingerprint instead of the password. KELSON never sees your fingerprint."), L("Oo, gamitin", "Yes, use it"), L("Huwag ngayon", "Not now")))
+        toast((await H.bioSet(true)) ? L("Fingerprint log-in: on", "Fingerprint log-in: on") : L("Hindi nakumpirma ang fingerprint", "Fingerprint not confirmed")); }, 2500);
+    brandEl.addEventListener("click", openMenu); brandEl.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openMenu(); } }); }
   function render() {
     if (view !== "reports" && typeof repOkUntil !== "undefined") repOkUntil = 0;
     if (S.ready && S.owner && view !== "admin") setTimeout(() => { ensureDemoCatalog(); }, 0);
@@ -2074,6 +2104,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     let saver = false; try { saver = !!navigator.connection?.saveData; } catch { saver = false; }
     const score = (cores >= 8 ? 2 : cores >= 4 ? 1 : 0) + (mem >= 6 ? 2 : mem >= 4 ? 1 : 0) + (gpu ? 1 : 0) + (gl ? 1 : 0);
     const tier = saver ? "light" : score >= 5 ? "high" : score >= 3 ? "mid" : "light";
+    if (tier === "light") document.documentElement.classList.add("lite"); // cheap phone: no spinning or blurred effects (see .lite CSS)
     return { cores, mem, gpu, gl, saver, tier, photoMax: { high: 2200, mid: 1600, light: 1200 }[tier], photoCache: { high: 800, mid: 400, light: 150 }[tier], twoPass: tier === "high" };
   })();
   // ---------- GS1 barcodes offline: KELSON's own product list (from Open Food Facts, ODbL), saved on the phone after the first download ----------
@@ -5189,6 +5220,23 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         h("span", { style: "font-size:1.6em", text: emo }), " " + name() + ` (${SAMPLE_MENU[key].length})`))));
   }
   const BR_BIZ = { retail: "🏪 Sari-sari", grocery: "🛒 Grocery", "food-pay": "🍔 Fast food", "food-tab": "🍽️ Canteen", coffee: "☕ Coffee shop", "food-drinks": "🧋 Milk tea", "food-bakery": "🥐 Bakery", "food-stall": "🍢 Food stall", "svc-barber": "💈 Barber shop", "svc-salon": "💇 Salon", service: "🧰 Service" };
+  /** "Which store?" — the main store and every branch, each with its name and kind; tapping one opens it (with its PIN if locked),
+   *  so a coffee shop branch opens with its coffee menu, POS and order set-up, a sari-sari branch as a sari-sari store. */
+  function storePicker() {
+    if (!S.branch && S.store?.bizType) { try { localStorage.setItem("kw-mainbiz", S.store.bizType); } catch { /* fine */ } }
+    let mainBiz = "retail"; try { mainBiz = (!S.branch && S.store?.bizType) || localStorage.getItem("kw-mainbiz") || "retail"; } catch { /* fine */ }
+    const rows = [["", (!S.branch && S.store?.name) || branchName(""), mainBiz, L("Pangunahing tindahan", "Main store")], ...(S.branches || []).map((b) => [b.id, b.name, b.biz || "retail", L("Branch", "Branch")])];
+    openDialog(L("Aling tindahan?", "Which store?"), h("div", { class: "grid", id: "storePick", style: "gap:8px" },
+      h("p", { class: "small muted", style: "margin:0", text: L("Piliin ang bubuksan. May sariling paninda, POS at benta ang bawat isa.", "Choose the one to open. Each has its own products, POS and sales.") }),
+      ...rows.map(([id, name, biz, kind]) => h("button", { class: "btn" + ((S.branch || "") === id ? " primary" : ""), "data-store": id || "main", style: "justify-content:space-between;text-align:left;min-height:56px",
+        onclick: () => { dlg.close(); setTimeout(() => { if ((S.branch || "") === id) { go("home"); return; } switchBranch(id); }, 60); } },
+        h("span", {}, h("b", { text: name }), h("span", { class: "small", style: "display:block;opacity:.85", text: (BR_BIZ[biz] || BR_BIZ.retail) + " · " + kind })),
+        lockOf(lockKey(id)) && !isUnlocked(lockKey(id)) ? h("span", { "aria-label": "PIN", text: "🔒" }) : null))));
+  }
+  // after logging in (password or fingerprint): ask which store to open, when there are branches
+  setTimeout(function pickAfterLogin(n = 0) { let want = false; try { want = localStorage.getItem("kw-pick-store") === "1"; } catch { /* fine */ } if (!want) return;
+    if (!S.ready || !S.branchDocLoaded || dlg.open) { if (n < 40) setTimeout(() => pickAfterLogin(n + 1), 400); return; }
+    try { localStorage.removeItem("kw-pick-store"); } catch { /* fine */ } if ((S.branches || []).length) storePicker(); }, 1200);
   function branchForm(preBiz) {
     const pinIn = (id) => h("input", { type: "password", inputmode: "numeric", maxlength: 6, autocomplete: "new-password", class: "pinin", id });
     const name = h("input", { type: "text", id: "brName", maxlength: 60, placeholder: L("hal. Aling Nena — Brgy. San Roque", "e.g. Aling Nena — Brgy. San Roque") }), addr = h("input", { type: "text", id: "brAddr", maxlength: 120 });
@@ -5698,19 +5746,21 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     ["Rice (Well-milled) 1 kg", "Rice & basics", 52, 46], ["Egg (1 pc)", "Rice & basics", 9, 7.5], ["Safeguard Pure White 60g", "Personal care", 32, 27],
     ["Palmolive Shampoo 12ml sachet", "Personal care", 7, 5.6], ["Tide Bar 125g", "Household", 22, 18.5], ["Kandila (candle) 1 pc", "Household", 10, 7.5],
   ];
-  const DEMO_BRANCHES = [["Branch 1", "1357", "retail"], ["Branch 2", "2468", "retail"], ["Branch 3", "3579", "grocery"], ["Branch 4", "4680", "retail"]];
+  const DEMO_BRANCHES = [["Branch 1", "1357", "retail"], ["Branch 2", "2468", "coffee"], ["Branch 3", "3579", "grocery"], ["Branch 4", "4680", "retail"]]; // Branch 2 = a coffee shop with its own menu
   const demoLoaded = () => S.products.some((p) => p.demo) || (S.branches || []).some((b) => b.demo);
   // fills one store (main or a branch) at path prefix `base`: products, opening stock (a few left low on purpose) and 14 days of sales
   // one batch write: on the device store a single save (fast on cheap phones), elsewhere one record at a time
   async function demoPutAll(pairs) { if (storeDb("products") === LDB) return LDB.putMany(pairs); for (const [k, v] of pairs) await S.db.doc(k).set(v); }
-  function demoFill(base, skus, seed, out) {
+  function demoFill(base, skus, seed, out, menu) { // menu: a food business (made-to-order items, no stock count, Dine-in / Takeout)
     let r = seed; const rnd = () => ((r = (r * 1103515245 + 12345) % 2147483648) / 2147483648);
     const now = Date.now(), start = new Date(now - 15 * DAYMS).toISOString(), left = new Map(), prods = [];
     const real = S.products.filter((p) => !p.demo), taken = new Set(real.flatMap((p) => p.barcodes || [])); // never give a demo item a barcode a real product already uses
     const have = new Set(base === S.rootBase ? real.map((p) => p.name.trim().toLowerCase()) : []); // the main store keeps its own copy of a product it already sells
     for (const [i, [name, category, price, cost, unit = "pc", reorder = 5, code = ""]] of skus.entries()) {
       if (have.has(name.toLowerCase())) continue;
-      const id = "demo" + String(i).padStart(3, "0"), qty = rnd() < 0.15 ? 2 + Math.floor(rnd() * Math.max(2, reorder)) : 30 + Math.floor(rnd() * 50);
+      const id = "demo" + String(i).padStart(3, "0"), qty = menu ? 1e9 : rnd() < 0.15 ? 2 + Math.floor(rnd() * Math.max(2, reorder)) : 30 + Math.floor(rnd() * 50);
+      if (menu) { out.push([base + "products/" + id, { name, category, price: Math.round(price * 100), cost: Math.round(cost * 100), unit: "pc", reorder: 0, barcodes: [], menu: true,
+        ...(kitOpts(name, category) ? { opts: kitOpts(name, category) } : {}), archived: false, demo: true, createdAt: start }]); left.set(id, qty); prods.push({ id, name, price: Math.round(price * 100), cost: Math.round(cost * 100) }); continue; }
       out.push([base + "products/" + id, { name, category, price: Math.round(price * 100), cost: Math.round(cost * 100), unit, reorder,
         barcodes: code && !taken.has(code) ? [code] : [], demo: true, createdAt: start }]);
       out.push([base + "moves/" + id + "-in", { productId: id, kind: "stock_in", qty, at: start, note: "Demo stock", demo: true }]);
@@ -5728,7 +5778,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         if (!lines.length) continue;
         const total = lines.reduce((a, l) => a + l.qty * l.price, 0), method = rnd() < 0.8 ? "cash" : "gcash";
         out.push([base + "sales/demo" + uid().replace(/-/g, "").slice(0, 12), { at: at.toISOString(), by: S.me || null, method, subtotal: total, discount: 0, discountInfo: null, total,
-          tendered: method === "cash" ? total : null, ref: null, customerId: null, voided: false, lines, demo: true }]);
+          tendered: method === "cash" ? total : null, ref: null, customerId: null, voided: false, lines, ...(menu ? { orderType: rnd() < 0.6 ? "dine" : "take" } : {}), demo: true }]);
         sales++;
       }
     }
@@ -5764,8 +5814,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           const id = "bdemo" + (i + 1);
           if (!list.some((x) => x.id === id)) list.push({ id, name, address: null, biz, createdAt: now, lock: await makeLock(pin), demo: true });
           pairs.push([S.rootBase + `branches/${id}/store/profile`, { name, address: null, bizType: biz, vatReg: !!S.store.vatReg, createdAt: now, branchOf: S.me || null, demo: true }]);
-          const skus = DEMO_SKUS.filter((_, k) => (k + i) % (i + 2) !== 0); // each branch sells a different part of the list
-          made.push(demoFill(S.rootBase + `branches/${id}/`, skus, 11 + i * 17, pairs));
+          const food = biz === "coffee" || biz.startsWith("food"), skus = food ? menuKit(biz) || SAMPLE_MENU.coffee : DEMO_SKUS.filter((_, k) => (k + i) % (i + 2) !== 0); // each store sells a different part of the list; the coffee shop sells its menu
+          made.push(demoFill(S.rootBase + `branches/${id}/`, skus, 11 + i * 17, pairs, food));
         }
         await demoPutAll(pairs); await saveBranchDoc({ list });
         dlg.close();
@@ -9830,6 +9880,14 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
           await H.signOut(); location.reload(); } }, "Sign out")));
     return box;
   }
+  // 👆 Log in with fingerprint (Android app 42+): shown when this phone's account was locked by "Log out" with fingerprint on
+  const bioOn = () => !!window.__kwHub?.status?.().bio?.on;
+  async function bioLogin(btn) { const H = window.__kwHub; if (!H?.bioSignIn) return; if (btn) btn.disabled = true;
+    try { await H.bioSignIn(); try { localStorage.removeItem("kw-acct-later"); localStorage.setItem("kw-pick-store", "1"); } catch { /* fine */ } toast(L("Naka-log in", "Logged in")); setTimeout(() => location.reload(), 400); }
+    catch (e) { if (btn) btn.disabled = false; toast(e?.code === "biocancel" ? L("Hindi nakumpirma ang fingerprint — gamitin ang password", "Fingerprint not confirmed — use your password")
+      : e?.code === "bioexpired" ? L("Matagal na — mag-sign in ulit gamit ang password", "It's been a while — sign in with your password once more") : L("Mag-sign in gamit ang password", "Sign in with your password")); render(); } }
+  const bioBtn = (id = "hubBio") => bioOn() ? h("button", { class: "btn primary big", type: "button", id, onclick: (e) => bioLogin(e.currentTarget) },
+    L("👆 Mag-log in gamit ang fingerprint", "👆 Log in with fingerprint") + (window.__kwHub.status().bio.email ? " · " + window.__kwHub.status().bio.email : "")) : null;
   function hubDialog(mode) {
     const H = window.__kwHub; if (!H) return;
     const email = h("input", { type: "email", id: "hubEmail", autocomplete: "email", required: true, placeholder: "name@gmail.com" });
@@ -9854,6 +9912,7 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
           if (!r.backup) { msg.textContent = L("Walang backup ang account na ito. Gumawa muna ng tindahan, saka mag-sign in sa Settings.", "This account has no backup. Set up the store first, then sign in from Settings."); go2.disabled = false; return; }
           msg.textContent = L("Ibinabalik ang tindahan mo…", "Bringing your store back…"); const x = await H.restore(); toast(L(`Naibalik: ${x.docs} record`, `Restored: ${x.docs} records`)); setTimeout(() => location.reload(), 600); return;
         }
+        try { if (H.status().bio?.avail && !H.status().bio.on) localStorage.setItem("kw-bio-offer", "1"); localStorage.setItem("kw-pick-store", "1"); } catch { /* fine */ }
         dlg.close(); toast(r?.admin ? L("Naka-sign in bilang Super Admin", "Signed in as Super Admin") : L("Naka-sign in — nagsi-sync na", "Signed in — syncing now")); setTimeout(() => location.reload(), 500);
       } catch (err) { go2.disabled = false;
         if (err?.code === "badkey") { msg.textContent = L("Iba na ang password mula noong huling backup, kaya hindi ito mabuksan.", "The password changed since the last backup, so it can't be opened.");
@@ -9861,6 +9920,7 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
             L("Magpatuloy nang wala ang lumang backup", "Continue without the old backup")));
         } else msg.textContent = errText(err); }
     } },
+      mode === "signin" ? bioBtn() : null,
       h("label", { class: "f" }, "Email", email), h("label", { class: "f" }, L("Password (8 letra o higit pa)", "Password (at least 8 characters)"), pw), msg,
       h("p", { class: "muted small", style: "margin:0", text: L("Ang password din ang susi ng backup mo. Hindi ito alam ng KELSON.", "Your password is also the key to your backup. KELSON does not know it.") }),
       go2,
@@ -9883,6 +9943,7 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
         h("p", { style: "margin:0", text: L3("Sa account, naka-link ang tindahan mo sa KELSON: naka-sync ang buod na pipiliin mong i-share, at may naka-lock na backup kung mawala ang phone.", "An account links your store to KELSON: the summary you choose to share is synced, and a locked backup keeps your store safe if you lose this phone.", "Akun menghubungkan toko Anda ke KELSON: ringkasan yang Anda pilih untuk dibagikan disinkronkan, dan cadangan terkunci menjaga toko Anda jika HP ini hilang.") }),
         h("p", { class: "muted small", style: "margin:0", text: L3("Ginagamit lang ang email mo para mag-sign in at mag-sync. Ang bawat benta, customer at utang ay nananatili sa phone na ito.", "Your email is used only to sign in and sync. Every sale, customer and credit record stays on this phone.", "Email Anda hanya dipakai untuk masuk dan sinkron. Setiap penjualan, pelanggan dan catatan kasbon tetap di HP ini.") }),
         off ? h("div", { class: "note err", text: L3("Walang internet ngayon. Kailangan ng internet para gumawa ng account.", "No internet right now. Creating an account needs internet.", "Tidak ada internet sekarang. Membuat akun butuh internet.") }) : null,
+        bioBtn("afBio"),
         h("button", { class: "btn primary big", id: "afCreate", onclick: () => hubDialog("signup") }, L3("Gumawa ng account", "Create account", "Buat akun")),
         h("button", { class: "btn", id: "afSignIn", onclick: () => hubDialog("signin") }, L3("May account na ako — mag-sign in", "I have an account — sign in", "Saya sudah punya akun — masuk")),
         h("button", { class: "btn", id: "afLater", style: "opacity:.8", onclick: () => { try { localStorage.setItem("kw-acct-later", String(Date.now())); } catch { /* fine */ } render(); } }, L3("Mamaya na — gamitin offline muna", "Later — use offline for now", "Nanti — pakai offline dulu")),

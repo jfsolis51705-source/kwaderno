@@ -34,7 +34,7 @@ const { chromium } = require('playwright');
   T(st.products + Math.min(realNames.size, 50) >= 95 && !doubles && mech && mech.unit === 'can', "all the MVP's products are in (units, barcodes), plus everyday items; none doubled in the main store", JSON.stringify({ n: st.products, real: realNames.size, doubles, mech }));
   T(st.products >= 40 && st.moves === st.products && st.sales >= 50, `main store: ${st.products} products with stock, ${st.sales} sales`, JSON.stringify(st));
   T(JSON.stringify(br.map((x) => x.name)) === '["Branch 1","Branch 2","Branch 3","Branch 4"]' && br.every((x) => x.lock), 'Branch 1–4 made, each locked with its own PIN', JSON.stringify(br.map((x) => x.name)));
-  T(st.brProducts.every((n) => n >= 25) && st.brSales.every((n) => n >= 30), 'every branch has its own products and sales', JSON.stringify([st.brProducts, st.brSales]));
+  T(st.brProducts.every((n) => n >= 15) && st.brSales.every((n) => n >= 30), 'every branch has its own products and sales', JSON.stringify([st.brProducts, st.brSales]));
   const q = new Map(); for (const k of own(root + 'moves/')) q.set(db[k].productId, (q.get(db[k].productId) || 0) + db[k].qty);
   for (const k of own(root + 'sales/')) for (const l of db[k].lines) q.set(l.productId, (q.get(l.productId) || 0) - l.qty);
   const vals = [...q.values()]; T(Math.min(...vals) >= 1 && vals.filter((v) => v <= 5).length >= 1, `stock never below zero; ${vals.filter((v) => v <= 5).length} items low on purpose`);
@@ -47,7 +47,7 @@ const { chromium } = require('playwright');
   await d.screenshot({ path: S + '/demo-branches.png' });
   await d.locator('tbody tr', { hasText: 'Branch 2' }).getByRole('button', { name: /Switch/ }).click(); await d.waitForTimeout(800); await unlock('2468');
   await d.goto(U + '#sell'); await d.waitForTimeout(1500); await unlock('2468'); await d.waitForSelector('.tile');
-  T(await d.locator('.tile').count() >= 20, 'Branch 2 POS shows its demo products', await d.locator('.tile').count()); await d.screenshot({ path: S + '/demo-branch2.png' });
+  T(await d.locator('.tile').count() >= 15 && /Latte/.test(await d.locator('body').innerText()), 'Branch 2 (coffee shop) POS shows its coffee menu', await d.locator('.tile').count()); await d.screenshot({ path: S + '/demo-branch2.png' });
   // back to the main store, remove
   await d.goto(U + '#home-branches'); await d.waitForTimeout(900); await unlock('2580');
   const mainBtn = d.locator('tbody tr').first().getByRole('button', { name: /Switch/ }); if (await mainBtn.count()) { await mainBtn.click(); await d.waitForTimeout(800); await unlock('2580'); }

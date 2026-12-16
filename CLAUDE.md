@@ -261,6 +261,10 @@
   for all stores ("Check + save for all" fills the box), Gemma 4's average and slowest times, how many were thought through or researched.
   **Saved answers older than 90 days** show "⏳ check again" (prices, fees, permit steps change); "✓ Still right" renews the date.
   Tests: `asktest.js` (default fast; `THINK=1` full power), `ostest.js`, `terminaltest.js`.
+- **Accounts panel in the terminal (owner's report, 2026-12-16: "I cannot see the accounts"):** the Overview's Accounts tile opens
+  "Accounts": every account with a linked phone (`kw_owners` + its store summary `stores/<sid>`): KELSON ID, store name (SAMPLE for
+  demo data), area, branches, products, last active, joined, plus how many signed up without linking a phone. No emails or passwords
+  (they stay with the sign-in service). Test: `terminaltest.js`.
 - **Gemma 4 link: desktop first, phone when it is off (owner's decision, 2026-12-15):** the Super Admin terminal page also runs as the
   Super Admin app on a phone (`APP`: the Android shell or any page with `window.kwAI`). Every Gemma 4 call goes through `gfetch`:
   `engine()` picks Gemma 4 on this computer (`local`), else the Super Admin's **desktop** while its terminal is open (`desk`: the phone

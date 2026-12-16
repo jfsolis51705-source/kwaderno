@@ -48,6 +48,7 @@ th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}
 th{color:var(--muted);font-weight:600}td.n{font-family:var(--mono);text-align:right}
 .rep{border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:8px;padding:8px 10px;margin-bottom:8px;background:#0a1118}
 .rep.fixed{border-left-color:var(--good);opacity:.75}
+.rep.fixed.memold{border-left-color:var(--warn);opacity:1}
 .rep p{margin:4px 0;white-space:pre-line;overflow-wrap:anywhere}
 .rep .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.rep .row input{flex:1;min-width:160px}.kwid{font:600 12px var(--mono);color:var(--acc)}.devtag{font:700 12px var(--mono);padding:1px 7px;border-radius:6px;background:#12324a;color:var(--acc2);border:1px solid var(--line);cursor:pointer}.rep textarea,#memA{width:100%;box-sizing:border-box;min-height:58px;font:inherit}
 .left{display:grid;gap:14px;align-content:start;min-width:0}
@@ -137,6 +138,7 @@ a{color:var(--acc2)}
         <div class="small muted">Every store question and its answer, newest first, kept on this computer (the phones keep only their latest ones).</div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0"><input id="histFind" placeholder="Search questions, answers, USER1 or K-…" aria-label="Search the history" style="flex:1;min-width:180px">
           <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="histGemma"> Gemma 4 only</label></div>
+        <div id="histQual" class="small"></div>
         <div id="hist" class="small"></div><button id="histMore" type="button" hidden>Show more</button></section>
       <section class="panel" id="memPanel"><h2>Shared answer memory <span class="small" id="memCount"></span></h2>
         <div class="small muted">Answers saved here reach every store's phone within seconds while the app is open (or the next time it opens), and are then answered instantly, even offline. No names, phone numbers or store data.</div>
@@ -252,6 +254,13 @@ a{color:var(--acc2)}
   // ---------- store chat questions: Gemma 4 on this computer answers, the answer goes back to the store's chat ----------
   const ASK_SYS = (lang) => `You are KELSON AI, the helper inside the KELSON store app for small neighbourhood stores (sari-sari stores in the Philippines, warungs in Indonesia). A store owner asked the in-app helper this question and it didn't know the answer. Reply only in ${({ tl: "Tagalog", en: "English", id: "Bahasa Indonesia" })[lang] || "English"}, in at most 3 short sentences, plain text, warm and practical, the way a smart friend who runs a store would talk: natural everyday words (natural Taglish is fine for Tagalog, everyday Bahasa for Indonesian), no lists, no textbook tone. Be concrete: give the actual steps, documents or names first, not just "ask someone". Never mention KELSON AI, Gemma, Claude or that you are an AI. You have no data about this store: never state its sales, stock, credit or money amounts; say which KELSON screen shows them (Sell, Stock, Credit, Reports, Scan, Bills). For permits, taxes, loans, police, health or legal matters give general guidance and tell them to check with the barangay, municipal office or the proper government office. Do not name any company, brand, app or AI other than KELSON. If the question is not about running a store or using KELSON, say kindly that you help with the store.`;
   // Gemma 4 can "think" first: the answer is in content; if only reasoning came back, keep its last paragraph
+  // Full power on the desktop (owner's request, 2026-12-16): with Gemma 4 on this computer it thinks before it answers store questions
+  // and typed chat (🧠, switch in the Gemma 4 panel), keeps a long 🎙 Talk memory and answers commands in a fixed JSON shape.
+  // Linked or on a phone it stays in fast mode (no thinking, short memory) so answers come quickly.
+  const FULL = () => st.eng === "local", THINK = () => FULL() && ls.get("kw-admin-think") !== false;
+  const gMode = (max, think) => (think ? { max_tokens: max + 1200, chat_template_kwargs: { enable_thinking: true } } : { max_tokens: max, chat_template_kwargs: { enable_thinking: false } });
+  const gSpeed = (j) => { const t = j?.timings; if (t?.predicted_per_second) { st.tps = t.predicted_per_second; st.tpsAt = Date.now(); const e = document.getElementById("gSpeed"); if (e) e.textContent = speedTxt(); } };
+  const speedTxt = () => (st.tps ? `${st.tps.toFixed(1)} words-pieces/s (last answer)` : "speed shows after the first answer");
   const gText = (j) => { const m = j?.choices?.[0]?.message || {}; let t = String(m.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
     if (!t && m.reasoning_content) t = String(m.reasoning_content).trim().split(/\n\s*\n/).pop() || "";
     return t.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/^#+\s*/gm, "").trim(); };
@@ -306,16 +315,18 @@ a{color:var(--acc2)}
     return card; }
   // Gemma 4 on this computer writes a store answer (streamed into the box); the Super Admin checks it before it is sent
   async function gemmaFill(q, lang, onText) { if (!(await checkGemma(false))) throw new Error("Gemma 4 isn't running on this computer. See the Gemma 4 panel.");
-    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 60000); let out = "";
+    const think = THINK(), lim = think ? 180000 : 60000, ac = new AbortController(), tm = setTimeout(() => ac.abort(), lim); let out = "", mind = 0;
     try { const r = await gfetch("/v1/chat/completions", { method: "POST", signal: ac.signal, headers: { "content-type": "application/json" },
-        body: JSON.stringify({ messages: [{ role: "system", content: ASK_SYS(lang || "tl") }, { role: "user", content: String(q || "") }], temperature: 0.3, max_tokens: 220, stream: true, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }) });
+        body: JSON.stringify({ messages: [{ role: "system", content: ASK_SYS(lang || "tl") }, { role: "user", content: String(q || "") }], temperature: 0.3, stream: true, cache_prompt: true, ...gMode(220, think) }) });
       if (!r.ok) throw new Error("Gemma 4 didn't answer (" + r.status + ").");
       if (!r.body || !/event-stream/.test(r.headers.get("content-type") || "")) { out = gText(await r.json()); onText?.(out); return out; }
       const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
       for (;;) { const { done, value } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true }); let i;
         while ((i = buf.indexOf("\n")) >= 0) { const ln = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!ln.startsWith("data:") || ln.includes("[DONE]")) continue;
-          try { const t = JSON.parse(ln.slice(5))?.choices?.[0]?.delta?.content; if (t) { out += t; onText?.(out.replace(/\*\*([^*]+)\*\*/g, "$1")); } } catch { /* partial */ } } } }
-    catch (e) { if (e.name !== "AbortError" || !out) throw e.name === "AbortError" ? new Error("Gemma 4 took longer than 60 s.") : e; } finally { clearTimeout(tm); }
+          try { const j = JSON.parse(ln.slice(5)), dl = j?.choices?.[0]?.delta || {}, t = dl.content; gSpeed(j);
+            if (dl.reasoning_content && !out) { mind += dl.reasoning_content.length; onText?.("🧠 Thinking it through… (" + Math.round(mind / 4) + ")"); }
+            if (t) { out += t; onText?.(out.replace(/\*\*([^*]+)\*\*/g, "$1")); } } catch { /* partial */ } } } }
+    catch (e) { if (e.name !== "AbortError" || !out) throw e.name === "AbortError" ? new Error(`Gemma 4 took longer than ${lim / 1000} s.`) : e; } finally { clearTimeout(tm); }
     return out.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/^#+\s*/gm, "").trim(); }
   // ---------- the shared answer memory (network/answers): every store's phone reads it ----------
   async function loadMem() { const rows = await call("/rest/v1/kw_docs?select=data&path=eq.network/answers"); st.mem = rows?.[0]?.data?.items || []; return st.mem; }
@@ -324,10 +335,14 @@ a{color:var(--acc2)}
     st.mem = items.slice(-500); renderMem(); }
   async function memPut(x) { const items = (await loadMem()).filter((m) => String(m.q).toLowerCase() !== String(x.q).toLowerCase());
     items.push({ id: Math.random().toString(36).slice(2, 10), q: String(x.q).slice(0, 300), a: String(x.a).slice(0, 1500), lang: x.lang || "tl", at: new Date().toISOString() }); await memWrite(items); }
-  function renderMem() { $("#memCount").textContent = `${st.mem.length} saved`;
-    $("#mem").replaceChildren(...(st.mem.length ? st.mem.slice().reverse().slice(0, 60).map((m) => el("div", { class: "rep fixed" },
-      el("div", { class: "muted", text: `${m.at ? new Date(m.at).toLocaleString() : ""} · ${m.lang || ""}` }), el("p", {}, el("b", { text: "Q: " }), String(m.q)), el("p", { text: "A: " + m.a }),
-      el("div", { class: "row" }, el("button", { type: "button", text: "Edit", onclick: () => { $("#memQ").value = m.q; $("#memA").value = m.a; $("#memLang").value = m.lang || "tl"; $("#memQ").focus(); } }),
+  // saved answers older than 90 days are marked "check again" (prices, fees and permit steps change); ✓ Still right renews the date
+  const memOld = (m) => !m.at || Date.now() - Date.parse(m.at) > 90 * 864e5;
+  function renderMem() { const old = st.mem.filter(memOld).length; $("#memCount").textContent = `${st.mem.length} saved${old ? ` · ⏳ ${old} to check again` : ""}`;
+    const list = st.mem.slice().reverse().sort((a, b) => memOld(b) - memOld(a));
+    $("#mem").replaceChildren(...(st.mem.length ? list.slice(0, 60).map((m) => el("div", { class: "rep fixed" + (memOld(m) ? " memold" : "") },
+      el("div", { class: "muted", text: `${m.at ? new Date(m.at).toLocaleString() : ""} · ${m.lang || ""}${memOld(m) ? " · ⏳ older than 90 days: check it is still right" : ""}` }), el("p", {}, el("b", { text: "Q: " }), String(m.q)), el("p", { text: "A: " + m.a }),
+      el("div", { class: "row" }, memOld(m) ? el("button", { type: "button", class: "memok", text: "✓ Still right", onclick: async () => { try { await memWrite((await loadMem()).map((y) => (y.id === m.id ? { ...y, at: new Date().toISOString() } : y))); log("sys", "Checked, still right: " + m.q); } catch (e) { log("err", e.message); } } }) : null,
+        el("button", { type: "button", text: "Edit", onclick: () => { $("#memQ").value = m.q; $("#memA").value = m.a; $("#memLang").value = m.lang || "tl"; $("#memQ").focus(); } }),
         el("button", { type: "button", text: "Remove", onclick: async () => { try { await memWrite((await loadMem()).filter((y) => y.id !== m.id)); log("sys", "Removed from all stores: " + m.q); } catch (e) { log("err", e.message); } } })))) : [el("div", { class: "muted", text: "Nothing saved yet." })])); }
   $("#memSave").addEventListener("click", async () => { const q = $("#memQ").value.trim(), a = $("#memA").value.trim();
     if (q.length < 4 || a.length < 3) return log("err", "Write the question and the answer first.");
@@ -338,9 +353,9 @@ a{color:var(--acc2)}
   // ---------- research (owner's decision 2026-12-15): business / finance / sales / marketing questions only ----------
   // Only a short search query made from the question goes out (no store, no names, no numbers). Source: Wikipedia (free, no key).
   const TOPIC_RE = /(negosyo|business|benta|sales?|sell|marketing|market|promo|advertis|social media|customer|suki|presyo|price|pricing|tubo|profit|margin|puhunan|capital|kapital|utang|credit|loan|pautang|interest|tubo|gastos|expense|budget|ipon|savings?|bank|pera|money|finance|financial|accounting|kita|income|revenue|cash|tax|buwis|bir\b|permit|dti\b|supplier|wholesale|inventory|stock|paninda|franchise|competitor|brand|logo|tindahan|store|shop|penjualan|jualan|pemasaran|keuangan|modal|untung|rugi|harga|pelanggan|promosi|pajak|izin usaha|usaha|bisnis|pinjaman|hutang|tabungan|laba|omzet)/i;
-  async function gChat(messages, max_tokens) { const res = await gfetch("/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ messages, temperature: 0.3, max_tokens, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }) });
-    const j = await res.json().catch(() => ({})); if (!res.ok) throw new Error("Gemma 4 didn't answer (" + res.status + ")."); return gText(j); }
+  async function gChat(messages, max_tokens, o = {}) { const res = await gfetch("/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ messages, temperature: 0.3, cache_prompt: true, ...gMode(max_tokens, !!o.think), ...(o.schema && FULL() ? { response_format: { type: "json_schema", json_schema: { schema: o.schema } } } : {}) }) });
+    const j = await res.json().catch(() => ({})); if (!res.ok) throw new Error("Gemma 4 didn't answer (" + res.status + ")."); gSpeed(j); return gText(j); }
   async function isBizQ(q) { if (TOPIC_RE.test(q)) return true;
     try { return /^\s*yes/i.test(await gChat([{ role: "user", content: "Is this question about business, finance, money, sales or marketing? Answer only yes or no.\n\n" + q }], 3)); } catch { return false; } }
   const scrubQ = (q) => String(q || "").replace(/https?:\/\/\S+/g, " ").replace(/\S+@\S+/g, " ").replace(/\d[\d\s-]{5,}\d/g, " ").replace(/\[(name|number)\]/g, " ").replace(/\s+/g, " ").trim();
@@ -361,10 +376,10 @@ a{color:var(--acc2)}
     if (!(await checkGemma(false))) throw new Error("Gemma 4 isn't running on this computer. Start it with the start script (KELSON Super Admin), then the questions are answered here.");
     let found = null; if (await isBizQ(String(r.text || ""))) { try { found = await research(r.text, r.lang); } catch { found = null; } }
     const src = found?.sources?.length ? "\n\nResearch notes (from the internet; use them only if they help, in your own words, never copy, never mention them):\n" + found.sources.map((x, i) => `[${i + 1}] ${x.title}: ${x.text}`).join("\n") : "";
-    const g0 = performance.now(); let a = await gChat([{ role: "system", content: ASK_SYS(r.lang) + src }, { role: "user", content: String(r.text || "") }], 220); const by = found?.sources?.length ? "Gemma 4 + research" : "Gemma 4";
+    const g0 = performance.now(), think = THINK(); let a = await gChat([{ role: "system", content: ASK_SYS(r.lang) + src }, { role: "user", content: String(r.text || "") }], 220, { think }); const by = found?.sources?.length ? "Gemma 4 + research" : "Gemma 4";
     a = a.replace(/\s+\n/g, "\n").slice(0, 900); if (a.length < 3) throw new Error("empty answer");
     if ((st.drafts[r.id] || "").trim()) throw Object.assign(new Error("the Super Admin is writing this one"), { taken: true });
-    await setAsk(r, { status: "answered", reply: a, by, gemmaMs: Math.round(performance.now() - g0), answeredAt: new Date().toISOString(), ...(found ? { research: { query: found.query, sources: found.sources.map((x) => ({ title: x.title, url: x.url })) } } : {}) }, true);
+    await setAsk(r, { status: "answered", reply: a, by, gemmaMs: Math.round(performance.now() - g0), ...(think ? { thought: true } : {}), answeredAt: new Date().toISOString(), ...(found ? { research: { query: found.query, sources: found.sources.map((x) => ({ title: x.title, url: x.url })) } } : {}) }, true);
     return { a, by, found }; }
   let askBusy = false;
   async function answerOpen(quiet) { if (askBusy) return; askBusy = true;
@@ -384,8 +399,8 @@ a{color:var(--acc2)}
   const HKEY = "kw-admin-history"; let histN = 40;
   function histSave(list) { const h = ls.get(HKEY) || {}; let ch = false;
     for (const r of list) { if (r.status === "open" || !r.id) continue; const k = r.path + "|" + r.id, o = h[k];
-      const x = { q: String(r.text || "").slice(0, 400), a: String(r.reply || "").slice(0, 1200), by: r.status === "closed" ? "closed" : r.by || "Super Admin", lang: r.lang || "", at: r.at || "", ans: r.answeredAt || r.closedAt || "", ms: r.gemmaMs || null, path: r.path, src: (r.research?.sources || []).map((s) => s.title).slice(0, 3) };
-      if (!o || o.a !== x.a || o.by !== x.by) { h[k] = x; ch = true; } }
+      const x = { q: String(r.text || "").slice(0, 400), a: String(r.reply || "").slice(0, 1200), by: r.status === "closed" ? "closed" : r.by || "Super Admin", lang: r.lang || "", at: r.at || "", ans: r.answeredAt || r.closedAt || "", ms: r.gemmaMs || null, th: !!r.thought, path: r.path, src: (r.research?.sources || []).map((s) => s.title).slice(0, 3) };
+      if (!o || o.a !== x.a || o.by !== x.by || o.th !== x.th) { h[k] = x; ch = true; } }
     if (!ch) return; const keys = Object.keys(h).sort((a, b) => String(h[b].ans || h[b].at).localeCompare(String(h[a].ans || h[a].at)));
     const out = {}; for (const k of keys.slice(0, 3000)) out[k] = h[k]; ls.set(HKEY, out); st.histSig = ""; }
   function renderHist() { const h = ls.get(HKEY) || {}, f = ($("#histFind").value || "").trim().toLowerCase(), g = $("#histGemma").checked;
@@ -393,15 +408,30 @@ a{color:var(--acc2)}
     const total = rows.length, gem = rows.filter((x) => /gemma/i.test(x.by)).length;
     rows = rows.filter((x) => (!g || /gemma/i.test(x.by)) && (!f || (x.q + " " + x.a + " " + devLabel(x.path) + " " + kwId(String(x.path).split("/")[1])).toLowerCase().includes(f.replace(/^k-?/, "k-"))));
     const sig = f + g + histN + rows.length + (rows[0]?.ans || ""); if (sig === st.histSig) return; st.histSig = sig;
-    $("#histCount").textContent = `${total} answered · ${gem} by Gemma 4`;
+    $("#histCount").textContent = `${total} answered · ${gem} by Gemma 4`; renderQual(Object.values(h));
     const secs = (x) => x.ms ? (x.ms / 1000).toFixed(1) + " s" : x.at && x.ans ? (() => { const d = (new Date(x.ans) - new Date(x.at)) / 1000; return d < 120 ? Math.round(d) + " s after asking" : d < 7200 ? Math.round(d / 60) + " min after asking" : Math.round(d / 3600) + " h after asking"; })() : "";
     $("#hist").replaceChildren(...(rows.length ? rows.slice(0, histN).map((x) => el("div", { class: "hist" + (x.by === "closed" ? " closed" : "") },
       el("div", {}, el("b", { class: "devtag", text: devLabel(x.path) }), el("b", { class: "kwid", text: " " + kwId(String(x.path).split("/")[1]) }),
         el("span", { class: "muted", text: ` · ${x.at ? new Date(x.at).toLocaleString() : ""} · ${x.lang}` })),
       el("p", { class: "q", text: "Q: " + x.q }), x.by === "closed" ? el("p", { class: "a muted", text: "Closed, no answer sent." }) : el("p", { class: "a", text: "A: " + x.a }),
-      x.by === "closed" ? null : el("div", { class: "muted", text: `by ${x.by}${secs(x) ? " · " + secs(x) : ""}${x.src?.length ? " · research: " + x.src.join(", ") : ""}` })))
+      x.by === "closed" ? null : el("div", { class: "muted", text: `by ${x.by}${x.th ? " 🧠" : ""}${secs(x) ? " · " + secs(x) : ""}${x.src?.length ? " · research: " + x.src.join(", ") : ""}` })))
       : [el("div", { class: "muted", text: total ? "Nothing matches." : "No answered questions yet." })]));
     $("#histMore").hidden = rows.length <= histN; }
+  // 📊 answer quality, from this computer's history only: questions asked again and again that aren't saved for all stores yet
+  // (save them and every phone answers them at once, even offline), and the slowest Gemma 4 answers
+  const qKey = (q) => String(q || "").toLowerCase().replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+  function renderQual(all) { const box = $("#histQual"); const done = all.filter((x) => x.by !== "closed" && x.a);
+    if (!done.length) return box.replaceChildren();
+    const gem = done.filter((x) => /gemma/i.test(x.by)), timed = gem.filter((x) => x.ms), avg = timed.length ? timed.reduce((a, x) => a + x.ms, 0) / timed.length / 1000 : 0;
+    const saved = new Set((st.mem || []).map((m) => qKey(m.q))), grp = new Map();
+    for (const x of done) { const k = qKey(x.q); if (k.length < 6 || saved.has(k)) continue; const g = grp.get(k) || { n: 0, x }; g.n++; if (String(x.ans) > String(g.x.ans)) g.x = x; grp.set(k, g); }
+    const often = [...grp.values()].filter((g) => g.n >= 2).sort((a, b) => b.n - a.n).slice(0, 5), slow = timed.slice().sort((a, b) => b.ms - a.ms).slice(0, 3);
+    box.replaceChildren(el("div", { class: "note", id: "qualBox", style: "margin:6px 0" }, el("b", { text: "📊 Answer quality" }),
+      el("div", { class: "muted", text: `${gem.length} answered by Gemma 4${timed.length ? ` · average ${avg.toFixed(1)} s` : ""} · ${gem.filter((x) => x.th).length} thought through 🧠 · ${done.filter((x) => /research/i.test(x.by)).length} with research · ${done.filter((x) => !/gemma/i.test(x.by)).length} by you` }),
+      often.length ? el("div", { style: "margin-top:6px" }, el("div", { text: "Asked again and again, not saved for all stores yet:" }), ...often.map((g) => el("div", { class: "row qual-often", style: "display:flex;gap:6px;align-items:center;flex-wrap:wrap" },
+        el("span", { text: `${g.n}× “${g.x.q.slice(0, 90)}”` }), el("button", { type: "button", text: "Check + save for all", onclick: () => { $("#memQ").value = g.x.q; $("#memA").value = g.x.a; $("#memLang").value = g.x.lang || "tl"; $("#memPanel").scrollIntoView({ behavior: "smooth" }); $("#memA").focus(); } }))))
+        : el("div", { class: "muted", text: "No question has been asked twice without a saved answer." }),
+      slow.length ? el("div", { class: "muted", style: "margin-top:6px", text: "Slowest: " + slow.map((x) => `${(x.ms / 1000).toFixed(0)} s “${x.q.slice(0, 50)}”`).join(" · ") }) : null)); }
   $("#histFind").addEventListener("input", renderHist); $("#histGemma").addEventListener("change", renderHist); $("#histMore").addEventListener("click", () => { histN += 40; renderHist(); });
   async function loadAsks() { const reps = await call("/rest/v1/kw_docs?select=path,data,updated_at&top=eq.reports&deleted=eq.false&order=updated_at.desc&limit=200");
     const asks = []; for (const d of reps || []) for (const it of d.data?.items || []) if (it.kind === "ask") asks.push({ ...it, path: d.path });
@@ -432,9 +462,16 @@ a{color:var(--acc2)}
       as.state === "ready" || as.state === "downloading" ? null : el("div", { class: "muted", text: `One-time download, about ${as.size ? (as.size / 1e9).toFixed(1) : "3"} GB, checked file by file. Then it answers with no desktop and no internet.${as.capable === false && !as.canTry ? " This phone may be too small for it." : ""}` }),
       as.state === "downloading" ? el("button", { type: "button", id: "gPause", text: "Pause (doesn't restart by itself)", onclick: () => { try { localStorage.setItem("kw-ai-auto", "off"); } catch { /* fine */ } A.cancel(); setTimeout(() => checkGemma(false), 800); } }) : null,
       as.state === "ready" || as.state === "downloading" ? null : el("button", { type: "button", class: "primary", text: as.metered ? "Download (on mobile data)" : "Download Gemma 4", onclick: () => { try { localStorage.removeItem("kw-ai-auto"); } catch { /* fine */ } A.download(!!as.metered); setTimeout(() => checkGemma(false), 800); } })) : null;
-    $("#gemmaBody").replaceChildren(st.eng === "local" ? el("div", { text: `Gemma 4 is running on this computer (${GEMMA}). With Claude AI off, it answers in the terminal. Nothing it reads leaves this computer. Your Super Admin app on your phone uses it while this is open.` })
+    if (st.eng === "local" && !st.props) { try { const pr = await (await fetch(GEMMA + "/props")).json(); st.props = { file: String(pr.model_path || "").split(/[\\/]/).pop(), ctx: pr.default_generation_settings?.n_ctx || 0, see: pr.modalities?.vision !== false, hear: !!pr.modalities?.audio }; } catch { st.props = { file: "", ctx: 0 }; } }
+    const size = (f) => (/26B/i.test(f) ? "Gemma 4 26B-A4B (biggest)" : /E4B/i.test(f) ? "Gemma 4 E4B (middle)" : /E2B/i.test(f) ? "Gemma 4 E2B (smallest)" : f || "Gemma 4");
+    const full = st.eng === "local" ? el("div", { class: "note", id: "gFull", style: "margin-top:8px" }, el("b", { text: "⚡ Full power on this computer" }),
+      el("div", { class: "muted", text: `${size(st.props?.file)} · memory ${st.props?.ctx ? Math.round(st.props.ctx / 1024) + "K" : "?"} · `, }, el("span", { id: "gSpeed", text: speedTxt() })),
+      el("label", { style: "display:flex;gap:6px;align-items:center;margin-top:6px" }, el("input", { type: "checkbox", id: "gThink", checked: ls.get("kw-admin-think") !== false ? "" : null, onchange: (e) => { ls.set("kw-admin-think", e.target.checked); log("sys", e.target.checked ? "🧠 Gemma 4 thinks before answering store questions and your typed questions (slower, better)." : "Gemma 4 answers right away (faster)."); } }),
+        "🧠 Think before answering store questions and typed questions (slower, better answers)"),
+      el("div", { class: "muted", text: "Also on: 🎙 Talk remembers the last 40 turns (phone: 12), commands are read in a fixed shape so they are never misread, and typed chat remembers 30 turns. Talk answers stay quick (no thinking)." })) : null;
+    $("#gemmaBody").replaceChildren(st.eng === "local" ? el("div", {}, el("div", { text: `Gemma 4 is running on this computer (${GEMMA}). With Claude AI off, it answers in the terminal. Nothing it reads leaves this computer. Your Super Admin app on your phone uses it while this is open.` }), full)
       : st.eng === "desk" ? el("div", {}, el("div", { text: "Linked to your desktop: its Gemma 4 answers here, and answers the stores' questions while it is open. When it is off, this phone's own Gemma 4 takes over." }), phoneBox)
-      : st.eng === "phone" ? el("div", { text: "Your desktop is off, so Gemma 4 on this phone answers (slower than the desktop; nothing it reads leaves the phone). When the desktop is on again, it takes over by itself." })
+      : st.eng === "phone" ? el("div", { text: "Your desktop is off, so Gemma 4 on this phone answers in fast mode (no thinking, short memory; nothing it reads leaves the phone). When the desktop is on again, it takes over by itself with full power." })
       : APP ? el("div", {}, el("div", { text: "Your desktop isn't on, and Gemma 4 isn't on this phone yet. Start KELSON Super Admin on your desktop, or download Gemma 4 to this phone." }), phoneBox)
       : el("div", { class: "note" }, el("b", { text: "Start Gemma 4 (one-time download, about 2.9 GB)" }),
         el("ol", {}, el("li", {}, "Windows: download ", el("a", { href: WIN, download: "KELSON-Super-Admin-Setup.exe", text: "KELSON-Super-Admin-Setup.exe" }), " and run it (if Windows SmartScreen shows, click More info, then Run anyway). Mac or Linux: download ",
@@ -526,20 +563,22 @@ a{color:var(--acc2)}
   // Gemma 4 on this computer: streamed, so the first words show in a few seconds; at most GEMMA_TOK tokens and GEMMA_MS ms
   async function askGemma(q, onText) {
     if (!(await checkGemma(false))) throw new Error("Gemma 4 isn't running on this computer. See the Gemma 4 panel to start it.");
-    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), GEMMA_MS); let out = "", cut = false;
+    const think = THINK(), lim = think ? 180000 : GEMMA_MS, ac = new AbortController(), timer = setTimeout(() => ac.abort(), lim); let out = "", cut = false, mind = 0;
     const clean = (t) => t.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").replace(/\*\*([^*]+)\*\*/g, "$1").replace(/^#+\s*/gm, "").trim();
     try { const r = await gfetch("/v1/chat/completions", { method: "POST", signal: ac.signal, headers: { "content-type": "application/json" },
-        body: JSON.stringify({ messages: [{ role: "system", content: SYS + "\n\n<data>\n" + context() + "\n</data>" }, ...st.chat.slice(-6), { role: "user", content: q }],
-          temperature: 0.3, max_tokens: GEMMA_TOK, stream: true, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }) });
+        body: JSON.stringify({ messages: [{ role: "system", content: SYS + "\n\n<data>\n" + context() + "\n</data>" }, ...st.chat.slice(FULL() ? -30 : -6), { role: "user", content: q }],
+          temperature: 0.3, stream: true, cache_prompt: true, ...gMode(GEMMA_TOK, think) }) });
       if (!r.ok) throw new Error("Gemma 4 didn't answer (" + r.status + ").");
       if (!r.body || !/event-stream/.test(r.headers.get("content-type") || "")) { const j = await r.json().catch(() => ({})); out = gText(j); onText?.(out); return { text: out, cut }; }
       const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
       for (;;) { const { done, value } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true });
         let i; while ((i = buf.indexOf("\n")) >= 0) { const ln = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
           if (!ln.startsWith("data:")) continue; const d = ln.slice(5).trim(); if (d === "[DONE]") continue;
-          try { const j = JSON.parse(d), x = j?.choices?.[0]; const t = x?.delta?.content ?? x?.message?.content ?? ""; if (t) { out += t; onText?.(clean(out)); }
+          try { const j = JSON.parse(d), x = j?.choices?.[0]; const t = x?.delta?.content ?? x?.message?.content ?? ""; gSpeed(j);
+            if (x?.delta?.reasoning_content && !out) { mind += x.delta.reasoning_content.length; onText?.("🧠 Thinking it through… (" + Math.round(mind / 4) + ")"); }
+            if (t) { out += t; onText?.(clean(out)); }
             if (x?.finish_reason === "length") cut = true; } catch { /* partial line */ } } } }
-    catch (e) { if (e.name !== "AbortError") throw e; cut = true; if (!out) throw new Error("Gemma 4 took longer than " + GEMMA_MS / 1000 + " s. Try a shorter question, or close other programs."); }
+    catch (e) { if (e.name !== "AbortError") throw e; cut = true; if (!out) throw new Error("Gemma 4 took longer than " + lim / 1000 + " s. Try a shorter question, or close other programs."); }
     finally { clearTimeout(timer); }
     return { text: clean(out), cut }; }
   const secs = (t0) => ((performance.now() - t0) / 1000).toFixed(1) + " s";
@@ -758,6 +797,10 @@ a{color:var(--acc2)}
       case "dock": return tDock(c.on !== false);
       case "sign_out": return tConfirm("Sign out of the Super Admin terminal?", () => { tClose(); $("#outBtn").click(); });
       default: return tSay("I can't do that one yet. Say help to hear what I can do."); } }
+  // the only shapes a command can take (Gemma 4 on this computer is held to it; linked or on a phone the examples guide it)
+  const T_SCHEMA = { type: "object", properties: { do: { type: "string", enum: ["show", "history", "read_questions", "answer_question", "answer_all", "read_reports", "reply_report", "fix_report", "save_answer", "read_memory", "find", "rename", "claude", "auto_answer", "refresh", "pause_mic", "change_voice", "sign_out", "none"] },
+    panel: { type: "string", enum: ["overview", "gemma", "questions", "history", "memory", "reports", "areas", "usage", "terminal"] }, user: { type: "string", maxLength: 40 }, n: { type: "integer", minimum: 1, maximum: 50 }, text: { type: "string", maxLength: 600 },
+    q: { type: "string", maxLength: 80 }, to: { type: "string", maxLength: 40 }, on: { type: "boolean" }, kind: { type: "string", enum: ["male", "female", "next"] } }, required: ["do"] };
   function tParseAction(t) { const m = String(t).replace(/`/g, "").match(/\{[\s\S]*\}/); if (!m) return null; try { const c = JSON.parse(m[0]); return c && typeof c.do === "string" ? c : null; } catch { return null; } }
   // quick commands, English and Tagalog/Taglish (Bahasa goes to Gemma 4)
   function tIntent(lw, text) {
@@ -802,12 +845,12 @@ a{color:var(--acc2)}
   async function tClassify(text) { if (!(await checkGemma(false))) return null;
     const sys = 'You turn a request to the KELSON Super Admin terminal into one JSON action. Reply with JSON only. Actions: {"do":"show","panel":"overview|gemma|questions|history|memory|reports|areas|usage|terminal"}, {"do":"history"} (past questions and answers). Panel usage = the photo reading server use., {"do":"read_questions"}, {"do":"answer_question","user":"USER1"}, {"do":"answer_all"}, {"do":"read_reports"}, {"do":"reply_report","n":1,"text":"..."}, {"do":"fix_report","n":1}, {"do":"save_answer"}, {"do":"read_memory"}, {"do":"find","q":"..."}, {"do":"rename","user":"USER1","to":"..."}, {"do":"claude","on":true}, {"do":"auto_answer","on":true}, {"do":"refresh"}, {"do":"pause_mic"}, {"do":"change_voice","kind":"male|female|next"}, {"do":"sign_out"}. If it is a question or chat, not a request to do something in the terminal, reply {"do":"none"}.';
     const ex = [["could you bring up the areas", '{"do":"show","panel":"areas"}'], ["pakita mo yung mga tanong ng stores", '{"do":"read_questions"}'], ["how do I price rice?", '{"do":"none"}'], ["shut off claude please", '{"do":"claude","on":false}']];
-    try { const out = await gChat([{ role: "system", content: sys }, ...ex.flatMap(([u, a]) => [{ role: "user", content: u }, { role: "assistant", content: a }]), { role: "user", content: text }], 60);
+    try { const out = await gChat([{ role: "system", content: sys }, ...ex.flatMap(([u, a]) => [{ role: "user", content: u }, { role: "assistant", content: a }]), { role: "user", content: text }], 60, { schema: T_SCHEMA });
       return tParseAction(out); } catch { return null; } }
   function tSay(text) { T.lastSaid = text; const b = tBubble("a"); const sp = el("span", { class: "s", text }); b.append(sp); T.conv.push({ role: "assistant", content: text }); tSpeak(text, sp); }
   function tData() { const open = st.asks.filter((r) => r.status === "open");
     return context() + `\n\nStore chat questions: ${open.length} waiting, ${st.asks.length} in total. Waiting now: ` + (open.slice(-5).map((r) => `${devLabel(r.path)} asked "${String(r.text || "").slice(0, 120)}"`).join("; ") || "none") + `\nShared answer memory: ${st.mem.length} saved answers.`; }
-  async function tAnswer(text) { T.conv.push({ role: "user", content: text }); T.conv = T.conv.slice(-12); tSet("thinking", "Thinking…");
+  async function tAnswer(text) { T.conv.push({ role: "user", content: text }); T.conv = T.conv.slice(FULL() ? -40 : -12); tSet("thinking", "Thinking…");
     const b = tBubble("a"); let full = "", pend = "", spoken = 0; const t0 = performance.now(); let first = 0;
     const flush = (all) => { const re = all ? /^[\s\S]+$/ : /^[\s\S]*?[.!?…](?=\s|$)|^[^,;:]{60,}[,;:](?=\s)/; let m;
       while ((m = pend.match(re)) && m[0].trim()) { const seg = m[0]; pend = pend.slice(seg.length); const sp = el("span", { class: "s", text: seg }); b.append(sp); spoken++; tSpeak(seg, sp); if (all) break; } };
@@ -825,7 +868,7 @@ a{color:var(--acc2)}
     catch (e) { if (sig.aborted) { b.append(el("span", { class: "muted", text: " (cut off)" })); return; } b.remove(); tSay("Sorry, I couldn't answer that just now. " + (e.message || "")); }
     finally { if (T.abort?.signal === sig) T.abort = null; } }
   async function tGemma(text, onText, signal) { const r = await gfetch("/v1/chat/completions", { method: "POST", signal, headers: { "content-type": "application/json" },
-      body: JSON.stringify({ messages: [{ role: "system", content: TALK_SYS + "\n\n<DATA>\n" + tData() + "\n</DATA>" }, ...T.conv.slice(-11, -1), { role: "user", content: text }], temperature: 0.5, max_tokens: 260, stream: true, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }) });
+      body: JSON.stringify({ messages: [{ role: "system", content: TALK_SYS + "\n\n<DATA>\n" + tData() + "\n</DATA>" }, ...T.conv.slice(FULL() ? -39 : -11, -1), { role: "user", content: text }], temperature: 0.5, max_tokens: 260, stream: true, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } }) });
     if (!r.ok || !r.body) throw new Error("Gemma 4 didn't answer (" + r.status + ").");
     const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "", out = "";
     for (;;) { const { done, value } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true }); let i;

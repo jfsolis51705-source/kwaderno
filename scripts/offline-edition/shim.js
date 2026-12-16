@@ -5,6 +5,7 @@
    photo library come down; Super Admin sees every store. Without an account, nothing is sent anywhere.
    Optional backup: the store's records are encrypted on this phone with a key made from the owner's password, so
    KELSON cannot read them; only that account can restore them onto a new phone. */
+window.__kwOwnDevice = true; // this copy runs on the store owner's own phone (the app's copy protection is for shared online views only)
 /* KELSON voice on the Android app: the phone's own voice engine (KelsonTTS, from the app) stands in for the browser
    voice, which Android web views don't have. Same calls as the browser's, so every helper voice works unchanged. */
 (() => {
@@ -65,12 +66,20 @@
   const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
   const keyStore = (op, k, v) => open().then((db) => new Promise((res) => { const tx = db.transaction("keys", op === "get" ? "readonly" : "readwrite"), st = tx.objectStore("keys");
     const rq = op === "get" ? st.get(k) : op === "del" ? st.delete(k) : st.put(v, k); rq.onsuccess = () => res(rq.result); rq.onerror = () => res(null); })).catch(() => null);
+  // ---- Log in with fingerprint (Android app 42+, Android 9+): the phone's own fingerprint prompt; the app never sees the fingerprint.
+  // With it on, "Log out" only locks this phone's account (the sign-in stays on this phone, in the app's own key store, never synced);
+  // the fingerprint opens it again. "Log out" with it off, or turning it off, signs out for real.
+  const bio = { n: 0, wait: new Map(),
+    avail() { try { return !!window.KelsonBio?.available?.(); } catch { return false; } },
+    ask(title, cancel) { return new Promise((res) => { if (!this.avail()) return res(false); const id = "b" + (++this.n); this.wait.set(id, res);
+      try { window.KelsonBio.check(id, title || "KELSON", cancel || "Use password"); } catch { this.wait.delete(id); res(false); } }); } };
+  window.__kwBio = (id, ok) => { const f = bio.wait.get(id); if (f) { bio.wait.delete(id); f(!!ok); } };
   const hub = {
     s: ls.get("kelson-hub-session"), // {access, refresh, exp, email, uid, admin, stores}
     st: { busy: false, lastSync: ls.get("kelson-hub-last"), error: null, backupAt: ls.get("kelson-hub-backup-at") },
     listeners: new Set(),
     emit() { for (const f of this.listeners) { try { f(this.status()); } catch { /* ignore */ } } },
-    status() { return { signedIn: !!this.s, email: this.s?.email || null, admin: !!this.s?.admin, store: me, pending: outbox.size, lastSync: this.st.lastSync, busy: this.st.busy, error: this.st.error, backupAt: this.st.backupAt, online: navigator.onLine !== false }; },
+    status() { return { signedIn: !!this.s, email: this.s?.email || null, admin: !!this.s?.admin, store: me, pending: outbox.size, lastSync: this.st.lastSync, busy: this.st.busy, error: this.st.error, backupAt: this.st.backupAt, online: navigator.onLine !== false, bio: { avail: bio.avail(), on: !!ls.get("kelson-bio"), email: ls.get("kelson-bio")?.email || null } }; },
     async auth(path, body) {
       const r = await fetch(HUB.url + "/auth/v1/" + path, { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.msg || j.error_description || j.message || "HTTP " + r.status), { code: j.error_code || j.code || r.status }); return j;
@@ -122,7 +131,19 @@
     async recover(email) { await this.auth("recover?redirect_to=" + encodeURIComponent(RESET_URL), { email: String(email).trim().toLowerCase() }); return true; },
     async claim() { const r = await this.rest("kw_owners", { method: "POST", headers: { prefer: "return=minimal" }, body: JSON.stringify({ sid: me }) });
       if (!r.ok && r.status !== 409) throw new Error("claim " + r.status); this.s.stores = [...new Set([...(this.s.stores || []), me])]; ls.set("kelson-hub-session", this.s); },
-    async signOut() { try { await this.rest("../auth/v1/logout", { method: "POST" }); } catch { /* offline: the session is forgotten here anyway */ }
+    /** Fingerprint on/off for this account on this phone (asks for the fingerprint first). */
+    async bioSet(on) { if (!on) { ls.set("kelson-bio", null); await keyStore("del", "bio:session"); this.emit(); return true; }
+      if (!this.s || !bio.avail()) return false; if (!(await bio.ask("KELSON", "Cancel"))) return false;
+      ls.set("kelson-bio", { email: this.s.email, uid: this.s.uid }); this.emit(); return true; },
+    /** Log out with fingerprint on: lock only (the sign-in waits on this phone for the fingerprint). */
+    async bioLock() { if (!this.s || !ls.get("kelson-bio")) return false; await keyStore("put", "bio:session", this.s); this.s = null; ls.set("kelson-hub-session", null); this.emit(); return true; },
+    async bioSignIn() { const kept = await keyStore("get", "bio:session"); if (!kept || !ls.get("kelson-bio")) throw Object.assign(new Error("no fingerprint sign-in on this phone"), { code: "nobio" });
+      if (!(await bio.ask("KELSON", "Use password"))) throw Object.assign(new Error("fingerprint not confirmed"), { code: "biocancel" });
+      this.s = { ...kept, exp: 0 }; ls.set("kelson-hub-session", this.s); await keyStore("del", "bio:session");
+      try { await this.token(); } catch (e) { if (navigator.onLine !== false && /invalid|not found|revoked|expired/i.test(String(e.message))) { this.s = null; ls.set("kelson-hub-session", null); ls.set("kelson-bio", null);
+        throw Object.assign(new Error("sign in with your password once more"), { code: "bioexpired" }); } } // offline: opens now, refreshes when back online
+      this.st.error = null; this.emit(); this.soon(1500); return { ok: true }; },
+    async signOut() { ls.set("kelson-bio", null); await keyStore("del", "bio:session"); try { await this.rest("../auth/v1/logout", { method: "POST" }); } catch { /* offline: the session is forgotten here anyway */ }
       if (this.s?.uid) await keyStore("del", "backup:" + this.s.uid); this.s = null; ls.set("kelson-hub-session", null); ls.set("kelson-hub-cursor", null); this.emit(); },
     timer: 0,
     soon(ms = 3000) { clearTimeout(this.timer); if (this.s) this.timer = setTimeout(() => this.sync().catch(() => {}), ms); },

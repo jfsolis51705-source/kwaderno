@@ -1,0 +1,34 @@
+// "Once logged in, choose Branch 1 or another branch, with its name and kind: Branch 1 (sari-sari store) loads the sari-sari store,
+// Branch 2 loads the coffee shop with its menu, POS and order set-up" (owner, 2026-12-16). Device mode, demo store loaded.
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
+  const S = process.argv[2];
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx.addInitScript(() => { sessionStorage.setItem('kw-device-test', '1'); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-dockmin', '0'); });
+  const d = await ctx.newPage(); d.on('pageerror', (e) => errs.push(e.message)); d.setDefaultTimeout(15000);
+  const U = 'http://localhost:8765/phone-test.html';
+  const unlock = async (pin) => { if (await d.locator('#lockPin').count()) { await d.fill('#lockPin', pin); await d.locator('#dlg').getByRole('button', { name: 'Unlock' }).click(); await d.waitForTimeout(500); } };
+  await d.goto(U + '#home-settings'); await d.waitForTimeout(5000);
+  await d.locator('#demoLoad').click(); await d.waitForSelector('#demoGo');
+  if (await d.locator('#demoOwnerPin').count()) { await d.fill('#demoOwnerPin', '2580'); await d.fill('#demoOwnerPin2', '2580'); }
+  await d.click('#demoGo'); await d.waitForFunction(() => !document.getElementById('dlg').open, null, { timeout: 60000 }); await d.waitForTimeout(1500);
+  // as after logging in
+  await d.evaluate(() => localStorage.setItem('kw-pick-store', '1')); await d.goto(U + '#home'); await d.reload();
+  await d.waitForSelector('#storePick', { timeout: 20000 }).catch(() => {});
+  const txt = await d.locator('#storePick').innerText().catch(() => '');
+  T(/Main store/.test(txt) && /Branch 1[\s\S]*Sari-sari/.test(txt) && /Branch 2[\s\S]*Coffee shop/.test(txt) && /Branch 3[\s\S]*Grocery/.test(txt), 'after log in: "Which store?" lists every store with its name and kind', txt);
+  await d.screenshot({ path: S + '/storepick.png' });
+  await d.locator('#storePick [data-store="bdemo2"]').click(); await d.waitForTimeout(600); await unlock('2468'); await d.waitForTimeout(800);
+  await d.goto(U + '#sell'); await d.waitForTimeout(1500); await unlock('2468'); await d.waitForSelector('.tile');
+  const pos = await d.locator('body').innerText();
+  T(/Cafe Latte|Americano/.test(pos) && !/Tuna Mechado/.test(pos), 'Branch 2 opens as the coffee shop with its coffee menu', pos.slice(0, 200));
+  T(await d.locator('.ordertype').count() > 0, 'coffee shop POS has Dine-in / Takeout');
+  await d.screenshot({ path: S + '/storepick-coffee.png' });
+  // the KELSON menu at the top also switches stores: back to Branch 1 (sari-sari)
+  await d.click('#brandMenu'); await d.click('#menuStores'); await d.waitForSelector('#storePick');
+  await d.locator('#storePick [data-store="bdemo1"]').click(); await d.waitForTimeout(600); await unlock('1357'); await d.waitForTimeout(800);
+  await d.goto(U + '#sell'); await d.waitForTimeout(1500); await unlock('1357'); await d.waitForSelector('.tile');
+  const pos1 = await d.locator('body').innerText();
+  T(!/Cafe Latte/.test(pos1) && !(await d.locator('.ordertype').count()), 'Branch 1 opens as a sari-sari store (no coffee menu, no Dine-in)', pos1.slice(0, 200));
+  T(!errs.length, 'no page errors', errs.join(' | '));
+  console.log(fails ? `FAILED (${fails})` : 'ALL PASSED'); await b.close(); process.exit(fails ? 1 : 0); })();

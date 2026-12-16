@@ -284,6 +284,16 @@
   `scripts/offline-edition/reset.html`: takes the key out of the address, saves a new password ≥8, nothing else). The old encrypted
   backup stays locked with the old password; on "password changed" the sign-in offers "Continue without the old backup". Delivery
   depends on the project's email sender and allowed redirect URLs (Supabase dashboard). Test: `scripts/offline-edition/accounttest.js`.
+- **Phone app fixes (owner's reports, 2026-12-16):** the downloaded app is the owner's own copy (`window.__kwOwnDevice`, set by `shim.js`),
+  so the copy protection (Confidential watermark, lock screen when the app loses focus, no text selection) stays only in the shared
+  online view. Cheap phones (`DEV.tier` light → `html.lite`) get no spinning helper ring or blurred header. Tap **KELSON** at the top
+  (`#brandMenu`): account + KELSON ID, 🏪 Choose store / branch, Settings, Sync now, 👆 fingerprint on/off, 🚪 Log out / Sign in.
+  **Log in with fingerprint** (APK 42+, Android 9+; `KelsonBio.java` = Android's own prompt, the app never sees the fingerprint):
+  offered once after a password sign-in; with it on, Log out only locks the phone (the sign-in waits in the app's key store, never
+  synced, no server log-out) and "👆 Log in with fingerprint" opens it again (a long-expired sign-in asks for the password once);
+  a full Sign out in Settings turns it off. **Which store?** (`storePicker`) after every log-in when there are branches: each store
+  with its name and kind; a coffee shop branch opens with its coffee menu, POS and Dine-in/Takeout. The demo's Branch 2 is now a
+  ☕ coffee shop (menu items with choices, dine/take sales). Tests: `storepick.js`, `demostore.js`, `scripts/offline-edition/phone{protect,menu,bio}.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

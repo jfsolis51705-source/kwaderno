@@ -3,7 +3,7 @@
 # with SHA-256. Then it starts Gemma 4 on this computer only (127.0.0.1:8080) and opens the terminal in your browser.
 # Nothing you ask Gemma 4 leaves this computer. Close this window to stop it.
 $ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"
-Write-Host "KELSON Super Admin kit 1.1.9" -ForegroundColor Cyan
+Write-Host "KELSON Super Admin kit 1.2.0" -ForegroundColor Cyan
 Write-Host "Starting... (checking for updates)"
 # keep this script up to date: take the newest copy from KELSON's site (same place as the installer), then run that one
 if ($env:KELSON_UPDATED -ne "1") {
@@ -15,6 +15,7 @@ if ($env:KELSON_UPDATED -ne "1") {
       Write-Host "Updating the KELSON terminal kit..."; Copy-Item $tmp $PSCommandPath -Force; $env:KELSON_UPDATED = "1"; & $PSCommandPath; exit }
   } catch { }
 }
+# 1.2.0: full power: 16K memory with 10 GB+, 32K with 32 GB+ (8K below) for long Talk conversations and thinking.
 # 1.1.9: picks the strongest Gemma 4 your memory allows (26B-A4B / E4B / E2B, like the Mac/Linux kit), with its matching vision file.
 # 1.1.8: KELSON opens in its own app window (no address bar), with a loading screen until Gemma 4 is ready; this window minimises
 function Hide-KelsonConsole { try { Add-Type -Name W -Namespace K -MemberDefinition '[DllImport("kernel32.dll")] public static extern System.IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int c);' -ErrorAction SilentlyContinue
@@ -104,7 +105,7 @@ Write-Host ""
 Write-Host "Gemma 4 is loading (1-3 minutes on most computers). The KELSON terminal opens by itself when it's ready." -ForegroundColor Cyan
 Write-Host "Keep this window open (it can stay minimised). Closing it stops Gemma 4."
 $Log = Join-Path $Dir "gemma-server.log"
-$args0 = @("-m", "`"$M`"") + ($Vision | ForEach-Object { if ($_ -like "*.gguf") { "`"$_`"" } else { $_ } }) + @("--host", "127.0.0.1", "--port", "8080", "--path", "`"$Here`"", "-c", "8192", "--jinja")
+$args0 = @("-m", "`"$M`"") + ($Vision | ForEach-Object { if ($_ -like "*.gguf") { "`"$_`"" } else { $_ } }) + @("--host", "127.0.0.1", "--port", "8080", "--path", "`"$Here`"", "-c", $(if ($MemGB -ge 32) { "32768" } elseif ($MemGB -ge 10) { "16384" } else { "8192" }), "--jinja")
 $P = Start-Process -FilePath $Server.FullName -ArgumentList $args0 -NoNewWindow -PassThru -RedirectStandardError $Log
 # the loading screen: a small local page that waits for Gemma 4, then becomes the terminal (it only talks to 127.0.0.1)
 $Load = Join-Path $Dir "loading.html"

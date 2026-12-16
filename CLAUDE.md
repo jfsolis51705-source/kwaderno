@@ -255,7 +255,8 @@
   (phone 12) and typed chat 30 (phone 6), but Talk never thinks (voice must stay quick); loose commands are held to a fixed JSON shape
   (`T_SCHEMA` via `response_format: json_schema`, so they are never misread). The panel shows which Gemma 4 size is loaded, its memory
   (context) and the last answer's speed (`gSpeed`). Linked to the desktop or on a phone, Gemma 4 stays in fast mode (no thinking, short
-  memory). Measured on the 4-core test computer with E2B: a store answer 8 s fast, ~59 s thought through; a bigger desktop is faster.
+  memory). Kit 1.2.0 gives Gemma 4 more memory on the desktop (8K under 10 GB, 16K with 10 GB+, 32K with 32 GB+), and Mac/Linux now
+  fetch the newest terminal page at start like Windows. Measured on the 4-core test computer with E2B: a store answer 8 s fast, ~59 s thought through; a bigger desktop is faster.
   **📊 Answer quality** (in Answer history, from this computer's history only): questions asked again and again that aren't saved
   for all stores ("Check + save for all" fills the box), Gemma 4's average and slowest times, how many were thought through or researched.
   **Saved answers older than 90 days** show "⏳ check again" (prices, fees, permit steps change); "✓ Still right" renews the date.

@@ -1652,7 +1652,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // tap KELSON at the top: a small account menu (the phone app's account: KELSON ID, Settings, Log out / Sign in)
   const brandEl = document.querySelector("header .brand");
   if (brandEl) { brandEl.setAttribute("role", "button"); brandEl.tabIndex = 0; brandEl.id = "brandMenu"; brandEl.style.cursor = "pointer"; brandEl.title = L("Menu", "Menu");
-    const openMenu = () => { const H = window.__kwHub, st = H?.status?.() || {}, signed = !!(H && st.signedIn);
+    const openMenu = () => { if (outPrev && !window.__kwHub) return; const H = window.__kwHub, st = H?.status?.() || {}, signed = !!(H && st.signedIn);
       const close = () => document.getElementById("dlg")?.close();
       openDialog("KELSON", h("div", { class: "grid", id: "brandMenuBox" },
         signed ? h("div", { class: "note", style: "margin:0" }, h("b", { text: st.email || L("Naka-sign in", "Signed in") }), S.me ? h("div", { class: "small muted", text: "KELSON ID: " + kwId(S.me) }) : null) : null,
@@ -1674,8 +1674,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         H && !signed ? h("button", { class: "btn primary", id: "menuSignin", onclick: () => hubDialog("signin") }, L("Mag-sign in", "Sign in")) : null,
         // the claude.ai MVP signs in with the claude.ai account: Log out shows the signed-out screens; the store stays here (owner, 2026-12-20)
         !H ? h("button", { class: "btn danger", id: "menuLogout", onclick: async () => {
-          if (!(await askYes(L("Mag-log out?", "Log out?"), L("Ipapakita ang mga screen kapag naka-log out. Mananatili ang tindahan mo; mag-sign in para bumalik.", "This shows the signed-out screens. Your store stays here; sign in to come back."), L("Log out", "Log out"), L("Huwag", "Cancel")))) return;
-          setOutPrev(true); } }, L("🚪 Log out", "🚪 Log out")) : null)); };
+          if (!(await askYes(L("Mag-log out?", "Log out?"), L("Isasara ang tindahan sa device na ito hanggang mag-sign in ulit (owner PIN o password ng staff). Walang mabubura.", "The store closes on this device until someone signs in again (owner PIN or a staff password). Nothing is deleted."), L("Log out", "Log out"), L("Huwag", "Cancel")))) return;
+          endSession(); setOutPrev(true); } }, L("🚪 Log out", "🚪 Log out")) : null)); };
     // after a password sign-in on a phone with a fingerprint: offer it once
     setTimeout(async () => { let want = false; try { want = localStorage.getItem("kw-bio-offer") === "1"; if (want) localStorage.removeItem("kw-bio-offer"); } catch { /* fine */ }
       const H = window.__kwHub; if (!want || !H?.status?.().signedIn || !H.status().bio?.avail || H.status().bio.on || dlg.open) return;
@@ -1685,15 +1685,41 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // signed-out screens in the claude.ai MVP (no phone account hub): Choose your country → account; signing in returns to the store
   let outPrev = (() => { try { return localStorage.getItem("kw-outprev") === "1"; } catch { return false; } })(), outStep = 0;
   function setOutPrev(v) { outPrev = !!v; outStep = 0; try { localStorage.setItem("kw-outprev", outPrev ? "1" : "0"); } catch { /* this visit */ } lastRoute = ""; if (dlg.open) dlg.close(); if (!outPrev) toast(L("Naka-sign in ulit", "Signed in again")); render(); }
+  // a complete log out (owner, 2026-12-20): unlocked PINs, the POS / kitchen lock and the opened POS end; nothing is deleted
+  function endSession() {
+    try { sessionStorage.removeItem(UNL()); } catch { /* fine */ }
+    posLock = false; kitLock = false; try { localStorage.setItem("kw-poslock", "0"); localStorage.setItem("kw-kitlock", "0"); } catch { /* fine */ }
+    try { if (opsOn() && opsState().posOpen) setOps({ posOpen: false }); } catch { /* fine */ }
+    view = "home"; sub = null; try { history.replaceState(null, "", "#home"); } catch { /* fine */ }
+  }
+  const signLocked = () => !!lockOf("owner") || opsPeople().some((p) => p.pw);
+  function outSignIn(why) {
+    if (!signLocked()) return askYes(L("Mag-sign in?", "Sign in?"), L("Wala pang owner PIN ang tindahang ito, kaya bubukas ito sa claude.ai account mo. Maglagay ng owner PIN sa Settings para kailanganin ito sa pag-sign in.", "This store has no owner PIN yet, so it opens with your claude.ai account. Set an owner PIN in Settings to require it at sign-in."), L("Mag-sign in", "Sign in"), L("Huwag", "Cancel")).then((ok) => ok && setOutPrev(false));
+    const msg = h("div", { class: "small", id: "outPinMsg", style: "color:var(--danger,#e66);min-height:1.2em" }, why || "");
+    const inp = h("input", { type: "password", id: "outPin", autocomplete: "current-password", placeholder: L("Owner PIN o password", "Owner PIN or password"), style: "width:100%" });
+    const go1 = async () => { const w = waitSecs(); if (w) { msg.textContent = L(`Maghintay ng ${w} segundo.`, `Wait ${w} seconds.`); return; }
+      const who = await approverByPw(inp.value.trim()); inp.value = "";
+      if (!who) { noteFail(); const w2 = waitSecs(); msg.textContent = w2 ? L(`Maraming mali. Maghintay ng ${w2} segundo.`, `Too many tries. Wait ${w2} seconds.`) : L("Mali ang PIN o password.", "Wrong PIN or password."); return; }
+      clearFails(); setOutPrev(false); toast(L("Naka-sign in: ", "Signed in: ") + who.name); };
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go1(); } });
+    openDialog(L("Mag-sign in", "Sign in"), h("div", { class: "grid", id: "outSignBox", style: "gap:10px" },
+      h("p", { class: "muted small", style: "margin:0", text: L("Ilagay ang owner PIN, o ang password ng manager o supervisor.", "Enter the owner PIN, or a manager's or supervisor's password.") }),
+      inp, msg, h("button", { class: "btn primary", id: "outPinGo", onclick: go1 }, L("Mag-sign in", "Sign in"))));
+    setTimeout(() => inp.focus(), 50);
+  }
   function viewSignedOut() {
     let had = null; try { had = localStorage.getItem("kw-country-ok"); if (outStep) localStorage.setItem("kw-country-ok", "1"); else localStorage.removeItem("kw-country-ok"); } catch { /* fine */ }
     const v = viewAccountFirst();
     try { if (had === null) localStorage.removeItem("kw-country-ok"); else localStorage.setItem("kw-country-ok", had); } catch { /* fine */ }
     const take = (b, fn) => b && b.addEventListener("click", (e) => { e.stopImmediatePropagation(); fn(); }, true);
     v.querySelectorAll('[id^="cf-"]').forEach((b) => take(b, () => { outStep = 1; lastRoute = ""; render(); }));
-    for (const id of ["afCreate", "afSignIn", "afLater", "suSignIn"]) take(v.querySelector("#" + id), () => setOutPrev(false));
+    for (const id of ["afSignIn", "suSignIn"]) take(v.querySelector("#" + id), () => outSignIn());
+    // this claude.ai account already has its store: Create account leads to sign-in; no "Later" skip and no fingerprint here
+    take(v.querySelector("#afCreate"), () => outSignIn(L("May tindahan na ang account na ito. Mag-sign in para buksan ito.", "This account already has a store. Sign in to open it.")));
+    for (const id of ["afLater", "afBio"]) v.querySelector("#" + id)?.remove();
+    v.querySelectorAll("#acctFirst > p.muted.small").forEach((p) => { if (/Store settings|Pengaturan/.test(p.textContent)) p.remove(); });
     take(v.querySelector("#afCountryChange"), () => { outStep = 0; lastRoute = ""; render(); });
-    v.prepend(h("div", { class: "note", id: "outPrevNote", style: "margin:0 0 10px" }, L("🚪 Naka-log out. Mag-sign in para bumalik sa tindahan mo.", "🚪 Logged out. Sign in to return to your store.")));
+    v.prepend(h("div", { class: "note", id: "outPrevNote", style: "margin:0 0 10px" }, L("🚪 Naka-log out. Sarado ang tindahan sa device na ito hanggang mag-sign in.", "🚪 Logged out. The store is closed on this device until someone signs in.")));
     return v;
   }
   function render() {
@@ -1707,7 +1733,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     langBtn.replaceChildren(...[["en", "English"], ["tl", "Tagalog"], ["id", "Indonesia"], ...(country() === "PK" || lang === "ur" ? [["ur", "اردو"]] : [])].map(([k, l]) => { const x = document.createElement("span"); x.textContent = l; x.dataset.s = k.toUpperCase(); if (lang === k) x.className = "on"; return x; }));
     { const order = ["en", "tl", "id", ...(country() === "PK" ? ["ur"] : [])], nx = order[(order.indexOf(lang) + 1) % order.length]; langBtn.title = { en: "Switch to English", tl: "Lumipat sa Tagalog", id: "Ganti ke Bahasa Indonesia", ur: "Switch to Urdu" }[nx]; }
     document.documentElement.classList.toggle("admin-mode", view === "admin"); zodiacButtonDraw();
-    $("#storeName").textContent = view === "admin" ? "KELSON Super Admin" : S.store.name;
+    $("#storeName").textContent = outPrev && !window.__kwHub ? "" : view === "admin" ? "KELSON Super Admin" : S.store.name;
     { const sb = $("#saBtn"); let ok = false; try { ok = isSA(); } catch { ok = false; } // owner and added staff only
       // the company (owner + its staff) gets Super Admin, the controller of all stores; a store owner gets Admin, the back end of their own store
       const storeOwner = !ok && S.ready && view !== "signin" && S.hasProfile, inAdmin = view === "home" && sub === "settings";

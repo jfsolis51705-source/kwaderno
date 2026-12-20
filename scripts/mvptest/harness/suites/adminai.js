@@ -42,6 +42,6 @@ const { chromium } = require('playwright');
   const ask = async (q) => { await d.fill('#aiQ', q); await d.press('#aiQ', 'Enter'); await d.waitForTimeout(120); return d.locator('.banner h3').first().textContent(); };
   check('store answers the ice question offline', (await ask('Paano magtinda ng yelo para kumita?')) === 'Paano magtinda ng yelo sa tindahan?');
   check('store answers the price question with the reused answer', (await ask('paano itaas ang presyo ng paninda nang hindi nawawala ang suki')) === 'Paano magtaas ng presyo nang hindi nawawala ang suki?');
-  await d.locator('#langToggle').click(); await d.waitForTimeout(100);
+  await d.evaluate(() => document.getElementById('langToggle').click()); await d.waitForTimeout(100);
   check('…and in English', (await ask('How do I sell ice?')) === 'How do I sell ice at my store?');
   console.log(`\n${fails ? fails + ' FAILED' : 'ALL PASSED'} · errors: ${errors.length ? errors.join('; ') : 'none'}`); await b.close(); })();

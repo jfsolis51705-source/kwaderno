@@ -6573,8 +6573,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   function sayOrder(o, quiet) {
     const C = storeCfg(); if (!C.callOut) return "";
     const nm = C.callBy === "name" && o.call ? callName(o.call) : "", no = String(o.no || "");
-    const items = (o.lines || []).map((l) => `${qtyFmt(l.q)} ${l.n}`).join(", ");
     const hv = helperVoice(), want = lang === "id" ? "id" : lang === "en" ? "en" : "tl", lg = hv ? (voiceLgOf(hv) || "en") : want !== "en" && !hasNativeVoice(want) ? "en" : want;
+    // "1 1-pc Fried Chicken" was heard as "1 percent" (owner, 2026-12-20): say "1 order of 1 piece Fried Chicken"
+    const items = (o.lines || []).map((l) => { const n = sayUnits(l.n, lg); return /^\d+ (piece|pieces|piraso|buah)\b/.test(n) ? `${qtyFmt(l.q)} ${{ tl: "order ng", id: "porsi" }[lg] || (l.q === 1 ? "order of" : "orders of")} ${n}` : `${qtyFmt(l.q)} ${n}`; }).join(", ");
     const t = withLang(lg, () => L3(`Order ${no}${nm ? ", para kay " + nm : ""}. ${items}. Handa na po!`, `Order ${no}${nm ? " for " + nm : ""}. ${items}. Ready for pick-up!`, `Pesanan ${no}${nm ? " atas nama " + nm : ""}. ${items}. Sudah siap!`));
     if (!quiet) { try { chime(); } catch { /* no sound */ }
       if (!NO_VOICE()) setTimeout(() => { if (realTry(t, lg)) return; /* the realistic voice when it's ready */ try { const sy = speechSynthesis, u = new SpeechSynthesisUtterance(t), re = lg === "tl" ? /^(fil|tl)/i : lg === "id" ? /^id/i : /^en/i;
@@ -8536,7 +8537,9 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   // A browser voice can stop after ~15 s, so it gets whole sentences joined up to ~220 characters; only a very long
   // sentence is split, at a comma.
   // what the voice reads: no emoji or symbols (the phone would read their names), no "(Double-check…)" notes in brackets
-  const sayable = (t) => String(t || "").replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\uFE0F\u200D\u20E3•→↑↓▲▼✓✔✕✖]/gu, " ").replace(/\(\s*\)/g, "").replace(/[ \t]+([.,!?])/g, "$1").replace(/\s+/g, " ").trim();
+  // spoken units: voices read "1-pc" or "2pcs" as "percent" (owner, 2026-12-20); say piece / piraso / buah instead
+  const sayUnits = (t, lg = "en") => String(t || "").replace(/\b(\d+)\s*-?\s*(pcs?|pc\.)(?![\p{L}])\.?/giu, (_, n) => `${n} ${lg === "tl" ? "piraso" : lg === "id" ? "buah" : n === "1" ? "piece" : "pieces"}`);
+  const sayable = (t) => sayUnits(String(t || "")).replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\uFE0F\u200D\u20E3•→↑↓▲▼✓✔✕✖]/gu, " ").replace(/\(\s*\)/g, "").replace(/[ \t]+([.,!?])/g, "$1").replace(/\s+/g, " ").trim();
   function zClauses(t) { const txt = String(t).replace(/\s+/g, " ").trim(); if (!txt) return [];
     if (window.KelsonTTS) return [txt];
     const out = []; let cur = "";

@@ -21,7 +21,7 @@ const URL0 = process.argv[2]; let ok = 0, bad = 0; const t = (n, c, x) => { c ? 
   await p.waitForSelector("#tiles .tile");
   t("overview tiles", (await p.textContent("#tiles")).includes("Linked phones") && (await p.textContent("#tiles")).includes("14"));
   const ac = await p.textContent("#accts");
-  t("accounts panel lists each linked account by KELSON ID with its store, area, 4 branches, 60 products", /Account 1 · K-/.test(ac) && /Demo Store · SAMPLE/.test(ac) && /Barangay Uno, Quezon City/.test(ac) && JSON.stringify(await p.$$eval("#accts td", (x) => x.map((c) => c.textContent))).includes('"4","60","2 h ago"'));
+  t("accounts panel lists each linked account by KELSON ID with its store, area, 4 branches, 60 products", /Account 1 · K-/.test(ac) && /Demo Store · SAMPLE/.test(ac) && /Barangay Uno, Quezon City/.test(ac) && JSON.stringify(await p.$$eval("#accts td", (x) => x.map((c) => c.textContent))).includes('"4 (Sari-sari)","60","2 h ago"'));
   t("accounts panel says how many signed up without a phone, and shows no emails", /11 accounts have signed up but not linked/.test(ac) && !/@/.test(ac));
   await p.locator("#tiles .tile.go").click(); await p.waitForTimeout(600);
   t("Accounts tile opens the accounts panel", await p.evaluate(() => { const r = document.getElementById("acctPanel").getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }));

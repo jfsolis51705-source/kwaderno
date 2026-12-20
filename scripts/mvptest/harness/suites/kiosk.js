@@ -15,12 +15,11 @@ const { chromium } = require('playwright');
   await d.goto('http://localhost:8765/phone-test.html#sell'); await d.waitForTimeout(800); await drawer(); T(await d.locator('#kioskBtn, #kioskBtnD').count() === 0, 'retail: no kiosk button in the POS even if switched on');
   // 2. Settings: choosing a food business shows the option; new food types are there
   await d.goto('http://localhost:8765/phone-test.html#home-settings'); await d.waitForTimeout(1000);
-  const types = await d.locator('[role=radiogroup] button').allInnerTexts(); console.log('types:', types.join(' | '));
-  T(['Milk tea', 'Bakery', 'Food stall', 'Coffee shop', 'Restaurant / canteen'].every((t) => types.some((x) => x.includes(t))), 'business types include restaurant, coffee, milk tea, bakery, food stall');
-  await d.locator('[role=radiogroup] button', { hasText: 'Restaurant / canteen' }).click();
+  T(!(await d.locator('#countryCard ~ .card [role=radiogroup] button', { hasText: 'Coffee shop' }).count()) && await d.locator('#bizNow').count() === 1, 'Settings shows the business type (chosen at sign-up), no type buttons');
+  await setBiz('food-tab', false); await d.goto('http://localhost:8765/phone-test.html#home-settings'); await d.waitForTimeout(1000);
   T(await d.locator('#kioskSet').isVisible() && await d.locator('#kioskChk').count() === 1, 'restaurant: Settings shows "Self-order kiosk"');
-  await d.locator('[role=radiogroup] button', { hasText: 'Grocery' }).click(); T(!(await d.locator('#kioskChk').count()), 'switching to grocery hides it again');
-  await d.locator('[role=radiogroup] button', { hasText: 'Coffee shop' }).click(); await d.locator('#kioskChk').check();
+  await setBiz('grocery', false); await d.goto('http://localhost:8765/phone-test.html#home-settings'); await d.waitForTimeout(1000); T(!(await d.locator('#kioskChk').count()), 'grocery: no kiosk option (F&B only)');
+  await setBiz('coffee', false); await d.goto('http://localhost:8765/phone-test.html#home-settings'); await d.waitForTimeout(1000); await d.locator('#kioskChk').check();
   await d.locator('button', { hasText: /^Save$/ }).click(); await d.waitForTimeout(800); if (await d.locator('#dlg[open]').count()) { await d.locator('#dlg[open] button', { hasText: /No thanks/ }).click().catch(() => {}); await d.waitForTimeout(400); }
   const prof = await d.evaluate(() => window.__store.get('store/profile')); T(prof.bizType === 'coffee' && prof.kiosk === true, 'saved: coffee shop with kiosk on', JSON.stringify({ b: prof.bizType, k: prof.kiosk }));
   // 3. POS → turn this device into the kiosk

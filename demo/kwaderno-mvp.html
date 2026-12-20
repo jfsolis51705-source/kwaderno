@@ -295,6 +295,7 @@ nav.bottom { display: none; }
 .kbox-list li { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; display: grid; gap: 4px; }
 .kbox-list li.k-ready { border-color: var(--accent); } .kbox-list li.late { border-color: #e5484d; }
 .kbox-row { display: flex; gap: 8px; align-items: baseline; } .kbox-row .muted { margin-left: auto; }
+:root.outprev nav.tabs, :root.outprev #bottom, :root.outprev .pos-home, :root.outprev .posfull-exit, :root.outprev .pos-lock, :root.outprev .pos-barbtn { display: none !important; }
 .pos-lock { position: fixed; z-index: 31; top: max(8px, env(safe-area-inset-top, 0px)); left: calc(max(8px, env(safe-area-inset-left, 0px)) + 104px); border-radius: 99px; }
 .pos-lock.rt { left: auto; right: max(8px, env(safe-area-inset-right, 0px)); }
 :root.posbar .pos-lock { left: auto; right: 52px; top: 8px; }
@@ -1670,13 +1671,31 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         H && signed && st.bio?.avail ? h("button", { class: "btn", id: "menuBioSet", onclick: async () => { const ok = await H.bioSet(!st.bio.on); document.getElementById("dlg")?.close();
           toast(ok ? (st.bio.on ? L("Fingerprint log-in: off", "Fingerprint log-in: off") : L("Fingerprint log-in: on", "Fingerprint log-in: on")) : L("Hindi nakumpirma ang fingerprint", "Fingerprint not confirmed")); } },
           st.bio.on ? L(`Log-in gamit ang ${bioWord()}: ON (patayin)`, `Log in with ${bioWord()}: ON (turn off)`) : L(`Gamitin ang ${bioWord()} sa pag-log in`, `Use ${bioWord()} to log in`)) : null,
-        H && !signed ? h("button", { class: "btn primary", id: "menuSignin", onclick: () => hubDialog("signin") }, L("Mag-sign in", "Sign in")) : null)); };
+        H && !signed ? h("button", { class: "btn primary", id: "menuSignin", onclick: () => hubDialog("signin") }, L("Mag-sign in", "Sign in")) : null,
+        // the claude.ai MVP signs in with the claude.ai account: Log out shows the signed-out screens; the store stays here (owner, 2026-12-20)
+        !H ? h("button", { class: "btn danger", id: "menuLogout", onclick: async () => {
+          if (!(await askYes(L("Mag-log out?", "Log out?"), L("Ipapakita ang mga screen kapag naka-log out. Mananatili ang tindahan mo; mag-sign in para bumalik.", "This shows the signed-out screens. Your store stays here; sign in to come back."), L("Log out", "Log out"), L("Huwag", "Cancel")))) return;
+          setOutPrev(true); } }, L("🚪 Log out", "🚪 Log out")) : null)); };
     // after a password sign-in on a phone with a fingerprint: offer it once
     setTimeout(async () => { let want = false; try { want = localStorage.getItem("kw-bio-offer") === "1"; if (want) localStorage.removeItem("kw-bio-offer"); } catch { /* fine */ }
       const H = window.__kwHub; if (!want || !H?.status?.().signedIn || !H.status().bio?.avail || H.status().bio.on || dlg.open) return;
       if (await askYes(L(`Mag-log in gamit ang ${bioWord()}?`, `Log in with your ${bioWord()}?`), L(`Sa susunod, ${bioWord()} na lang sa halip na password (puwede rin ito kapag nakalimutan ang password). Hindi ito nakikita ng KELSON.`, `Next time, use your ${bioWord()} instead of the password (it also helps if you forget the password). KELSON never sees it.`), L("Oo, gamitin", "Yes, use it"), L("Huwag ngayon", "Not now")))
         toast((await H.bioSet(true)) ? L("Fingerprint log-in: on", "Fingerprint log-in: on") : L("Hindi nakumpirma ang fingerprint", "Fingerprint not confirmed")); }, 2500);
     brandEl.addEventListener("click", openMenu); brandEl.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openMenu(); } }); }
+  // signed-out screens in the claude.ai MVP (no phone account hub): Choose your country → account; signing in returns to the store
+  let outPrev = (() => { try { return localStorage.getItem("kw-outprev") === "1"; } catch { return false; } })(), outStep = 0;
+  function setOutPrev(v) { outPrev = !!v; outStep = 0; try { localStorage.setItem("kw-outprev", outPrev ? "1" : "0"); } catch { /* this visit */ } lastRoute = ""; if (dlg.open) dlg.close(); if (!outPrev) toast(L("Naka-sign in ulit", "Signed in again")); render(); }
+  function viewSignedOut() {
+    let had = null; try { had = localStorage.getItem("kw-country-ok"); if (outStep) localStorage.setItem("kw-country-ok", "1"); else localStorage.removeItem("kw-country-ok"); } catch { /* fine */ }
+    const v = viewAccountFirst();
+    try { if (had === null) localStorage.removeItem("kw-country-ok"); else localStorage.setItem("kw-country-ok", had); } catch { /* fine */ }
+    const take = (b, fn) => b && b.addEventListener("click", (e) => { e.stopImmediatePropagation(); fn(); }, true);
+    v.querySelectorAll('[id^="cf-"]').forEach((b) => take(b, () => { outStep = 1; lastRoute = ""; render(); }));
+    for (const id of ["afCreate", "afSignIn", "afLater", "suSignIn"]) take(v.querySelector("#" + id), () => setOutPrev(false));
+    take(v.querySelector("#afCountryChange"), () => { outStep = 0; lastRoute = ""; render(); });
+    v.prepend(h("div", { class: "note", id: "outPrevNote", style: "margin:0 0 10px" }, L("🚪 Naka-log out. Mag-sign in para bumalik sa tindahan mo.", "🚪 Logged out. Sign in to return to your store.")));
+    return v;
+  }
   function render() {
     if (view !== "reports" && typeof repOkUntil !== "undefined") repOkUntil = 0;
     if (S.ready && S.owner && view !== "admin") setTimeout(() => { ensureDemoCatalog(); }, 0);
@@ -1702,6 +1721,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (S.error === "nodb") return app.replaceChildren(h("div", { class: "card" }, h("h2", { text: "Sign in to use the store" }), h("p", { class: "muted", text: "This app keeps your store's products, sales and credit on this phone or computer, and sends KELSON only a summary. Open it on claude.ai while signed in (as the owner, or as someone it was shared with as Contributor or Editor)." })));
     if (!S.ready) return app.replaceChildren(h("div", { class: "empty", text: S.error === "slow" ? "Still connecting… check your internet connection." : "Loading your store…" }));
     if (S.error && S.error !== "slow") app.prepend?.(h("div", { class: "note err", text: "Some data could not load (" + S.error + "). Reload the page to try again." }));
+    document.documentElement.classList.toggle("outprev", outPrev && !window.__kwHub);
+    if (outPrev && !window.__kwHub) { lastRoute = ""; return app.replaceChildren(viewSignedOut()); }
     const route = view + "/" + sub;
     if (route === lastRoute && app.querySelector("[data-keep]")) return; // keep what's typed in an open form
     lastRoute = route;

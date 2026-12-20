@@ -221,7 +221,11 @@
   (owner PIN if set). **POS or Kitchen (owner, 2026-12-20):** opening a food or drink store ("Which store?", or after log-in when the
   main store is food) asks how this device is used (`openAsPicker`): 🧾 POS opens the POS; 👨‍🍳 Kitchen opens only the kitchen screen,
   locked. Both devices are signed in to the same store, so orders and Start / Done / Served sync through `kitchen/<id>`, like a fast-food
-  counter and its kitchen. Test: `posrail.js`, `drawer.js`, `kitbox.js`, `storepick.js`.
+  counter and its kitchen. **Ready orders are called again every 15 s** on the kitchen screen (one at a time, up to 10 min after
+  Done; `kw-recall`, the 🔁 15s ON/OFF switch in the Ready column's right corner, this device only); the POS kitchen box fills the space
+  under the sale and has 🔊 on ready orders. **Kitchen name and logo:** tap the Kitchen title (`kitBrandDialog`, owner PIN if set): a
+  name and an emoji or the owner's own picture (shrunk to 128 px), saved in the store profile (`kitName`, `kitLogo`) for every device.
+  Test: `posrail.js`, `drawer.js`, `kitbox.js`, `storepick.js`.
 - **Kitchen screen in full screen (owner, 2026-12-15):** 👨‍🍳 Kitchen opens full screen (top bar and bottom menu hidden; `kw-kitfull`,
   "⤡ Menu" / "⛶ Full screen"); the device's own Back button leaves full screen and stays on the Kitchen. Only made-to-order items
   (`product.menu` or custom items) go to the kitchen: canned goods and bottled drinks are handed over at the counter. Test: `kitfull.js`.

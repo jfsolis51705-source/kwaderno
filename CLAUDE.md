@@ -211,6 +211,11 @@
   back when the store returns to sari-sari. A sari-sari or grocery store has **no Dine-in/Takeout** unless the owner turns on Settings → Business type →
   "🍽️ Also sells cooked food" (`store.dineOpt`, off by default; `storeCfg().dine`). Loading the demo makes the main store a sari-sari store.
   Reports → **1 year** (owner PIN) shows monthly rows (`monthRows`). Test: `storeedit.js`.
+- **POS is always full screen (owner, 2026-12-20):** every layout. Desktop and tablet show one slim fixed KELSON bar (`posbar`: Home, POS,
+  Stock, Scan, Credit, Reports; no Branch) that slides up/down (▴ / ▾ Menu or a swipe, `kw-posbar`); the products slide under it while the
+  sale panel stays put. Phones hide the bars and show 🏠 Home. A tablet held sideways copies the desktop POS (cart on the right, no side
+  panel; the swipe-in panel is for sideways phones only). Food and drink stores have no Bills button (it returns only while a bill is open).
+  Test: `posrail.js`, `drawer.js`.
 - **Kitchen screen in full screen (owner, 2026-12-15):** 👨‍🍳 Kitchen opens full screen (top bar and bottom menu hidden; `kw-kitfull`,
   "⤡ Menu" / "⛶ Full screen"); the device's own Back button leaves full screen and stays on the Kitchen. Only made-to-order items
   (`product.menu` or custom items) go to the kitchen: canned goods and bottled drinks are handed over at the counter. Test: `kitfull.js`.

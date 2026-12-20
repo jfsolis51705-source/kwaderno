@@ -17,7 +17,7 @@ const { chromium } = require('playwright');
   const root = pk0[0] ? pk0[0].replace(/products\/[^/]+$/, '') : '', before = pk0.length;
   await d.locator('#demoLoad').scrollIntoViewIfNeeded(); T(await d.locator('#demoLoad').isVisible(), 'Settings shows 🧪 Load demo store');
   await d.locator('#demoLoad').click(); await d.waitForSelector('#demoGo');
-  T(/6802/.test(await d.locator('#dlg').innerText()), 'dialog lists the branch PINs 1357, 2468, 3579, 4680, 5791, 6802');
+  T(/4680/.test(await d.locator('#dlg').innerText()), 'dialog lists the branch PINs 1357, 2468, 3579, 4680');
   const ownerAsked = await d.locator('#demoOwnerPin').count();
   if (ownerAsked) { await d.fill('#demoOwnerPin', '1357'); await d.fill('#demoOwnerPin2', '1357'); await d.click('#demoGo'); await d.waitForTimeout(300);
     T(/differ/.test(await d.locator('#dlg [role=alert]').innerText()), 'owner PIN may not be a branch PIN'); await d.fill('#demoOwnerPin', '2580'); await d.fill('#demoOwnerPin2', '2580'); }
@@ -29,11 +29,11 @@ const { chromium } = require('playwright');
     brProducts: br.map((x) => own(root + `branches/${x.id}/products/`).length), brSales: br.map((x) => own(root + `branches/${x.id}/sales/`).length) };
   console.log(`loaded in ${secs.toFixed(1)} s`, JSON.stringify(st));
   const realNames = new Set(K.filter((k) => k.startsWith(root + 'products/') && k.split('/').length === (root + 'products/').split('/').length && !db[k]?.demo).map((k) => db[k].name.toLowerCase()));
-  const mech = own(root + `branches/${br[3]?.id}/products/`).map((k) => db[k]).find((p) => p.name === '555 Tuna Mechado 155g');
+  const mech = K.filter((k) => /products\/[^/]+$/.test(k)).map((k) => db[k]).find((p) => p.name === '555 Tuna Mechado 155g');
   const doubles = own(root + 'products/').filter((k) => realNames.has(db[k].name.toLowerCase())).length;
   T(st.products + Math.min(realNames.size, 50) >= 95 && !doubles && mech && mech.unit === 'can', "all the MVP's products are in (units, barcodes), plus everyday items; none doubled in the main store", JSON.stringify({ n: st.products, real: realNames.size, doubles, mech }));
   T(st.products >= 40 && st.moves === st.products && st.sales >= 50, `main store: ${st.products} products with stock, ${st.sales} sales`, JSON.stringify(st));
-  T(JSON.stringify(br.map((x) => x.name)) === '["Branch 1","Branch 2","Branch 3","Branch 4","Branch 5","Branch 6"]' && br.every((x) => x.lock), 'Branch 1–6 made, each locked with its own PIN', JSON.stringify(br.map((x) => x.name)));
+  T(JSON.stringify(br.map((x) => x.name)) === '["Burger & Fries","Coffee Shop","Barber Shop","Salon"]' && br.every((x) => x.lock), 'burger, coffee shop, barber shop and salon made, each locked with its own PIN', JSON.stringify(br.map((x) => x.name)));
   T(st.brProducts.every((n) => n >= 10) && st.brSales.every((n) => n >= 30), 'every branch has its own products and sales', JSON.stringify([st.brProducts, st.brSales]));
   const q = new Map(); for (const k of own(root + 'moves/')) q.set(db[k].productId, (q.get(db[k].productId) || 0) + db[k].qty);
   for (const k of own(root + 'sales/')) for (const l of db[k].lines) q.set(l.productId, (q.get(l.productId) || 0) - l.qty);
@@ -43,11 +43,11 @@ const { chromium } = require('playwright');
   T(/Lucky Me Pancit Canton/.test(await d.locator('body').innerText()), 'Products page lists the demo SKUs'); await d.screenshot({ path: S + '/demo-products.png' });
   await d.goto(U + '#home-branches'); await d.waitForTimeout(1000); await unlock('2580');
   const rows = await d.locator('tbody tr').allInnerTexts();
-  T(['Branch 1', 'Branch 2', 'Branch 3', 'Branch 4', 'Branch 5', 'Branch 6'].every((n) => rows.some((r) => r.includes(n))), 'Branches page lists Branch 1–6', rows.join(' | ').slice(0, 300));
+  T(['Burger & Fries', 'Coffee Shop', 'Barber Shop', 'Salon'].every((n) => rows.some((r) => r.includes(n))), 'Branches page lists the 4 demo branches', rows.join(' | ').slice(0, 300));
   await d.screenshot({ path: S + '/demo-branches.png' });
-  await d.locator('tbody tr', { hasText: 'Branch 2' }).getByRole('button', { name: /Switch/ }).click(); await d.waitForTimeout(800); await unlock('2468');
+  await d.locator('tbody tr', { hasText: 'Coffee Shop' }).getByRole('button', { name: /Switch/ }).click(); await d.waitForTimeout(800); await unlock('2468');
   await d.goto(U + '#sell'); await d.waitForTimeout(1500); await unlock('2468'); await d.waitForSelector('.tile');
-  T(await d.locator('.tile').count() >= 15 && /Latte/.test(await d.locator('body').innerText()), 'Branch 2 (coffee shop) POS shows its coffee menu', await d.locator('.tile').count()); await d.screenshot({ path: S + '/demo-branch2.png' });
+  T(await d.locator('.tile').count() >= 15 && /Latte/.test(await d.locator('body').innerText()), 'Coffee Shop POS shows its coffee menu', await d.locator('.tile').count()); await d.screenshot({ path: S + '/demo-branch2.png' });
   // back to the main store, remove
   await d.goto(U + '#home-branches'); await d.waitForTimeout(900); await unlock('2580');
   const mainBtn = d.locator('tbody tr').first().getByRole('button', { name: /Switch/ }); if (await mainBtn.count()) { await mainBtn.click(); await d.waitForTimeout(800); await unlock('2580'); }
@@ -58,7 +58,7 @@ const { chromium } = require('playwright');
   await d.waitForFunction(() => !document.querySelector('#dlg #demoGo') || !document.getElementById('dlg').open, null, { timeout: 60000 }); await d.waitForTimeout(1200);
   db = await idb(); { const K2 = Object.keys(db), o2 = (pre) => K2.filter((k) => k.startsWith(pre) && k.split('/').length === pre.split('/').length && db[k]?.demo);
     const b2 = (db[root + 'store/branches']?.list || []).filter((x) => x.demo);
-    T(o2(root + 'products/').length === st.products && b2.length === 6 && b2.every((x) => o2(root + `branches/${x.id}/sales/`).length >= 30), 'Update demo reloads it once (same products, Branch 1–6 with sales, no doubles)', JSON.stringify([o2(root + 'products/').length, b2.length])); }
+    T(o2(root + 'products/').length === st.products && b2.length === 4 && b2.every((x) => o2(root + `branches/${x.id}/sales/`).length >= 30), 'Update demo reloads it once (same products, 4 branches with sales, no doubles)', JSON.stringify([o2(root + 'products/').length, b2.length])); }
   await d.goto(U + '#home-settings'); await d.waitForTimeout(1500); await unlock('2580');
   await d.locator('#demoRemove').scrollIntoViewIfNeeded(); await d.locator('#demoRemove').click(); await d.locator('#dlg').getByRole('button', { name: 'Remove' }).click();
   await d.waitForSelector('#demoLoad', { timeout: 30000 }).catch(() => {}); await d.waitForTimeout(800);

@@ -3580,20 +3580,10 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       h("div", { class: "apps-block grid", style: "gap:12px" },
       h("div", { class: "sec-title" }, h("h2", { text: "Kwaderno" }), h("span", { class: "muted small", text: "Your store ledger" })),
       h("nav", { class: "apps", "aria-label": "Store tools" },
-        // most-used first. Sell, Stock (products, add product), Credit, Reports and Branch are on the bottom bar, so they're not repeated here
-        appTile("Scanner", IC.docscan, "var(--s2)", () => go("home", "scanner")),
-        appTile("Stock-in", IC.stockin, "var(--s1)", () => go("products", "stockin")),
-        appTile("Low stock", IC.low, "var(--bad)", () => go("products", "checklist"), low.length),
-        appTile("Cash ledger", IC.cash, "var(--good)", () => go("home", "cash")),
-        appTile("Expenses", IC.expense, "var(--warn)", () => go("home", "expenses")),
-        appTile("Bills", IC.bill, "var(--s2)", () => go("home", "bills"), billsDue().length),
-        appTile(L("Mga order", "Orders"), "M3 4h2l2.4 11h10.2L20 7H6.2M9 20a1 1 0 1 0 0 .1M17 20a1 1 0 1 0 0 .1M12 9v4M10 11h4", "var(--s2)", () => go("products", "orders"), openOrders().length),
-        appTile("Sales history", IC.history, "var(--s1)", () => go("home", "history")),
-        appTile("Expiry", IC.expiry, "var(--warn)", () => go("products", "expiry"), expired + soon),
-        appTile("Smart tips", IC.tips, "var(--accent)", () => go("home", "tips"), T?.count || 0),
-        appTile(L("Attendance", "Attendance"), "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0M17 3l1.5 1.5L21 2", "var(--s3)", () => go("home", "attendance")),
-        appTile(L("Online shop at chat", "Online shop & chat"), "M4 7h16l-1.5 11a2 2 0 0 1-2 1.7H7.5a2 2 0 0 1-2-1.7L4 7zM9 7V5a3 3 0 0 1 6 0v2M8 12h8", "var(--accent)", () => go("home", "shop"), (S.store?.shop?.inbox || []).filter((x) => x.status === "open").length),
-        !S.owner && storeCfg().lvm ? appTile("Shelf photo", IC.photo, "var(--s2)", () => go("home", "shelf")) : null,
+        // most-used first, by kind of store (owner, 2026-12-20: "all icon is important … customize to the industry needs").
+        // Stock and Low stock stay everywhere: a sari-sari store counts goods, a café or burger place its ingredients and cups,
+        // a barber shop or salon its supplies. Sell, Stock, Credit, Reports and Branch are on the bottom bar.
+        ...homeTiles({ low: low.length, expSoon: expired + soon, tips: T?.count || 0 }),
         appTile(L("Setting ng tindahan", "Store settings"), "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z", "var(--muted)", () => go("home", "settings")))),
       aiCard(), tipsCard(), storeCfg().lvm ? shelfCard() : null,
       h("div", { class: "grid two" },
@@ -4920,7 +4910,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const flag = Object.fromEntries(Object.entries(COUNTRIES).map(([k, v]) => [k, v.flag || ""])), cs = shownCountries(storeCountry());
     const langs = (storeCountry() === "PK" ? ["en", "ur"] : langsFor(storeCountry())).map((k) => [k, LANG_NAME[k]]);
     return h("div", { class: "card grid", id: "countryCard" }, h("h2", { text: "Country and language" }),
-      h("div", { class: "small muted", text: "Country" }), h("div", { class: "methods", role: "radiogroup", style: `grid-template-columns:repeat(${cs.length},1fr)` }, cs.map((k) => opt(storeCountry(), k, flag[k] + " " + tx(COUNTRIES[k].name), setCountry))),
+      // the country is chosen once, when the account is made (owner, 2026-12-20): Settings shows it, with its own languages only
+      h("div", { class: "small muted", text: "Country" }), S.hasProfile ? h("div", { id: "countryNow", style: "font-weight:700;padding:6px 2px" }, (flag[storeCountry()] || "") + " " + tx((COUNTRIES[storeCountry()] || COUNTRIES.PH).name))
+        : h("div", { class: "methods", role: "radiogroup", style: `grid-template-columns:repeat(${cs.length},1fr)` }, cs.map((k) => opt(storeCountry(), k, flag[k] + " " + tx(COUNTRIES[k].name), setCountry))),
       h("div", { class: "small muted", text: "Language" }), h("div", { class: "methods", role: "radiogroup", style: `grid-template-columns:repeat(${Math.min(langs.length, 4)},1fr)` }, langs.map(([k, l]) => opt(lang, k, l, setLang))),
       h("div", { class: "muted small", text: (() => { const C = COUNTRIES[storeCountry()] || COUNTRIES.PH; return lang === "tl" && C.noteTl ? C.noteTl : C.note; })() }));
   }
@@ -4985,15 +4977,17 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         h("div", { class: "muted small", text: { high: L("Ginagamit ng KELSON ang buong teknolohiya ng phone: mas malinaw na pagbasa ng resibo (2 beses), graphics chip para sa shelf check, at hanggang 800 litrato ng produkto sa phone.", "KELSON uses all of this phone's technology: sharper receipt reading (two passes every time), the graphics chip for the shelf check, and up to 800 product photos kept on the phone."),
           mid: L("Balanseng setting: graphics chip para sa shelf check, at hanggang 400 litrato ng produkto sa phone.", "Balanced: the graphics chip for the shelf check, and up to 400 product photos kept on the phone."),
           light: L("Para sa simpleng phone: mas maliit na litrato at hanggang 150 litrato ng produkto sa phone, para mabilis pa rin ang KELSON.", "For a simpler phone: smaller photos and up to 150 product photos kept on the phone, so KELSON stays quick.") }[DEV.tier] })),
-      h("div", { class: "card grid" }, h("h2", { text: L("Uri ng negosyo", "Business type") }), bizBox, kioskBox,
+      h("div", { class: "card grid" }, h("h2", { text: L("Uri ng negosyo", "Business type") }),
+        // chosen when the account (or the branch) is made (owner, 2026-12-20); a store's kind is changed only with ✏️ Edit store (Branches / Which store?)
+        h("div", { id: "bizNow", style: "font-weight:700;padding:4px 2px" }, (STORE_KINDS().find((x) => x[0] === biz) || [0, biz])[1]), void bizBox, kioskBox,
         h("div", { class: "muted small", text: L("Kainan: may order number sa resibo at 20% Senior/PWD sa pagkain. Open bill: puwedeng magdagdag ng order bago magbayad.", "Food: receipts get an order number and the 20% Senior/PWD discount applies to meals. Open billing: add orders before paying.") }),
         h("div", { class: "muted small", text: L("Coffee shop, online na tindahan at ibang serbisyo: walang shelf photo at shelf check (hindi kailangan ang LVM). May link ng online shop at chat ng customer ang lahat.", "Coffee shop, online selling shop and other service: no shelf photos or shelf check (no LVM needed). Every type gets an online shop link and customer chat.") }),
         h("button", { class: "btn", id: "openShop", onclick: () => go("home", "shop") }, L("🛍️ Online shop at chat ng customer ›", "🛍️ Online shop & customer chat ›")),
         h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "vatReg", checked: vat, onchange: (e) => { vat = e.target.checked; } }), L("VAT-registered ang tindahan (kadalasan hindi ang maliliit na tindahan)", "This store is VAT-registered (most small stores are not)"))),
-      PK ? null : h("div", { class: "card grid" }, h("h2", { text: L("Basic necessities at prime commodities", "Basic necessities and prime commodities") }),
+      PK || !/^(retail|grocery)$/.test(biz) ? null : h("div", { class: "card grid" }, h("h2", { text: L("Basic necessities at prime commodities", "Basic necessities and prime commodities") }),
         h("div", { class: "muted small", text: L(`${R.bnpcRate}% Senior/PWD discount sa mga kategoryang ito (hanggang ₱${R.bnpcWeeklyPurchase} na bili at ₱${R.bnpcWeeklyDiscount} na discount bawat linggo).`, `${R.bnpcRate}% Senior/PWD discount on these categories (up to ₱${R.bnpcWeeklyPurchase} of purchases and ₱${R.bnpcWeeklyDiscount} of discount a week).`) }),
         cats.length ? checks(bnSel, cats) : h("div", { class: "muted small", text: L("Wala pang produkto.", "No products yet.") })),
-      PK ? null : h("div", { class: "card grid" }, h("h2", { text: L("Gamot", "Medicines") }), h("div", { class: "muted small", text: L(`${R.rate20}% + VAT exemption para sa Senior/PWD.`, `${R.rate20}% + VAT exemption for Senior/PWD.`) }), cats.length ? checks(medSel, cats) : null),
+      PK || !/^(retail|grocery)$/.test(biz) ? null : h("div", { class: "card grid" }, h("h2", { text: L("Gamot", "Medicines") }), h("div", { class: "muted small", text: L(`${R.rate20}% + VAT exemption para sa Senior/PWD.`, `${R.rate20}% + VAT exemption for Senior/PWD.`) }), cats.length ? checks(medSel, cats) : null),
       privacyCard(), dataCard(), demoStoreCard(),
       alertSettingsCard(),
       PK ? null : h("div", { class: "banner small" }, h("b", { text: L(`Batas na sinusunod (ayon sa KELSON, as of ${R.asOf}): `, `Rules followed (kept by KELSON, as of ${R.asOf}): `) }), R.basis),
@@ -5240,10 +5234,13 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const rows = [["", (!S.branch && S.store?.name) || branchName(""), mainBiz, L("Pangunahing tindahan", "Main store")], ...(S.branches || []).map((b) => [b.id, b.name, b.biz || "retail", L("Branch", "Branch")])];
     openDialog(L("Aling tindahan?", "Which store?"), h("div", { class: "grid", id: "storePick", style: "gap:8px" },
       h("p", { class: "small muted", style: "margin:0", text: L("Piliin ang bubuksan. May sariling paninda, POS at benta ang bawat isa.", "Choose the one to open. Each has its own products, POS and sales.") }),
-      ...rows.map(([id, name, biz, kind]) => h("button", { class: "btn" + ((S.branch || "") === id ? " primary" : ""), "data-store": id || "main", style: "justify-content:space-between;text-align:left;min-height:56px",
+      ...rows.map(([id, name, biz, kind]) => h("div", { style: "display:flex;gap:6px;align-items:stretch" }, h("button", { class: "btn" + ((S.branch || "") === id ? " primary" : ""), "data-store": id || "main", style: "flex:1;justify-content:space-between;text-align:left;min-height:56px",
         onclick: () => { dlg.close(); setTimeout(() => { if ((S.branch || "") === id) { go("home"); return; } switchBranch(id); }, 60); } },
         h("span", {}, h("b", { text: name }), h("span", { class: "small", style: "display:block;opacity:.85", text: (BR_BIZ[biz] || BR_BIZ.retail) + " · " + kind })),
-        lockOf(lockKey(id)) && !isUnlocked(lockKey(id)) ? h("span", { "aria-label": "PIN", text: "🔒" }) : null))));
+        lockOf(lockKey(id)) && !isUnlocked(lockKey(id)) ? h("span", { "aria-label": "PIN", text: "🔒" }) : null),
+        h("button", { class: "btn", "data-edit-store": id || "main", "aria-label": L("Ayusin ang ", "Edit ") + name, title: L("Pangalan at klase", "Name and kind"), style: "min-width:48px",
+          onclick: () => { dlg.close(); setTimeout(() => storeEditDialog(id), 60); } }, "✏️"))),
+      h("p", { class: "small muted", style: "margin:4px 0 0", text: L("✏️ = palitan ang pangalan at klase (sari-sari, coffee shop, burger, barber, salon…)", "✏️ = change the name and kind (sari-sari, coffee shop, burger, barber, salon…)") })));
   }
   // after logging in (password or fingerprint): ask which store to open, when there are branches
   setTimeout(function pickAfterLogin(n = 0) { let want = false; try { want = localStorage.getItem("kw-pick-store") === "1"; } catch { /* fine */ } if (!want) return;
@@ -5852,6 +5849,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   function demoStoreCard() {
     if (S.branch) return null;
     const on = demoLoaded();
+    // the real phone app has no demo loader (owner, 2026-12-20: "remove"): only the KELSON Demo app and the shared preview offer it;
+    // a phone that already has demo data still sees the card, to remove it
+    if (window.__kwOwnDevice && !isDemoApp() && !on) return null;
     return h("div", { class: "card grid", id: "demoCard" }, h("h2", { text: L("🧪 Demo na tindahan", "🧪 Demo store") }),
       h("p", { class: "small", style: "margin:0", text: on
         ? L("May demo data sa tindahang ito: sample na paninda, stock, benta at Branch 1–6. Lahat ay may markang demo at puwedeng burahin.", "This store has demo data: sample products, stock, sales and Branch 1–6. All of it is marked demo and can be removed.")
@@ -6261,6 +6261,34 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const BN_RE = /rice|bigas|corn|mais|bread|tinapay|pandesal|fish|isda|sardin|tuna|mackerel|canned|de ?lata|pork|baboy|beef|baka|chicken|manok|poultry|meat|corned|egg|itlog|milk|gatas|dairy|vegetable|gulay|root crop|coffee|kape|creamer|sugar|asukal|oil|mantika|salt|asin|laundry|detergent|soap|sabon|charcoal|uling|firewood|candle|kandila|flour|harina|onion|sibuyas|garlic|bawang|vinegar|suka|patis|fish sauce|soy|toyo|school|paper|battery|baterya|bulb|bumbilya/i;
   const MED_RE = /medicine|gamot|pharma|drug/i;
   const NO_LVM = new Set(["coffee", "online", "service"]); // these businesses do not need the shelf-photo vision model (LVM)
+  // Home icons for each kind of store (sari-sari / grocery, food & coffee, barber & salon)
+  function homeTiles(n) {
+    const C = storeCfg(), kind = C.food ? "food" : C.svc ? "svc" : "shop";
+    const staffIc = "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0M17 3l1.5 1.5L21 2";
+    const t = {
+      scanner: () => appTile("Scanner", IC.docscan, "var(--s2)", () => go("home", "scanner")),
+      stockin: () => appTile(kind === "food" ? L("Stock-in (sangkap)", "Stock-in (ingredients)") : kind === "svc" ? L("Stock-in (supplies)", "Stock-in (supplies)") : "Stock-in", IC.stockin, "var(--s1)", () => go("products", "stockin")),
+      low: () => appTile(kind === "food" ? L("Paubos na sangkap", "Low ingredients") : kind === "svc" ? L("Paubos na supplies", "Low supplies") : "Low stock", IC.low, "var(--bad)", () => go("products", "checklist"), n.low),
+      cash: () => appTile("Cash ledger", IC.cash, "var(--good)", () => go("home", "cash")),
+      expenses: () => appTile("Expenses", IC.expense, "var(--warn)", () => go("home", "expenses")),
+      bills: () => appTile("Bills", IC.bill, "var(--s2)", () => go("home", "bills"), billsDue().length),
+      orders: () => appTile(L("Order sa supplier", "Supplier orders"), "M3 4h2l2.4 11h10.2L20 7H6.2M9 20a1 1 0 1 0 0 .1M17 20a1 1 0 1 0 0 .1M12 9v4M10 11h4", "var(--s2)", () => go("products", "orders"), openOrders().length),
+      history: () => appTile("Sales history", IC.history, "var(--s1)", () => go("home", "history")),
+      expiry: () => appTile("Expiry", IC.expiry, "var(--warn)", () => go("products", "expiry"), n.expSoon),
+      tips: () => appTile("Smart tips", IC.tips, "var(--accent)", () => go("home", "tips"), n.tips),
+      attend: () => appTile(kind === "shop" ? "Attendance" : L("Staff at attendance", "Staff & attendance"), staffIc, "var(--s3)", () => go("home", "attendance")),
+      shop: () => appTile(kind === "svc" ? L("Booking at chat", "Bookings & chat") : L("Online shop at chat", "Online shop & chat"), "M4 7h16l-1.5 11a2 2 0 0 1-2 1.7H7.5a2 2 0 0 1-2-1.7L4 7zM9 7V5a3 3 0 0 1 6 0v2M8 12h8", "var(--accent)", () => go("home", "shop"), (S.store?.shop?.inbox || []).filter((x) => x.status === "open").length),
+      kitchen: () => appTile(L("👨‍🍳 Kusina", "👨‍🍳 Kitchen"), "M6 3v8a3 3 0 0 0 6 0V3M9 3v18M17 3c-2 2-2 6 0 8v10", "var(--warn)", () => go("home", "kitchen")),
+      menu: () => appTile(L("Menu", "Menu"), "M5 4h14v16H5zM8 8h8M8 12h8M8 16h5", "var(--s1)", () => go("products")),
+      services: () => appTile(L("Mga serbisyo", "Services"), "M6 6l12 12M6 18L18 6M5 5a2 2 0 1 0 0 .1M5 19a2 2 0 1 0 0 .1", "var(--s1)", () => go("products")),
+      incent: () => appTile(L("💈 Insentibo ng staff", "💈 Staff incentives"), "M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6", "var(--good)", () => (C.incent ? incentReport() : incentDialog())),
+      shelf: () => (!S.owner && C.lvm ? appTile("Shelf photo", IC.photo, "var(--s2)", () => go("home", "shelf")) : null),
+    };
+    const order = kind === "food" ? ["kitchen", "menu", "stockin", "low", "expiry", "history", "cash", "attend", "expenses", "bills", "orders", "scanner", "tips", "shop"]
+      : kind === "svc" ? ["services", "incent", "attend", "history", "cash", "stockin", "low", "expenses", "bills", "orders", "scanner", "tips", "shop", "expiry"]
+      : ["scanner", "stockin", "low", "cash", "expenses", "bills", "orders", "history", "expiry", "tips", "attend", "shop", "shelf"];
+    return order.map((k) => t[k]());
+  }
   function storeCfg() {
     const st = S.store || {}, biz = st.bizType || "retail";
     const bn = Array.isArray(st.bnCats) ? new Set(st.bnCats) : null, med = Array.isArray(st.medCats) ? new Set(st.medCats) : null;
@@ -8274,7 +8302,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     ].filter((e) => e.at).sort((a, b) => b.at.localeCompare(a.at));
     const sh = shareOf(S.store), last = (S.store.creditApps || []).slice(-1)[0] || null;
     return shareFilter(sh, {
-      name: S.store.name || "Unnamed store", country: storeCountry(), barangay: S.store.barangay || null, city: S.store.city || null, district: S.store.district || null, division: S.store.division || null, province: S.store.province || null,
+      name: S.store.name || "Unnamed store", country: storeCountry(), biz: S.store.bizType || "retail", barangay: S.store.barangay || null, city: S.store.city || null, district: S.store.district || null, division: S.store.division || null, province: S.store.province || null,
       joinedAt: S.store.createdAt || null, ownerStore: S.owner, sample: demoLoaded() || undefined, privacy: S.store.privacy || null, aiPhotos: !!S.store.aiPhotos,
       share: { learn: sh.learn, sales: sh.sales, legacy: !!sh.legacy, at: sh.at || null },
       creditApp: last && last.status !== "withdrawn" ? { at: last.at, status: last.status } : null,
@@ -8332,7 +8360,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       const lite = branchLite(body), id = S.branch || "main";
       if (JSON.stringify((S.branchSum || {})[id] && { ...S.branchSum[id], at: 0 }) !== JSON.stringify({ ...lite, at: 0 })) await rootRef("store/branchsum").set({ ...(S.branchSum || {}), [id]: lite });
       const bs = shareOf(S.store).sales ? S.branchSum || {} : Object.fromEntries(Object.entries(S.branchSum || {}).map(([k, v]) => [k, { name: v.name, products: v.products, lowStock: v.lowStock, lastActiveAt: v.lastActiveAt }]));
-      if (!S.branch) await S.db.doc("stores/" + S.me).set({ ...body, branches: (S.branches || []).map((x) => ({ id: x.id, name: x.name, address: x.address || null })), branchSum: bs, updatedAt: new Date().toISOString() });
+      if (!S.branch) await S.db.doc("stores/" + S.me).set({ ...body, branches: (S.branches || []).map((x) => ({ id: x.id, name: x.name, address: x.address || null, biz: x.biz || "retail" })), branchSum: bs, updatedAt: new Date().toISOString() });
       lastSummary = key;
     } catch { /* retried on the next change, and when the phone is back online */ }
   }
@@ -9875,6 +9903,7 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
   /** Level 3: apply for a quick loan. Consent is asked for each application; nothing goes to a lender until a lending pilot is open. */
   function creditBox() {
     const apps = S.store?.creditApps || [], last = apps.slice(-1)[0], open = last && last.status === "waiting";
+    if (!open) return null; // "Apply for credit" removed from Settings (owner, 2026-12-20); an application already waiting can still be withdrawn
     return h("div", { id: "creditBox", style: "display:grid;gap:6px;border-top:1px solid var(--line);padding-top:10px" },
       shareLevel(3, "Mag-apply ng credit", "Apply for credit", "Para sa mabilis na loan: buong kasaysayan ng benta, sa nagpapautang lang, at hihingan ka ng pahintulot sa bawat aplikasyon.", "For a quick loan: your full sales history, only to the lender, and you are asked every time you apply."),
       open ? h("div", { class: "note small", style: "margin:0", text: L(`Nag-apply ka noong ${fmtDate(last.at)}. Naghihintay sa pilot ng KWADERNO Credit — walang naipadala sa nagpapautang.`, `You applied on ${fmtDate(last.at)}. Waiting for the KWADERNO Credit pilot — nothing has been sent to a lender.`) }) : null,
@@ -10111,13 +10140,15 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
         const val = (id) => $("#" + id)?.value?.trim() || null, geo = deviceCountry === "PK" ? pkDistrict(val("su-dist")) : { province: val("su-prov"), district: val("su-kec") };
         if (!$("#su-consent").checked) return toast(L("Kailangan ang pahintulot sa Abiso sa Privacy", "Please agree to the Privacy Notice to continue"));
         const birthMD = suBirthday.value(); if (!zodiacOf(birthMD)) return toast(L("Ilagay ang buwan at araw ng birthday mo", "Enter the month and day of your birthday"));
-        try { await write("store/profile", { name, country: deviceCountry, barangay: val("su-brgy"), city: val("su-city"), district: geo?.district || null, division: geo?.division || null, province: geo?.province || null, createdAt: new Date().toISOString(),
+        const sbz = $("#su-biz")?.value || "retail", sFood = /^(food|coffee)/.test(sbz), sSvc = /^svc/.test(sbz);
+        try { await write("store/profile", { name, country: deviceCountry, bizType: sbz, bizBy: "owner", ...(sFood ? { kiosk: true, callOut: true } : {}), ...(sSvc ? { incent: { on: true, pct: sbz === "svc-salon" ? 15 : 20, staff: {} } } : {}), barangay: val("su-brgy"), city: val("su-city"), district: geo?.district || null, division: geo?.division || null, province: geo?.province || null, createdAt: new Date().toISOString(),
           privacy: { version: PRIVACY_VERSION, at: new Date().toISOString() }, aiPhotos: false, share: { learn: false, sales: false, at: new Date().toISOString() }, birthMD, helperVoice: suVoice }); /* sharing levels are chosen later in Settings; the birthday stays on this phone */ toast("Store ready!"); go("home");
         }
         catch (err) { toast(err?.code === "permission_denied" ? "Ask the app owner to give you access to use the app (not just view)" : "Could not save: " + (err?.code || "try again")); }
       } },
         countryLangCard(),
         f("su-name", "Store name", (COUNTRIES[deviceCountry] || COUNTRIES.PH).storeEg, true),
+        h("label", { class: "f" }, L("Anong klaseng negosyo?", "What kind of business?"), h("select", { id: "su-biz" }, STORE_KINDS().map(([k, l]) => h("option", { value: k }, l)))),
         ...(COUNTRIES[deviceCountry] || COUNTRIES.PH).addr.map(([id, label, eg, kind]) =>
           kind === "idprov" ? h("label", { class: "f" }, label, h("select", { id }, h("option", { value: "", text: "—" }), Object.entries(ID_GEO).map(([isl, ps]) => h("optgroup", { label: isl }, ps.map((p) => h("option", { value: p, text: p }))))))
           : kind === "pkdist" ? h("label", { class: "f" }, tx(label), pkDistrictSelect(id))

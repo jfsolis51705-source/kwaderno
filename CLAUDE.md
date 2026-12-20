@@ -292,6 +292,14 @@
   4680; each with its own products and sales), in one save (`LDB.putMany`). Everything is marked `demo: true`; the store summary says
   `sample: true` so the Super Admin can hide it; "🔄 Update demo" replaces an older demo with the newest list; "Remove demo data" takes it all away and leaves real records. Data stays on the device
   like any store data (nothing is put into the database for it). Test: `demostore.js`.
+- **Chosen at sign-up, shown in Settings; Home by industry (owner, 2026-12-20):** the country and the business type (`#su-biz`, `STORE_KINDS`)
+  are picked when the account is made; Store settings only shows them (`#countryNow` with that country's languages, `#bizNow`). A store's
+  kind changes only with ✏️ Edit store (Branches, or ✏️ beside each store in "Which store?"). Home icons follow the kind (`homeTiles`):
+  sari-sari/grocery = goods tools; food/coffee = Kitchen, Menu, ingredients first; barber/salon = Services, Staff incentives, Staff &
+  attendance, supplies. Stock and low stock stay for every kind. The 5% basic-necessities and Medicines cards are for sari-sari/grocery
+  only; the self-order kiosk for food and drink only. "Apply for credit" is gone from Settings (a waiting application can still be
+  withdrawn); the 🧪 Demo store card shows only in the Demo app, the shared preview, or to remove demo data. The store summary
+  carries `biz` (and each branch's `biz`), and the Super Admin's Accounts table shows Country and Kind. Test: `homekind.js`.
 - **KELSON Demo app (owner's request, 2026-12-20):** a third Android app, `com.kelson.demo` ("KELSON Demo"), from the same shell
   (`android-app/demo/`: own manifest and `strings.xml`; `DEMO=1 sh android-app/build.sh` → `KELSON-Demo.apk`; `publish_apk.py … demo` →
   `demo-apk/`, own version codes 1, 2, …). It shows the same `app/` screens; `KelsonApp.edition()` = "demo" sets `window.__kwDemoApp`

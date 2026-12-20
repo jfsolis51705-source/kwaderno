@@ -215,7 +215,10 @@
   Stock, Scan, Credit, Reports; no Branch) that slides up/down (▴ / ▾ Menu or a swipe, `kw-posbar`); the products slide under it while the
   sale panel stays put. Phones hide the bars and show 🏠 Home. A tablet held sideways copies the desktop POS (cart on the right, no side
   panel; the swipe-in panel is for sideways phones only). Food and drink stores have no Bills button (it returns only while a bill is open).
-  Test: `posrail.js`, `drawer.js`.
+  POS uses the whole width. Food stores get a **👨‍🍳 Kitchen box** on the right under the sale (`kitchenBox`: live orders, Start / Done /
+  Served) with ⛶ in its top-right corner to maximize the kitchen screen; the maximized kitchen has **🔒 Lock screen** in its top-right
+  corner (`kw-kitlock`): that device stays on the kitchen (other screens, Back, Esc and reloads return to it) until staff hold 🔒 1.5 s
+  (owner PIN if set). Test: `posrail.js`, `drawer.js`, `kitbox.js`.
 - **Kitchen screen in full screen (owner, 2026-12-15):** 👨‍🍳 Kitchen opens full screen (top bar and bottom menu hidden; `kw-kitfull`,
   "⤡ Menu" / "⛶ Full screen"); the device's own Back button leaves full screen and stays on the Kitchen. Only made-to-order items
   (`product.menu` or custom items) go to the kitchen: canned goods and bottled drinks are handed over at the counter. Test: `kitfull.js`.

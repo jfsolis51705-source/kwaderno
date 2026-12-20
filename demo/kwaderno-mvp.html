@@ -1342,6 +1342,33 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       localStorage.setItem(flag, new Date().toISOString());
     } catch { /* try again next time */ }
   }
+  // ---------- online store setup → this device (owner, 2026-12-20: "I cannot see the branches") ----------
+  // The store lives on the device after the first move, so a setup made online (store name and kind, branches with their menus and
+  // services) is pulled in once when the online `store/setup` mark is newer than the one this device took. It adds and renames;
+  // the device's own sales, stock and products stay, and branch PINs already on the device are kept.
+  async function pullOnlineSetup() {
+    if (!deviceStore() || !S.db) return;
+    try {
+      const mk = await S.db.doc(S.rootBase + "store/setup").get(); if (!mk.exists) return;
+      const v = String(mk.data()?.v || ""), flag = "kw-setup:" + (S.me || "owner"); if (!v) return;
+      try { if (localStorage.getItem(flag) === v) return; } catch { /* private mode */ }
+      const pairs = [], get = async (k) => { try { const x = await S.db.doc(S.rootBase + k).get(); return x.exists ? x.data() : null; } catch { return null; } };
+      const prof = await get("store/profile"), bd = await get("store/branches");
+      if (prof) { const cur = (await LDB.doc(S.rootBase + "store/profile").get()).data?.() || {}; pairs.push([S.rootBase + "store/profile", { ...cur, ...prof }]);
+        const sum = (await LDB.doc(S.rootBase + "store/branchsum").get()).data?.() || {}; if (prof.name) pairs.push([S.rootBase + "store/branchsum", { ...sum, main: { ...(sum.main || {}), name: prof.name } }]); }
+      if (bd?.list?.length) {
+        const local = (await LDB.doc(S.rootBase + "store/branches").get()).data?.() || {}, have = new Map((local.list || []).map((x) => [x.id, x]));
+        const list = [...bd.list.map((x) => ({ ...(have.get(x.id) || {}), ...x, ...(have.get(x.id)?.lock ? { lock: have.get(x.id).lock } : {}) })), ...(local.list || []).filter((x) => !bd.list.some((y) => y.id === x.id))];
+        pairs.push([S.rootBase + "store/branches", { ...local, list }]);
+        for (const br of bd.list) { const base = `branches/${br.id}/`;
+          const bp = await get(base + "store/profile"); if (bp) pairs.push([S.rootBase + base + "store/profile", bp]);
+          for (const [k, val] of await cloudCol(S.rootBase + base + "products")) { const mine = await LDB.doc(k).get(); if (!mine.exists) pairs.push([k, val]); } }
+      }
+      if (pairs.length) await LDB.putMany(pairs);
+      try { localStorage.setItem(flag, v); } catch { /* fine */ }
+      if (pairs.length) { S.pulledSetup = pairs.length; setTimeout(() => { try { toast(L("Na-update ang mga tindahan at branch mula online", "Your stores and branches were updated from online")); } catch { /* later */ } }, 1500); }
+    } catch { /* offline: try again next time */ }
+  }
   // ---------- offline: the last copy of KELSON's shared data (answers, rules, tips, dictionary, photo library) kept on the phone ----------
   const offKeep = (key, v) => { try { LDB.doc("offcache/" + key).set({ v: v == null ? null : JSON.parse(JSON.stringify(v)), at: new Date().toISOString() }); } catch { /* storage full or blocked */ } };
   async function offRestore() {
@@ -1395,7 +1422,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     if (isSA()) db.doc("admin/directory").onSnapshot((d) => { S.directory = d.exists ? d.data().stores || [] : []; if (view === "admin") render(); }, () => {});
     if (isSA()) db.doc("admin/mvptest").onSnapshot((d) => { S.mvp = d.exists ? d.data() : {}; mvpAlert(); if (view === "admin") render(); }, () => { S.mvp = {}; });
     if (isSA()) db.doc("admin/pilot").onSnapshot((d) => { S.pilot = d.exists ? d.data() : { pins: [] }; render(); }, () => { S.pilot = { pins: [] }; render(); });
-    await moveToDevice();
+    await moveToDevice(); await pullOnlineSetup();
     rootRef("store/branches").onSnapshot((d) => { S.branchDoc = d.exists ? d.data() : {}; S.branches = S.branchDoc.list || []; S.branchDocLoaded = true; checkOpenLock(); try { watchAdminOrders(); } catch { /* later */ } render(); }, () => { S.branchDocLoaded = true; checkOpenLock(); });
     rootRef("store/branchsum").onSnapshot((d) => { S.branchSum = d.exists ? d.data() : {}; if (sub === "branches") render(); }, () => {});
     subscribeStore();

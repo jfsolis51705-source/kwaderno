@@ -303,6 +303,10 @@
   low-stock, expiry, reminder and supplier-order pop-ups show again by default (`kw-stockalert2`, `kw-reminders2`, default on; Settings turns
   them off), but never make a sound by themselves: no chime, no vibration, no automatic voice, phone notifications `silent: true`. 🔊 on a
   pop-up plays it. Tests turn them off in `build-tests.sh`. Tests: `expalert.js`, `reminders.js`.
+- **Online store setup reaches the device (owner, 2026-12-20: "I cannot see the branches"):** the store lives on the device after the
+  first move, so `pullOnlineSetup` copies a setup made online (main store name and kind, branch list, branch profiles and their menus or
+  services) into the device once whenever the online `store/setup` mark `{v}` changes (`kw-setup:<user>`). It only adds and renames:
+  sales, stock and the device's own products stay, and branch PINs already on the device are kept. Test: `setuppull.js`.
 - **KELSON Demo app (owner's request, 2026-12-20):** a third Android app, `com.kelson.demo` ("KELSON Demo"), from the same shell
   (`android-app/demo/`: own manifest and `strings.xml`; `DEMO=1 sh android-app/build.sh` → `KELSON-Demo.apk`; `publish_apk.py … demo` →
   `demo-apk/`, own version codes 1, 2, …). It shows the same `app/` screens; `KelsonApp.edition()` = "demo" sets `window.__kwDemoApp`

@@ -573,7 +573,7 @@ dialog .db * { min-width: 0; }
 .lang-toggle span { padding: 3px 9px; border-radius: 99px; color: var(--muted); }
 .lang-toggle span.on { background: var(--accent); color: var(--accent-fg); }
 @media (max-width: 560px) { .lang-toggle span { font-size: 0; padding: 3px 7px; } .lang-toggle span::before { content: attr(data-s); font-size: .75rem; } } /* phones: EN · TL · ID so the header fits */
-.admin-mode .lang-toggle { display: none; }
+.admin-mode .lang-toggle, .lang-toggle[hidden] { display: none !important; }
 :root[data-layout="phone"] .lang-toggle + .demo-pill { display: none; }
 .admin-link { font-size: .8rem; font-weight: 600; color: var(--accent); text-decoration: none; padding: 4px 10px; border: 1px solid var(--accent); border-radius: 99px; white-space: nowrap; }
 .chart { position: relative; }
@@ -848,7 +848,7 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
       <span id="brandName">KELSON</span>
     </div>
     <span class="store-name" id="storeName"></span>
-    <button class="lang-toggle" id="langToggle" type="button" aria-label="Language / Wika"></button>
+    <button class="lang-toggle" id="langToggle" type="button" aria-label="Language / Wika" hidden></button><!-- language lives in Store settings → Country and language (owner, 2026-12-20) -->
     <span class="demo-pill" title="Lightweight online version for testing. The full system adds receipt AI, offline mode, roles and the admin portal.">Pilot demo</span>
   </div>
   <div class="wrap"><nav class="tabs" aria-label="Main" id="tabs"></nav></div>
@@ -4904,17 +4904,20 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   // ---------- STORE SETTINGS: business type, VAT registration, which categories get Senior/PWD discounts ----------
   async function setCountry(c) {
     const changed = c !== deviceCountry; deviceCountry = c; try { localStorage.setItem("kw-country", c); } catch { /* ignore */ }
-    if (changed && COUNTRIES[c]?.lang && COUNTRIES[c].lang !== lang) { lang = COUNTRIES[c].lang; try { localStorage.setItem("kw-lang", lang); } catch { /* ignore */ } } // Indonesia → Bahasa Indonesia; the owner can still change it
+    if ((changed && COUNTRIES[c]?.lang && COUNTRIES[c].lang !== lang) || !langsFor(c).includes(lang)) { lang = COUNTRIES[c].lang; try { localStorage.setItem("kw-lang", lang); } catch { /* ignore */ } } // Indonesia → Bahasa Indonesia; the owner can still change it
     if (S.hasProfile || S.owner) { try { await write("store/profile", { ...S.store, country: c, updatedAt: new Date().toISOString() }); } catch { /* the device choice still applies */ } }
     lastSummary = ""; lastRoute = ""; render();
   }
   // "English" / "Tagalog" / "Bahasa" said or typed to the helper: answers stay in that language until another switch (owner's video, 2026-12-15)
   const ansLock = () => { try { return localStorage.getItem("kw-zlang-lock") || null; } catch { return null; } };
+  // languages per country (owner, 2026-12-20): Philippines = English + Tagalog, Indonesia = English + Bahasa Indonesia
+  const LANGS_OF = { PH: ["en", "tl"], ID: ["en", "id"] }, langsFor = (c) => LANGS_OF[c] || ["en", "tl", "id"];
+  const LANG_NAME = { en: "English", tl: "Tagalog", id: "Bahasa Indonesia", ur: "اردو Urdu" };
   function setLang(l) { lang = l; try { localStorage.setItem("kw-lang", l); } catch { /* ignore */ } lastRoute = ""; render(); }
   function countryLangCard() {
     const opt = (cur, k, label, fn) => h("button", { type: "button", role: "radio", "aria-checked": String(cur === k), id: "opt-" + k, onclick: () => fn(k) }, label);
     const flag = Object.fromEntries(Object.entries(COUNTRIES).map(([k, v]) => [k, v.flag || ""])), cs = shownCountries(storeCountry());
-    const langs = [["en", "English"], ["tl", "Tagalog"], ["id", "Bahasa Indonesia"], ...(storeCountry() === "PK" || lang === "ur" ? [["ur", "اردو Urdu"]] : [])];
+    const langs = (storeCountry() === "PK" ? ["en", "ur"] : langsFor(storeCountry())).map((k) => [k, LANG_NAME[k]]);
     return h("div", { class: "card grid", id: "countryCard" }, h("h2", { text: "Country and language" }),
       h("div", { class: "small muted", text: "Country" }), h("div", { class: "methods", role: "radiogroup", style: `grid-template-columns:repeat(${cs.length},1fr)` }, cs.map((k) => opt(storeCountry(), k, flag[k] + " " + tx(COUNTRIES[k].name), setCountry))),
       h("div", { class: "small muted", text: "Language" }), h("div", { class: "methods", role: "radiogroup", style: `grid-template-columns:repeat(${Math.min(langs.length, 4)},1fr)` }, langs.map(([k, l]) => opt(lang, k, l, setLang))),
@@ -10037,8 +10040,10 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
     return h("div", { class: "view", style: "max-width:520px" },
       h("div", {}, h("div", { class: "muted small", text: L3("Maligayang pagdating sa KELSON", "Welcome to KELSON", "Selamat datang di KELSON") }), h("h1", { text: L3("Gumawa muna ng KELSON account", "First, create your KELSON account", "Pertama, buat akun KELSON Anda") })),
       h("div", { class: "card grid", id: "acctFirst", style: "gap:12px" },
+        h("div", { class: "small muted", text: L3("Bansa", "Country", "Negara") }),
+        h("div", { class: "methods", role: "radiogroup", id: "afCountry", style: "grid-template-columns:repeat(2,1fr)" }, ["PH", "ID"].map((c) => h("button", { type: "button", role: "radio", "aria-checked": String(storeCountry() === c), id: "afCountry-" + c, onclick: () => setCountry(c) }, COUNTRIES[c].flag + " " + COUNTRIES[c].name))),
         h("div", { class: "small muted", text: L3("Wika", "Language", "Bahasa") }),
-        h("div", { class: "methods", role: "radiogroup", id: "afLang", style: "grid-template-columns:repeat(3,1fr)" }, [["en", "English"], ["tl", "Tagalog"], ["id", "Bahasa Indonesia"]].map(([k, l]) => h("button", { type: "button", role: "radio", "aria-checked": String(lang === k), id: "afLang-" + k, onclick: () => setLang(k) }, l))),
+        h("div", { class: "methods", role: "radiogroup", id: "afLang", style: "grid-template-columns:repeat(2,1fr)" }, langsFor(storeCountry()).map((k) => [k, LANG_NAME[k]]).map(([k, l]) => h("button", { type: "button", role: "radio", "aria-checked": String(lang === k), id: "afLang-" + k, onclick: () => setLang(k) }, l))),
         h("p", { style: "margin:0", text: L3("Sa account, naka-link ang tindahan mo sa KELSON: naka-sync ang buod na pipiliin mong i-share, at may naka-lock na backup kung mawala ang phone.", "An account links your store to KELSON: the summary you choose to share is synced, and a locked backup keeps your store safe if you lose this phone.", "Akun menghubungkan toko Anda ke KELSON: ringkasan yang Anda pilih untuk dibagikan disinkronkan, dan cadangan terkunci menjaga toko Anda jika HP ini hilang.") }),
         h("p", { class: "muted small", style: "margin:0", text: L3("Ginagamit lang ang email mo para mag-sign in at mag-sync. Ang bawat benta, customer at utang ay nananatili sa phone na ito.", "Your email is used only to sign in and sync. Every sale, customer and credit record stays on this phone.", "Email Anda hanya dipakai untuk masuk dan sinkron. Setiap penjualan, pelanggan dan catatan kasbon tetap di HP ini.") }),
         off ? h("div", { class: "note err", text: L3("Walang internet ngayon. Kailangan ng internet para gumawa ng account.", "No internet right now. Creating an account needs internet.", "Tidak ada internet sekarang. Membuat akun butuh internet.") }) : null,

@@ -14,7 +14,7 @@ const { chromium } = require('playwright');
   check('tablet landscape preview: wide tablet frame, rail inside', i.cls.includes('framed-tab-land') && i.cls.includes('landscape') && i.w > i.h && i.railIn, JSON.stringify(i));
   check('rail shows all 7 items', (await d.locator('#bottom a:not(.rail-x)').count()) === 7);
   await d.screenshot({ path: process.argv[2] + '/tab-land.png' });
-  await d.goto('http://localhost:8765/phone-test.html#home-settings'); await d.getByRole('button', { name: 'Test now' }).click(); await d.waitForSelector('#stockAlert');
+  await d.goto('http://localhost:8765/phone-test.html#home-settings'); await d.getByRole('button', { name: 'Test now' }).first().click(); await d.waitForSelector('#stockAlert');
   const inFrame = await d.evaluate(() => { const r = document.getElementById('phone').getBoundingClientRect(), a = document.querySelector('#stockAlert .sa').getBoundingClientRect(); return a.left >= r.left && a.right <= r.right && a.top >= r.top && a.bottom <= r.bottom; });
   check('low-stock pop-up stays inside the tablet frame', inFrame);
   await d.screenshot({ path: process.argv[2] + '/tab-land-alert.png' });

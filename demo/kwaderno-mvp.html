@@ -255,6 +255,24 @@ nav.bottom { display: none; }
 .posfull .pos-dock { bottom: 0 !important; padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)) !important; }
 :root.posfull[data-layout="phone"]:not(.landscape) .view.selling.dock-min { padding-bottom: 130px; }
 .posfull .rail { max-height: calc(100dvh - 220px); }
+:root.posfull { --rail: 0px !important; } /* the tablet side menu steps aside too */
+:root.posfull:not(.kitfull) .view.selling { padding-top: calc(44px + env(safe-area-inset-top, 0px)); }
+/* slim POS bar: KELSON + Home, POS, Stock, Scan, Credit, Reports in one fixed row (no Branch) */
+:root.posfull.posbar header.top { display: flex !important; align-items: center; gap: 8px; height: 48px; padding: 0 56px 0 12px; position: sticky; top: 0; overflow: hidden; }
+:root.posfull.posbar header.top > .wrap { display: flex !important; align-items: center; margin: 0; padding: 0 !important; max-width: none; width: auto; min-width: 0; }
+:root.posfull.posbar header.top > .wrap:first-child { flex: none; gap: 8px; }
+:root.posfull.posbar header.top .brand svg { width: 22px; height: 22px; }
+:root.posfull.posbar header.top .demo-pill, :root.posfull.posbar header.top .lang-toggle { display: none !important; }
+:root.posfull.posbar nav.tabs { display: flex !important; padding: 0; gap: 2px; overflow-x: auto; }
+:root.posfull.posbar nav.tabs a { padding: 6px 10px; font-size: .9rem; }
+:root.posfull.posbar nav.tabs a[href="#home-branches"] { display: none; }
+:root.posfull.posbar .pos-home { display: none; }
+:root.posfull.posbar .view.selling { padding-top: 10px; }
+:root.posfull.posbar .sell-head h1, :root.posfull.posbar .sell-hint { display: none; }
+:root.posfull.posbar .cart.desktop { top: 58px; max-height: calc(100dvh - 70px); }
+.pos-barbtn { position: fixed; z-index: 31; top: max(8px, env(safe-area-inset-top, 0px)); left: calc(max(8px, env(safe-area-inset-left, 0px)) + 96px); border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 99px; padding: 8px 14px; font-weight: 700; font-size: .9rem; box-shadow: 0 2px 8px rgb(0 0 0 / .12); }
+.pos-barbtn.up { left: auto; right: max(10px, env(safe-area-inset-right, 0px)); top: 8px; padding: 4px 12px; font-size: 1rem; box-shadow: none; }
+.posfull-exit.pos-home { font-size: .9rem; padding: 8px 14px; opacity: 1; box-shadow: 0 2px 8px rgb(0 0 0 / .12); }
 .posfull-exit { position: fixed; top: max(8px, env(safe-area-inset-top, 0px)); left: max(8px, env(safe-area-inset-left, 0px)); z-index: 30; border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 99px; padding: 6px 12px; font-weight: 700; font-size: .8rem; opacity: .9; }
 .stockb.menu { background: rgba(0,0,0,.62) !important; color: #fff !important; }
 :root[data-layout="phone"] .sell-head { flex-wrap: nowrap; gap: 6px; }
@@ -707,6 +725,7 @@ dialog .db * { min-width: 0; }
 :root[data-layout="desktop"] .tiles { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 10px; }
 :root[data-layout="desktop"] .sell { grid-template-columns: minmax(0, 1fr) clamp(340px, 28vw, 460px); }
 :root[data-layout="desktop"] .cart.desktop { position: sticky; top: 72px; }
+:root.posfull .cart.desktop { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; }
 :root[data-layout="desktop"] .apps { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
 @media (min-width: 1500px) { :root[data-layout="desktop"] .kpis { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
 /* Touch-screen monitors and tablets: finger-sized targets everywhere, hover effects not needed to see anything. */
@@ -6460,7 +6479,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const phoneDock = () => ["phone", "tablet"].includes(document.documentElement.dataset.layout) && !document.documentElement.classList.contains("landscape");
   let sellDrawerOpen = false;
   // phones and tablets held sideways: photos full screen, actions in the swipe-in side panel
-  const sellDrawerLayout = () => { const r = document.documentElement; return ["phone", "tablet"].includes(r.dataset.layout) && r.classList.contains("landscape"); };
+  // a tablet held sideways copies the desktop POS (cart always on the right; owner, 2026-12-20: "copy desktop mode")
+  const sellDrawerLayout = () => { const r = document.documentElement; return r.dataset.layout === "phone" && r.classList.contains("landscape"); };
   (() => {
     const inLand = () => view === "sell" && sellDrawerLayout();
     let sx = 0, sy = 0, st = 0, ok = false;
@@ -6486,6 +6506,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (e.key === "Enter") { const code = wedgeBuf; wedgeBuf = ""; if (code.length >= 4 && sellScanHandler) { e.preventDefault(); sellScanHandler(code); } return; }
     if (/^[0-9A-Za-z-]$/.test(e.key)) wedgeBuf += e.key;
   });
+  // POS top bar (desktop and tablet): a slim KELSON bar that slides up and down (owner, 2026-12-20)
+  let posBar = (() => { try { return localStorage.getItem("kw-posbar") !== "0"; } catch { return true; } })();
+  const setPosBar = (v) => { posBar = !!v; try { localStorage.setItem("kw-posbar", posBar ? "1" : "0"); } catch { /* kept for this visit */ } render(); };
+  const posBarLayout = () => document.documentElement.dataset.layout !== "phone";
   let railTop = 0, dockMin = (() => { try { return localStorage.getItem("kw-dockmin") === "1"; } catch { return false; } })(), dockY = 0;
   const setDockMin = (v) => { dockMin = !!v; try { localStorage.setItem("kw-dockmin", dockMin ? "1" : "0"); } catch { /* ignore */ } render(); };
   // swipe the dock down to hide search and buttons, up to bring them back
@@ -6912,7 +6936,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const posButtons = () => [
             scanButton("btn primary", [svgIcon(IC.scan), tx("Scan")], (code) => { const hit = byBarcode(code); if (hit) { addToCart(hit); scanPop(hit); render(); } else unknownBarcode(code, (np) => { addToCart(np); scanPop(np); }); }, L("I-scan ang barcode o QR code", "Scan a barcode or QR code")),
       h("button", { class: "btn", onclick: customItem }, svgIcon(IC.tag), "Custom item"),
-      h("button", { class: "btn" + (storeCfg().tabs ? " primary" : ""), onclick: tabsDialog }, "🧾 " + L(`Bills (${openTabs().length})`, `Bills (${openTabs().length})`)),
+      // food and drink stores: no Bills button (owner, 2026-12-20); it comes back only while a bill is still open
+      storeCfg().food && !openTabs().length ? null : h("button", { class: "btn" + (storeCfg().tabs ? " primary" : ""), onclick: tabsDialog }, "🧾 " + L(`Bills (${openTabs().length})`, `Bills (${openTabs().length})`)),
       h("button", { class: "btn", onclick: () => go("products", "new") }, svgIcon(IC.add), storeCfg().food ? L("Menu", "Menu") : "Product"),
       ];
     sellScanHandler = (code) => onScan(code);
@@ -6938,14 +6963,15 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           storeCfg().food ? h("button", { class: "btn primary", id: "kitchenBtn", onclick: () => go("home", "kitchen") }, "👨‍🍳 " + L("Kusina", "Kitchen") + (S.kitchen.length ? ` (${S.kitchen.length})` : "")) : null,
           storeCfg().kiosk ? h("button", { class: "btn", id: "kioskBtnD", onclick: kioskOrdersDialog }, "🧍 " + L("Kiosk", "Kiosk") + (S.kioskOrders.length ? ` (${S.kioskOrders.length})` : "")) : null,
           h("div", { class: "pos-acts sd-acts" }, ...posButtons()),
-          h("button", { class: "btn", id: "posFullBtn", onclick: () => { sellDrawerOpen = false; setDockMin(!dockMin); } }, dockMin ? L("⤡ Ipakita ang menu", "⤡ Show the menu") : L("⛶ Buong screen", "⛶ Full screen")),
+          null,
           h("p", { class: "muted small", style: "margin:0", text: "Tap a product, scan with the camera, or use a USB/Bluetooth barcode scanner in the search box." }),
           h("p", { class: "muted small", style: "margin:0", text: L("Mag-swipe pakanan para isara.", "Swipe right to close.") })));
     }
     const tabDrawer = drawerMode && document.documentElement.dataset.layout === "tablet";
     return h("div", { class: "view selling" + (c.lines.length ? " has-cart" : "") + (dock && dockMin ? " dock-min" : "") + (tabDrawer ? " tab-drawer" : "") },
       drawerMode ? sellDrawer() : null,
-      drawerMode && dockMin ? h("button", { class: "posfull-exit", "aria-label": L("Ipakita ang menu", "Show the menu"), onclick: () => setDockMin(false) }, "⤡ " + L("Menu", "Menu")) : null,
+      posBarLayout() ? h("button", { class: "pos-barbtn" + (posBar ? " up" : ""), id: "posBarBtn", "aria-label": posBar ? L("Itago ang menu", "Slide the menu up") : L("Ipakita ang menu", "Slide the menu down"), onclick: () => setPosBar(!posBar) }, posBar ? "▴" : "▾ " + L("Menu", "Menu")) : null,
+      h("button", { class: "posfull-exit pos-home", id: "posHome", "aria-label": L("Bumalik sa Home", "Back to Home"), onclick: () => { sellDrawerOpen = false; go("home"); } }, "🏠 " + L("Home", "Home")),
       foodFixBanner(),
       drawerMode ? null : h("div", { class: "sell-head" }, h("h1", { text: "POS" }),
         dock ? null : h("span", { class: "muted small sell-hint", text: "Tap a product, scan with the camera, or use a USB/Bluetooth barcode scanner in the search box." }),
@@ -7024,10 +7050,17 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     // POS full screen: with the dock hidden (upright) or "Full screen" (sideways), the top bar and bottom menu step aside
     try { document.documentElement.dataset.biz = storeCfg().biz; } catch { /* no store yet */ }
     const kFull = view === "home" && sub === "kitchen" && kitFull; kitBack(kFull);
-    document.documentElement.classList.toggle("posfull", (view === "sell" && dockMin && (phoneDock() || sellDrawerLayout())) || kFull);
+    document.documentElement.classList.toggle("posfull", view === "sell" || kFull); // POS is always full screen, every layout; 🏠 Home leaves it (owner, 2026-12-20)
     document.documentElement.classList.toggle("kitfull", kFull);
+    document.documentElement.classList.toggle("posbar", view === "sell" && posBar && posBarLayout());
     if (active) { const el = (dlg.open && dlg.querySelector("#" + CSS.escape(active))) || document.getElementById(active); if (el && el !== document.activeElement) { el.focus(); try { el.setSelectionRange(selStart, selStart); } catch { /* not a text input */ } } }
   };
+
+  // swipe the slim POS bar up to hide it; swipe down from the top edge to bring it back
+  (() => { let y0 = null;
+    document.addEventListener("touchstart", (e) => { y0 = view === "sell" && posBarLayout() && e.touches.length === 1 && (e.target.closest?.("header.top") || (!posBar && e.touches[0].clientY < 40)) ? e.touches[0].clientY : null; }, { passive: true });
+    document.addEventListener("touchend", (e) => { if (y0 == null) return; const dy = e.changedTouches[0].clientY - y0; y0 = null; if (dy < -30 && posBar) setPosBar(false); else if (dy > 30 && !posBar) setPosBar(true); }, { passive: true });
+  })();
 
   // ---------- 💈 STAFF INCENTIVES (barber shop, salon; owner, 2026-12-15) ----------
   // The owner sets a % of each service (one % for everyone, or a different % per staff member). At checkout the cashier picks who did
@@ -8434,7 +8467,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     { q: "How does the kitchen screen work?", alt: ["kitchen", "kusina", "crew", "kitchen screen", "kitchen display", "order sa kusina", "dapur", "layar dapur", "two devices", "2 devices", "ibang device", "another phone", "tablet for crew", "tapos na ang order", "order done"], a: L3("Sa isa pang phone, tablet o computer, mag-sign in sa parehong tindahan at buksan ang POS → 👨‍🍳 Kusina. Bawat order sa POS ay lalabas doon: Bago → ▶ Simulan → ✓ Tapos na → 🙌 Naibigay na. May tunog kapag may bagong order. Pangalan ng pagkain at bilang lang ang napupunta sa kusina.", "On another phone, tablet or computer, sign in to the same store and open POS → 👨‍🍳 Kitchen. Every POS order shows up there: New → ▶ Start → ✓ Done → 🙌 Served. It chimes on a new order. Only the item names and counts go to the kitchen.", "Di HP, tablet atau komputer lain, masuk ke toko yang sama lalu buka POS → 👨‍🍳 Dapur. Setiap pesanan POS muncul di sana: Baru → ▶ Mulai → ✓ Selesai → 🙌 Diserahkan. Ada bunyi saat ada pesanan baru. Hanya nama menu dan jumlahnya yang dikirim.") },
     { q: "Dine-in or takeout?", alt: ["dine in", "dine-in", "take out", "takeout", "take-out", "kain dito", "bungkus", "makan di tempat", "dibungkus"], a: L3("Sa POS ng kainan o coffee shop, piliin ang 🍽️ Dine-in o 🛍️ Takeout bago bayaran. Nakikita ito sa kusina at sa benta.", "In a restaurant or coffee shop POS, pick 🍽️ Dine-in or 🛍️ Takeout before charging. The kitchen and the sales record show it.", "Di POS restoran atau kedai kopi, pilih 🍽️ Makan di tempat atau 🛍️ Bungkus sebelum bayar. Dapur dan catatan penjualan menampilkannya.") },
     { q: "How do I set up a burger shop or coffee shop?", alt: ["burger shop", "coffee shop", "restaurant", "canteen", "karinderya", "carinderia", "kainan", "food business", "kafe", "kedai kopi", "restoran", "sample menu", "fast food", "gumawa ng coffee shop", "mag set up ng kainan"], a: L3("Settings → Uri ng negosyo: 🍔 Burger / fast food, 🍽️ Kainan / canteen o ☕ Coffee shop. Magbabago ang hitsura ng app, at puwede kang magsimula sa sample na menu. Para sa hiwalay na tindahan, gumawa ng branch (Branch → + Branch) at piliin ang uri doon.", "Settings → Business type: 🍔 Burger / fast food, 🍽️ Restaurant / canteen or ☕ Coffee shop. The app's look changes and you can start with a sample menu. For a separate shop, make a branch (Branch → + Branch) and pick the type there.", "Pengaturan → Jenis usaha: 🍔 Burger / cepat saji, 🍽️ Restoran / kantin atau ☕ Kedai kopi. Tampilan aplikasi berubah dan Anda bisa mulai dengan contoh menu. Untuk toko terpisah, buat cabang (Cabang → + Cabang) dan pilih jenisnya di sana.") },
-    { q: "How do I make the POS full screen?", alt: ["full screen", "fullscreen", "itago ang menu", "hide menu", "more screen", "layar penuh", "mas malaking screen", "pos full screen"], a: L3("Sa POS, hilahin pababa ang bar sa itaas ng search (o pindutin ito): matatago ang search, ang itaas at ang menu sa ibaba. Nandiyan pa rin ang Scan at gumagana ang barcode scanner. Hilahin pataas para ibalik. Kapag nakatagilid ang phone: ⛶ Buong screen sa side panel.", "In POS, swipe the bar above the search down (or tap it): search, the top bar and the bottom menu hide. Scan stays and a barcode scanner still works. Swipe up to bring them back. Phone sideways: ⛶ Full screen in the side panel.", "Di POS, geser ke bawah bilah di atas pencarian (atau ketuk): pencarian, bilah atas dan menu bawah tersembunyi. Pindai tetap ada dan pemindai barcode tetap jalan. Geser ke atas untuk mengembalikan. HP miring: ⛶ Layar penuh di panel samping.") },
+    { q: "How do I make the POS full screen?", alt: ["full screen", "fullscreen", "itago ang menu", "hide menu", "more screen", "layar penuh", "mas malaking screen", "pos full screen", "back to home", "balik sa home", "kembali ke beranda"], a: L3("Laging buong screen ang POS: walang menu sa itaas at sa ibaba, kita ang lahat ng kategorya. Pindutin ang 🏠 Home sa kaliwang itaas para bumalik sa Home. Sa phone na nakatayo, hilahin pababa ang bar sa itaas ng search para itago ito; gumagana pa rin ang Scan at ang barcode scanner.", "POS is always full screen: no top bar or menu, every category in view. Tap 🏠 Home at the top left to go back to Home. On an upright phone, swipe the bar above the search down to hide it too; Scan and a barcode scanner still work.", "POS selalu layar penuh: tanpa bilah atas dan menu, semua kategori terlihat. Ketuk 🏠 Home di kiri atas untuk kembali ke Beranda. Di HP tegak, geser ke bawah bilah di atas pencarian untuk menyembunyikannya; Pindai dan pemindai barcode tetap jalan.") },
     { q: "Why didn't the app remind me?", alt: ["why you didnt remind me", "why didnt you remind me", "bakit hindi mo ako pinaalala", "hindi ako pinaalala", "no reminder", "walang paalala", "tidak diingatkan", "kenapa tidak mengingatkan", "didnt remind"], a: L3("Ang mga paalala (paubos, malapit mag-expire, bayarin) ay lumalabas kapag naka-on sa Settings → Paalala at pinayagan ang notifications ng phone. Sa app na naka-install, gumagana ito kahit nakasara ang app; sa browser, kapag bukas lang ang app.", "Reminders (low stock, expiring soon, bills) show when they are on in Settings → Reminders and the phone allows notifications. In the installed app they work while the app is closed; in a browser, only while the app is open.", "Pengingat (stok menipis, hampir kedaluwarsa, tagihan) muncul bila aktif di Pengaturan → Pengingat dan HP mengizinkan notifikasi. Di aplikasi terpasang tetap jalan saat aplikasi ditutup; di browser, hanya saat aplikasi terbuka.") },
     { q: "How do I sell?", alt: ["paano magbenta", "make a sale", "pos", "cara jual", "cara berjualan", "jualan", "berjualan"], a: L3("Pindutin ang POS, piliin ang produkto o i-scan ang barcode, tapos piliin ang cash, e-wallet o utang.", "Tap POS, tap a product or scan its barcode, then choose cash, e-wallet or credit. The stock goes down by itself.", "Ketuk POS, pilih produk atau pindai barcode-nya, lalu pilih tunai, dompet digital atau kasbon. Stok berkurang sendiri.") },
     { q: "How do I add a product?", alt: ["paano magdagdag ng produkto", "new product", "tambah produk", "produk baru"], a: L3("Pindutin ang Stock sa ibaba, tapos + Add product. Sa Stock-in, pindutin ang + Bagong produkto o i-scan ang bagong barcode: litrato, pangalan, presyo, puhunan, barcode at ilan.", "Tap Stock at the bottom, then + Add product. In Stock in, tap + New product or scan a new barcode: photo, name, price, cost, barcode and how many.", "Ketuk Stok di bawah, lalu + Tambah produk. Di Stok masuk, ketuk + Produk baru atau pindai barcode baru: foto, nama, harga, modal, barcode dan jumlahnya.") },

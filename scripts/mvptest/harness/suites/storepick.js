@@ -25,7 +25,7 @@ const { chromium } = require('playwright');
   T(await d.locator('.ordertype').count() > 0, 'coffee shop POS has Dine-in / Takeout');
   await d.screenshot({ path: S + '/storepick-coffee.png' });
   // the KELSON menu at the top also switches stores: to the barber shop
-  await d.click('#brandMenu'); await d.click('#menuStores'); await d.waitForSelector('#storePick');
+  await d.click('#posHome'); await d.waitForTimeout(300); await d.click('#brandMenu'); await d.click('#menuStores'); await d.waitForSelector('#storePick');
   await d.locator('#storePick [data-store="bdemo3"]').click(); await d.waitForTimeout(600); await unlock('3579'); await d.waitForTimeout(800);
   await d.goto(U + '#sell'); await d.waitForTimeout(1500); await unlock('3579'); await d.waitForSelector('.tile');
   const pos1 = await d.locator('body').innerText();

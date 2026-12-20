@@ -202,7 +202,8 @@
 - **Language by country, in Settings (owner, 2026-12-20):** no language switch at the top (`#langToggle` hidden). The first screen
   (`viewAccountFirst`) asks the country (`#afCountry`), then only its languages (`LANGS_OF`: Philippines = English + Tagalog,
   Indonesia = English + Bahasa Indonesia); Store settings → Country and language shows the same. Picking a country switches to one
-  of its languages. Tests: `langcountry.js`, `scripts/offline-edition/phonesignup.js`.
+  of its languages. A new phone first shows only "Choose your country" (`#countryFirst`, `kw-country-ok`); the next screen shows the chosen
+  country with "Change country" (no second country choice). Tests: `langcountry.js`, `scripts/offline-edition/phonesignup.js`.
 - **✏️ Edit store, Dine-in option, 1-year report (owner, 2026-12-16):** Branches → ✏️ Edit store on every row (main too; it opens that
   store first, PIN asked) sets its name and kind (`storeEditDialog`, `STORE_KINDS`): coffee shop / fast food get their ready menu, Dine-in/Takeout
   POS and the kiosk on; barber/salon their services and staff incentive; goods of the old kind are archived (`offFor`), never deleted, and come
@@ -291,6 +292,13 @@
   4680; each with its own products and sales), in one save (`LDB.putMany`). Everything is marked `demo: true`; the store summary says
   `sample: true` so the Super Admin can hide it; "🔄 Update demo" replaces an older demo with the newest list; "Remove demo data" takes it all away and leaves real records. Data stays on the device
   like any store data (nothing is put into the database for it). Test: `demostore.js`.
+- **KELSON Demo app (owner's request, 2026-12-20):** a third Android app, `com.kelson.demo` ("KELSON Demo"), from the same shell
+  (`android-app/demo/`: own manifest and `strings.xml`; `DEMO=1 sh android-app/build.sh` → `KELSON-Demo.apk`; `publish_apk.py … demo` →
+  `demo-apk/`, own version codes 1, 2, …). It shows the same `app/` screens; `KelsonApp.edition()` = "demo" sets `window.__kwDemoApp`
+  (`shim.js`). After sign-up it loads the demo store by itself once (owner PIN 2580 if none; Branch 1–6: 1357 sari-sari, 2468 coffee
+  shop, 3579 grocery, 4680 sari-sari, 5791 burger, 6802 barber) and Home shows the demo guide (`#demoGuide`: account, KELSON ID, stores
+  with kinds and PINs, Choose store, Change password, Log out / Sign in, Reset demo). Signed in, it syncs like any store and the Super
+  Admin sees it as SAMPLE. Test: `scripts/offline-edition/phonedemo.js`.
 - **Forgot password and repeat sign-up (owner's report, 2026-12-16):** "Create account" with an email that already has an account says
   so (a Super Admin email's repeat sign-up gets no email from the sign-in service: `identities: []` → `exists`). Sign in → "Forgot
   password?" (`H.recover`) asks the sign-in service for a reset email whose link opens gh-pages `/reset/` (source
@@ -299,7 +307,7 @@
   depends on the project's email sender and allowed redirect URLs (Supabase dashboard). Test: `scripts/offline-edition/accounttest.js`.
 - **Phone app fixes (owner's reports, 2026-12-16):** the downloaded app is the owner's own copy (`window.__kwOwnDevice`, set by `shim.js`),
   so the copy protection (Confidential watermark, lock screen when the app loses focus, no text selection) stays only in the shared
-  online view. Cheap phones (`DEV.tier` light → `html.lite`) get no spinning helper ring or blurred header. Tap **KELSON** at the top
+  online view. Every phone (touch screen) and cheap devices (`DEV.tier` light → `html.lite`; owner, 2026-12-20: "fix the lag") get no spinning helper ring or blurred header. Tap **KELSON** at the top
   (`#brandMenu`): account + KELSON ID, 🏪 Choose store / branch, Settings, Sync now, 👆 fingerprint on/off, 🚪 Log out / Sign in.
   **Log in with fingerprint** (APK 42+, Android 9+; `KelsonBio.java` = Android's own prompt, the app never sees the fingerprint):
   offered once after a password sign-in; with it on, Log out only locks the phone (the sign-in waits in the app's key store, never

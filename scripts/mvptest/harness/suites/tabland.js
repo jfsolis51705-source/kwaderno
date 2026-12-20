@@ -2,7 +2,7 @@ const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); let fails = 0; const errors = [];
   const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
-  await ctx.addInitScript(() => { if (!sessionStorage.getItem('i')) { sessionStorage.setItem('i', 1); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'tablet'); localStorage.setItem('kw-demoalerts', '0'); localStorage.setItem('kw-stockalert', '1'); } });
+  await ctx.addInitScript(() => { if (!sessionStorage.getItem('i')) { sessionStorage.setItem('i', 1); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'tablet'); localStorage.setItem('kw-demoalerts', '0'); localStorage.setItem('kw-stockalert2', '1'); } });
   const d = await ctx.newPage(); d.on('pageerror', (e) => errors.push(e.message));
   await d.goto('http://localhost:8765/phone-test.html#home'); await d.waitForSelector('.hero');
   const info = async () => d.evaluate(() => { const r = document.getElementById('phone').getBoundingClientRect(), n = document.getElementById('bottom').getBoundingClientRect(); return { cls: document.documentElement.className, w: Math.round(r.width), h: Math.round(r.height), railIn: n.left >= r.left - 1 && n.right <= r.right + 1 && n.top >= r.top - 1 && n.bottom <= r.bottom + 1, toggle: document.getElementById('layoutToggle').textContent }; });

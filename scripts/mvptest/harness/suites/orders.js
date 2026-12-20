@@ -2,7 +2,7 @@ const { chromium, devices } = require('playwright');
 (async () => { const b = await chromium.launch(); let fails = 0; const errors = [];
   const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
   const ctx = await b.newContext({ ...devices['Pixel 7'] });
-  await ctx.addInitScript(() => { sessionStorage.setItem('kw-device-test', '1'); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-stockalert', '1'); localStorage.setItem('kw-reminders', '1');
+  await ctx.addInitScript(() => { sessionStorage.setItem('kw-device-test', '1'); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-stockalert2', '1'); localStorage.setItem('kw-reminders2', '1');
     navigator.clipboard.writeText = async (t) => { window.__clip = t; }; });
   const d = await ctx.newPage(); d.on('pageerror', (e) => errors.push(e.message)); d.setDefaultTimeout(12000);
   await d.goto('http://localhost:8765/phone-test.html#home'); await d.waitForSelector('.hero');

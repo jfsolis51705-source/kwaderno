@@ -141,7 +141,8 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Speech(), "KelsonTTS"); // the page only ever comes from this app's own files (see serve)
         ai = new KelsonAI(this, web); web.addJavascriptInterface(ai, "KelsonAI"); // on-phone reader and helper (optional download)
         web.addJavascriptInterface(new Bubble(), "KelsonBubble"); // the helper on the phone screen
-        web.addJavascriptInterface(new KelsonBio(this, web), "KelsonBio"); // fingerprint check for "Log in with fingerprint" (Android 9+)
+        web.addJavascriptInterface(new KelsonBio(this, web), "KelsonBio");
+        web.addJavascriptInterface(new AppInfo(), "KelsonApp"); // which app this is: "demo" for KELSON Demo (com.kelson.demo), else "store" // fingerprint check for "Log in with fingerprint" (Android 9+)
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return serve(r.getUrl()); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -261,4 +262,6 @@ public class MainActivity extends Activity {
         } catch (Exception e) { return notFound(); }
     }
     WebResourceResponse notFound() { return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", new HashMap<String, String>(), new java.io.ByteArrayInputStream(new byte[0])); }
+    /** Tells the page which app it runs in: the KELSON Demo app fills itself with the demo store. */
+    class AppInfo { @JavascriptInterface public String edition() { return getPackageName().endsWith(".demo") ? "demo" : "store"; } }
 }

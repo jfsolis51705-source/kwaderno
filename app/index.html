@@ -5234,13 +5234,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const rows = [["", (!S.branch && S.store?.name) || branchName(""), mainBiz, L("Pangunahing tindahan", "Main store")], ...(S.branches || []).map((b) => [b.id, b.name, b.biz || "retail", L("Branch", "Branch")])];
     openDialog(L("Aling tindahan?", "Which store?"), h("div", { class: "grid", id: "storePick", style: "gap:8px" },
       h("p", { class: "small muted", style: "margin:0", text: L("Piliin ang bubuksan. May sariling paninda, POS at benta ang bawat isa.", "Choose the one to open. Each has its own products, POS and sales.") }),
-      ...rows.map(([id, name, biz, kind]) => h("div", { style: "display:flex;gap:6px;align-items:stretch" }, h("button", { class: "btn" + ((S.branch || "") === id ? " primary" : ""), "data-store": id || "main", style: "flex:1;justify-content:space-between;text-align:left;min-height:56px",
+      ...rows.map(([id, name, biz, kind]) => h("button", { class: "btn" + ((S.branch || "") === id ? " primary" : ""), "data-store": id || "main", style: "justify-content:space-between;text-align:left;min-height:56px",
         onclick: () => { dlg.close(); setTimeout(() => { if ((S.branch || "") === id) { go("home"); return; } switchBranch(id); }, 60); } },
         h("span", {}, h("b", { text: name }), h("span", { class: "small", style: "display:block;opacity:.85", text: (BR_BIZ[biz] || BR_BIZ.retail) + " · " + kind })),
-        lockOf(lockKey(id)) && !isUnlocked(lockKey(id)) ? h("span", { "aria-label": "PIN", text: "🔒" }) : null),
-        h("button", { class: "btn", "data-edit-store": id || "main", "aria-label": L("Ayusin ang ", "Edit ") + name, title: L("Pangalan at klase", "Name and kind"), style: "min-width:48px",
-          onclick: () => { dlg.close(); setTimeout(() => storeEditDialog(id), 60); } }, "✏️"))),
-      h("p", { class: "small muted", style: "margin:4px 0 0", text: L("✏️ = palitan ang pangalan at klase (sari-sari, coffee shop, burger, barber, salon…)", "✏️ = change the name and kind (sari-sari, coffee shop, burger, barber, salon…)") })));
+        lockOf(lockKey(id)) && !isUnlocked(lockKey(id)) ? h("span", { "aria-label": "PIN", text: "🔒" }) : null))));
   }
   // after logging in (password or fingerprint): ask which store to open, when there are branches
   setTimeout(function pickAfterLogin(n = 0) { let want = false; try { want = localStorage.getItem("kw-pick-store") === "1"; } catch { /* fine */ } if (!want) return;
@@ -5530,7 +5527,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const SA = { known: null, demoSold: new Map(), demoT: null, firstT: null, checkT: null, ctx: null, open: false, lastSale: null, remT: null, remStep: 0, lowI: 0, expI: 0, expT: null, expDayT: null, ordT: null };
   const prefOn = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v === "1"; } catch { return d; } };
   const setPref = (k, on) => { try { localStorage.setItem(k, on ? "1" : "0"); } catch { /* ignore */ } };
-  const alertsOn = () => prefOn("kw-stockalert", true), demoOn = () => prefOn("kw-demoalerts", false), remindersOn = () => prefOn("kw-reminders", true);
+  // reminder and low-stock pop-ups are off and silent unless the owner turns them on in Settings (owner, 2026-12-20: "remove reminder pop up make it silence");
+  // new keys so phones that had them on before are quiet too. The Low stock badge and list still show.
+  const alertsOn = () => prefOn("kw-stockalert2", false), demoOn = () => prefOn("kw-demoalerts", false), remindersOn = () => prefOn("kw-reminders2", false);
   const effStock = (id) => stockOf(id) - (SA.demoSold.get(id) || 0);
   const lowNow = () => activeProducts().filter((p) => (p.reorder || 0) > 0 || stockOf(p.id) > 0).filter((p) => effStock(p.id) <= (p.reorder || 0))
     .sort((a, b) => effStock(a.id) - (a.reorder || 0) - (effStock(b.id) - (b.reorder || 0)));
@@ -6028,9 +6027,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         L("Beep kapag nabasa ang barcode, buzz kapag hindi (may vibrate din sa phone)", "Beep when a barcode is read, buzz when it isn't (phones also vibrate)")),
       h("div", { class: "row", style: "gap:8px" }, h("button", { class: "btn sm", onclick: () => scanBeep(true) }, L("▶ Beep", "▶ Beep")), h("button", { class: "btn sm", onclick: () => scanBeep(false) }, L("▶ Buzz", "▶ Buzz")))),
       h("div", { class: "card grid" }, h("h2", { text: L("🔔 Alerto sa paubos na stock", "🔔 Low-stock alert") }),
-      h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "saOn", checked: alertsOn(), onchange: (e) => { setPref("kw-stockalert", e.target.checked); resetStockAlerts(); checkStock("real"); } }),
+      h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "saOn", checked: alertsOn(), onchange: (e) => { setPref("kw-stockalert2", e.target.checked); resetStockAlerts(); checkStock("real"); } }),
         L("Pop-up, tunog at boses kapag umabot sa reorder level ang isang paninda", "Pop-up, sound and voice when an item reaches its reorder level")),
-      h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "saRem", checked: remindersOn(), onchange: (e) => { setPref("kw-reminders", e.target.checked); resetStockAlerts(); checkStock("real"); } }),
+      h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "saRem", checked: remindersOn(), onchange: (e) => { setPref("kw-reminders2", e.target.checked); resetStockAlerts(); checkStock("real"); } }),
         L("Paalala sa paubos, expiry at bayarin: 5 segundo pagbukas, saka 30 segundo, 1 minuto, at bawat minuto — ibang paninda bawat paalala", "Low-stock, expiry and bill reminders: 5 s after opening, then 30 s, 1 minute, then every minute — a different item each time")),
       h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "saNotify", checked: noticeOk(), onchange: async (e) => {
           if (!e.target.checked) { setPref("kw-notify", false); return; }
@@ -9807,7 +9806,7 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
       hide: L("Itago ang helper hanggang buksan ko ang KELSON", "Hide the helper until I open KELSON"), empty: L("Walang kailangang gawin ngayon.", "Nothing needs you right now."),
       note: L("Nasa screen ang helper mo", "Your helper is on the screen") };
     const js = JSON.stringify(st); if (!fresh && js === bubbleLast) return; bubbleLast = js;
-    try { B.update(js, !!fresh); } catch { /* old app */ }
+    try { B.update(js, !!fresh && alertsOn()); } catch { /* old app */ } // no half-screen pop-up while alerts are off
     bubbleOffer(B);
   }
   // once: offer the phone-screen helper (it needs the owner to allow "Display over other apps")

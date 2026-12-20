@@ -272,6 +272,17 @@ nav.bottom { display: none; }
 :root.posfull.posbar .cart.desktop { top: 58px; max-height: calc(100dvh - 70px); }
 .pos-barbtn { position: fixed; z-index: 31; top: max(8px, env(safe-area-inset-top, 0px)); left: calc(max(8px, env(safe-area-inset-left, 0px)) + 96px); border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 99px; padding: 8px 14px; font-weight: 700; font-size: .9rem; box-shadow: 0 2px 8px rgb(0 0 0 / .12); }
 .pos-barbtn.up { left: auto; right: max(10px, env(safe-area-inset-right, 0px)); top: 8px; padding: 4px 12px; font-size: 1rem; box-shadow: none; }
+/* POS uses the whole width; the sale and the kitchen box stay on the right */
+:root.posfull main.wrap { max-width: none !important; padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
+.pos-side { display: grid; gap: 12px; align-content: start; }
+.kbox .kbox-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.kbox .kbox-head h2 { margin: 0; }
+.kbox-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 46vh; overflow-y: auto; }
+.kbox-list li { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; display: grid; gap: 4px; }
+.kbox-list li.k-ready { border-color: var(--accent); } .kbox-list li.late { border-color: #e5484d; }
+.kbox-row { display: flex; gap: 8px; align-items: baseline; } .kbox-row .muted { margin-left: auto; }
+.kit-lock { position: fixed; z-index: 31; top: max(8px, env(safe-area-inset-top, 0px)); right: max(8px, env(safe-area-inset-right, 0px)); }
+.kit-lock.on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); touch-action: none; user-select: none; -webkit-user-select: none; }
 .posfull-exit.pos-home { font-size: .9rem; padding: 8px 14px; opacity: 1; box-shadow: 0 2px 8px rgb(0 0 0 / .12); }
 .posfull-exit { position: fixed; top: max(8px, env(safe-area-inset-top, 0px)); left: max(8px, env(safe-area-inset-left, 0px)); z-index: 30; border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 99px; padding: 6px 12px; font-weight: 700; font-size: .8rem; opacity: .9; }
 .stockb.menu { background: rgba(0,0,0,.62) !important; color: #fff !important; }
@@ -1472,7 +1483,9 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   }
 
   // ---------- routing ----------
-  function go(v, s = null) { formPhoto = null; view = v; sub = s; location.hash = s ? `${v}-${s}` : v; render(); window.scrollTo(0, 0); document.getElementById("screen")?.scrollTo(0, 0); }
+  // 🔒 a kitchen device locked to the kitchen screen (kw-kitlock; see kitLockBtn)
+  let kitLock = (() => { try { return localStorage.getItem("kw-kitlock") === "1"; } catch { return false; } })();
+  function go(v, s = null) { if (kitLock && !(v === "home" && s === "kitchen")) { v = "home"; s = "kitchen"; try { toast(L("Naka-lock sa kusina. I-hold ang 🔒 para buksan.", "Locked to the kitchen. Hold 🔒 to unlock.")); } catch { /* starting up */ } } formPhoto = null; view = v; sub = s; location.hash = s ? `${v}-${s}` : v; render(); window.scrollTo(0, 0); document.getElementById("screen")?.scrollTo(0, 0); }
   var pendingScan = null; // codes from a #scan-… link, handled once the products are loaded
   function readHash() {
     let raw = location.hash.slice(1);
@@ -6566,9 +6579,37 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     else if (document.fullscreenElement) { try { document.exitFullscreen(); } catch { /* fine */ } } render(); };
   // an extra history step while full screen, so Back leaves full screen instead of leaving the Kitchen
   function kitBack(on) { if (on && !kitPushed) { kitPushed = true; try { history.pushState({ kitfull: 1 }, "", location.href); } catch { kitPushed = false; } } if (!on) kitPushed = false; }
-  addEventListener("popstate", () => { if (kitPushed && view === "home" && sub === "kitchen") { kitPushed = false; kitFull = false; try { localStorage.setItem("kw-kitfull", "0"); } catch { /* fine */ } if (document.fullscreenElement) { try { document.exitFullscreen(); } catch { /* fine */ } } render(); } });
-  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && kitFull && view === "home" && sub === "kitchen") { kitFull = false; try { localStorage.setItem("kw-kitfull", "0"); } catch { /* fine */ } render(); } });
-  addEventListener("keydown", (e) => { if (e.key === "Escape" && kitFull && view === "home" && sub === "kitchen" && !dlg.open) setKitFull(false); });
+  addEventListener("popstate", () => { if (kitLock && view === "home" && sub === "kitchen") { kitPushed = false; return render(); } if (kitPushed && view === "home" && sub === "kitchen") { kitPushed = false; kitFull = false; try { localStorage.setItem("kw-kitfull", "0"); } catch { /* fine */ } if (document.fullscreenElement) { try { document.exitFullscreen(); } catch { /* fine */ } } render(); } });
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && kitFull && !kitLock && view === "home" && sub === "kitchen") { kitFull = false; try { localStorage.setItem("kw-kitfull", "0"); } catch { /* fine */ } render(); } });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && kitFull && !kitLock && view === "home" && sub === "kitchen" && !dlg.open) setKitFull(false); });
+  // 🔒 Lock screen (owner, 2026-12-20): a kitchen phone or tablet stays on the kitchen screen; staff hold 🔒 1.5 s (owner PIN if set) to unlock
+  const setKitLock = (v) => { kitLock = !!v; try { localStorage.setItem("kw-kitlock", kitLock ? "1" : "0"); } catch { /* holds for this visit */ } if (kitLock) { kitFull = true; try { localStorage.setItem("kw-kitfull", "1"); } catch { /* fine */ } } render(); };
+  function kitUnlock() {
+    const out = () => { setKitLock(false); toast(L("Bukas na ang screen", "Screen unlocked")); };
+    if (lockOf("owner")) return askUnlock(["owner"], L("Owner PIN para buksan ang screen", "Owner PIN to unlock the screen"), out);
+    askYes(L("Buksan ang screen?", "Unlock the screen?"), L("Para sa staff lang. Magagamit ulit ang buong app sa device na ito.", "Staff only. The whole app can be used on this device again."), L("Buksan", "Unlock"), L("Huwag", "Stay locked")).then((y) => { if (y) out(); });
+  }
+  const kitLockBtn = () => { if (!kitLock) return h("button", { class: "btn sm kit-lock", id: "kitLock", onclick: () => { setKitLock(true); toast(L("Naka-lock ang screen sa kusina. I-hold ang 🔒 para buksan.", "Screen locked to the kitchen. Hold 🔒 to unlock.")); } }, "🔒 " + L("I-lock ang screen", "Lock screen"));
+    let t = 0; const b = h("button", { class: "btn sm kit-lock on", id: "kitLock", type: "button", "aria-label": L("I-hold para buksan", "Hold to unlock") }, "🔒 " + L("Naka-lock · i-hold", "Locked · hold to unlock"));
+    const up = () => clearTimeout(t); b.addEventListener("pointerdown", () => { t = setTimeout(kitUnlock, 1500); }); for (const e of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(e, up);
+    b.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.shiftKey) kitUnlock(); }); return b; };
+  // the POS's 👨‍🍳 Kitchen box (food stores): live orders on the right, under the sale; ⛶ opens the kitchen screen full size
+  function kitchenBox() {
+    watchKitchen();
+    const order = { new: 0, preparing: 1, ready: 2 }, list = S.kitchen.filter((o) => o.status in order).sort((a, b) => order[a.status] - order[b.status] || a.at.localeCompare(b.at));
+    const mins = (o) => Math.max(0, Math.round((Date.now() - Date.parse(o.at)) / 60000));
+    const tag = { new: L("🆕 Bago", "🆕 New"), preparing: L("🔥 Niluluto", "🔥 Preparing"), ready: L("🔔 Handa na", "🔔 Ready") };
+    return h("div", { class: "card kbox", id: "kitchenBox" },
+      h("div", { class: "kbox-head" }, h("h2", { text: L("👨‍🍳 Kusina", "👨‍🍳 Kitchen") + ` (${list.length})` }),
+        h("button", { class: "btn sm", id: "kitMax", title: L("I-maximize", "Maximize"), "aria-label": L("I-maximize ang kusina", "Maximize the kitchen"), onclick: () => { kitFull = true; try { localStorage.setItem("kw-kitfull", "1"); } catch { /* fine */ } go("home", "kitchen"); try { document.documentElement.requestFullscreen?.({ navigationUI: "hide" })?.catch?.(() => {}); } catch { /* not offered */ } } }, "⛶")),
+      list.length ? h("ul", { class: "kbox-list" }, list.map((o) => h("li", { class: "k-" + o.status + (o.status === "new" && mins(o) >= 10 ? " late" : "") },
+        h("div", { class: "kbox-row" }, h("b", { class: "num", text: "#" + (o.no || "–") }), h("span", { class: "small", text: tag[o.status] }), h("span", { class: "small muted num", text: mins(o) + " min" })),
+        h("div", { class: "small", text: (o.lines || []).map((l) => qtyFmt(l.q) + "× " + l.n).join(", ") }),
+        o.status === "new" ? h("button", { class: "btn sm", onclick: () => kitchenStep(o, "preparing") }, L("▶ Simulan", "▶ Start"))
+          : o.status === "preparing" ? h("button", { class: "btn sm primary", onclick: () => kitchenStep(o, "ready") }, L("✓ Tapos na", "✓ Done"))
+            : h("button", { class: "btn sm", onclick: () => kitchenStep(o, "served") }, L("🙌 Naibigay na", "🙌 Served")))))
+        : h("div", { class: "empty small", text: L("Walang order sa kusina", "No kitchen orders yet") }));
+  }
   function viewKitchen() {
     watchKitchen();
     const mins = (o) => Math.max(0, Math.round((Date.now() - Date.parse(o.at)) / 60000));
@@ -6584,7 +6625,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
             h("button", { class: "btn big", onclick: () => kitchenStep(o, "served") }, L("🙌 Naibigay na", "🙌 Served / picked up"))));
     const col = (st, title) => { const list = S.kitchen.filter((o) => o.status === st); return h("section", { class: "kcol" }, h("h2", { text: `${title} (${list.length})` }), list.length ? list.map(card) : h("div", { class: "empty small", text: L("Wala pa", "None") })); };
     return h("div", { class: "view kitchen" + (kitFull ? " kfull" : "") },
-      kitFull ? h("button", { class: "posfull-exit", id: "kitExit", "aria-label": L("Ipakita ang menu", "Show the menu"), onclick: () => setKitFull(false) }, "⤡ " + L("Menu", "Menu")) : null,
+      kitFull ? kitLockBtn() : null,
+      kitFull && !kitLock ? h("button", { class: "posfull-exit", id: "kitExit", "aria-label": L("Ipakita ang menu", "Show the menu"), onclick: () => setKitFull(false) }, "⤡ " + L("Menu", "Menu")) : null,
       h("div", { class: "head" }, h("div", {}, h("h1", { text: L("👨‍🍳 Kusina", "👨‍🍳 Kitchen") }),
         h("div", { class: "muted small", text: L("Buksan ito sa ibang phone, tablet o computer na naka-sign in sa parehong tindahan. Lalabas dito ang bawat order mula sa POS.", "Open this on another phone, tablet or computer signed in to the same store. Every order from the POS shows up here.") })),
         h("div", { class: "pills" }, kitFull ? null : h("button", { class: "btn sm", id: "kitFullBtn", onclick: () => setKitFull(true) }, "⛶ " + L("Buong screen", "Full screen")), h("button", { class: "btn sm", onclick: () => go("sell") }, "‹ POS"))),
@@ -7002,7 +7044,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           dock || drawerMode ? null : searchBox(),
           prods.length && !f && !kiosk ? h("div", { class: "cats", role: "toolbar", "aria-label": "Categories" }, [["all", `All (${prods.length})`], ...(D.sold.size ? [["best", "⭐ Best sellers"]] : []), ...cats.map((k) => [k, k])].map(([k, l]) => h("button", { "aria-pressed": String(sellCat === k), onclick: () => { sellCat = k; render(); } }, l))) : null,
           kiosk ? h("div", { class: "kiosk" }, railEl(), productsEl()) : productsEl()),
-        tabDrawer ? null : h("div", { class: "card cart desktop" }, h("h2", { text: "Current sale", style: "margin-bottom:10px" }), checkout())),
+        tabDrawer ? null : h("div", { class: "cart desktop pos-side" }, h("div", { class: "card" }, h("h2", { text: "Current sale", style: "margin-bottom:10px" }), checkout()), storeCfg().food ? kitchenBox() : null)),
       c.lines.length ? h("button", { class: "mobile-cart", onclick: () => openDialog("Current sale", checkoutDialog()) }, h("span", { text: `${c.lines.length} item(s)` }), h("span", { class: "num", text: `${peso(c.total)} ›` })) : null);
     function productsEl() { return !prods.length ? h("div", { class: "empty" }, "No products yet. ", h("button", { class: "btn sm", onclick: () => go("products", "new") }, "Add your first product"))
           : sellViewMode === "list" ? h("ul", { class: "plist", role: "list" }, shown.map((p) => {
@@ -7049,6 +7091,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (dlg.open && view === "sell") mobileRefresh();
     // POS full screen: with the dock hidden (upright) or "Full screen" (sideways), the top bar and bottom menu step aside
     try { document.documentElement.dataset.biz = storeCfg().biz; } catch { /* no store yet */ }
+    if (kitLock && S.ready && !(view === "home" && sub === "kitchen")) { view = "home"; sub = "kitchen"; kitFull = true; try { history.replaceState(null, "", "#home-kitchen"); } catch { /* fine */ } _render(); }
     const kFull = view === "home" && sub === "kitchen" && kitFull; kitBack(kFull);
     document.documentElement.classList.toggle("posfull", view === "sell" || kFull); // POS is always full screen, every layout; 🏠 Home leaves it (owner, 2026-12-20)
     document.documentElement.classList.toggle("kitfull", kFull);

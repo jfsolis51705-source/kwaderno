@@ -5527,9 +5527,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const SA = { known: null, demoSold: new Map(), demoT: null, firstT: null, checkT: null, ctx: null, open: false, lastSale: null, remT: null, remStep: 0, lowI: 0, expI: 0, expT: null, expDayT: null, ordT: null };
   const prefOn = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v === "1"; } catch { return d; } };
   const setPref = (k, on) => { try { localStorage.setItem(k, on ? "1" : "0"); } catch { /* ignore */ } };
-  // reminder and low-stock pop-ups are off and silent unless the owner turns them on in Settings (owner, 2026-12-20: "remove reminder pop up make it silence");
-  // new keys so phones that had them on before are quiet too. The Low stock badge and list still show.
-  const alertsOn = () => prefOn("kw-stockalert2", false), demoOn = () => prefOn("kw-demoalerts", false), remindersOn = () => prefOn("kw-reminders2", false);
+  // reminder, low-stock and expiry pop-ups show, but silently (owner, 2026-12-20: "restored reminder but silent"): no chime, vibration or
+  // spoken alert on their own; 🔊 on the pop-up plays it. Settings can still turn the pop-ups off.
+  const alertsOn = () => prefOn("kw-stockalert2", true), demoOn = () => prefOn("kw-demoalerts", false), remindersOn = () => prefOn("kw-reminders2", true);
   const effStock = (id) => stockOf(id) - (SA.demoSold.get(id) || 0);
   const lowNow = () => activeProducts().filter((p) => (p.reorder || 0) > 0 || stockOf(p.id) > 0).filter((p) => effStock(p.id) <= (p.reorder || 0))
     .sort((a, b) => effStock(a.id) - (a.reorder || 0) - (effStock(b.id) - (b.reorder || 0)));
@@ -5582,7 +5582,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     document.getElementById("stockAlert")?.remove();
     const sale = why === "demo" ? SA.lastSale : null;
     const close = () => { box.remove(); SA.open = false; SA.sayTok = (SA.sayTok || 0) + 1; stopClip(); (ttsTok++, window.speechSynthesis?.cancel()); voice.tts?.stop?.(); };
-    const sound = chime(), say = () => { try { speakAssistant(alertSpeechEn(items), "rem_low"); } catch { /* no voice */ } };
+    const sound = true, say = () => { try { speakAssistant(alertSpeechEn(items), "rem_low"); } catch { /* no voice */ } };
     const box = h("div", { id: "stockAlert", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "saTitle", onclick: (e) => { if (e.target === box) close(); } },
       h("div", { class: "sa" },
         h("h2", { id: "saTitle" }, h("span", { "aria-hidden": "true", text: "⚠️" }), L("Paubos na!", "Running low!"), why === "demo" ? h("span", { class: "demo-tag", text: "DEMO" }) : null),
@@ -5597,7 +5597,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           h("button", { class: "btn", onclick: close }, L("Mamaya", "Later"))),
         why === "demo" ? h("div", { class: "small muted", text: L("Demo lang ang bentang ito — hindi naka-save. Patayin sa Settings.", "This sale is a demo and isn't saved. Turn demo off in Settings.") }) : null));
     ($("#screen") || document.body).append(box); SA.open = true;
-    if (voice.auto) setTimeout(say, sound ? 900 : 0); // after the chime; the mute button in Ask Kwaderno also mutes this
+    // silent: no automatic voice (🔊 plays it)
   }
   // a real sale or stock change: alert for items that just crossed into low stock
   function scheduleStockCheck() { clearTimeout(SA.checkT); SA.checkT = setTimeout(() => checkStock("real"), 800); }
@@ -5645,7 +5645,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const top = items.slice(0, 3).map((e) => { const p = productById(e.productId); return p ? `${p.name} ${expWhen(e.date, true)}.` : null; }).filter(Boolean);
     const speech = { lang: "en", title: expired ? "A word on expiry dates." : "A heads-up on expiry dates.",
       lines: [...top, items.length > 3 ? `And ${items.length - 3} more.` : null, expired ? "Please take expired items off the shelf." : "I'd suggest selling these first, or putting them on promo."].filter(Boolean) };
-    const sound = chime(), say = () => { try { speakAssistant(speech, "rem_exp"); } catch { /* no voice */ } };
+    const sound = true, say = () => { try { speakAssistant(speech, "rem_exp"); } catch { /* no voice */ } };
     const box = h("div", { id: "stockAlert", class: "exp-alert", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "saTitle", onclick: (e) => { if (e.target === box) close(); } },
       h("div", { class: "sa" },
         h("h2", { id: "saTitle" }, h("span", { "aria-hidden": "true", text: "⏰" }), expired ? L("May expired na!", "Items have expired!") : L("Malapit nang mag-expire", "Expiring soon")),
@@ -5661,7 +5661,6 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           h("button", { class: "btn", onclick: close }, L("Mamaya", "Later"))),
         h("div", { class: "small muted", text: L("Babalik ang alerto sa susunod na hakbang (hal. 3 araw, 1 araw, sa araw mismo). Baguhin sa Settings.", "It alerts again at the next step (e.g. 3 days, 1 day, on the day). Change it in Settings.") })));
     ($("#screen") || document.body).append(box); SA.open = true;
-    if (voice.auto) setTimeout(say, sound ? 900 : 0);
   }
   function scheduleReminder(delay) {
     clearTimeout(SA.remT);
@@ -5691,7 +5690,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (exps.length) parts.push(L(`${exps.length} batch ang mag-e-expire`, `${exps.length} batch(es) expiring`));
     if (bills.length) parts.push(L(`${bills.length} bayarin ang malapit nang dumating`, `${bills.length} bill(s) due soon`));
     if (!parts.length) return;
-    try { const n = new Notification(L("KELSON · Paalala", "KELSON · Reminder"), { body: parts.join(" · "), tag: "kelson-reminder", renotify: true, vibrate: [220, 120, 220] }); n.onclick = () => { try { window.focus(); } catch { /* ignore */ } n.close(); }; SA.noticeAt = Date.now(); } catch { /* not allowed here */ }
+    try { const n = new Notification(L("KELSON · Paalala", "KELSON · Reminder"), { body: parts.join(" · "), tag: "kelson-reminder", renotify: true, silent: true }); n.onclick = () => { try { window.focus(); } catch { /* ignore */ } n.close(); }; SA.noticeAt = Date.now(); } catch { /* not allowed here */ }
   }
   document.addEventListener("visibilitychange", () => { if (!document.hidden && S.ready && remindersOn() && !SA.open) { clearTimeout(SA.remT); SA.remT = setTimeout(remindTick, 1500); } }); // back in KELSON: show what is due right away
   function showReminder(low, ex, pos) {
@@ -5703,7 +5702,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       low ? (lowLeft <= 0 ? `${low.name} is out of stock.` : `${low.name} is running low, only ${lowLeft} left.`) : null,
       ex && exP ? `${exP.name}${ex.qty ? `, ${ex.qty} ${exP.unit || "pieces"},` : ""} ${expWhen(ex.date, true)}.` : null,
       low && ex ? "I'd suggest restocking and checking the expiry soon." : low ? "I'd suggest restocking soon." : "Please check it soon."].filter(Boolean) };
-    const sound = chime(), say = () => { try { speakAssistant(speech, low && ex ? "rem_both" : low ? "rem_low" : "rem_exp"); } catch { /* no voice */ } };
+    const sound = true, say = () => { try { speakAssistant(speech, low && ex ? "rem_both" : low ? "rem_low" : "rem_exp"); } catch { /* no voice */ } };
     const row = (icon, title, count, name, detail, bad) => h("div", { style: "display:grid;gap:4px" },
       h("div", { class: "small", style: "display:flex;justify-content:space-between;gap:8px;font-weight:700" }, h("span", { text: `${icon} ${title}` }), count ? h("span", { class: "muted num", text: count }) : null),
       h("ul", {}, h("li", {}, h("span", { text: name }), h("b", { class: bad ? "out" : null, text: detail }))));
@@ -5723,7 +5722,6 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           h("button", { class: "btn", onclick: close }, L("Mamaya", "Later"))),
         h("div", { class: "small muted", text: L("Susunod na paalala: ibang paninda. Patayin sa Settings.", "Next reminder shows other items. Turn off in Settings.") })));
     ($("#screen") || document.body).append(box); SA.open = true;
-    if (voice.auto) setTimeout(say, sound ? 900 : 0);
   }
   // simulated sale: picks the item closest to its reorder level and sells just enough to reach it
   function demoSale() {
@@ -5737,7 +5735,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     SA.lastSale = { name: p.name, qty, total: qty * p.price };
     checkStock("demo");
   }
-  // ---------- Demo store (owner's request, 2026-12-16): sample products, stock, sales and Branch 1–6 on this device, all marked demo ----------
+  // ---------- Demo store (owner's request, 2026-12-16): sample products, stock, sales and 4 branches on this device, all marked demo ----------
   // Sari-sari products (public product names, demo prices in pesos). Nothing here is a real store's data.
   // The MVP's own 50 products first ([name, category, price, cost, unit, reorder, barcode]), then more everyday items ([name, category, price, cost]).
   const DEMO_SKUS = [
@@ -5807,7 +5805,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     ["Rice (Well-milled) 1 kg", "Rice & basics", 52, 46], ["Egg (1 pc)", "Rice & basics", 9, 7.5], ["Safeguard Pure White 60g", "Personal care", 32, 27],
     ["Palmolive Shampoo 12ml sachet", "Personal care", 7, 5.6], ["Tide Bar 125g", "Household", 22, 18.5], ["Kandila (candle) 1 pc", "Household", 10, 7.5],
   ];
-  const DEMO_BRANCHES = [["Branch 1", "1357", "retail"], ["Branch 2", "2468", "coffee"], ["Branch 3", "3579", "grocery"], ["Branch 4", "4680", "retail"], ["Branch 5", "5791", "food-pay"], ["Branch 6", "6802", "svc-barber"]]; // Branch 2 = a coffee shop with its own menu
+  const DEMO_BRANCHES = [["Burger & Fries", "1357", "food-pay"], ["Coffee Shop", "2468", "coffee"], ["Barber Shop", "3579", "svc-barber"], ["Salon", "4680", "svc-salon"]]; // owner, 2026-12-20: the main sari-sari store (no Dine-in) + burger, coffee shop (Dine-in/Takeout), barber and salon (staff incentives)
   const demoLoaded = () => S.products.some((p) => p.demo) || (S.branches || []).some((b) => b.demo);
   // fills one store (main or a branch) at path prefix `base`: products, opening stock (a few left low on purpose) and 14 days of sales
   // one batch write: on the device store a single save (fast on cheap phones), elsewhere one record at a time
@@ -5853,9 +5851,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (window.__kwOwnDevice && !isDemoApp() && !on) return null;
     return h("div", { class: "card grid", id: "demoCard" }, h("h2", { text: L("🧪 Demo na tindahan", "🧪 Demo store") }),
       h("p", { class: "small", style: "margin:0", text: on
-        ? L("May demo data sa tindahang ito: sample na paninda, stock, benta at Branch 1–6. Lahat ay may markang demo at puwedeng burahin.", "This store has demo data: sample products, stock, sales and Branch 1–6. All of it is marked demo and can be removed.")
-        : L(`Punuin ang tindahang ito ng ${DEMO_SKUS.length} sample na paninda, stock at 2 linggong benta, at gumawa ng Branch 1–6 (may sariling paninda). Para sa demo lang; hindi nagagalaw ang totoong records.`,
-          `Fill this store with ${DEMO_SKUS.length} sample products, stock and 2 weeks of sales, and add Branch 1–6 (each with its own products: sari-sari, coffee shop, grocery, burger, barber shop). For demos only; your real records are left as they are.`) }),
+        ? L("May demo data sa tindahang ito: sample na paninda, stock, benta at 4 na branch. Lahat ay may markang demo at puwedeng burahin.", "This store has demo data: sample products, stock, sales and 4 branches. All of it is marked demo and can be removed.")
+        : L(`Punuin ang tindahang ito ng ${DEMO_SKUS.length} sample na paninda, stock at 2 linggong benta, at gumawa ng 4 na branch (burger, coffee shop, barber shop, salon). Para sa demo lang; hindi nagagalaw ang totoong records.`,
+          `Fill this store with ${DEMO_SKUS.length} sample products, stock and 2 weeks of sales, and add 4 branches with their own menus and services: burger & fries, coffee shop, barber shop, salon. For demos only; your real records are left as they are.`) }),
       h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
         on ? null : h("button", { class: "btn primary", id: "demoLoad", onclick: () => demoLoadDialog() }, L("🧪 I-load ang demo store", "🧪 Load demo store")),
         on ? h("button", { class: "btn", id: "demoReload", onclick: async (e) => { if (await demoRemove(e.currentTarget, true)) demoLoadDialog(); } },
@@ -5875,7 +5873,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     } }, L("I-load ang demo store", "Load demo store"));
     return demoOpenDialog(btn, needOwner, op, op2, msg);
   }
-  /** The demo load itself (Settings → 🧪 Demo store, and the KELSON Demo app by itself): main store + Branch 1–6, all marked demo. */
+  /** The demo load itself (Settings → 🧪 Demo store, and the KELSON Demo app by itself): main sari-sari store + 4 branches (burger, coffee shop, barber shop, salon), all marked demo. */
   async function demoLoadRun(ownerPin) {
         if (ownerPin) { await setLock("owner", await makeLock(ownerPin)); markUnlocked("owner"); }
         const pairs = [], main = demoFill(S.rootBase, DEMO_SKUS, 7, pairs);
@@ -5885,16 +5883,16 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           if (!list.some((x) => x.id === id)) list.push({ id, name, address: null, biz, createdAt: now, lock: await makeLock(pin), demo: true });
           const food = biz === "coffee" || biz.startsWith("food"), svc = biz.startsWith("svc"), skus = food || svc ? menuKit(biz) || SAMPLE_MENU.coffee : DEMO_SKUS.filter((_, k) => (k + i) % (i + 2) !== 0); // each store sells a different part of the list; food and barber branches sell their menu
           pairs.push([S.rootBase + `branches/${id}/store/profile`, { name, address: null, bizType: biz, vatReg: !!S.store.vatReg, createdAt: now, branchOf: S.me || null, demo: true,
-            ...(food ? { kiosk: true, callOut: true } : {}), ...(svc ? { incent: { on: true, pct: 20, staff: {} } } : {}) }]);
+            ...(food ? { kiosk: true, callOut: true } : {}), ...(svc ? { incent: { on: true, pct: biz === "svc-salon" ? 15 : 20, staff: {} } } : {}) }]);
           made.push(demoFill(S.rootBase + `branches/${id}/`, skus, 11 + i * 17, pairs, svc ? "svc" : food));
         }
         await demoPutAll(pairs); await saveBranchDoc({ list });
         if (/^(food|coffee|svc)/.test(S.store.bizType || "")) await write("store/profile", { ...S.store, bizType: "retail", bizBy: "owner", kiosk: false, dineOpt: false, updatedAt: now }); // the demo main store is a sari-sari store (Nena's)
-        toast(L(`Demo store: ${main.products} paninda, ${main.sales} benta · Branch 1–6: ${made.reduce((a, x) => a + x.products, 0)} paninda`, `Demo store: ${main.products} products, ${main.sales} sales · Branch 1–6: ${made.reduce((a, x) => a + x.products, 0)} products`));
+        toast(L(`Demo store: ${main.products} paninda, ${main.sales} benta · 4 branch: ${made.reduce((a, x) => a + x.products, 0)} paninda`, `Demo store: ${main.products} products, ${main.sales} sales · 4 branches: ${made.reduce((a, x) => a + x.products, 0)} products`));
   }
   function demoOpenDialog(btn, needOwner, op, op2, msg) {
     openDialog(L("🧪 Demo store", "🧪 Demo store"), h("div", { class: "grid" },
-      h("p", { class: "small", style: "margin:0", text: L(`Idadagdag: ${DEMO_SKUS.length} sample na paninda na may stock at 2 linggong benta, at Branch 1–6 (sari-sari, coffee shop, grocery, burger, barber shop).`, `This adds ${DEMO_SKUS.length} sample products with stock and 2 weeks of sales, plus Branch 1–6 (sari-sari, coffee shop, grocery, burger, barber shop).`) }),
+      h("p", { class: "small", style: "margin:0", text: L(`Idadagdag: ${DEMO_SKUS.length} sample na paninda na may stock at 2 linggong benta, at 4 branch (burger, coffee shop, barber shop, salon).`, `This adds ${DEMO_SKUS.length} sample products with stock and 2 weeks of sales, plus 4 branches (burger & fries, coffee shop, barber shop, salon).`) }),
       h("div", { class: "note", style: "margin:0" }, h("b", { text: L("PIN ng mga branch: ", "Branch PINs: ") }), DEMO_BRANCHES.map(([n, pin, biz]) => `${n} (${BR_BIZ[biz]}) = ${pin}`).join(" · ")),
       needOwner ? h("div", { class: "note", style: "display:grid;gap:8px;margin:0" }, h("b", { text: L("👑 Owner PIN (para sa iyo lang)", "👑 Owner PIN (for you only)") }),
         h("span", { class: "small", text: L("Kailangan ito para buksan ang lahat ng branch.", "Needed to open every branch.") }),
@@ -5925,17 +5923,23 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   }
   // the demo app fills itself once, after the store is set up (owner PIN 2580 if none was set)
   setTimeout(function demoAppAuto(n = 0) {
-    if (!isDemoApp()) return; let done = false; try { done = localStorage.getItem("kw-demoapp-auto") === "1"; } catch { /* fine */ }
-    if (done) return;
+    if (!isDemoApp()) return; let done = false; try { done = localStorage.getItem("kw-demoapp-auto") === "1" && localStorage.getItem("kw-demoapp-v") === "2"; } catch { /* fine */ }
+    if (done) return; try { if (localStorage.getItem("kw-demoapp-auto") === "1") localStorage.setItem("kw-demoapp-auto", "0"); localStorage.setItem("kw-demoapp-v", "2"); } catch { /* fine */ }
     if (!S.ready || !S.hasProfile || !S.branchDocLoaded || dlg.open) { if (n < 300) setTimeout(() => demoAppAuto(n + 1), 1000); return; }
-    if (S.branch || demoLoaded()) { try { localStorage.setItem("kw-demoapp-auto", "1"); } catch { /* fine */ } return; }
+    if (S.branch) return;
+    if (demoLoaded()) { // an older demo (Branch 1–6) becomes the new one by itself: sari-sari main + burger, coffee shop, barber shop, salon
+      const old = (S.branches || []).some((x) => x.demo && !DEMO_BRANCHES.some(([nm]) => nm === x.name));
+      try { localStorage.setItem("kw-demoapp-auto", "1"); } catch { /* fine */ }
+      if (old) demoRemove(null, true, true).then((ok) => ok && demoLoadRun(lockOf("owner") ? null : DEMO_OWNER_PIN)).then(() => render()).catch(() => { /* Reset demo still works */ });
+      return; }
     try { localStorage.setItem("kw-demoapp-auto", "1"); if (!lockOf("owner")) localStorage.setItem("kw-demoapp-pin", "1"); } catch { /* fine */ }
     demoLoadRun(lockOf("owner") ? null : DEMO_OWNER_PIN).then(() => render()).catch((e) => { try { localStorage.removeItem("kw-demoapp-auto"); } catch { /* fine */ } toast(L("Hindi na-load ang demo: ", "Demo not loaded: ") + (e?.message || "")); });
   }, 1500);
-  async function demoRemove(b, reload) {
-    if (!(await askYes(reload ? L("I-update ang demo?", "Update the demo?") : L("Burahin ang demo data?", "Remove the demo data?"),
-      reload ? L("Papalitan ang lumang demo na paninda, benta at Branch 1–6 ng bago. Hindi nagagalaw ang totoong records.", "The old demo products, sales and Branch 1–6 are replaced with new ones. Your real records stay.")
-        : L("Mabubura ang demo na paninda, stock, benta at Branch 1–6. Hindi nagagalaw ang totoong records.", "Demo products, stock, sales and Branch 1–6 are removed. Your real records stay."),
+  async function demoRemove(b, reload, quiet) {
+    b = b || {};
+    if (!quiet && !(await askYes(reload ? L("I-update ang demo?", "Update the demo?") : L("Burahin ang demo data?", "Remove the demo data?"),
+      reload ? L("Papalitan ang lumang demo na paninda, benta at mga demo branch ng bago. Hindi nagagalaw ang totoong records.", "The old demo products, sales and demo branches are replaced with new ones. Your real records stay.")
+        : L("Mabubura ang demo na paninda, stock, benta at mga demo branch. Hindi nagagalaw ang totoong records.", "Demo products, stock, sales and demo branches are removed. Your real records stay."),
       reload ? L("I-update", "Update") : L("Burahin", "Remove"), L("Huwag", "Cancel")))) return false;
     b.disabled = true;
     try {
@@ -9806,7 +9810,7 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
       hide: L("Itago ang helper hanggang buksan ko ang KELSON", "Hide the helper until I open KELSON"), empty: L("Walang kailangang gawin ngayon.", "Nothing needs you right now."),
       note: L("Nasa screen ang helper mo", "Your helper is on the screen") };
     const js = JSON.stringify(st); if (!fresh && js === bubbleLast) return; bubbleLast = js;
-    try { B.update(js, !!fresh && alertsOn()); } catch { /* old app */ } // no half-screen pop-up while alerts are off
+    try { B.update(js, !!fresh && alertsOn()); } catch { /* old app */ } // no half-screen pop-up when the owner turns alerts off
     bubbleOffer(B);
   }
   // once: offer the phone-screen helper (it needs the owner to allow "Display over other apps")
@@ -10544,7 +10548,7 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
     const o = list[0], name = supStoreName(o), biz = BIZ_LABEL[o.bizType] || "Store", n = (o.lines || []).length;
     const speech = { lang: "en", title: list.length > 1 ? `You have ${list.length} new supplier orders.` : "A new supplier order has come in.",
       lines: [`${name}, a ${biz.toLowerCase()}, ordered ${n} item${n === 1 ? "" : "s"}${o.total ? `, about ${Math.round(o.total / 100)} pesos` : ""}.`, "Shall I leave it for you to accept?"] };
-    const sound = chime(), say = () => { try { speakAssistant(speech, "order"); } catch { /* no voice */ } };
+    const sound = true, say = () => { try { speakAssistant(speech, "order"); } catch { /* no voice */ } };
     const box = h("div", { id: "orderAlert", class: "exp-alert", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "oaTitle", onclick: (e) => { if (e.target === box) close(); } },
       h("div", { class: "sa" },
         h("h2", { id: "oaTitle" }, h("span", { "aria-hidden": "true", text: "📦" }), list.length > 1 ? `${list.length} new supplier orders` : "New supplier order"),
@@ -10559,7 +10563,6 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
           h("button", { class: "btn", onclick: () => { chime(); say(); }, "aria-label": "Play sound and voice" }, "🔊"),
           h("button", { class: "btn", onclick: close }, "Later"))));
     document.body.append(box);
-    if (voice.auto) setTimeout(say, sound ? 900 : 0);
   }
   const supChip = (st) => h("span", { class: "chip " + (st === "new" ? "warn" : st === "received" ? "ok" : st === "cancelled" || st === "declined" ? "bad" : ""),
     text: { new: "New", accepted: "Accepted", delivering: "Out for delivery", received: "Received by store", cancelled: "Cancelled by store", declined: "Declined" }[st] || st });

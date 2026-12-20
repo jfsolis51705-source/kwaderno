@@ -277,7 +277,19 @@ nav.bottom { display: none; }
 .pos-side { display: grid; gap: 12px; align-content: start; }
 .kbox .kbox-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .kbox .kbox-head h2 { margin: 0; }
-.kbox-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 46vh; overflow-y: auto; }
+.kbox-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 46vh; overflow-y: auto; align-content: start; }
+:root.posfull .pos-side:has(.kbox) { display: flex; flex-direction: column; height: calc(100dvh - 24px); max-height: none; overflow: hidden; }
+:root.posfull.posbar .pos-side:has(.kbox) { height: calc(100dvh - 70px); }
+:root.posfull .pos-side > .card:first-child { flex: 0 1 auto; overflow-y: auto; max-height: 70%; }
+:root.posfull .pos-side .kbox { flex: 1 1 0; min-height: 180px; display: flex; flex-direction: column; overflow: hidden; }
+:root.posfull .pos-side .kbox .kbox-list { flex: 1; max-height: none; min-height: 0; }
+.kit-title { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; border-radius: 10px; padding: 2px 6px; margin-left: -6px; }
+.kit-title:hover, .kit-title:focus-visible { background: var(--accent-soft); outline: none; } .kit-edit { font-size: .7em; opacity: .55; }
+.kit-logo { width: 1.3em; height: 1.3em; object-fit: cover; border-radius: 8px; display: inline-grid; place-items: center; }
+.kit-logo.big { width: 56px; height: 56px; font-size: 40px; } .kit-prev { display: flex; align-items: center; gap: 12px; font-size: 1.2rem; }
+.kit-h2 { display: inline-flex; align-items: center; gap: 6px; } .kit-emojis { display: flex; flex-wrap: wrap; gap: 6px; } .kit-emojis .btn { font-size: 1.2rem; min-width: 44px; }
+.kbox-acts { display: flex; gap: 6px; } .kbox-acts .btn:last-child { flex: 1; }
+.kcol-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .kcol-head h2 { margin: 0; }
 .kbox-list li { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; display: grid; gap: 4px; }
 .kbox-list li.k-ready { border-color: var(--accent); } .kbox-list li.late { border-color: #e5484d; }
 .kbox-row { display: flex; gap: 8px; align-items: baseline; } .kbox-row .muted { margin-left: auto; }
@@ -6584,7 +6596,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   setInterval(() => { if (document.visibilityState === "visible" && ((view === "home" && sub === "kitchen") || (view === "sell" && storeCfg().food))) { watchKitchen(); watchKiosk(); window.__kwHub?.sync?.().catch?.(() => {}); } }, 4000);
   async function kitchenStep(o, status) {
     try { await storeDb("kitchen").doc(S.base + "kitchen/" + o.id).set({ ...o, id: undefined, status, [status + "At"]: new Date().toISOString(), ...(status === "served" ? { call: null } : {}) }); window.__kwHub?.soon?.(200);
-      if (status === "ready") sayOrder(o); }
+      if (status === "ready") { sayOrder(o); recallAt.set(o.id, Date.now()); recallBusy = Date.now() + 6000; } }
     catch { toast(L("Hindi na-save — subukan ulit", "Not saved — try again")); }
   }
   // the Kitchen screen fills the whole screen (owner, 2026-12-15): no top bar, no bottom menu; the phone's or tablet's own Back button
@@ -6609,6 +6621,36 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     let t = 0; const b = h("button", { class: "btn sm kit-lock on", id: "kitLock", type: "button", "aria-label": L("I-hold para buksan", "Hold to unlock") }, "🔒 " + L("Naka-lock · i-hold", "Locked · hold to unlock"));
     const up = () => clearTimeout(t); b.addEventListener("pointerdown", () => { t = setTimeout(kitUnlock, 1500); }); for (const e of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(e, up);
     b.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.shiftKey) kitUnlock(); }); return b; };
+  // the kitchen's own name and logo (owner, 2026-12-20): tap the title; saved in the store profile so every device shows it
+  const kitName = () => String(S.store?.kitName || "").trim() || L("Kusina", "Kitchen");
+  const kitLogoEl = (cls = "kit-logo") => { const g = String(S.store?.kitLogo || "👨‍🍳"); return /^data:image\/(png|jpeg|webp);base64,/.test(g) ? h("img", { class: cls, src: g, alt: "" }) : h("span", { class: cls, "aria-hidden": "true", text: g.slice(0, 8) }); };
+  function kitBrandDialog() {
+    const run = () => {
+      let logo = String(S.store?.kitLogo || "👨‍🍳");
+      const nm = h("input", { type: "text", id: "kitNameIn", maxlength: 30, value: S.store?.kitName || "", placeholder: L("Kusina", "Kitchen") });
+      const prev = h("div", { class: "kit-prev" }); const show = () => { prev.replaceChildren(/^data:image/.test(logo) ? h("img", { class: "kit-logo big", src: logo, alt: "" }) : h("span", { class: "kit-logo big", text: logo }), h("b", { text: nm.value.trim() || L("Kusina", "Kitchen") })); };
+      nm.addEventListener("input", show);
+      const emojis = ["👨‍🍳", "👩‍🍳", "🍳", "🔥", "🍔", "🍗", "🍟", "🍕", "🍜", "🍚", "☕", "🧋", "🥐", "🍢", "🍽️", "⭐"];
+      const file = h("input", { type: "file", accept: "image/*", id: "kitLogoFile", hidden: true, onchange: async () => {
+        const f = file.files?.[0]; if (!f) return;
+        try { const bmp = await createImageBitmap(f), k = Math.min(1, 128 / Math.max(bmp.width, bmp.height)), cv = document.createElement("canvas"); cv.width = Math.max(1, Math.round(bmp.width * k)); cv.height = Math.max(1, Math.round(bmp.height * k));
+          cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height); logo = cv.toDataURL("image/png"); if (logo.length > 60000) logo = cv.toDataURL("image/jpeg", 0.85); show(); }
+        catch { toast(L("Hindi mabasa ang larawan", "Couldn't read that picture")); } } });
+      show();
+      openDialog(L("Pangalan at logo ng kusina", "Kitchen name and logo"), h("div", { class: "grid", id: "kitBrand", style: "gap:10px" }, prev,
+        h("label", { class: "small", text: L("Pangalan", "Name") }), nm,
+        h("div", { class: "small", text: L("Logo", "Logo") }),
+        h("div", { class: "kit-emojis" }, emojis.map((e) => h("button", { class: "btn sm", type: "button", "aria-label": e, onclick: () => { logo = e; show(); } }, e))),
+        h("button", { class: "btn", type: "button", id: "kitLogoUp", onclick: () => file.click() }, "🖼️ " + L("Gamitin ang sariling larawan", "Use my own picture")), file,
+        h("div", { class: "row", style: "gap:8px" },
+          h("button", { class: "btn", type: "button", onclick: () => { nm.value = ""; logo = "👨‍🍳"; show(); } }, L("Ibalik", "Reset")),
+          h("button", { class: "btn primary", id: "kitBrandSave", style: "flex:1", onclick: async () => {
+            const st = { ...S.store, kitName: nm.value.trim().slice(0, 30) || null, kitLogo: logo === "👨‍🍳" ? null : logo };
+            try { await write("store/profile", st); S.store = st; dlg.close(); toast(L("Na-save", "Saved")); render(); } catch { toast(L("Hindi na-save — subukan ulit", "Not saved — try again")); } } }, L("I-save", "Save")))));
+    };
+    if (lockOf("owner") && !isUnlocked("owner")) return askUnlock(["owner"], L("Owner PIN para palitan", "Owner PIN to change it"), run);
+    run();
+  }
   // the POS's 👨‍🍳 Kitchen box (food stores): live orders on the right, under the sale; ⛶ opens the kitchen screen full size
   function kitchenBox() {
     watchKitchen();
@@ -6616,14 +6658,15 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const mins = (o) => Math.max(0, Math.round((Date.now() - Date.parse(o.at)) / 60000));
     const tag = { new: L("🆕 Bago", "🆕 New"), preparing: L("🔥 Niluluto", "🔥 Preparing"), ready: L("🔔 Handa na", "🔔 Ready") };
     return h("div", { class: "card kbox", id: "kitchenBox" },
-      h("div", { class: "kbox-head" }, h("h2", { text: L("👨‍🍳 Kusina", "👨‍🍳 Kitchen") + ` (${list.length})` }),
+      h("div", { class: "kbox-head" }, h("h2", { class: "kit-h2" }, kitLogoEl(), h("span", { text: kitName() + ` (${list.length})` })),
         h("button", { class: "btn sm", id: "kitMax", title: L("I-maximize", "Maximize"), "aria-label": L("I-maximize ang kusina", "Maximize the kitchen"), onclick: () => { kitFull = true; try { localStorage.setItem("kw-kitfull", "1"); } catch { /* fine */ } go("home", "kitchen"); try { document.documentElement.requestFullscreen?.({ navigationUI: "hide" })?.catch?.(() => {}); } catch { /* not offered */ } } }, "⛶")),
       list.length ? h("ul", { class: "kbox-list" }, list.map((o) => h("li", { class: "k-" + o.status + (o.status === "new" && mins(o) >= 10 ? " late" : "") },
         h("div", { class: "kbox-row" }, h("b", { class: "num", text: "#" + (o.no || "–") }), h("span", { class: "small", text: tag[o.status] }), h("span", { class: "small muted num", text: mins(o) + " min" })),
         h("div", { class: "small", text: (o.lines || []).map((l) => qtyFmt(l.q) + "× " + l.n).join(", ") }),
         o.status === "new" ? h("button", { class: "btn sm", onclick: () => kitchenStep(o, "preparing") }, L("▶ Simulan", "▶ Start"))
           : o.status === "preparing" ? h("button", { class: "btn sm primary", onclick: () => kitchenStep(o, "ready") }, L("✓ Tapos na", "✓ Done"))
-            : h("button", { class: "btn sm", onclick: () => kitchenStep(o, "served") }, L("🙌 Naibigay na", "🙌 Served")))))
+            : h("div", { class: "kbox-acts" }, storeCfg().callOut ? h("button", { class: "btn sm", "aria-label": L("Tawagin ulit", "Call again"), onclick: () => sayOrder(o) }, "🔊") : null,
+              h("button", { class: "btn sm", onclick: () => kitchenStep(o, "served") }, L("🙌 Naibigay na", "🙌 Served"))))))
         : h("div", { class: "empty small", text: L("Walang order sa kusina", "No kitchen orders yet") }));
   }
   function viewKitchen() {
@@ -6639,16 +6682,32 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         : o.status === "preparing" ? h("button", { class: "btn primary big", onclick: () => kitchenStep(o, "ready") }, L("✓ Tapos na", "✓ Done"))
           : h("div", { class: "grid", style: "gap:6px" }, storeCfg().callOut ? h("button", { class: "btn kcall", onclick: () => sayOrder(o) }, L("🔊 Tawagin ulit", "🔊 Call again")) : null,
             h("button", { class: "btn big", onclick: () => kitchenStep(o, "served") }, L("🙌 Naibigay na", "🙌 Served / picked up"))));
-    const col = (st, title) => { const list = S.kitchen.filter((o) => o.status === st); return h("section", { class: "kcol" }, h("h2", { text: `${title} (${list.length})` }), list.length ? list.map(card) : h("div", { class: "empty small", text: L("Wala pa", "None") })); };
+    const col = (st, title) => { const list = S.kitchen.filter((o) => o.status === st); return h("section", { class: "kcol" },
+      st === "ready" && storeCfg().callOut ? h("div", { class: "kcol-head" }, h("h2", { text: `${title} (${list.length})` }), recallBtn()) : h("h2", { text: `${title} (${list.length})` }),
+      list.length ? list.map(card) : h("div", { class: "empty small", text: L("Wala pa", "None") })); };
     return h("div", { class: "view kitchen" + (kitFull ? " kfull" : "") },
       kitFull ? kitLockBtn() : null,
       kitFull && !kitLock ? h("button", { class: "posfull-exit", id: "kitExit", "aria-label": L("Ipakita ang menu", "Show the menu"), onclick: () => setKitFull(false) }, "⤡ " + L("Menu", "Menu")) : null,
-      h("div", { class: "head" }, h("div", {}, h("h1", { text: L("👨‍🍳 Kusina", "👨‍🍳 Kitchen") }),
+      h("div", { class: "head" }, h("div", {}, h("h1", {}, h("button", { class: "kit-title", id: "kitTitle", title: L("Palitan ang pangalan at logo", "Change the name and logo"), onclick: kitBrandDialog }, kitLogoEl(), h("span", { text: kitName() }), h("span", { class: "kit-edit", "aria-hidden": "true", text: "✏️" }))),
         h("div", { class: "muted small", text: L("Buksan ito sa ibang phone, tablet o computer na naka-sign in sa parehong tindahan. Lalabas dito ang bawat order mula sa POS.", "Open this on another phone, tablet or computer signed in to the same store. Every order from the POS shows up here.") })),
         h("div", { class: "pills" }, kitFull ? null : h("button", { class: "btn sm", id: "kitFullBtn", onclick: () => setKitFull(true) }, "⛶ " + L("Buong screen", "Full screen")), h("button", { class: "btn sm", onclick: () => go("sell") }, "‹ POS"))),
       S.db ? null : h("div", { class: "note err", text: L("Mag-sign in para gumana ang kusina sa ibang device.", "Sign in so the kitchen works across devices.") }),
       h("div", { class: "kboard" }, col("new", L("🆕 Bago", "🆕 New")), col("preparing", L("🔥 Niluluto", "🔥 Preparing")), col("ready", L("🔔 Handa na", "🔔 Ready"))));
   }
+  // 🔁 Ready orders are called again every 15 s until served (owner, 2026-12-20), on the kitchen screen only, one at a time,
+  // for up to 10 minutes after Done; the switch sits in the Ready column's right corner (kw-recall, on by default, this device only)
+  let recallOn = (() => { try { return localStorage.getItem("kw-recall") !== "0"; } catch { return true; } })();
+  const recallBtn = () => h("button", { class: "btn sm krecall" + (recallOn ? " primary" : ""), id: "kitRecall", "aria-pressed": String(recallOn), title: L("Tawagin ulit bawat 15 segundo", "Call again every 15 seconds"),
+    onclick: () => { recallOn = !recallOn; try { localStorage.setItem("kw-recall", recallOn ? "1" : "0"); } catch { /* holds for this visit */ } render(); } }, "🔁 15s " + (recallOn ? L("ON", "ON") : L("OFF", "OFF")));
+  const recallAt = new Map(); let recallBusy = 0;
+  setInterval(() => {
+    if (!recallOn || document.hidden || !(view === "home" && sub === "kitchen") || !storeCfg().callOut || Date.now() < recallBusy) return;
+    const now = Date.now(), ready = S.kitchen.filter((o) => o.status === "ready");
+    for (const id of [...recallAt.keys()]) if (!ready.some((o) => o.id === id)) recallAt.delete(id);
+    const due = ready.map((o) => { const done = Date.parse(o.readyAt || o.at) || now; if (!recallAt.has(o.id)) recallAt.set(o.id, Math.max(done, now - 15000)); return { o, done, last: recallAt.get(o.id) }; })
+      .filter((x) => now - x.done < 600000 && now - x.last >= 15000).sort((a, b) => a.last - b.last)[0];
+    if (!due) return; recallAt.set(due.o.id, now); recallBusy = now + 6000; sayOrder(due.o);
+  }, 1000);
   // ── 📣 Ready orders are called out loud (food businesses, Settings): "Order K12 for Ana. 2 Burger, 1 Fries. Ready for pick-up!"
   // By order number, or by the customer's first name (optional, first name only, erased when served). The phone's own voice, offline.
   const callName = (x) => String(x || "").replace(/[^\p{L} .'-]/gu, "").replace(/\s+/g, " ").trim().split(" ").slice(0, 2).join(" ").slice(0, 20);

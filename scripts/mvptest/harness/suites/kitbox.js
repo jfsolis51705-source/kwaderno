@@ -16,9 +16,24 @@ const { chromium } = require('playwright');
     T(await d.locator('#kitchenBox li.k-new').count() === 1 && /Kitchen \(1\)/.test(await d.locator('#kitchenBox h2').innerText()), lay + ': the new order shows in the kitchen box');
     await d.locator('#kitchenBox button', { hasText: 'Start' }).click(); await d.waitForTimeout(600);
     T(await d.locator('#kitchenBox li.k-preparing').count() === 1, lay + ': Start in the box → Preparing');
+    const g2 = await d.evaluate(() => { const k = document.getElementById('kitchenBox').getBoundingClientRect(); return { bottom: Math.round(k.bottom), h: Math.round(k.height), vh: innerHeight }; });
+    T(lay !== 'desktop' || (g2.vh - g2.bottom < 40 && g2.h > 250), lay + ': the kitchen box fills the space under the sale', JSON.stringify(g2));
+    await d.evaluate(() => { window.__spoken = []; const sy = window.speechSynthesis; sy.speak = (u) => window.__spoken.push(u.text); });
+    await d.locator('#kitchenBox button', { hasText: 'Done' }).click(); await d.waitForTimeout(800);
+    T(await d.locator('#kitchenBox li.k-ready').count() === 1 && await d.locator('#kitchenBox button[aria-label="Call again"]').count() === 1, lay + ': Ready in the box, with 🔊 Call again');
     await d.screenshot({ path: `${S}/kitbox-${lay}.png` });
     await d.locator('#kitMax').click(); await d.waitForTimeout(600);
+    if (lay === 'desktop') {
+      T(/ON/.test(await d.locator('#kitRecall').innerText()), 'desktop: 🔁 15s ON in the Ready column corner');
+      const n0 = await d.evaluate(() => window.__spoken.length); await d.waitForTimeout(16500);
+      const n1 = await d.evaluate(() => window.__spoken.length); T(n1 > n0 && /Ready for pick-up/.test(await d.evaluate(() => window.__spoken.slice(-1)[0] || '')), 'desktop: a ready order is called again after 15 s', n0 + ' → ' + n1);
+      await d.locator('#kitRecall').click(); await d.waitForTimeout(16500);
+      T(/OFF/.test(await d.locator('#kitRecall').innerText()) && (await d.evaluate(() => window.__spoken.length)) === n1, 'desktop: OFF stops the calls');
+      await d.locator('#kitRecall').click(); }
     T(/#home-kitchen/.test(d.url()) && await d.evaluate(() => document.documentElement.classList.contains('kitfull')) && await d.locator('#kitLock').isVisible(), lay + ': ⛶ maximizes the kitchen, with 🔒 Lock screen in the top right');
+    await d.locator('#kitTitle').click(); await d.waitForSelector('#kitBrand'); await d.fill('#kitNameIn', 'Grill Station'); await d.locator('#kitBrand .kit-emojis button[aria-label="🍔"]').click(); await d.locator('#kitBrandSave').click(); await d.waitForTimeout(500);
+    T(/🍔\s*Grill Station/.test(await d.locator('#kitTitle').innerText()), lay + ': tap the title to change the kitchen name and logo', await d.locator('#kitTitle').innerText());
+    T((await d.evaluate(() => window.__store.get('store/profile')))?.kitName === 'Grill Station', lay + ': the name is saved in the store profile (every device shows it)');
     await d.locator('#kitLock').click(); await d.waitForTimeout(300);
     T(!(await d.locator('#kitExit').count()) && /Locked/.test(await d.locator('#kitLock').innerText()), lay + ': locked: no way out but holding 🔒');
     await d.evaluate(() => { location.hash = '#sell'; }); await d.waitForTimeout(500);

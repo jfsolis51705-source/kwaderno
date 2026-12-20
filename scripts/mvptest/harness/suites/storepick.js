@@ -16,19 +16,19 @@ const { chromium } = require('playwright');
   await d.evaluate(() => localStorage.setItem('kw-pick-store', '1')); await d.goto(U + '#home'); await d.reload();
   await d.waitForSelector('#storePick', { timeout: 20000 }).catch(() => {});
   const txt = await d.locator('#storePick').innerText().catch(() => '');
-  T(/Main store/.test(txt) && /Branch 1[\s\S]*Sari-sari/.test(txt) && /Branch 2[\s\S]*Coffee shop/.test(txt) && /Branch 3[\s\S]*Grocery/.test(txt), 'after log in: "Which store?" lists every store with its name and kind', txt);
+  T(/Main store/.test(txt) && /Burger & Fries[\s\S]*Fast food/.test(txt) && /Coffee Shop[\s\S]*Coffee shop/.test(txt) && /Barber Shop[\s\S]*Barber shop/.test(txt) && /Salon[\s\S]*Salon/.test(txt), 'after log in: "Which store?" lists every store with its name and kind', txt);
   await d.screenshot({ path: S + '/storepick.png' });
   await d.locator('#storePick [data-store="bdemo2"]').click(); await d.waitForTimeout(600); await unlock('2468'); await d.waitForTimeout(800);
   await d.goto(U + '#sell'); await d.waitForTimeout(1500); await unlock('2468'); await d.waitForSelector('.tile');
   const pos = await d.locator('body').innerText();
-  T(/Cafe Latte|Americano/.test(pos) && !/Tuna Mechado/.test(pos), 'Branch 2 opens as the coffee shop with its coffee menu', pos.slice(0, 200));
+  T(/Cafe Latte|Americano/.test(pos) && !/Tuna Mechado/.test(pos), 'Coffee Shop opens as the coffee shop with its coffee menu', pos.slice(0, 200));
   T(await d.locator('.ordertype').count() > 0, 'coffee shop POS has Dine-in / Takeout');
   await d.screenshot({ path: S + '/storepick-coffee.png' });
-  // the KELSON menu at the top also switches stores: back to Branch 1 (sari-sari)
+  // the KELSON menu at the top also switches stores: to the barber shop
   await d.click('#brandMenu'); await d.click('#menuStores'); await d.waitForSelector('#storePick');
-  await d.locator('#storePick [data-store="bdemo1"]').click(); await d.waitForTimeout(600); await unlock('1357'); await d.waitForTimeout(800);
-  await d.goto(U + '#sell'); await d.waitForTimeout(1500); await unlock('1357'); await d.waitForSelector('.tile');
+  await d.locator('#storePick [data-store="bdemo3"]').click(); await d.waitForTimeout(600); await unlock('3579'); await d.waitForTimeout(800);
+  await d.goto(U + '#sell'); await d.waitForTimeout(1500); await unlock('3579'); await d.waitForSelector('.tile');
   const pos1 = await d.locator('body').innerText();
-  T(!/Cafe Latte/.test(pos1) && !(await d.locator('.ordertype').count()), 'Branch 1 opens as a sari-sari store (no coffee menu, no Dine-in)', pos1.slice(0, 200));
+  T(!/Cafe Latte/.test(pos1) && !(await d.locator('.ordertype').count()), 'Barber Shop opens with its services (no coffee menu, no Dine-in)', pos1.slice(0, 200));
   T(!errs.length, 'no page errors', errs.join(' | '));
   console.log(fails ? `FAILED (${fails})` : 'ALL PASSED'); await b.close(); process.exit(fails ? 1 : 0); })();

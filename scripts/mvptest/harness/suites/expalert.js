@@ -19,8 +19,10 @@ const { chromium } = require('playwright');
   check('it lists batches with days left and date', /expire(s|d)/.test(t) && /\d{4}-\d\d-\d\d/.test(t), t);
   check('says how many days before it warns (7 by default)', /Alert 7 days before/.test(t), t);
   await d.waitForTimeout(1500);
+  check('silent: nothing spoken by itself', !(await d.evaluate(() => window.__tts.length + window.__spoken.length)), JSON.stringify(await d.evaluate(() => window.__tts)));
+  await d.locator('#stockAlert').getByRole('button', { name: 'Play sound and voice' }).click(); await d.waitForTimeout(1500);
   const tts = await d.evaluate(() => window.__tts);
-  check('spoken in Claude\'s voice (buttery), English', tts.length && tts[0].o.voice === 'buttery' && tts[0].o.language === 'en' && /expir/.test(tts[0].text), JSON.stringify(tts));
+  check('🔊 speaks it in Claude\'s voice (buttery), English', tts.length && tts[0].o.voice === 'buttery' && tts[0].o.language === 'en' && /expir/.test(tts[0].text), JSON.stringify(tts));
   check('phone voice not used', !(await d.evaluate(() => window.__spoken.length)), await d.evaluate(() => window.__spoken.join('|')));
   await d.locator('#expGo').click(); check('button opens the expiry list', await d.evaluate(() => location.hash) === '#products-expiry');
   // reload: same step already alerted → no repeat
@@ -41,7 +43,7 @@ const { chromium } = require('playwright');
   await d.waitForTimeout(400); await d.screenshot({ path: process.argv[2] + '/expalert.png' });
   await d.locator('#stockAlert').getByRole('button', { name: 'Later' }).click();
   // Claude voice fails → falls back to the phone voice
-  await d.evaluate(() => { window.__ttsFail = true; window.__spoken.length = 0; }); await d.click('#expTest'); await d.waitForTimeout(1600);
+  await d.evaluate(() => { window.__ttsFail = true; window.__spoken.length = 0; }); await d.click('#expTest'); await d.waitForSelector('#stockAlert.exp-alert'); await d.locator('#stockAlert').getByRole('button', { name: 'Play sound and voice' }).click(); await d.waitForTimeout(1600);
   check('if Claude\'s voice fails, the phone voice speaks instead', await d.evaluate(() => window.__spoken.some((x) => /expir/.test(x))), await d.evaluate(() => window.__spoken.join('|')));
   await d.locator('#stockAlert').getByRole('button', { name: 'Later' }).click();
   await d.uncheck('#expOn'); await d.goto('http://localhost:8765/phone-test.html#home'); await d.waitForSelector('.hero');

@@ -288,8 +288,7 @@
   does); with the desktop off the phone does. Hearing retries once when Gemma 4 repeats the instruction instead of the words.
   Test: `admin-terminal/linktest.js` (two pages, one hub, real Gemma 4).
 - **🧪 Demo store (owner's request, 2026-12-16):** Settings → 🧪 Demo store (main store only) fills this device with 95 sari-sari
-  products (`DEMO_SKUS`: the MVP's own 50 with units and barcodes, then everyday items; demo prices; a product the main store already sells is not doubled), opening stock (a few low on purpose), 2 weeks of sales, and Branch 1–4 (PINs 1357, 2468, 3579,
-  4680; each with its own products and sales), in one save (`LDB.putMany`). Everything is marked `demo: true`; the store summary says
+  products (`DEMO_SKUS`: the MVP's own 50 with units and barcodes, then everyday items; demo prices; a product the main store already sells is not doubled), opening stock (a few low on purpose), 2 weeks of sales, and 4 demo branches (Burger & Fries 1357, Coffee Shop 2468, Barber Shop 3579, Salon 4680; each with its own menu or services and sales), in one save (`LDB.putMany`). Everything is marked `demo: true`; the store summary says
   `sample: true` so the Super Admin can hide it; "🔄 Update demo" replaces an older demo with the newest list; "Remove demo data" takes it all away and leaves real records. Data stays on the device
   like any store data (nothing is put into the database for it). Test: `demostore.js`.
 - **Chosen at sign-up, shown in Settings; Home by industry (owner, 2026-12-20):** the country and the business type (`#su-biz`, `STORE_KINDS`)
@@ -300,14 +299,16 @@
   only; the self-order kiosk for food and drink only. "Apply for credit" is gone from Settings (a waiting application can still be
   withdrawn); the 🧪 Demo store card shows only in the Demo app, the shared preview, or to remove demo data. The store summary
   carries `biz` (and each branch's `biz`), and the Super Admin's Accounts table shows Country and Kind. Test: `homekind.js`.
-- **Reminder pop-ups off and silent (owner, 2026-12-20: "remove reminder pop up make it silence"):** low-stock, expiry and reminder
-  pop-ups (and their chime, vibration and the phone-screen helper's half-screen pop-up) are off unless the owner turns them on in Settings
-  (`kw-stockalert2`, `kw-reminders2`, default off; new keys so earlier "on" choices don't bring them back). Badges and lists still show.
+- **Reminder pop-ups on but silent (owner, 2026-12-20: "remove reminder pop up make it silence", then "restored reminder but silent?"):**
+  low-stock, expiry, reminder and supplier-order pop-ups show again by default (`kw-stockalert2`, `kw-reminders2`, default on; Settings turns
+  them off), but never make a sound by themselves: no chime, no vibration, no automatic voice, phone notifications `silent: true`. 🔊 on a
+  pop-up plays it. Tests turn them off in `build-tests.sh`. Tests: `expalert.js`, `reminders.js`.
 - **KELSON Demo app (owner's request, 2026-12-20):** a third Android app, `com.kelson.demo` ("KELSON Demo"), from the same shell
   (`android-app/demo/`: own manifest and `strings.xml`; `DEMO=1 sh android-app/build.sh` → `KELSON-Demo.apk`; `publish_apk.py … demo` →
   `demo-apk/`, own version codes 1, 2, …). It shows the same `app/` screens; `KelsonApp.edition()` = "demo" sets `window.__kwDemoApp`
-  (`shim.js`). After sign-up it loads the demo store by itself once (owner PIN 2580 if none; Branch 1–6: 1357 sari-sari, 2468 coffee
-  shop, 3579 grocery, 4680 sari-sari, 5791 burger, 6802 barber) and Home shows the demo guide (`#demoGuide`: account, KELSON ID, stores
+  (`shim.js`). After sign-up it loads the demo store by itself once (owner PIN 2580 if none; owner, 2026-12-20: the main
+  sari-sari store, no Dine-in, + 1357 Burger & Fries, 2468 Coffee Shop (both Dine-in/Takeout), 3579 Barber Shop, 4680 Salon (staff
+  incentives 20% / 15%); an older Branch 1–6 demo is replaced by itself once) and Home shows the demo guide (`#demoGuide`: account, KELSON ID, stores
   with kinds and PINs, Choose store, Change password, Log out / Sign in, Reset demo). Signed in, it syncs like any store and the Super
   Admin sees it as SAMPLE. Test: `scripts/offline-edition/phonedemo.js`.
 - **Forgot password and repeat sign-up (owner's report, 2026-12-16):** "Create account" with an email that already has an account says

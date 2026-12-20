@@ -15,7 +15,7 @@ const { chromium } = require('playwright');
   await d.clock.runFor(1500); check('1st reminder at 5 seconds', (await pop()) === 1);
   const r1 = await read(); check(`shows one low-stock item and one expiring item (${r1.low} | ${r1.exp})`, /Running low/.test(r1.t) && /Expiry/.test(r1.t) && r1.low && r1.exp, r1.t);
   await d.clock.runFor(1200); const sp = await d.evaluate(() => window.__spoken.join(' | '));
-  check('voice reads both, in English', /Pardon the interruption/.test(sp) && sp.includes(r1.low.split(' ').slice(0, 3).join(' ')) && /expire/.test(sp), sp);
+  check('silent: the reminder is not spoken by itself (🔊 plays it)', !sp, sp);
   await later();
   await d.clock.runFor(24000); check('nothing more until 30 seconds later', (await pop()) === 0);
   await d.clock.runFor(8000); check('2nd reminder 30 seconds later', (await pop()) === 1);

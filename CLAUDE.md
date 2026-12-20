@@ -237,6 +237,9 @@
   1.5 s to unlock). Cashier and shift go on the sale and the receipt. Kitchen → 📺 TV (`kitTvDialog`): TV mode (big text, full screen,
   `kw-kittv`) plus the ways to reach a TV: screen cast over Wi-Fi, the TV's own browser signed in to the store, or HDMI. Bluetooth carries
   sound only (a speaker for call-outs). Tests: `storehours.js`, `poslock.js`.
+- **Log out in the claude.ai MVP (owner, 2026-12-20):** the MVP signs in with the claude.ai account (no phone account hub), so KELSON menu →
+  🚪 Log out shows the signed-out screens (`viewSignedOut`: Choose your country → Create account / Sign in; `kw-outprev`); looking does not
+  change the store's country, and Sign in / Create account / Later return to the store with nothing deleted. Test: `mvplogout.js`.
 - **Kitchen screen in full screen (owner, 2026-12-15):** 👨‍🍳 Kitchen opens full screen (top bar and bottom menu hidden; `kw-kitfull`,
   "⤡ Menu" / "⛶ Full screen"); the device's own Back button leaves full screen and stays on the Kitchen. Only made-to-order items
   (`product.menu` or custom items) go to the kitchen: canned goods and bottled drinks are handed over at the counter. Test: `kitfull.js`.

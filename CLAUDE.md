@@ -299,10 +299,12 @@
   only; the self-order kiosk for food and drink only. "Apply for credit" is gone from Settings (a waiting application can still be
   withdrawn); the 🧪 Demo store card shows only in the Demo app, the shared preview, or to remove demo data. The store summary
   carries `biz` (and each branch's `biz`), and the Super Admin's Accounts table shows Country and Kind. Test: `homekind.js`.
-- **Reminder pop-ups on but silent (owner, 2026-12-20: "remove reminder pop up make it silence", then "restored reminder but silent?"):**
-  low-stock, expiry, reminder and supplier-order pop-ups show again by default (`kw-stockalert2`, `kw-reminders2`, default on; Settings turns
-  them off), but never make a sound by themselves: no chime, no vibration, no automatic voice, phone notifications `silent: true`. 🔊 on a
-  pop-up plays it. Tests turn them off in `build-tests.sh`. Tests: `expalert.js`, `reminders.js`.
+- **Reminder pop-ups off until turned on, and silent (owner, 2026-12-20: "remove reminder pop up make it silence", then "stop showing …
+  allow settings to work"):** low-stock, expiry, reminder and supplier-order pop-ups are off until the owner turns them on in Settings
+  (`kw-stockalert3`, `kw-reminders3`, default off; new keys so earlier choices don't bring them back). Settings is the only switch:
+  coming back to the app shows nothing while it is off, and a choice holds for the visit even where the browser blocks storage. When on
+  they never make a sound by themselves (no chime, vibration or automatic voice; notifications `silent: true`); 🔊 plays it.
+  Tests: `expalert.js`, `reminders.js`.
 - **Online store setup reaches the device (owner, 2026-12-20: "I cannot see the branches"):** the store lives on the device after the
   first move, so `pullOnlineSetup` copies a setup made online (main store name and kind, branch list, branch profiles and their menus or
   services) into the device once whenever the online `store/setup` mark `{v}` changes (`kw-setup:<user>`). It only adds and renames:

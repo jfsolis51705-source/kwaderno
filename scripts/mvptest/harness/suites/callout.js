@@ -38,4 +38,9 @@ const { chromium } = require('playwright');
   T(!(await d.evaluate(() => [...window.__store.entries()].filter(([x]) => /^sales\//.test(x)).some(([, v]) => JSON.stringify(v).includes('Ana')))), 'the name is never kept in the sale');
   // off: nothing is said
   await setP({ callOut: false }); const n1 = await d.evaluate(() => window.__said.length); await sell(); T(await d.evaluate(() => window.__said.length) === n1, 'switched off: nothing is said');
+  // "1-pc" was heard as "1 percent" (owner, 2026-12-20): pieces are said as pieces
+  { const src = require('fs').readFileSync(require('path').join(process.env.ROOT || '.', 'demo/kwaderno-mvp.html'), 'utf8');
+    const sayUnits = eval('(' + src.match(/const sayUnits = (\(t, lg = "en"\) => [^\n]+);/)[1] + ')');
+    T(sayUnits('1-pc Fried Chicken with Rice') === '1 piece Fried Chicken with Rice' && sayUnits('2pcs Lumpia') === '2 pieces Lumpia' && sayUnits('1-pc Chicken', 'tl') === '1 piraso Chicken' && sayUnits('555 Tuna') === '555 Tuna',
+      'pieces are said as "1 piece" / "2 pieces" (piraso in Tagalog), never "percent"', [sayUnits('1-pc Fried Chicken with Rice'), sayUnits('2pcs Lumpia')].join(' | ')); }
   T(!errs.length, 'no page errors', errs.join(' | ')); console.log(fails ? `FAILED (${fails})` : 'ALL PASSED'); await b.close(); process.exit(fails ? 1 : 0); })();

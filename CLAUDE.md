@@ -191,7 +191,8 @@
   male George (Auto/Male, JARVIS style) or British female Emma. It runs in a background worker (the app never freezes) and makes the
   sound on the phone (nothing is sent). A phone slower than 1.5× real time keeps its own voice (no mixed voices in one answer).
   Tagalog/Bahasa: the phone's own natural voice; while online the phone's "network"/natural voices are preferred (Android's are its
-  realistic ones), on-phone ones offline. No pitch bending (it sounds robotic); emoji and symbols are never read out (`sayable`).
+  realistic ones), on-phone ones offline. No pitch bending (it sounds robotic); emoji and symbols are never read out (`sayable`); "1-pc" / "2pcs" are said "1 piece" / "2 pieces" (piraso, buah), never "percent", and a
+  call-out says "1 order of 1 piece Fried Chicken" (`sayUnits`, owner 2026-12-20).
   Setting `kw-zvreal` ("off"). Test: `realvoice.js` (KOKORO=<folder> for the voice part).
 - **Live talk hears itself less (owner's video, 2026-12-15):** voice typing in a browser hears the speaker, so anything that is mostly
   the helper's own recent words (last 20 s) is ignored and a leading echo is cut off; a half-heard word ("capric") gets "I only caught …,

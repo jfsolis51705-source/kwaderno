@@ -199,6 +199,10 @@
 - **No Dine-in in a sari-sari store (owner, 2026-12-15):** 🍽️ Food menu only changes a **branch** into a food business; from the main
   sari-sari store it asks which branch. A main store that got the restaurant look that way shows "🏪 Back to sari-sari" in POS (sample
   dishes taken off, its goods untouched). Product drawings (`foodEmoji`) show for any product with no photo, in every store. Test: `sarisari.js`.
+- **Language by country, in Settings (owner, 2026-12-20):** no language switch at the top (`#langToggle` hidden). The first screen
+  (`viewAccountFirst`) asks the country (`#afCountry`), then only its languages (`LANGS_OF`: Philippines = English + Tagalog,
+  Indonesia = English + Bahasa Indonesia); Store settings → Country and language shows the same. Picking a country switches to one
+  of its languages. Tests: `langcountry.js`, `scripts/offline-edition/phonesignup.js`.
 - **✏️ Edit store, Dine-in option, 1-year report (owner, 2026-12-16):** Branches → ✏️ Edit store on every row (main too; it opens that
   store first, PIN asked) sets its name and kind (`storeEditDialog`, `STORE_KINDS`): coffee shop / fast food get their ready menu, Dine-in/Takeout
   POS and the kiosk on; barber/salon their services and staff incentive; goods of the old kind are archived (`offFor`), never deleted, and come

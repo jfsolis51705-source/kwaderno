@@ -5294,14 +5294,30 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     openDialog(L("Aling tindahan?", "Which store?"), h("div", { class: "grid", id: "storePick", style: "gap:8px" },
       h("p", { class: "small muted", style: "margin:0", text: L("Piliin ang bubuksan. May sariling paninda, POS at benta ang bawat isa.", "Choose the one to open. Each has its own products, POS and sales.") }),
       ...rows.map(([id, name, biz, kind]) => h("button", { class: "btn" + ((S.branch || "") === id ? " primary" : ""), "data-store": id || "main", style: "justify-content:space-between;text-align:left;min-height:56px",
-        onclick: () => { dlg.close(); setTimeout(() => { if ((S.branch || "") === id) { go("home"); return; } switchBranch(id); }, 60); } },
+        onclick: () => { dlg.close(); setTimeout(() => isFoodKind(biz) ? openAsPicker(id, name) : (S.branch || "") === id ? go("home") : switchBranch(id), 60); } },
         h("span", {}, h("b", { text: name }), h("span", { class: "small", style: "display:block;opacity:.85", text: (BR_BIZ[biz] || BR_BIZ.retail) + " · " + kind })),
         lockOf(lockKey(id)) && !isUnlocked(lockKey(id)) ? h("span", { "aria-label": "PIN", text: "🔒" }) : null))));
+  }
+  // a food or drink store opens as the POS or as the Kitchen (owner, 2026-12-20): the Kitchen device shows only the kitchen screen
+  // (locked, see kitLockBtn); both are signed in to the same store, so each order and each Start / Done / Served syncs between them
+  const isFoodKind = (b) => /^(food|coffee)/.test(String(b || ""));
+  function openAsPicker(id, name) {
+    const open = (as) => { dlg.close(); setTimeout(() => {
+      const then = () => { if (as === "kitchen") { setKitLock(true); go("home", "kitchen"); toast(L("Kusina lang ang device na ito. I-hold ang 🔒 para buksan.", "This device shows only the kitchen. Hold 🔒 to unlock.")); } };
+      if (as === "pos" && kitLock) setKitLock(false);
+      if ((S.branch || "") === id) { if (as === "pos") go("sell"); else then(); } else switchBranch(id, false, as === "pos" ? "sell" : "home", as === "kitchen" ? then : null);
+    }, 60); };
+    const big = (as, icon, title, text) => h("button", { class: "btn big" + (as === "pos" ? " primary" : ""), id: "openAs-" + as, style: "flex-direction:column;align-items:flex-start;text-align:left;min-height:84px;gap:2px", onclick: () => open(as) },
+      h("b", { text: icon + " " + title }), h("span", { class: "small", style: "opacity:.85", text }));
+    openDialog(name, h("div", { class: "grid", id: "openAs", style: "gap:10px" },
+      h("p", { class: "small muted", style: "margin:0", text: L("Paano gagamitin ang device na ito?", "How will this device be used?") }),
+      big("pos", "🧾", "POS", L("Kunin ang order at maningil. Napupunta agad sa kusina ang bawat order.", "Take orders and charge. Every order goes straight to the kitchen.")),
+      big("kitchen", "👨‍🍳", L("Kusina", "Kitchen"), L("Screen ng kusina lang: mga order mula sa POS, Simulan → Tapos → Naibigay.", "Kitchen screen only: orders from the POS, Start → Done → Served."))));
   }
   // after logging in (password or fingerprint): ask which store to open, when there are branches
   setTimeout(function pickAfterLogin(n = 0) { let want = false; try { want = localStorage.getItem("kw-pick-store") === "1"; } catch { /* fine */ } if (!want) return;
     if (!S.ready || !S.branchDocLoaded || dlg.open) { if (n < 40) setTimeout(() => pickAfterLogin(n + 1), 400); return; }
-    try { localStorage.removeItem("kw-pick-store"); } catch { /* fine */ } if ((S.branches || []).length) storePicker(); }, 1200);
+    try { localStorage.removeItem("kw-pick-store"); } catch { /* fine */ } if ((S.branches || []).length) storePicker(); else if (isFoodKind(S.store?.bizType)) openAsPicker("", S.store?.name || branchName("")); }, 1200);
   function branchForm(preBiz) {
     // only the main store creates branches (owner's rule, 2026-12-16)
     if (S.branch) return toast(L("Sa pangunahing tindahan lang puwedeng gumawa ng branch", "Only the main store can create a branch"));

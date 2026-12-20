@@ -21,7 +21,7 @@ const { chromium } = require('playwright');
   await d.waitForSelector('#storePick [data-store="bweb2"]', { timeout: 20000 }).catch(() => {});
   const txt = await d.evaluate(() => document.getElementById('dlg').textContent).catch(() => '');
   T(/Burger Online[\s\S]*Fast food/.test(txt) && /Salon Online[\s\S]*Salon/.test(txt), 'Which store? shows the online setup on the device', txt);
-  await d.locator('#storePick [data-store="bweb1"]').click(); await d.waitForTimeout(800);
+  await d.locator('#storePick [data-store="bweb1"]').click(); await d.waitForSelector('#openAs'); await d.locator('#openAs-pos').click(); await d.waitForTimeout(800);
   await d.goto(U + '#sell'); await d.waitForTimeout(1500); await d.waitForSelector('.tile').catch(() => {});
   T(/Cheeseburger/.test(await d.locator('body').innerText()), 'the burger branch opens with its online menu');
   T(!errs.length, 'no page errors', errs.join(' | '));

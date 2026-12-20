@@ -218,7 +218,10 @@
   POS uses the whole width. Food stores get a **👨‍🍳 Kitchen box** on the right under the sale (`kitchenBox`: live orders, Start / Done /
   Served) with ⛶ in its top-right corner to maximize the kitchen screen; the maximized kitchen has **🔒 Lock screen** in its top-right
   corner (`kw-kitlock`): that device stays on the kitchen (other screens, Back, Esc and reloads return to it) until staff hold 🔒 1.5 s
-  (owner PIN if set). Test: `posrail.js`, `drawer.js`, `kitbox.js`.
+  (owner PIN if set). **POS or Kitchen (owner, 2026-12-20):** opening a food or drink store ("Which store?", or after log-in when the
+  main store is food) asks how this device is used (`openAsPicker`): 🧾 POS opens the POS; 👨‍🍳 Kitchen opens only the kitchen screen,
+  locked. Both devices are signed in to the same store, so orders and Start / Done / Served sync through `kitchen/<id>`, like a fast-food
+  counter and its kitchen. Test: `posrail.js`, `drawer.js`, `kitbox.js`, `storepick.js`.
 - **Kitchen screen in full screen (owner, 2026-12-15):** 👨‍🍳 Kitchen opens full screen (top bar and bottom menu hidden; `kw-kitfull`,
   "⤡ Menu" / "⛶ Full screen"); the device's own Back button leaves full screen and stays on the Kitchen. Only made-to-order items
   (`product.menu` or custom items) go to the kitchen: canned goods and bottled drinks are handed over at the counter. Test: `kitfull.js`.

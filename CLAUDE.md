@@ -226,6 +226,17 @@
   under the sale and has 🔊 on ready orders. **Kitchen name and logo:** tap the Kitchen title (`kitBrandDialog`, owner PIN if set): a
   name and an emoji or the owner's own picture (shrunk to 128 px), saved in the store profile (`kitName`, `kitLogo`) for every device.
   Test: `posrail.js`, `drawer.js`, `kitbox.js`, `storepick.js`.
+- **Store hours, opening the POS, POS lock, kitchen on a TV (owner, 2026-12-20):** food and drink POS shows a bar (`opsBar`): open /
+  closed, hours, cashier, shift (tap: cashier, shift, Open / Close store). Hours, shifts and who may open the POS live in the store
+  profile (`store.ops = {open, close, shifts, people}`); the day's state stays on the register (`kw-ops:<user>:<store>`). Early/late blocks
+  only once hours are saved. The first sale opens the store when nobody pressed Open; before opening, after closing or after Close store a
+  sale needs approval (`managerApprove`, 60 min). **Opening the POS** (`posGate`, once per business day per register, again after Close
+  store) and **unlocking the POS lock** need a manager, supervisor or owner (`approveBox`): the owner PIN, a person's password, or their
+  QR card (front or back code, `qrCardBox`, printable as two pages; qrcode-generator 1.4.4 MIT, `demo/LICENSES`). Only salted hashes are
+  saved; the card codes are shown once. An opened POS is locked to the POS (`kw-poslock`, 🔒 `posLockBtn`: no Home, no menu bar; hold
+  1.5 s to unlock). Cashier and shift go on the sale and the receipt. Kitchen → 📺 TV (`kitTvDialog`): TV mode (big text, full screen,
+  `kw-kittv`) plus the ways to reach a TV: screen cast over Wi-Fi, the TV's own browser signed in to the store, or HDMI. Bluetooth carries
+  sound only (a speaker for call-outs). Tests: `storehours.js`, `poslock.js`.
 - **Kitchen screen in full screen (owner, 2026-12-15):** 👨‍🍳 Kitchen opens full screen (top bar and bottom menu hidden; `kw-kitfull`,
   "⤡ Menu" / "⛶ Full screen"); the device's own Back button leaves full screen and stays on the Kitchen. Only made-to-order items
   (`product.menu` or custom items) go to the kitchen: canned goods and bottled drinks are handed over at the counter. Test: `kitfull.js`.

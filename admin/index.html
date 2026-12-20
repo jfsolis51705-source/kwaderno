@@ -211,7 +211,7 @@ a{color:var(--acc2)}
     const [ov, areas, usage, reps, , owners, stores] = await Promise.allSettled([rpc("kw_admin_overview"), rpc("area_report"), rpc("kw_read_usage"),
       call("/rest/v1/kw_docs?select=path,data,updated_at&top=eq.reports&deleted=eq.false&order=updated_at.desc&limit=200"), loadMem(),
       call("/rest/v1/kw_owners?select=sid,uid,created_at&order=created_at.asc&limit=2000"),
-      call("/rest/v1/kw_docs?select=path,updated_at,name:data->>name,city:data->>city,barangay:data->>barangay,country:data->>country,products:data->products,branches:data->branches,last:data->>lastActiveAt,sample:data->sample&top=eq.stores&deleted=eq.false&path=not.like.stores/*/*&limit=2000")]);
+      call("/rest/v1/kw_docs?select=path,updated_at,name:data->>name,city:data->>city,barangay:data->>barangay,country:data->>country,biz:data->>biz,products:data->products,branches:data->branches,last:data->>lastActiveAt,sample:data->sample&top=eq.stores&deleted=eq.false&path=not.like.stores/*/*&limit=2000")]);
     if (ov.status === "rejected") throw ov.reason;
     st.ov = ov.value; st.claudeOn = st.ov.claude_on !== false;
     st.areas = areas.status === "fulfilled" ? areas.value || [] : [];
@@ -250,11 +250,14 @@ a{color:var(--acc2)}
     const byU = new Map(); for (const o of st.owners || []) (byU.get(o.uid) || byU.set(o.uid, []).get(o.uid)).push(o);
     let i = 0; for (const [, list] of byU) { i++;
       for (const o of list) { const d = byS.get(o.sid) || {}, br = Array.isArray(d.branches) ? d.branches.length : 0;
-        rows.push([`Account ${i} · ` + kwId(o.sid), (d.name || "(no store summary yet)") + (d.sample ? " · SAMPLE" : ""), [d.barangay, d.city].filter(Boolean).join(", ") || "—",
-          br ? String(br) : "—", d.products == null ? "—" : n(d.products), ago(d.last || d.updated_at), String(o.created_at || "").slice(0, 10)]); } }
+        const KIND = { retail: "Sari-sari", grocery: "Grocery", coffee: "Coffee shop", "food-pay": "Burger / fast food", "food-tab": "Restaurant", "food-drinks": "Milk tea", "food-bakery": "Bakery", "food-stall": "Food stall", "svc-barber": "Barber", "svc-salon": "Salon" };
+        const kinds = Array.isArray(d.branches) ? [...new Set(d.branches.map((b) => KIND[b.biz] || "Sari-sari"))].join(", ") : "";
+        rows.push([`Account ${i} · ` + kwId(o.sid), (d.name || "(no store summary yet)") + (d.sample ? " · SAMPLE" : ""), { PH: "Philippines", ID: "Indonesia" }[d.country] || d.country || "—",
+          d.biz ? KIND[d.biz] || d.biz : "—", [d.barangay, d.city].filter(Boolean).join(", ") || "—",
+          br ? `${br}${kinds ? " (" + kinds + ")" : ""}` : "—", d.products == null ? "—" : n(d.products), ago(d.last || d.updated_at), String(o.created_at || "").slice(0, 10)]); } }
     const total = Number(st.ov?.accounts || 0), linked = byU.size, none = Math.max(0, total - linked);
     $("#acctCount").textContent = `${total} account${total === 1 ? "" : "s"} · ${linked} with a phone linked`;
-    $("#accts").replaceChildren(...(rows.length ? [table(["KELSON ID", "Store", "Area", "Branches", "Products", "Last active", "Joined"], rows)] : [el("div", { class: "muted", text: "No phone has linked a store to an account yet." })]),
+    $("#accts").replaceChildren(...(rows.length ? [table(["KELSON ID", "Store", "Country", "Kind", "Area", "Branches", "Products", "Last active", "Joined"], rows)] : [el("div", { class: "muted", text: "No phone has linked a store to an account yet." })]),
       ...(none ? [el("div", { class: "muted", style: "margin-top:8px", text: `${none} account${none === 1 ? " has" : "s have"} signed up but not linked a phone's store yet (nothing to show until they sign in on a phone).` })] : []),
       el("div", { class: "muted", style: "margin-top:8px", text: "Emails and passwords stay with the sign-in service. Find a store's chat questions by its KELSON ID (Settings → KELSON account on their phone)." })); }
   const table = (head, rows) => el("table", {}, el("thead", {}, el("tr", {}, head.map((h, i) => el("th", { text: h, style: i ? "text-align:right" : null })))),

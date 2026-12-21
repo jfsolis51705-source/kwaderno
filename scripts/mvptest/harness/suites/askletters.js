@@ -9,7 +9,7 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   await pg.setContent('<body style="font:44px Arial;margin:40px;color:#111;line-height:1.6">Utang 5 pcs<br>Sabon order 12</body>'); await pg.screenshot({ path: NOTE });
   await pg.setContent('<body style="font:30px Courier New,monospace;margin:30px;color:#111;line-height:1.7">TEST WHOLESALE<br>Tuna Adobo 155g 12 x 25.50 306.00<br>Corned Beef 150g 6 x 30.00 180.00<br>Mystery Snack 3 x 10.00 30.00<br>TOTAL 516.00</body>'); await pg.screenshot({ path: RCPT }); await pg.close();
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
-  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-scanai', 'off'); localStorage.setItem('kw-learn', 'off');
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-scanai', 'off'); localStorage.setItem('kw-learn', 'off');
     window.__OCR_CDN = location.origin + '/cdn/npm'; window.__OCR_TIMEOUT = 180000; window.__ASK_CONF = 101; // ask about every word: the test page is printed, so the reader is always sure
     const receipt = { supplier: 'Test Wholesale', ref: 'INV-9', total: 516, lines: [{ description: 'Tuna Adobo 155g', qty: 12, unitCost: 25.5, amount: 306 }, { description: 'Corned Beef 150g', qty: 6, unitCost: 3, amount: 18 }] };
     window.KelsonAI = { status: () => JSON.stringify({ capable: true, state: 'ready', size: 3398849280, got: 0, total: 3398849280, ramGB: 8, err: '' }),

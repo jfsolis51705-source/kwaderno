@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); const errs = []; let fails = 0; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
   await ctx.addInitScript(() => { window.__kwVoiceTest = true; }); // these checks are about the voice (off in the app for now)
-  await ctx.addInitScript(() => { try { localStorage.setItem('kw-lang', 'en'); } catch {}
+  await ctx.addInitScript(() => { try { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); } catch {}
     // a phone with one male and one female English voice; record what the helper speaks with
     const V = [{ name: 'English David', lang: 'en-US' }, { name: 'English Samantha', lang: 'en-US' }];
     window.__said = []; window.SpeechSynthesisUtterance = function (t) { this.text = t; };

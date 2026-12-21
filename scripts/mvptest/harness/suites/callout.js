@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx.addInitScript(() => { window.__kwVoiceTest = true; }); // these checks are about the voice (off in the app for now)
-  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'desktop'); window.__said = [];
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-layout', 'desktop'); window.__said = [];
     Object.defineProperty(speechSynthesis, 'getVoices', { value: () => [{ name: 'en', lang: 'en-US' }] }); Object.defineProperty(speechSynthesis, 'speak', { value: (u) => window.__said.push([u.text, u.lang]) }); });
   const d = await ctx.newPage(); d.on('pageerror', (e) => errs.push(e.message)); d.setDefaultTimeout(10000);
   const setP = (o) => d.evaluate(async (x) => { const db = await window.claude.use('db'); const p = window.__store.get('store/profile') || {}; await db.doc('store/profile').set({ ...p, ...x }); }, o);
@@ -38,4 +38,9 @@ const { chromium } = require('playwright');
   T(!(await d.evaluate(() => [...window.__store.entries()].filter(([x]) => /^sales\//.test(x)).some(([, v]) => JSON.stringify(v).includes('Ana')))), 'the name is never kept in the sale');
   // off: nothing is said
   await setP({ callOut: false }); const n1 = await d.evaluate(() => window.__said.length); await sell(); T(await d.evaluate(() => window.__said.length) === n1, 'switched off: nothing is said');
+  // "1-pc" was heard as "1 percent" (owner, 2026-12-20): pieces are said as pieces
+  { const src = require('fs').readFileSync(require('path').join(process.env.ROOT || '.', 'demo/kwaderno-mvp.html'), 'utf8');
+    const sayUnits = eval('(' + src.match(/const sayUnits = (\(t, lg = "en"\) => [^\n]+);/)[1] + ')');
+    T(sayUnits('1-pc Fried Chicken with Rice') === '1 piece Fried Chicken with Rice' && sayUnits('2pcs Lumpia') === '2 pieces Lumpia' && sayUnits('1-pc Chicken', 'tl') === '1 piraso Chicken' && sayUnits('555 Tuna') === '555 Tuna',
+      'pieces are said as "1 piece" / "2 pieces" (piraso in Tagalog), never "percent"', [sayUnits('1-pc Fried Chicken with Rice'), sayUnits('2pcs Lumpia')].join(' | ')); }
   T(!errs.length, 'no page errors', errs.join(' | ')); console.log(fails ? `FAILED (${fails})` : 'ALL PASSED'); await b.close(); process.exit(fails ? 1 : 0); })();

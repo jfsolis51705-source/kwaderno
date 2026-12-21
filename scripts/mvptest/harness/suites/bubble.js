@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); const errors = []; let fails = 0;
   const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
   const ctx = await b.newContext({ viewport: { width: 412, height: 860 } });
-  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'phone'); localStorage.setItem('kw-autospeak', '0'); localStorage.setItem('kw-demo', '0');
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-layout', 'phone'); localStorage.setItem('kw-autospeak', '0'); localStorage.setItem('kw-demo', '0');
     window.__bub = { draw: false, on: true, calls: [], asked: 0 };
     window.KelsonBubble = { canDraw: () => window.__bub.draw, enabled: () => window.__bub.on, setEnabled: (v) => { window.__bub.on = v; }, askPermission: () => { window.__bub.asked++; }, update: (j, f) => window.__bub.calls.push({ j: JSON.parse(j), f }) }; });
   const d = await ctx.newPage(); d.on('pageerror', (e) => errors.push(e.message)); d.setDefaultTimeout(8000);

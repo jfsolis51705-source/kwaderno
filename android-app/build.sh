@@ -1,6 +1,7 @@
 #!/bin/sh
 # Build KELSON.apk: the offline edition (gh-pages app/ + icons/) inside a small Android WebView shell.
 # Needs: JDK, Android SDK platform 34 + build-tools 35 (Google's SDK license), a release keystore (never committed).
+# DEMO=1 builds the KELSON Demo app (com.kelson.demo, android-app/demo/): the store screens, filled with the demo store; KELSON-Demo.apk.
 # ADMIN=1 builds the KELSON Super Admin app instead (com.kelson.admin, android-app/admin/): the Super Admin terminal from
 #   <gh-pages>/admin-app/ (made by admin-terminal/build-app.py) in the same shell; output KELSON-Admin.apk.
 # Usage: [ADMIN=1] [AILIB=libkelsonai.so] [AIMODEL=<dir with the two KELSON AI .gguf files>] SDK=... SITE=<gh-pages checkout> KS=<keystore.jks> KSPASS=<file with the password> OUT=<dir> sh android-app/build.sh
@@ -11,6 +12,9 @@ cp -r "$HERE/res/values" "$W/res/"
 if [ -n "$ADMIN" ]; then MAN="$HERE/admin/AndroidManifest.xml"; NAME=KELSON-Admin.apk; cp "$HERE/admin/strings.xml" "$W/res/values/strings.xml"
   cp "$SITE/admin-app/icon-192.png" "$W/res/mipmap-xxxhdpi/ic_launcher.png"; cp "$SITE/admin-app/icon-192.png" "$W/res/mipmap-xxhdpi/ic_launcher.png"
   cp -r "$SITE/admin-app" "$W/assets/www/app"
+elif [ -n "$DEMO" ]; then MAN="$HERE/demo/AndroidManifest.xml"; NAME=KELSON-Demo.apk; cp "$HERE/demo/strings.xml" "$W/res/values/strings.xml"
+  cp "$SITE/icons/icon-192.png" "$W/res/mipmap-xxxhdpi/ic_launcher.png"; cp "$SITE/icons/icon-192.png" "$W/res/mipmap-xxhdpi/ic_launcher.png"
+  cp -r "$SITE/app" "$W/assets/www/"; cp -r "$SITE/icons" "$W/assets/www/"
 else MAN="$HERE/AndroidManifest.xml"; NAME=KELSON.apk
   cp "$SITE/icons/icon-192.png" "$W/res/mipmap-xxxhdpi/ic_launcher.png"; cp "$SITE/icons/icon-192.png" "$W/res/mipmap-xxhdpi/ic_launcher.png"
   cp -r "$SITE/app" "$W/assets/www/"; cp -r "$SITE/icons" "$W/assets/www/"; fi

@@ -3,7 +3,7 @@ const { chromium, devices } = require('playwright');
 (async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
   const S = process.argv[2];
   for (const [name, opt] of [['phone', { ...devices['Pixel 7'] }], ['tablet', { viewport: { width: 1180, height: 820 }, hasTouch: true }], ['desktop', { viewport: { width: 1440, height: 900 } }]]) {
-    const ctx = await b.newContext(opt); await ctx.addInitScript((n) => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-dockmin', '0'); if (n === 'tablet') localStorage.setItem('kw-layout', 'tablet-land'); if (n === 'desktop') localStorage.setItem('kw-layout', 'desktop'); }, name);
+    const ctx = await b.newContext(opt); await ctx.addInitScript((n) => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-dockmin', '0'); if (n === 'tablet') localStorage.setItem('kw-layout', 'tablet-land'); if (n === 'desktop') localStorage.setItem('kw-layout', 'desktop'); }, name);
     const d = await ctx.newPage(); d.on('pageerror', (e) => errs.push(name + ': ' + e.message)); d.setDefaultTimeout(10000);
     await d.goto('http://localhost:8765/phone-test.html#sell'); await d.waitForSelector('.tile');
     await d.evaluate(async () => { const db = await window.claude.use('db'); const p = window.__store.get('store/profile') || {}; await db.doc('store/profile').set({ ...p, bizType: 'food-pay' }); }); await d.waitForTimeout(500);

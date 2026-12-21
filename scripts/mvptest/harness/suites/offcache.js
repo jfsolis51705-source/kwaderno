@@ -1,6 +1,6 @@
 const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); const errs = []; let fails = 0; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 200))); if (!c) fails++; };
-  const ctx = await b.newContext(); await ctx.addInitScript(() => { try { localStorage.setItem('kw-lang', 'en'); } catch {} });
+  const ctx = await b.newContext(); await ctx.addInitScript(() => { try { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); } catch {} });
   let withCloud = true;
   await ctx.route('**/phone-test.html*', async (r) => { const res = await r.fetch(); let t = await res.text();
     t = t.replace('</head><body>', withCloud ? "<script>window.__store.set('network/rules',{rate20:20,vat:12,basis:'TEST RULES v1'});window.__store.set('network/kb/items/k1',{q:'How do I add a branch?',a:'Tap Branches then plus Branch.'});</script></head><body>" : "<script>window.__store.delete('network/rules');window.__store.delete('network/kb/items/k1');</script></head><body>"); r.fulfill({ response: res, body: t }); });

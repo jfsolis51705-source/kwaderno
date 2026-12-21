@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
   const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
   const ctx = await b.newContext({ viewport: { width: 412, height: 860 } });
   await ctx.addInitScript(() => { window.__kwVoiceTest = true; }); // these checks are about the voice (off in the app for now)
-  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'phone'); localStorage.setItem('kw-stockalert', '1'); localStorage.setItem('kw-reminders', '0');
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-layout', 'phone'); localStorage.setItem('kw-stockalert3', '1'); localStorage.setItem('kw-reminders3', '0');
     if (!sessionStorage.getItem('once')) { sessionStorage.setItem('once', '1'); localStorage.setItem('kw-expalert', '1'); }
     window.__spoken = []; if (window.speechSynthesis) window.speechSynthesis.speak = (u) => { window.__spoken.push('device:' + u.text); };
     // stub Claude's voice
@@ -19,8 +19,10 @@ const { chromium } = require('playwright');
   check('it lists batches with days left and date', /expire(s|d)/.test(t) && /\d{4}-\d\d-\d\d/.test(t), t);
   check('says how many days before it warns (7 by default)', /Alert 7 days before/.test(t), t);
   await d.waitForTimeout(1500);
+  check('silent: nothing spoken by itself', !(await d.evaluate(() => window.__tts.length + window.__spoken.length)), JSON.stringify(await d.evaluate(() => window.__tts)));
+  await d.locator('#stockAlert').getByRole('button', { name: 'Play sound and voice' }).click(); await d.waitForTimeout(1500);
   const tts = await d.evaluate(() => window.__tts);
-  check('spoken in Claude\'s voice (buttery), English', tts.length && tts[0].o.voice === 'buttery' && tts[0].o.language === 'en' && /expir/.test(tts[0].text), JSON.stringify(tts));
+  check('🔊 speaks it in Claude\'s voice (buttery), English', tts.length && tts[0].o.voice === 'buttery' && tts[0].o.language === 'en' && /expir/.test(tts[0].text), JSON.stringify(tts));
   check('phone voice not used', !(await d.evaluate(() => window.__spoken.length)), await d.evaluate(() => window.__spoken.join('|')));
   await d.locator('#expGo').click(); check('button opens the expiry list', await d.evaluate(() => location.hash) === '#products-expiry');
   // reload: same step already alerted → no repeat
@@ -29,7 +31,7 @@ const { chromium } = require('playwright');
   // a batch reaches the next step → alerts again
   await d.evaluate(() => { const m = JSON.parse(localStorage.getItem('kw-exp-alerted')); const k = Object.keys(m)[0]; m[k] = 30; localStorage.setItem('kw-exp-alerted', JSON.stringify(m)); });
   await d.goto('http://localhost:8765/phone-test.html#home'); await d.reload(); await d.waitForSelector('.hero'); await d.waitForTimeout(4000);
-  console.log('dbg', await d.evaluate(() => [localStorage.getItem('kw-expalert'), localStorage.getItem('kw-stockalert'), document.hidden, !!document.getElementById('lock'), document.getElementById('dlg')?.open, location.hash])); console.log('map', await d.evaluate(() => localStorage.getItem('kw-exp-alerted'))); const t2 = await d.locator('#stockAlert').innerText().catch(() => ''); const n2 = await d.locator('#stockAlert li').count();
+  console.log('dbg', await d.evaluate(() => [localStorage.getItem('kw-expalert'), localStorage.getItem('kw-stockalert3'), document.hidden, !!document.getElementById('lock'), document.getElementById('dlg')?.open, location.hash])); console.log('map', await d.evaluate(() => localStorage.getItem('kw-exp-alerted'))); const t2 = await d.locator('#stockAlert').innerText().catch(() => ''); const n2 = await d.locator('#stockAlert li').count();
   check('alerts again when a batch reaches its next step, only that batch', n2 === 1, t2);
   await d.locator('#stockAlert').getByRole('button', { name: 'Later' }).click();
   // settings
@@ -41,7 +43,7 @@ const { chromium } = require('playwright');
   await d.waitForTimeout(400); await d.screenshot({ path: process.argv[2] + '/expalert.png' });
   await d.locator('#stockAlert').getByRole('button', { name: 'Later' }).click();
   // Claude voice fails → falls back to the phone voice
-  await d.evaluate(() => { window.__ttsFail = true; window.__spoken.length = 0; }); await d.click('#expTest'); await d.waitForTimeout(1600);
+  await d.evaluate(() => { window.__ttsFail = true; window.__spoken.length = 0; }); await d.click('#expTest'); await d.waitForSelector('#stockAlert.exp-alert'); await d.locator('#stockAlert').getByRole('button', { name: 'Play sound and voice' }).click(); await d.waitForTimeout(1600);
   check('if Claude\'s voice fails, the phone voice speaks instead', await d.evaluate(() => window.__spoken.some((x) => /expir/.test(x))), await d.evaluate(() => window.__spoken.join('|')));
   await d.locator('#stockAlert').getByRole('button', { name: 'Later' }).click();
   await d.uncheck('#expOn'); await d.goto('http://localhost:8765/phone-test.html#home'); await d.waitForSelector('.hero');

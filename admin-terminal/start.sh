@@ -71,6 +71,14 @@ if [ ! -f "$DIR/$MM" ]; then
 fi
 [ -f "$DIR/$MM" ] && VISION="--mmproj $DIR/$MM"
 
+# the newest terminal page (like the Windows kit): kept only if it is the real page, else the installed one stays
+TP="$DIR/index-latest.html"
+if curl -fsSL --max-time 15 -o "$TP" "https://jfsolis51705-source.github.io/kwaderno/admin/index.html" 2>/dev/null \
+   && [ "$(wc -c < "$TP" | tr -d ' ')" -gt 20000 ] && grep -q "KELSON Super Admin terminal" "$TP"; then cp "$TP" "$HERE/index.html"; fi
+rm -f "$TP"
+# full power on the desktop: more memory for long 🎙 Talk conversations and thinking (8K under 10 GB, 16K with 10 GB+, 32K with 32 GB+)
+CTX=8192; [ "$MEMGB" -ge 10 ] && CTX=16384; [ "$MEMGB" -ge 32 ] && CTX=32768
+
 # 3) start Gemma 4 on this computer only, serving the terminal page from this folder
 URL0=http://127.0.0.1:8080/
 ( sleep 6; if command -v open >/dev/null 2>&1; then open "$URL0"; elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$URL0"; fi ) >/dev/null 2>&1 &
@@ -78,4 +86,4 @@ echo "Gemma 4 is starting. The terminal opens at $URL0  (Ctrl+C stops it)"
 LIBDIR=$(dirname "$SERVER")
 export LD_LIBRARY_PATH="$LIBDIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" DYLD_LIBRARY_PATH="$LIBDIR"
 # shellcheck disable=SC2086
-exec "$SERVER" -m "$DIR/$MODEL" $VISION --host 127.0.0.1 --port 8080 --path "$HERE" -c 8192 --jinja
+exec "$SERVER" -m "$DIR/$MODEL" $VISION --host 127.0.0.1 --port 8080 --path "$HERE" -c "$CTX" --jinja

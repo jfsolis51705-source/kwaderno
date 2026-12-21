@@ -9,7 +9,7 @@ const fs = require('fs'), path = require('path');
 (async () => {
   const b = await chromium.launch(); let fails = 0; const errs = [];
   const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
-  const init = (real) => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-zvoice', '1'); localStorage.setItem('kw-zask', 'on');
+  const init = (real) => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-zvoice', '1'); localStorage.setItem('kw-zask', 'on');
     window.__kwVoiceTest = true; window.__kwLtNoHello = true; window.kwAI = undefined; window.__spoke = []; if (real) { window.__kwRealTest = true; window.__kwRealCap = 50; } // a test machine is slow: use the voice anyway to check the playing
     const V = [{ name: 'Google UK English Male', lang: 'en-GB', localService: true }];
     try { Object.defineProperty(speechSynthesis, 'getVoices', { value: () => V }); } catch { /* fine */ }

@@ -25,7 +25,7 @@ const ROOT = process.env.ROOT || path.join(__dirname, '../../../..');
   T(pack.hand && pack.hand.study && pack.hand.study.readers.length >= 2 && (pack.tips.text || []).length >= 3, 'learning pack has the handwriting study, tips and note words', Object.keys(pack));
   T(!/claude|anthropic|gemma/i.test(JSON.stringify(pack)), 'the public pack names no AI vendor');
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
-  await ctx.addInitScript((pk) => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-scanai', 'off');
+  await ctx.addInitScript((pk) => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-scanai', 'off');
     localStorage.setItem('kw-learnpack', JSON.stringify(pk)); localStorage.setItem('kw-learn-at', String(Date.now()));
     window.__OCR_CDN = location.origin + '/cdn/npm'; window.__OCR_TIMEOUT = 180000; }, pack);
   const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));

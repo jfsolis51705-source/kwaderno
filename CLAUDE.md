@@ -21,6 +21,9 @@
   downloads on Wi-Fi only, checks SHA-256 and package/version, and hands it to Android's installer (the first time the owner
   allows "install unknown apps" and taps Install; once KELSON installed itself, Android 12+ updates it while it is closed).
   Raise `VCODE` and publish the APK with every APK build.
+  `Updater.java` downloads each changed file as `<file>?v=<version>` (APK 44+): the site's web cache keeps files ~10 minutes, and
+  without it a phone that checked right after a publish got the new list with old files, failed the SHA-256 check and waited 20+
+  minutes (owner's report 2026-12-16: "no update"). Avoid several site publishes within 10 minutes for phones on APK ≤43.
 - **KELSON Super Admin app** (owner's request, 2026-12-15): a second Android app, `com.kelson.admin` ("KELSON Super Admin"), from the
   same shell (`android-app/src`) with `android-app/admin/` (manifest without the helper bubble, `strings.xml` = where it updates from).
   Its screens are the Super Admin terminal plus the phone bridges (`admin-terminal/build-app.py <gh-pages>` → `admin-app/`, own
@@ -188,7 +191,8 @@
   male George (Auto/Male, JARVIS style) or British female Emma. It runs in a background worker (the app never freezes) and makes the
   sound on the phone (nothing is sent). A phone slower than 1.5× real time keeps its own voice (no mixed voices in one answer).
   Tagalog/Bahasa: the phone's own natural voice; while online the phone's "network"/natural voices are preferred (Android's are its
-  realistic ones), on-phone ones offline. No pitch bending (it sounds robotic); emoji and symbols are never read out (`sayable`).
+  realistic ones), on-phone ones offline. No pitch bending (it sounds robotic); emoji and symbols are never read out (`sayable`); "1-pc" / "2pcs" are said "1 piece" / "2 pieces" (piraso, buah), never "percent", and a
+  call-out says "1 order of 1 piece Fried Chicken" (`sayUnits`, owner 2026-12-20).
   Setting `kw-zvreal` ("off"). Test: `realvoice.js` (KOKORO=<folder> for the voice part).
 - **Live talk hears itself less (owner's video, 2026-12-15):** voice typing in a browser hears the speaker, so anything that is mostly
   the helper's own recent words (last 20 s) is ignored and a leading echo is cut off; a half-heard word ("capric") gets "I only caught …,
@@ -196,10 +200,53 @@
 - **No Dine-in in a sari-sari store (owner, 2026-12-15):** 🍽️ Food menu only changes a **branch** into a food business; from the main
   sari-sari store it asks which branch. A main store that got the restaurant look that way shows "🏪 Back to sari-sari" in POS (sample
   dishes taken off, its goods untouched). Product drawings (`foodEmoji`) show for any product with no photo, in every store. Test: `sarisari.js`.
+- **Language by country, in Settings (owner, 2026-12-20):** no language switch at the top (`#langToggle` hidden). The first screen
+  (`viewAccountFirst`) asks the country (`#afCountry`), then only its languages (`LANGS_OF`: Philippines = English + Tagalog,
+  Indonesia = English + Bahasa Indonesia); Store settings → Country and language shows the same. Picking a country switches to one
+  of its languages. A new phone first shows only "Choose your country" (`#countryFirst`, `kw-country-ok`); the next screen shows the chosen
+  country with "Change country" (no second country choice). Tests: `langcountry.js`, `scripts/offline-edition/phonesignup.js`.
+- **✏️ Edit store, Dine-in option, 1-year report (owner, 2026-12-16):** Branches → ✏️ Edit store on every row (main too; it opens that
+  store first, PIN asked) sets its name and kind (`storeEditDialog`, `STORE_KINDS`): coffee shop / fast food get their ready menu, Dine-in/Takeout
+  POS and the kiosk on; barber/salon their services and staff incentive; goods of the old kind are archived (`offFor`), never deleted, and come
+  back when the store returns to sari-sari. A sari-sari or grocery store has **no Dine-in/Takeout** unless the owner turns on Settings → Business type →
+  "🍽️ Also sells cooked food" (`store.dineOpt`, off by default; `storeCfg().dine`). Loading the demo makes the main store a sari-sari store.
+  Reports → **1 year** (owner PIN) shows monthly rows (`monthRows`). Test: `storeedit.js`.
+- **POS is always full screen (owner, 2026-12-20):** every layout. Desktop and tablet show one slim fixed KELSON bar (`posbar`: Home, POS,
+  Stock, Scan, Credit, Reports; no Branch) that slides up/down (▴ / ▾ Menu or a swipe, `kw-posbar`); the products slide under it while the
+  sale panel stays put. Phones hide the bars and show 🏠 Home. A tablet held sideways copies the desktop POS (cart on the right, no side
+  panel; the swipe-in panel is for sideways phones only). Food and drink stores have no Bills button (it returns only while a bill is open).
+  POS uses the whole width. Food stores get a **👨‍🍳 Kitchen box** on the right under the sale (`kitchenBox`: live orders, Start / Done /
+  Served) with ⛶ in its top-right corner to maximize the kitchen screen; the maximized kitchen has **🔒 Lock screen** in its top-right
+  corner (`kw-kitlock`): that device stays on the kitchen (other screens, Back, Esc and reloads return to it) until staff hold 🔒 1.5 s
+  (owner PIN if set). **POS or Kitchen (owner, 2026-12-20):** opening a food or drink store ("Which store?", or after log-in when the
+  main store is food) asks how this device is used (`openAsPicker`): 🧾 POS opens the POS; 👨‍🍳 Kitchen opens only the kitchen screen,
+  locked. Both devices are signed in to the same store, so orders and Start / Done / Served sync through `kitchen/<id>`, like a fast-food
+  counter and its kitchen. **Ready orders are called again every 15 s** on the kitchen screen (one at a time, up to 10 min after
+  Done; `kw-recall`, the 🔁 15s ON/OFF switch in the Ready column's right corner, this device only); the POS kitchen box fills the space
+  under the sale and has 🔊 on ready orders. **Kitchen name and logo:** tap the Kitchen title (`kitBrandDialog`, owner PIN if set): a
+  name and an emoji or the owner's own picture (shrunk to 128 px), saved in the store profile (`kitName`, `kitLogo`) for every device.
+  Test: `posrail.js`, `drawer.js`, `kitbox.js`, `storepick.js`.
+- **Store hours, opening the POS, POS lock, kitchen on a TV (owner, 2026-12-20):** food and drink POS shows a bar (`opsBar`): open /
+  closed, hours, cashier, shift (tap: cashier, shift, Open / Close store). Hours, shifts and who may open the POS live in the store
+  profile (`store.ops = {open, close, shifts, people}`); the day's state stays on the register (`kw-ops:<user>:<store>`). Early/late blocks
+  only once hours are saved. The first sale opens the store when nobody pressed Open; before opening, after closing or after Close store a
+  sale needs approval (`managerApprove`, 60 min). **Opening the POS** (`posGate`, once per business day per register, again after Close
+  store) and **unlocking the POS lock** need a manager, supervisor or owner (`approveBox`): the owner PIN, a person's password, or their
+  QR card (front or back code, `qrCardBox`, printable as two pages; qrcode-generator 1.4.4 MIT, `demo/LICENSES`). Only salted hashes are
+  saved; the card codes are shown once. An opened POS is locked to the POS (`kw-poslock`, 🔒 `posLockBtn`: no Home, no menu bar; hold
+  1.5 s to unlock). Cashier and shift go on the sale and the receipt. Kitchen → 📺 TV (`kitTvDialog`): TV mode (big text, full screen,
+  `kw-kittv`) plus the ways to reach a TV: screen cast over Wi-Fi, the TV's own browser signed in to the store, or HDMI. Bluetooth carries
+  sound only (a speaker for call-outs). Tests: `storehours.js`, `poslock.js`.
+- **Log out in the claude.ai MVP (owner, 2026-12-20):** the MVP signs in with the claude.ai account (no phone account hub), so KELSON menu →
+  🚪 Log out shows the signed-out screens (`viewSignedOut`: Choose your country → Create account / Sign in; `kw-outprev`); looking does not
+  change the store's country. It is a complete log out (owner, 2026-12-20): no store name or KELSON menu, no "Later" skip, and the
+  session ends (`endSession`: unlocked PINs, POS/kitchen lock, the opened POS). Sign in (Create account leads there too) needs the owner
+  PIN or a manager's/supervisor's password when one is set (`outSignIn`, rate-limited); with none it opens with the claude.ai account.
+  Nothing is deleted. Test: `mvplogout.js`.
 - **Kitchen screen in full screen (owner, 2026-12-15):** 👨‍🍳 Kitchen opens full screen (top bar and bottom menu hidden; `kw-kitfull`,
   "⤡ Menu" / "⛶ Full screen"); the device's own Back button leaves full screen and stays on the Kitchen. Only made-to-order items
   (`product.menu` or custom items) go to the kitchen: canned goods and bottled drinks are handed over at the counter. Test: `kitfull.js`.
-- **Branches of different kinds, never mixed (owner, 2026-12-15):** Branches shows quick buttons: 🏪 new sari-sari store (zero stock,
+- **Branches of different kinds, never mixed (owner, 2026-12-15):** only the **main store** creates branches (owner, 2026-12-16: inside a branch there is no + Branch, `#brMainOnly`; "Keep products apart" switches to the main store first). + Branch opens the form with the quick kinds at the top (`#brQuick`, "What kind of branch?"): 🏪 new sari-sari store (zero stock,
   nothing copied), ☕ coffee shop, 🍔 burger, fries & drinks, 💈 barber shop, 💇 salon. The main store keeps its old data. Each branch
   has its own products; its type is kept in the branch list (`biz`) and shown on its row, and its buttons sit under its name (no
   sideways scrolling on a phone). A ready menu is never added to a branch that already sells something else: it offers a new branch
@@ -248,6 +295,23 @@
   history") keeps every answered question on the Super Admin's computer (`kw-admin-history`, ≤3000; the phones keep only their latest):
   device label, KELSON ID, question, answer, who answered (Gemma 4 / Gemma 4 + research / Super Admin), Gemma 4's time (`gemmaMs`),
   search and "Gemma 4 only".
+- **Full power on the desktop, fast mode on phones (owner's request, 2026-12-16):** only with Gemma 4 on the Super Admin's own
+  computer (`FULL()` = `st.eng === "local"`): 🧠 it thinks before answering store chat questions, answer drafts and typed terminal chat
+  (`enable_thinking: true`, +1200 tokens, ≤180 s; the thinking stays in llama.cpp's `reasoning_content` and is never sent; the answer is
+  marked `thought: true` and 🧠 in the history; switch `kw-admin-think` in the Gemma 4 panel, on by default); 🎙 Talk remembers 40 turns
+  (phone 12) and typed chat 30 (phone 6), but Talk never thinks (voice must stay quick); loose commands are held to a fixed JSON shape
+  (`T_SCHEMA` via `response_format: json_schema`, so they are never misread). The panel shows which Gemma 4 size is loaded, its memory
+  (context) and the last answer's speed (`gSpeed`). Linked to the desktop or on a phone, Gemma 4 stays in fast mode (no thinking, short
+  memory). Kit 1.2.0 gives Gemma 4 more memory on the desktop (8K under 10 GB, 16K with 10 GB+, 32K with 32 GB+), and Mac/Linux now
+  fetch the newest terminal page at start like Windows. Measured on the 4-core test computer with E2B: a store answer 8 s fast, ~59 s thought through; a bigger desktop is faster.
+  **📊 Answer quality** (in Answer history, from this computer's history only): questions asked again and again that aren't saved
+  for all stores ("Check + save for all" fills the box), Gemma 4's average and slowest times, how many were thought through or researched.
+  **Saved answers older than 90 days** show "⏳ check again" (prices, fees, permit steps change); "✓ Still right" renews the date.
+  Tests: `asktest.js` (default fast; `THINK=1` full power), `ostest.js`, `terminaltest.js`.
+- **Accounts panel in the terminal (owner's report, 2026-12-16: "I cannot see the accounts"):** the Overview's Accounts tile opens
+  "Accounts": every account with a linked phone (`kw_owners` + its store summary `stores/<sid>`): KELSON ID, store name (SAMPLE for
+  demo data), area, branches, products, last active, joined, plus how many signed up without linking a phone. No emails or passwords
+  (they stay with the sign-in service). Test: `terminaltest.js`.
 - **Gemma 4 link: desktop first, phone when it is off (owner's decision, 2026-12-15):** the Super Admin terminal page also runs as the
   Super Admin app on a phone (`APP`: the Android shell or any page with `window.kwAI`). Every Gemma 4 call goes through `gfetch`:
   `engine()` picks Gemma 4 on this computer (`local`), else the Super Admin's **desktop** while its terminal is open (`desk`: the phone
@@ -256,6 +320,74 @@
   download from the Gemma 4 card). It switches by itself both ways. A linked phone doesn't auto-answer store questions (the desktop
   does); with the desktop off the phone does. Hearing retries once when Gemma 4 repeats the instruction instead of the words.
   Test: `admin-terminal/linktest.js` (two pages, one hub, real Gemma 4).
+- **🧪 Demo store (owner's request, 2026-12-16):** Settings → 🧪 Demo store (main store only) fills this device with 95 sari-sari
+  products (`DEMO_SKUS`: the MVP's own 50 with units and barcodes, then everyday items; demo prices; a product the main store already sells is not doubled), opening stock (a few low on purpose), 2 weeks of sales, and 4 demo branches (Burger & Fries 1357, Coffee Shop 2468, Barber Shop 3579, Salon 4680; each with its own menu or services and sales), in one save (`LDB.putMany`). Everything is marked `demo: true`; the store summary says
+  `sample: true` so the Super Admin can hide it; "🔄 Update demo" replaces an older demo with the newest list; "Remove demo data" takes it all away and leaves real records. Data stays on the device
+  like any store data (nothing is put into the database for it). Test: `demostore.js`.
+- **Chosen at sign-up, shown in Settings; Home by industry (owner, 2026-12-20):** the country and the business type (`#su-biz`, `STORE_KINDS`)
+  are picked when the account is made; Store settings only shows them (`#countryNow` with that country's languages, `#bizNow`). A store's
+  kind is set when the store or branch is made; ✏️ Edit store on the Branches page fixes one ("Which store?" only opens stores). Home icons follow the kind (`homeTiles`):
+  sari-sari/grocery = goods tools; food/coffee = Kitchen, Menu, ingredients first; barber/salon = Services, Staff incentives, Staff &
+  attendance, supplies. Stock and low stock stay for every kind. The 5% basic-necessities and Medicines cards are for sari-sari/grocery
+  only; the self-order kiosk for food and drink only. "Apply for credit" is gone from Settings (a waiting application can still be
+  withdrawn); the 🧪 Demo store card shows only in the Demo app, the shared preview, or to remove demo data. The store summary
+  carries `biz` (and each branch's `biz`), and the Super Admin's Accounts table shows Country and Kind. Test: `homekind.js`.
+- **Reminder pop-ups off until turned on, and silent (owner, 2026-12-20: "remove reminder pop up make it silence", then "stop showing …
+  allow settings to work"):** low-stock, expiry, reminder and supplier-order pop-ups are off until the owner turns them on in Settings
+  (`kw-stockalert3`, `kw-reminders3`, default off; new keys so earlier choices don't bring them back). Settings is the only switch:
+  coming back to the app shows nothing while it is off, and a choice holds for the visit even where the browser blocks storage. When on
+  they never make a sound by themselves (no chime, vibration or automatic voice; notifications `silent: true`); 🔊 plays it.
+  Tests: `expalert.js`, `reminders.js`.
+- **Online store setup reaches the device (owner, 2026-12-20: "I cannot see the branches"):** the store lives on the device after the
+  first move, so `pullOnlineSetup` copies a setup made online (main store name and kind, branch list, branch profiles and their menus or
+  services) into the device once whenever the online `store/setup` mark `{v}` changes (`kw-setup:<user>`). It only adds and renames:
+  sales, stock and the device's own products stay, and branch PINs already on the device are kept. Test: `setuppull.js`.
+- **KELSON Demo app (owner's request, 2026-12-20):** a third Android app, `com.kelson.demo` ("KELSON Demo"), from the same shell
+  (`android-app/demo/`: own manifest and `strings.xml`; `DEMO=1 sh android-app/build.sh` → `KELSON-Demo.apk`; `publish_apk.py … demo` →
+  `demo-apk/`, own version codes 1, 2, …). It shows the same `app/` screens; `KelsonApp.edition()` = "demo" sets `window.__kwDemoApp`
+  (`shim.js`). After sign-up it loads the demo store by itself once (owner PIN 2580 if none; owner, 2026-12-20: the main
+  sari-sari store, no Dine-in, + 1357 Burger & Fries, 2468 Coffee Shop (both Dine-in/Takeout), 3579 Barber Shop, 4680 Salon (staff
+  incentives 20% / 15%); an older Branch 1–6 demo is replaced by itself once) and Home shows the demo guide (`#demoGuide`: account, KELSON ID, stores
+  with kinds and PINs, Choose store, Change password, Log out / Sign in, Reset demo). Signed in, it syncs like any store and the Super
+  Admin sees it as SAMPLE. Test: `scripts/offline-edition/phonedemo.js`.
+- **Forgot password and repeat sign-up (owner's report, 2026-12-16):** "Create account" with an email that already has an account says
+  so (a Super Admin email's repeat sign-up gets no email from the sign-in service: `identities: []` → `exists`). Sign in → "Forgot
+  password?" (`H.recover`) asks the sign-in service for a reset email whose link opens gh-pages `/reset/` (source
+  `scripts/offline-edition/reset.html`: takes the key out of the address, saves a new password ≥8, nothing else). The old encrypted
+  backup stays locked with the old password; on "password changed" the sign-in offers "Continue without the old backup". Delivery
+  depends on the project's email sender and allowed redirect URLs (Supabase dashboard). Test: `scripts/offline-edition/accounttest.js`.
+- **Phone app fixes (owner's reports, 2026-12-16):** the downloaded app is the owner's own copy (`window.__kwOwnDevice`, set by `shim.js`),
+  so the copy protection (Confidential watermark, lock screen when the app loses focus, no text selection) stays only in the shared
+  online view. Every phone (touch screen) and cheap devices (`DEV.tier` light → `html.lite`; owner, 2026-12-20: "fix the lag") get no spinning helper ring or blurred header. Tap **KELSON** at the top
+  (`#brandMenu`): account + KELSON ID, 🏪 Choose store / branch, Settings, Sync now, 👆 fingerprint on/off, 🚪 Log out / Sign in.
+  **Log in with fingerprint** (APK 42+, Android 9+; `KelsonBio.java` = Android's own prompt, the app never sees the fingerprint):
+  offered once after a password sign-in; with it on, Log out only locks the phone (the sign-in waits in the app's key store, never
+  synced, no server log-out) and "👆 Log in with fingerprint" opens it again (a long-expired sign-in asks for the password once);
+  a full Sign out in Settings turns it off. **Which store?** (`storePicker`) after every log-in when there are branches: each store
+  with its name and kind; a coffee shop branch opens with its coffee menu, POS and Dine-in/Takeout. The demo's Branch 2 is now a
+  ☕ coffee shop (menu items with choices, dine/take sales). Tests: `storepick.js`, `demostore.js`, `scripts/offline-edition/phone{protect,menu,bio}.js`.
+- **Passwords without email (owner's requests, 2026-12-16: "Forgot password use fingerprint", "Fingerprint is the best option to
+  change password"):** on a phone with no fingerprint, the phone's own screen lock (PIN / pattern) stands in (`KelsonBio.kind()` = "lock",
+  Android 10+, APK 43). KELSON menu → 🔑 Change password asks for the fingerprint / screen lock first (`H.bioCheck`), then the new
+  password (`H.changePassword`: sign-in service + a new backup key, the store backed up again with it). Forgot password with
+  fingerprint log-in on: no email, the fingerprint opens the account, then a new password. Otherwise the reset email; the app takes its
+  **6-digit code** (`H.recoverCode` → `/auth/v1/verify` type recovery), the link still works too. The code only arrives once the owner
+  adds `{{ .Token }}` to Supabase → Authentication → Emails → Reset Password. The "KELSON · Confidential" watermark is gone everywhere
+  (owner's request). Tests: `scripts/offline-edition/phonepw.js`, `accounttest.js`.
+- **Sign-up, accounts and the phone's lock (owner, 2026-12-20; our own look, never another app's design or name):** a new phone first
+  shows 4 welcome slides on a tech background (`welcomeSlides`, `kw-welcome-seen`), then the country. Create account opens `signupFlow`
+  (4 steps: You → Store → Account → Security): name, mobile (optional), store name, kind, city, email, password; **no OTP and no email
+  check**. The details go with `kw-signup` into `private.kw_profiles` (migration 0012) for the Super Admin; never the password. Store
+  set-up is prefilled (`kw-su-prefill`). **The phone's lock** (`phoneCheck`): fingerprint, face, PIN, pattern or password, checked by the
+  phone itself (Android: `KelsonBio`, APK 45+ offers fingerprint or the screen lock; iPhone/browsers: WebAuthn platform check = Face ID,
+  Touch ID or passcode). KELSON never sees or keeps them; the app says so (`phoneLockNote`). It is asked before opening a store from
+  "Which store?" (`storeGate`, switch `kw-storelock`, on by default; when it passes the store's PIN isn't asked), before Change
+  password and before the recovery QR (`confirmOwner`: the phone's lock, else the account password). **Recovery QR** (Settings →
+  KELSON account): `KELSON-RECOVER-…` shown once to print; only its SHA-256 is kept (`kw_recovery_set`); Forgot password → "Use my
+  recovery QR" (`recoverQrDialog`, function `kw-account` "recover": works once, 10 wrong tries/hour/address). **Super Admin terminal →
+  Accounts**: every account with its sign-up details (`kw_admin_accounts`), search, 🔑 Default password (one-time `Kelson-XXXX-0000`,
+  shown once; the owner must choose a new one at sign-in, `must_change`) and 🗑 Delete (type the email; synced store data go too).
+  Super Admin accounts can't be reset or deleted there. Tests: `scripts/offline-edition/phoneaccount.js`, `suites/phonelock.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.
@@ -284,6 +416,20 @@
   and erased when served or paid. **🍽️ Food menu per branch:** Branch → 🍽️ Food menu picks a ready menu of real dishes (`MENU_KITS`:
   Filipino canteen, burger, coffee, milk tea, bakery, food stall; no brand names); the branch becomes a food business; dishes with no photo
   show food pictures (`foodEmoji`, the phone's emoji, offline). Tests: `kiosk.js`, `callout.js`, `menufood.js`.
+- **Kiosk v2, the self-order flow for restaurants, coffee shops and other food businesses (owner's reference photos, 2026-12-15;
+  our own look, no brand names or logos):** start screen = 🍽️ Dine-in / 🛍️ Takeout cards plus (PH) "Senior citizen or PWD? Order at
+  the counter so your discount is given" (the ID is checked there); a step bar (1 Dine-in/Takeout ✓, 2 Choose food, 3 Check order, 4 Pay at
+  the counter); a picture category rail (▲▼) with ⭐ Favourites first (best sellers) and a favourites banner that turns every 5 s
+  (not with reduced motion); item cards with price, + and a count badge; bottom bar ♿ (moves everything lower and bigger), Items, Total,
+  Cancel, View my order. Tapping an item opens its screen: quantity, **choices** ("Drink · choose 1 of 2", +₱ extras) and optional
+  **add-ons** (`product.opts = [{g, req, c:[{n, a}]}]`, `a` in centavos). The owner types them in the menu item form ("Choices & add-ons":
+  `Drink: Iced tea, Soft drink +6` / `Add-ons (optional): Extra rice +20`, `optParse`/`optFormat`); the sample menus come with ready
+  ones (`KIT_OPTS`: meals, burgers, fries, coffee, milk tea, shakes). Check order: Back, Clear order, Dine-in/Takeout toggle, each line
+  with its choices, ✏️ Edit, −/+, "Anything else?" (drinks, desserts and sides not yet in the order), total, Cancel / Place order.
+  The kiosk order line keeps `o` (choices) and `p` (price with extras); the POS loads it as its own line still linked to the product
+  (`custom.of` → sale line `productId` + `opt: true`: stock and reports count it) and the kitchen sees "Burger Meal (Soft drink)".
+  **🙋 Assist me** writes `kiosk/h…` `{kind:"assist"}` (no order, nothing personal; at most every 30 s); the POS chimes and says "The
+  kiosk needs help". Test: `kiosk.js`.
 - **Super Admin is not in the store app (owner's decision, 2026-12-15):** it is for the developers and the company owner. No floating
   Super Admin button in the store app, and no "🏪 My store" button inside the Super Admin screens either; the Android phone app never opens
   `#admin` and shows no Super Admin card in Settings. Open it on a computer: the Super Admin terminal (gh-pages `/admin/` → "🛡 Super

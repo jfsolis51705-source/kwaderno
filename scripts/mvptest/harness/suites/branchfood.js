@@ -4,14 +4,14 @@
 const { chromium, devices } = require('playwright');
 (async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
   const S = process.argv[2];
-  const ctx = await b.newContext({ ...devices['Pixel 7'] }); await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-dockmin', '0'); });
+  const ctx = await b.newContext({ ...devices['Pixel 7'] }); await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-dockmin', '0'); });
   const d = await ctx.newPage(); d.on('pageerror', (e) => errs.push(e.message)); d.setDefaultTimeout(10000);
   const U = 'http://localhost:8765/phone-test.html';
   await d.goto(U + '#home'); await d.waitForTimeout(3000);
   const unlock = async (pin = '2580') => { if (await d.locator('#lockPin').count()) { await d.fill('#lockPin', pin); await d.locator('#dlg').getByRole('button', { name: 'Unlock' }).click(); await d.waitForTimeout(500); } };
   const branches = async () => { await d.goto(U + '#home-branches'); await d.waitForTimeout(900); await unlock(); };
   const quick = async (biz, pin, owner) => {
-    await branches(); await d.locator(`#brQuick [data-new="${biz}"]`).click(); await d.waitForSelector('#brName'); await d.waitForTimeout(400);
+    await branches(); await d.locator("#brAdd").click(); await d.waitForSelector("#brName"); await d.locator(`#brQuick [data-new="${biz}"]`).click(); await d.waitForTimeout(400);
     const nm = await d.inputValue('#brName'), sel = await d.inputValue('#brBiz');
     T(sel === biz && nm && await d.locator('#brMenu').isVisible() && await d.locator('#brMenu').isChecked(), `quick button fills the form (${nm}, ${sel}, sample menu ticked)`, nm + ' ' + sel);
     await d.fill('#brPin', pin); await d.fill('#brPin2', pin); if (owner) { await d.fill('#brOwnerPin', '2580'); await d.fill('#brOwnerPin2', '2580'); }

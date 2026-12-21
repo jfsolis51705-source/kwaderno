@@ -423,7 +423,7 @@
   **Shortest form, …/<store-name> (owner, 2026-12-21):** gh-pages `404.html` is the shop page, so a store name that isn't a file opens its
   shop (`shop.js` reads the last path part). **Cloudflare** (project `kwaderno`, Workers Builds from `main`): root `wrangler.jsonc` clones
   gh-pages into `.cf-site` at build time and serves it (`not_found_handling: 404-page`); a gh-pages change reaches Cloudflare on the next
-  `main` push. The app still makes github.io links until the Cloudflare address is known (Next).
+  `main` push. Shop links are `https://shop.kelsonstore.workers.dev/<store-name>` (`SHOP_URL`, owner 2026-12-21: no GitHub name in the link; the Worker is named `shop` in `wrangler.jsonc` and in the Cloudflare dashboard). Names that are site files or folders get `-store` (`SHOP_TAKEN`). The long fallback link and the `/save/` page use the same address.
 - **QR codes and the POS (owner, 2026-12-21):** Store settings → 🔳 QR codes (`qrCodesCard`) shows the recovery QR (signed-in phone
   app; the claude.ai preview says it is made in the phone app) and says staff QR cards are in the POS now (`#qrStaffWhere`). Every kind of
   store has the POS hours bar and opening (`opsOn() = true`). A staff QR card has **one** code (`KELSON-POS-…`, only its hash kept) on a

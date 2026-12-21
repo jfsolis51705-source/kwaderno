@@ -250,7 +250,7 @@ nav.bottom { display: none; }
 .lockwait #app { visibility: hidden; }
 #liveScan { position: fixed; inset: 0; z-index: 70; background: #000; display: grid; grid-template-rows: 1fr auto; }
 .bscan [hidden] { display: none !important; }
-#liveScan.bscan.lit { background: #fff; color: #111; } #liveScan.bscan.lit .btn { color: #111; }
+#liveScan.bscan.lit { background: #fff; color: #111; } #liveScan.bscan.lit .btn { background: #eef3f5; color: #111; border-color: #b9c7cc; } #liveScan.bscan.lit .bs-last, #liveScan.bscan.lit .bs-status { color: #234; } #liveScan.bscan.lit .bs-head small { color: #0a5f8a; } #liveScan.bscan.lit .bs-undo:disabled { opacity: .55; }
 #liveScan.bscan { display: flex; flex-direction: column; gap: 8px; padding: max(12px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom)); background: #07131a; color: #e6f6f8; overflow: auto; }
 .bscan .bs-head { text-align: center; line-height: 1.1; } .bscan .bs-head b { letter-spacing: .14em; } .bscan .bs-head small { display: block; color: #8fd3ff; font-size: 11px; }
 .bscan .bs-last { margin: 0; text-align: center; font-size: 14px; color: #cfe; }
@@ -2076,7 +2076,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function liveScan(title, opts = {}) {
     return new Promise((resolve) => {
       const batch = !!opts.batch;
-      let stream = null, stopped = false, timer = null, busy = false, pass = 0, camShown = false, lit = false;
+      let stream = null, stopped = false, timer = null, busy = false, pass = 0, camShown = false, lit = false, darkN = 0, camAt = 0;
       // which camera: back (default) or front — the front one is for a tablet or phone standing at the counter (customer shows the code)
       // a QR card scan (manager / supervisor) opens the front camera first: the card is held up to the counter tablet (owner, 2026-12-21)
       const faceKey = opts.faceKey || "kw-scanface";
@@ -2093,7 +2093,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const camBtn = h("button", { class: "btn", onclick: () => { camShown = !camShown; camBox.classList.toggle("on", camShown); camBtn.textContent = camShown ? L("🙈 Itago ang camera", "🙈 Hide camera") : L("👁 Ipakita ang camera", "👁 Show camera"); } }, L("👁 Ipakita ang camera", "👁 Show camera"));
       const faceLabel = () => face === "user" ? L("🔄 Likod na camera", "🔄 Back camera") : L("🔄 Harap na camera", "🔄 Front camera");
       const flipBtn = h("button", { class: "btn", id: "bsFlip", onclick: () => { face = face === "user" ? "environment" : "user"; try { localStorage.setItem(faceKey, face); } catch { /* this visit only */ }
-        flipBtn.textContent = faceLabel(); camBox.classList.toggle("front", face === "user"); if (face !== "user") { lit = false; box.classList.remove("lit"); } last.textContent = aimText(); draw(); startCam(); } }, faceLabel());
+        flipBtn.textContent = faceLabel(); camBox.classList.toggle("front", face === "user"); showCam(face === "user"); if (face !== "user") { lit = false; box.classList.remove("lit"); } last.textContent = aimText(); draw(); startCam(); } }, faceLabel());
       const sendBtn = h("button", { class: "btn primary bs-send", hidden: true, onclick: () => end(hist.slice()) });
       const end = (v) => { if (stopped) return; stopped = true; clearTimeout(timer); stream?.getTracks().forEach((t) => t.stop()); box.remove(); resolve(v); };
       const nameOf = (it) => it.name || (/^\d+$/.test(it.code) ? (it.code.length === 13 ? "EAN-13" : it.code.length === 12 ? "UPC-A" : it.code.length === 8 ? "EAN-8" : L("Barcode", "Barcode")) : "QR");
@@ -2143,7 +2143,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
             const k = Math.min(look === 4 ? 3 : 1.5, (look === 4 ? 1400 : 1100) / sw); c.width = Math.round(sw * k); c.height = Math.round(sh * k);
             const flip = look === 3, careful = front && (look === 2 || look === 4); g.imageSmoothingQuality = "high";
             g.setTransform(flip ? -1 : 1, 0, 0, 1, flip ? c.width : 0, 0); g.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height); g.setTransform(1, 0, 0, 1, 0, 0);
-            if (front && look === 1 && !lit && frontMean(g, c.width, c.height) < 60) {
+            // a camera's first frames are black while it starts: only after 2 s, and dark 3 looks in a row
+            if (front && look === 1 && !lit && Date.now() - camAt > 2000 && (frontMean(g, c.width, c.height) < 60 ? ++darkN : (darkN = 0)) >= 3) {
               // too dark for the front camera: light the code with the screen itself (a white screen, like a selfie light)
               lit = true; box.classList.add("lit"); last.textContent = L("Madilim — gagamitin ang liwanag ng screen", "It's dark — using the screen as a light"); }
             let code = null;
@@ -2155,9 +2156,16 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         if (!stopped) timer = setTimeout(tick, 200);
       };
       camBox.classList.toggle("front", face === "user");
+      // the front camera shows its picture (like a selfie) so the code can be aimed at it; the back camera stays hidden (owner's phone, 2026-12-21: "Front camera not working")
+      const showCam = (on) => { camShown = on; camBox.classList.toggle("on", on); camBtn.textContent = on ? L("🙈 Itago ang camera", "🙈 Hide camera") : L("👁 Ipakita ang camera", "👁 Show camera"); };
+      if (face === "user") showCam(true);
       const openCam = async () => {
         stream?.getTracks().forEach((t) => t.stop());
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: face }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+        // ask for exactly this side first (some phones hand back the other camera for "ideal"), then any camera on that side
+        const size = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+        try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: face }, ...size }, audio: false }); }
+        catch { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: face }, ...size }, audio: false }); }
+        camAt = Date.now(); darkN = 0;
         if (stopped) { stream.getTracks().forEach((t) => t.stop()); return false; }
         video.srcObject = stream; await video.play().catch(() => {});
         try { const tr = stream.getVideoTracks()[0], cp = tr.getCapabilities?.() || {}; if ((cp.focusMode || []).includes("continuous")) await tr.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch { /* fixed-focus lens */ }
@@ -7770,7 +7778,10 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
     return h("div", { id: "mgrQr", class: "grid", style: "gap:8px" },
       h("style", { text: ID_CSS + ".kid-prev{display:flex;justify-content:center;overflow:hidden}.kid-prev .kid{zoom:var(--kidz,1)}#mgrQr .kid-trace{background:none;border-radius:0}#mgrQr .kid-qr svg{width:32mm;height:32mm;background:none}#qrSave{color:inherit;text-decoration:none}" }),
       prev,
-      h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
+      // show the card first; Print / Save only after the owner confirms it looks right (owner, 2026-12-21: "show this first then print icon if confirm")
+      h("div", { class: "small", id: "qrCheck", style: "font-weight:600", text: L("Tingnan muna ang card: pangalan, tungkulin at tindahan.", "Check the card first: name, role and store.") }),
+      h("button", { class: "btn primary", type: "button", id: "qrOk", onclick: (e) => { e.currentTarget.nextElementSibling.hidden = false; e.currentTarget.previousElementSibling.remove(); e.currentTarget.remove(); } }, "✅ " + L("Tama, ipakita ang Print", "Looks right, show Print")),
+      h("div", { class: "row", id: "qrActions", hidden: true, style: "gap:8px;flex-wrap:wrap" },
         h("button", { class: "btn", type: "button", id: "qrPrint", onclick: () => { const w = window.open("", "_blank"); if (!w) { toast(L("Naharang ang pag-print — i-save ang file at i-print iyon", "Printing was blocked — save the file and print that")); return; }
           w.document.write(idCardPage(p, code).replace("</body>", "<script>setTimeout(()=>print(),300)<\/script></body>")); w.document.close(); } }, "🖨 " + L("I-print (ID size)", "Print (ID size)")),
         h("a", { class: "btn", id: "qrSave", download: `KELSON-QR-card-${safe}.html`, href: "#", onclick: (e) => { e.currentTarget.href = file(); } }, "💾 " + L("I-save ang card (file)", "Save the card (file)"))),
@@ -11022,14 +11033,16 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
       let code; try { code = await H.recoveryMake(); } catch { return toast(L("Kailangan ng internet — subukan ulit", "This needs internet — try again")); }
       const svg = qrSvg(code), box = h("div", { id: "recQrImg", style: "background:#fff;border-radius:12px;padding:10px;max-width:260px;margin:0 auto" }); box.innerHTML = svg;
       const print = () => { const w = window.open("", "_blank"); if (!w) return toast(L("Payagan ang pop-up para mag-print", "Allow pop-ups to print"));
-        w.document.write(`<!doctype html><meta charset=utf-8><title>KELSON recovery QR</title><body style="font-family:sans-serif;text-align:center;padding:24px"><h2>KELSON recovery QR</h2><div style="width:260px;margin:0 auto">${svg}</div><p style="font-family:monospace;font-size:12px;word-break:break-all">${htmlEsc(code)}</p><p>Keep it private, like a key. It works once: on the sign-in screen tap “Forgot password?” → “Use my recovery QR”.</p></body>`);
+        w.document.write(`<!doctype html><meta charset=utf-8><title>KELSON recovery QR</title><body style="font-family:sans-serif;text-align:center;padding:24px"><h2>KELSON recovery QR</h2><div style="width:260px;margin:0 auto">${svg}</div><p style="font-family:monospace;font-size:12px;word-break:break-all">${htmlEsc(code)}</p><p>Keep it private, like a key. It works once: on the sign-in screen tap “Forgot password?” → “Use my recovery QR”.</p><style>@media print{button{display:none}}</style><button onclick="window.close()" style="font-size:16px;padding:10px 18px;margin-top:12px">✕ Close</button></body>`);
         w.document.close(); w.focus(); w.print(); };
       openDialog(L3("🔐 Recovery QR mo", "🔐 Your recovery QR", "🔐 QR pemulihan Anda"), h("div", { class: "grid", id: "recQrBox", style: "gap:10px" },
         h("div", { class: "note", style: "margin:0", text: L3("Isang beses lang ito ipapakita. I-print o i-screenshot at itago na parang susi. Kapag nakalimutan ang password: Sign in → Nakalimutan ang password? → Gamitin ang recovery QR.",
           "Shown only this once. Print it or take a screenshot and keep it private, like a key. If you forget your password: Sign in → Forgot password? → Use my recovery QR.",
           "Hanya ditampilkan sekali ini. Cetak atau tangkap layar dan simpan seperti kunci. Jika lupa sandi: Masuk → Lupa sandi? → Pakai QR pemulihan.") }),
         box, h("code", { id: "recQrCode", style: "font-size:.75rem;word-break:break-all;text-align:center", text: code }),
-        h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" }, h("button", { class: "btn primary", id: "recQrPrint", onclick: print }, "🖨 Print"),
+        h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" }, // the phone app can't print and its print page had no way back (owner's phone, 2026-12-21): there it asks for a screenshot instead
+          window.__kwOwnDevice ? h("div", { class: "note", id: "recQrShot", style: "margin:0", text: "📸 " + L3("Mag-screenshot ngayon at itago sa ligtas na lugar.", "Take a screenshot now and keep it somewhere safe.", "Tangkap layar sekarang dan simpan di tempat aman.") })
+            : h("button", { class: "btn primary", id: "recQrPrint", onclick: print }, "🖨 Print"),
           h("button", { class: "btn", onclick: async () => { try { await navigator.clipboard.writeText(code); toast(L("Nakopya", "Copied")); } catch { toast(code); } } }, L3("Kopyahin ang code", "Copy the code", "Salin kode"))),
         h("p", { class: "muted small", style: "margin:0", text: L3("Gumagana ito isang beses. Pagkatapos gamitin, gumawa ng bago sa Settings.", "It works once. After using it, make a new one in Settings.", "Berlaku sekali. Setelah dipakai, buat yang baru di Pengaturan.") })));
     });

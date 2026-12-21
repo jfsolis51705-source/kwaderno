@@ -406,7 +406,9 @@
   average; `storeForecast`). Needs 2 weeks of sales. Restock tips use its run-out days. Backtest `scripts/forecast/backtest.js`
   (simulated stores, 2 unseen weeks): auto-pick 12–18.6% off vs the plain average 13–20%; ~1 ms for 40 products. Not yet checked on a
   real store's sales. Test: `forecast.js`.
-- **Front camera for the scanner (owner, 2026-12-21):** the live scanner reads with the camera hidden (👁 Show camera to see it);
+- **Front camera for the scanner (owner, 2026-12-21):** the back camera reads hidden (👁 Show camera to see it); the front camera shows its
+  picture, mirrored, so the code can be aimed (owner's phone: "Front camera not working"), opens with `facingMode: exact` first, and only
+  turns the screen white after 2 s and 3 dark looks (a starting camera's black frames aren't a dark room; the white screen keeps readable buttons);
   🔄 Front / Back camera (`kw-scanface`, this device) — the front one is for a tablet or phone standing at the counter. The front camera's
   own picture isn't mirrored (only its preview, shown like a selfie), and the barcode reader reads mirrored codes anyway (tested: a
   mirrored EAN-13 and a mirrored QR read the same with or without the flip); 1 look in 4 is flipped as a backup for phones' own readers.

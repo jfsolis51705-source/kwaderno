@@ -2842,8 +2842,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     sms: "M4 4h16v12H8l-4 4zM8 9h8M8 12h5",
     eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
   };
+  // Online shop on hold (owner, 2026-12-21: "hold online selling icon for now lock it put comming soon"): the tile, the Settings button and
+  // the #home-shop screen show "Coming soon". Everything stays built; tests (and a future switch) unlock it with kw-shop-beta = "1".
+  const SHOP_SOON = () => { try { return localStorage.getItem("kw-shop-beta") !== "1"; } catch { return true; } };
+  const shopSoonMsg = () => "🔒 " + L("Online shop: malapit na", "Online shop: coming soon");
   const appTile = (label, icon, color, onclick, badge) => h("button", { class: "app", style: `--c:${color}`, onclick },
     h("span", { class: "ic" }, svgIcon(icon)), badge ? h("span", { class: "bdg num", text: badge > 99 ? "99+" : String(badge), "aria-label": `${badge} to check` }) : null, h("span", { text: label }));
+  const soonTile = (label, icon) => { const b = appTile(label, icon, "#8a8f98", () => toast(shopSoonMsg())); b.id = "shopSoon"; b.setAttribute("aria-disabled", "true"); b.style.opacity = ".6";
+    b.append(h("span", { class: "small", style: "display:block;font-size:.68rem;font-weight:700", text: "🔒 " + L("Malapit na", "Coming soon") })); return b; };
   const speso = (c) => (c < 0 ? "−" : "") + peso(Math.abs(c));
   const money = (c) => (hideMoney ? "₱ •••••" : speso(c));
   const saleCost = (s) => (s.lines || []).reduce((a, l) => a + Math.round(Number(l.qty || 0) * (l.cost || 0)), 0);
@@ -3830,7 +3836,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (sub === "branches") return viewBranches();
     if (sub === "bills") return viewBills();
     if (sub === "kitchen") return viewKitchen();
-    if (sub === "shop") return viewShop();
+    if (sub === "shop") return SHOP_SOON() ? h("div", { class: "view" }, h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"))),
+      h("div", { class: "card", id: "shopSoonView", style: "text-align:center" }, h("h1", { text: shopSoonMsg() }), h("p", { class: "muted", text: L("Inaayos pa namin ito. Magagamit mo ito kapag handa na.", "We're still finishing it. You can use it once it's ready.") }))) : viewShop();
     const t = todayKey();
     const today = S.sales.filter((s) => !s.voided && dayKey(s.at) === t);
     const sum = (arr, f) => arr.reduce((a, x) => a + f(x), 0);
@@ -5400,7 +5407,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         h("div", { id: "bizNow", style: "font-weight:700;padding:4px 2px" }, (STORE_KINDS().find((x) => x[0] === biz) || [0, biz])[1]), void bizBox, kioskBox,
         h("div", { class: "muted small", text: L("Kainan: may order number sa resibo at 20% Senior/PWD sa pagkain. Open bill: puwedeng magdagdag ng order bago magbayad.", "Food: receipts get an order number and the 20% Senior/PWD discount applies to meals. Open billing: add orders before paying.") }),
         h("div", { class: "muted small", text: L("Coffee shop, online na tindahan at ibang serbisyo: walang shelf photo at shelf check (hindi kailangan ang LVM). May link ng online shop at chat ng customer ang lahat.", "Coffee shop, online selling shop and other service: no shelf photos or shelf check (no LVM needed). Every type gets an online shop link and customer chat.") }),
-        h("button", { class: "btn", id: "openShop", onclick: () => go("home", "shop") }, L("🛍️ Online shop at chat ng customer ›", "🛍️ Online shop & customer chat ›")),
+        SHOP_SOON() ? h("button", { class: "btn", id: "openShop", "aria-disabled": "true", style: "opacity:.6", onclick: () => toast(shopSoonMsg()) }, shopSoonMsg())
+          : h("button", { class: "btn", id: "openShop", onclick: () => go("home", "shop") }, L("🛍️ Online shop at chat ng customer ›", "🛍️ Online shop & customer chat ›")),
         h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "vatReg", checked: vat, onchange: (e) => { vat = e.target.checked; } }), L("VAT-registered ang tindahan (kadalasan hindi ang maliliit na tindahan)", "This store is VAT-registered (most small stores are not)"))),
       PK || !/^(retail|grocery)$/.test(biz) ? null : h("div", { class: "card grid" }, h("h2", { text: L("Basic necessities at prime commodities", "Basic necessities and prime commodities") }),
         h("div", { class: "muted small", text: L(`${R.bnpcRate}% Senior/PWD discount sa mga kategoryang ito (hanggang ₱${R.bnpcWeeklyPurchase} na bili at ₱${R.bnpcWeeklyDiscount} na discount bawat linggo).`, `${R.bnpcRate}% Senior/PWD discount on these categories (up to ₱${R.bnpcWeeklyPurchase} of purchases and ₱${R.bnpcWeeklyDiscount} of discount a week).`) }),
@@ -6715,7 +6723,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       expiry: () => appTile("Expiry", IC.expiry, "var(--warn)", () => go("products", "expiry"), n.expSoon),
       tips: () => appTile("Smart tips", IC.tips, "var(--accent)", () => go("home", "tips"), n.tips),
       attend: () => appTile(kind === "shop" ? "Attendance" : L("Staff at attendance", "Staff & attendance"), staffIc, "var(--s3)", () => go("home", "attendance")),
-      shop: () => appTile(kind === "svc" ? L("Booking at chat", "Bookings & chat") : L("Online shop at chat", "Online shop & chat"), "M4 7h16l-1.5 11a2 2 0 0 1-2 1.7H7.5a2 2 0 0 1-2-1.7L4 7zM9 7V5a3 3 0 0 1 6 0v2M8 12h8", "var(--accent)", () => go("home", "shop"), (S.store?.shop?.inbox || []).filter((x) => x.status === "open").length),
+      shop: () => SHOP_SOON() ? soonTile(kind === "svc" ? L("Booking at chat", "Bookings & chat") : L("Online shop at chat", "Online shop & chat"), "M4 7h16l-1.5 11a2 2 0 0 1-2 1.7H7.5a2 2 0 0 1-2-1.7L4 7zM9 7V5a3 3 0 0 1 6 0v2M8 12h8") : appTile(kind === "svc" ? L("Booking at chat", "Bookings & chat") : L("Online shop at chat", "Online shop & chat"), "M4 7h16l-1.5 11a2 2 0 0 1-2 1.7H7.5a2 2 0 0 1-2-1.7L4 7zM9 7V5a3 3 0 0 1 6 0v2M8 12h8", "var(--accent)", () => go("home", "shop"), (S.store?.shop?.inbox || []).filter((x) => x.status === "open").length),
       kitchen: () => appTile(L("👨‍🍳 Kusina", "👨‍🍳 Kitchen"), "M6 3v8a3 3 0 0 0 6 0V3M9 3v18M17 3c-2 2-2 6 0 8v10", "var(--warn)", () => go("home", "kitchen")),
       menu: () => appTile(L("Menu", "Menu"), "M5 4h14v16H5zM8 8h8M8 12h8M8 16h5", "var(--s1)", () => go("products")),
       services: () => appTile(L("Mga serbisyo", "Services"), "M6 6l12 12M6 18L18 6M5 5a2 2 0 1 0 0 .1M5 19a2 2 0 1 0 0 .1", "var(--s1)", () => go("products")),

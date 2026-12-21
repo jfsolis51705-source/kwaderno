@@ -5047,7 +5047,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       for (const slug of tries) {
         try { if (phone) await phone.shopPublish(slug, body, true); else await keyShopHub.shopPublish(slug, body, sh.pubKey);
           sh.slug = slug; return { url: SCANNER_URL() + "shop?" + slug, short: true, slug, products: prods.length, faqs: body.f.length }; }
-        catch (e) { if (e.code !== "taken") break; } }
+        catch (e) { if (e.code === "blocked" && !phone) { // claude.ai keeps the MVP from reaching KELSON online: a small KELSON page saves it instead
+            const slug = tries[0]; sh.slug = slug;
+            return { url: SCANNER_URL() + "shop?" + slug, short: true, slug, save: SCANNER_URL() + "save/#k=" + sh.pubKey + "&s=" + slug + "&d=" + packed, long: SCANNER_URL() + "shop.html?" + shopSlug(body.n) + "#" + packed, products: prods.length, faqs: body.f.length }; }
+          if (e.code !== "taken") break; } }
     }
     return { url: SCANNER_URL() + "shop.html?" + shopSlug(body.n) + "#" + packed, products: prods.length, faqs: body.f.length };
   }
@@ -5127,7 +5130,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       const okWa = String(sh.wa || "").replace(/\D/g, "").length >= 8, okSms = String(sh.sms || "").replace(/[^\d+]/g, "").length >= 7, okMs = !!String(sh.ms || "").replace(/[^A-Za-z0-9.]/g, "");
       if (!okWa && !okSms && !okMs) { toast(L("Ilagay muna ang WhatsApp, SMS o Messenger — doon ipapadala ng customer ang order", "Add a WhatsApp, SMS or Messenger first — customers send their orders there")); document.getElementById("shop-wa")?.focus(); return; }
       btn.disabled = true;
-      const r = await shopLink(sh); lastShopLink = r; drawLink(r);
+      let r = await shopLink(sh);
+      if (r.save) { const w = window.open(r.save, "_blank"); delete r.save; if (!w) r = { ...r, url: r.long, short: false, slug: undefined }; }
+      lastShopLink = r; drawLink(r);
       if (!(await saveShop(sh, true))) { btn.disabled = false; return; }
       btn.disabled = false; toast(L("Handa na ang link ng shop", "Shop link ready")); };
     // ----- try the chat as a customer would

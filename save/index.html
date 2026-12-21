@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- KELSON shop link saver (gh-pages /save/). The claude.ai MVP can't reach KELSON online, so on "Make the shop link" it opens this
+     page once: it saves the shop list with the store's own key and closes. The key and the list come in the address's # part,
+     which the browser never sends to any server; the page clears it from the address at once. Nothing else is kept. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>KELSON shop link</title>
+<style>
+:root{color-scheme:dark}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#050b14;color:#e4f6fb;font:16px system-ui,sans-serif}
+main{max-width:420px;padding:24px;text-align:center}h1{font-size:1.2rem;margin:0 0 12px}p{margin:8px 0;color:#9fc9c3}
+input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #19f0ff55;background:#0a1622;color:#e4f6fb;font-size:15px}
+button{margin-top:10px;padding:12px 18px;border:0;border-radius:10px;background:#19F0FF;color:#02131c;font-weight:700;font-size:15px}
+</style></head><body><main><h1 id="t">Saving your shop link…</h1><p id="m"></p><input id="u" readonly hidden><button id="c" hidden>Copy link</button></main>
+<script>
+(async () => {
+  const HUB = { url: "https://njzuhthfvlaapzgzosbu.supabase.co", key: "sb_publishable_MQSK8Hrfm1-cY-r-ZJFvIw_jlE48Bvd" };
+  const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.hash.slice(1));
+  try { history.replaceState(null, "", location.pathname); } catch { /* fine */ }
+  const key = q.get("k") || "", slug = (q.get("s") || "").toLowerCase(), data = q.get("d") || "";
+  const fail = (t) => { $("t").textContent = "Couldn't save the short link"; $("m").textContent = t; };
+  if (!/^[a-f0-9]{64}$/.test(key) || !/^[a-z0-9][a-z0-9-]{1,39}$/.test(slug) || data.length < 3) return fail("This page only works from KELSON's Make the shop link.");
+  const b64u = (s) => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); };
+  let cat; try { const bytes = b64u(data.slice(1)); const text = data[0] === "z" ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text() : new TextDecoder().decode(bytes);
+    cat = JSON.parse(text); if (!cat || cat.v !== 1 || !Array.isArray(cat.p)) throw 0; } catch { return fail("The shop list couldn't be read. Make the link again in KELSON."); }
+  const base = slug.replace(/-\d$/, ""), tries = [slug, base, ...[2, 3, 4, 5, 6, 7, 8, 9].map((i) => `${base}-${i}`.slice(0, 40))].filter((x, i, a) => x && a.indexOf(x) === i);
+  for (const s of tries) {
+    let r; try { r = await fetch(HUB.url + "/rest/v1/rpc/kw_shop_publish_key", { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: JSON.stringify({ p_slug: s, p_catalog: cat, p_key: key }) }); }
+    catch { return fail("No internet. Connect and make the link again."); }
+    if (r.ok) {
+      const url = new URL("../shop?" + s, location.href).href;
+      $("t").textContent = "✅ Shop link saved"; $("m").textContent = s === slug ? "This window closes by itself." : "Use this link (the name was taken):";
+      $("u").hidden = false; $("u").value = url; $("c").hidden = false; $("c").onclick = async () => { try { await navigator.clipboard.writeText(url); $("c").textContent = "Copied"; } catch { $("u").select(); } };
+      if (s === slug) setTimeout(() => { try { window.close(); } catch { /* stays open */ } }, 1500);
+      return; }
+    const j = await r.json().catch(() => ({}));
+    if (!/taken/.test(j.message || "")) return fail(/too_many/.test(j.message || "") ? "Too many new shops today. Try again tomorrow." : "KELSON online didn't save it. Try again in a moment.");
+  }
+  fail("That store name is in use. Change the store name a little and try again.");
+})();
+</script></body></html>

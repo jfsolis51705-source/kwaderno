@@ -161,23 +161,14 @@
   and are never sent anywhere. "Where is the answer?" (`zWaitStatus`) names the question still being
   found out (`kw-zask-wait`), how long ago, and checks again; an answer that reaches a closed chat stays unread (`zUnsee`).
   Tests: `zreact.js`, `zask.js`.
-- **Live talk (owner's request, 2026-12-15):** the chat's 🎙 Live talk button opens a hands-free talk screen. KELSON AI on the phone
-  (Gemma 4 E2B: the same pinned mmproj hears as well as sees) writes down the owner's spoken question: the page records one question at a
-  time (starts on voice, stops after ~0.9 s of quiet, ≤12 s, 16 kHz WAV padded with 0.6 s of quiet) and hands it to `kwAI.ask({audio})`
-  (`KelsonAI.hears()`, APK 37+; the recording is a temp file deleted right after the read, never saved or sent). KELSON's own brain then
-  answers like a typed question (unsure questions keep the usual Gemma 4 / "Babalikan kita" path; a spoken yes/no answers "find out?"),
-  and the helper says it out loud; talking while it speaks cuts in; 5 min with no voice turns the mic off (see "Live talk is a conversation"). Without KELSON AI it uses the
-  browser's voice typing where there is one, else says it needs KELSON AI. No AI name on the screen. Test: `livetalk.js` (fake mic; with
-  `LT_AUDIO` + `LT_GEMMA` the real Gemma 4 hears a real recording).
 - **The helper's own voices (owner's request, 2026-12-15):** Gemma 4 hears but can't talk, so the helper speaks with the phone's own
   free voice engine: each answer in its own language (English in an English voice, Tagalog in the Filipino voice, Bahasa in the
   Indonesian voice; offline once downloaded). A Tagalog/Indonesian chat on a phone without that voice speaks English and shows the
-  voices card (`voicePanel`: ✅ ready / ⬇️ Get it (free), ▶ Test; ✕ hides it for a week, `kw-zvget-hide`; also + menu → Voices and Live
-  talk). Get opens Android's voice download (`KelsonTTS.installVoice`, APK 38+); coming back re-reads the voices and the helper says it
+  voices card (`voicePanel`: ✅ ready / ⬇️ Get it (free), ▶ Test; ✕ hides it for a week, `kw-zvget-hide`; also + menu → Voices). Get opens Android's voice download (`KelsonTTS.installVoice`, APK 38+); coming back re-reads the voices and the helper says it
   has its voice now. Browsers get the steps instead. Test: `nativevoice.js`.
-- **One helper voice everywhere (owner's request, 2026-12-15):** the chat, Live talk, reminders, low-stock/expiry and supplier-order
-  alerts, order call-outs and spoken tips all use `helperVoice()`: the owner's pick (`kw-zvoice-pick`, chosen in the Voices panel or
-  Live talk → 🗣️ Voice, `voicePicker`) or Auto: English = a British "JARVIS" style voice (Auto/Male: British male; Female:
+- **One helper voice everywhere (owner's request, 2026-12-15):** the chat, reminders, low-stock/expiry and supplier-order
+  alerts, order call-outs and spoken tips all use `helperVoice()`: the owner's pick (`kw-zvoice-pick`, chosen in the Voices panel,
+  `voicePicker`) or Auto: English = a British "JARVIS" style voice (Auto/Male: British male; Female:
   British female); Tagalog and Bahasa = the phone's own Filipino / Indonesian voice so they sound fluent, male or female as chosen
   in sign-up, Settings or the chat menu (Auto: male). No recorded clip in another voice is mixed in; a device with no voice of its
   own says every line in the one KELSON voice instead. Paid online studio voices are not used for live answers (cost, internet,
@@ -193,10 +184,7 @@
   Tagalog/Bahasa: the phone's own natural voice; while online the phone's "network"/natural voices are preferred (Android's are its
   realistic ones), on-phone ones offline. No pitch bending (it sounds robotic); emoji and symbols are never read out (`sayable`); "1-pc" / "2pcs" are said "1 piece" / "2 pieces" (piraso, buah), never "percent", and a
   call-out says "1 order of 1 piece Fried Chicken" (`sayUnits`, owner 2026-12-20).
-  Setting `kw-zvreal` ("off"). Test: `realvoice.js` (KOKORO=<folder> for the voice part).
-- **Live talk hears itself less (owner's video, 2026-12-15):** voice typing in a browser hears the speaker, so anything that is mostly
-  the helper's own recent words (last 20 s) is ignored and a leading echo is cut off; a half-heard word ("capric") gets "I only caught …,
-  say the whole question" (nothing sent); "you're crazy" gets a sorry, "I'm not talking to you" makes it stay quiet. Test: `realvoice.js`.
+  Setting `kw-zvreal` ("off"). (Its test `realvoice.js` went with Live talk; no suite covers it now.)
 - **No Dine-in in a sari-sari store (owner, 2026-12-15):** 🍽️ Food menu only changes a **branch** into a food business; from the main
   sari-sari store it asks which branch. A main store that got the restaurant look that way shows "🏪 Back to sari-sari" in POS (sample
   dishes taken off, its goods untouched). Product drawings (`foodEmoji`) show for any product with no photo, in every store. Test: `sarisari.js`.
@@ -254,28 +242,16 @@
   **staff incentives** (`store.incent = {on, pct, staff: {id: pct}}`; default 20% barber, 15% salon): checkout asks "Who did it?",
   the sale keeps `workerId`, `incentPct` and `incentive` (worked out then, after discounts), and POS → 💈 shows each person's
   services, sales and incentive (today / week / month). Tests: `branchfood.js`, `svcbranch.js`.
-- **Live talk is a conversation (owner's requests, 2026-12-15):** it says hello, keeps listening while it thinks and talks (the
-  owner can talk over it to cut in; its own voice coming back through the mic is ignored; words said while it thinks are answered
-  next), answers after ~0.65 s of quiet, and turns the mic off only after 5 min of silence. It says so out loud when it didn't catch
-  the words, or when the owner spoke too fast and it isn't sure. When it isn't sure it reads the choices ("One: … Two: … Which
-  one?") and hears "the first one" or the choice's words; it offers one suggestion from the store's own records (low stock, once
-  per talk) or the next topic, and a spoken yes/no answers it. How-to answers are walked through one step at a time ("next",
-  "repeat", "back", "stop"). With KELSON AI on the phone, Gemma 4 is told to talk like a person, ask one clarifying question when
-  unsure and give one practical recommendation. Nothing extra is sent anywhere. Test: `liveconvo.js` (fake voice typing and voice).
-- **Live talk like a voice assistant (owner's video, 2026-12-15):** the answer's words light up as they are spoken (`.lt-w`, all
-  shown once the voice ends or with reduced motion); saying or typing "English", "Tagalog" or "Bahasa" keeps answers in that language
-  (`kw-zlang-lock`) until the next switch; 👍 / 👎 after each answer are kept on the phone only (`kw-ltfb`), and 👎 offers to find a
-  better answer (the usual "Babalikan kita" path, signed-in phones only). Questions the general tips answered badly now get direct
-  answers (`zDirect`): the store's own product count and low/out-of-stock numbers, "what should I restock" from real stock levels,
-  how to run a sari-sari store (5 steps), and fast-moving consumer goods with the store's own top sellers. Test: `liveread.js`.
 - **Smooth conversation (owner's videos, 2026-12-21):** "hi" is a greeting (a laugh needs "haha", "hihi"…); a bare "report" asks
   "Sales report or a problem with the app?" and only "report a problem", "bug"… start a report; while a report is open, a real store
   question (`leavesReport`: an intent, a question word, a 100-questions match, nothing about an app problem) leaves it and gets its answer.
   "Please answer" / "I need an answer" / "sagutin mo" (`zNeedAnswer`) answers the last real question again with a sorry (`ctx.lastUserQ`);
   a sentence cut off at the end ("I don't have a") asks for the rest; "how do we grow sales?", "business tips" get real tips (the 100
-  questions' n=73); money worries, "ang saya naman" and "okay, thank you" get a person's reply. Live talk: a spoken "please …" is not a
-  "yes" (yes/no only in ≤3 words); no "Next, I can tell you…" or "Anything else?" after answers; long answers are spoken short
-  (`shortSay`: ≤~240 characters, then "Want to hear more?"); no typing pause in Live talk (120 ms). Test: `smoothtalk.js`.
+  questions' n=73); money worries, "ang saya naman" and "okay, thank you" get a person's reply. Test: `smoothtalk.js`.
+- **Live talk and Super Admin Talk removed (owner, 2026-12-21: "remove all live chat … remove the code because it is a bug"):** the
+  chat's 🎙 Live talk screen and the terminal's 🎙 Talk voice assistant were deleted, code and tests (`livetalk`, `liveconvo`,
+  `liveread`, `realvoice`, `talktest`, `ostest`). Typed chat, the helper's spoken answers and alerts stay. Do not bring them back
+  from git history; a new voice chat would start from a fresh design.
 - **Instant answers from the internet (owner's decision, 2026-12-15):** when the chat isn't sure, it looks the question up at once
   (Wikipedia's free search, no key; only the question's words, names, numbers and links taken out, nothing about the store; Google
   needs a paid key, so it isn't used). KELSON AI on the phone (Gemma 4) writes the answer from what was found; without it the chat gives
@@ -290,32 +266,23 @@
   and answers from first, even offline (`netAnsMatch`). Devices get labels USER1, USER2… (this computer only, renamable) and a **KELSON ID**
   (`kwId(uid)` → `K-XXXX-XXXX`, from the account id only), shown in the terminal (find by ID) and on the phone in Settings → KELSON account.
   Kit 1.1.8 opens the terminal in its own app window with a loading screen (no address bar). Tests: `asktest.js`, `terminaltest.js`, `zweb.js`.
-- **🎙 Talk assistant runs the terminal (owner's requests, 2026-12-15):** the terminal's 🎙 Talk is a voice assistant on the Super Admin's
-  computer: Gemma 4 writes down the voice (`input_audio`; the recording never leaves the computer) and answers in short spoken sentences,
-  streamed sentence by sentence, with cut-in and echo guards (Bluetooth speakers). It also operates the terminal by voice or typing
-  ("read the questions", "answer USER1's question", "make it shorter", "send and save for all stores", "any reports?", "reply to report 1
-  saying …", "save an answer for all stores", "find K-…", "rename user 1 to …", "turn Claude off", "auto-answer on", "show the overview",
-  "change voice", "repeat that"): quick commands are understood in the page (`tIntent`), looser ones by Gemma 4 (`tClassify`, one JSON action
-  from a fixed list). It moves to the side and shows the panel it talks about. Anything that reaches a store or changes a setting is read
-  back first and done only after "yes" (`tConfirm`, a store answer only after "send"). Tests: `talktest.js`, `ostest.js` (real Gemma 4).
-  **Auto-answer and history (owner's request, 2026-12-15):** with "Answer automatically" on (the default), Gemma 4 answers new store
-  questions by itself and, while 🎙 Talk is open, says what was asked and what it answered. **Answer history** (panel and "show the
+- **Terminal auto-answer and history (owner's request, 2026-12-15):** with "Answer automatically" on (the default), Gemma 4 answers new store
+  questions by itself. **Answer history** (panel and "show the
   history") keeps every answered question on the Super Admin's computer (`kw-admin-history`, ≤3000; the phones keep only their latest):
   device label, KELSON ID, question, answer, who answered (Gemma 4 / Gemma 4 + research / Super Admin), Gemma 4's time (`gemmaMs`),
   search and "Gemma 4 only".
 - **Full power on the desktop, fast mode on phones (owner's request, 2026-12-16):** only with Gemma 4 on the Super Admin's own
   computer (`FULL()` = `st.eng === "local"`): 🧠 it thinks before answering store chat questions, answer drafts and typed terminal chat
   (`enable_thinking: true`, +1200 tokens, ≤180 s; the thinking stays in llama.cpp's `reasoning_content` and is never sent; the answer is
-  marked `thought: true` and 🧠 in the history; switch `kw-admin-think` in the Gemma 4 panel, on by default); 🎙 Talk remembers 40 turns
-  (phone 12) and typed chat 30 (phone 6), but Talk never thinks (voice must stay quick); loose commands are held to a fixed JSON shape
-  (`T_SCHEMA` via `response_format: json_schema`, so they are never misread). The panel shows which Gemma 4 size is loaded, its memory
+  marked `thought: true` and 🧠 in the history; switch `kw-admin-think` in the Gemma 4 panel, on by default); typed chat remembers 30 turns
+  (phone 6). The panel shows which Gemma 4 size is loaded, its memory
   (context) and the last answer's speed (`gSpeed`). Linked to the desktop or on a phone, Gemma 4 stays in fast mode (no thinking, short
   memory). Kit 1.2.0 gives Gemma 4 more memory on the desktop (8K under 10 GB, 16K with 10 GB+, 32K with 32 GB+), and Mac/Linux now
   fetch the newest terminal page at start like Windows. Measured on the 4-core test computer with E2B: a store answer 8 s fast, ~59 s thought through; a bigger desktop is faster.
   **📊 Answer quality** (in Answer history, from this computer's history only): questions asked again and again that aren't saved
   for all stores ("Check + save for all" fills the box), Gemma 4's average and slowest times, how many were thought through or researched.
   **Saved answers older than 90 days** show "⏳ check again" (prices, fees, permit steps change); "✓ Still right" renews the date.
-  Tests: `asktest.js` (default fast; `THINK=1` full power), `ostest.js`, `terminaltest.js`.
+  Tests: `asktest.js` (default fast; `THINK=1` full power), `terminaltest.js`.
 - **Accounts panel in the terminal (owner's report, 2026-12-16: "I cannot see the accounts"):** the Overview's Accounts tile opens
   "Accounts": every account with a linked phone (`kw_owners` + its store summary `stores/<sid>`): KELSON ID, store name (SAMPLE for
   demo data), area, branches, products, last active, joined, plus how many signed up without linking a phone. No emails or passwords

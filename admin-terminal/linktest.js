@@ -35,13 +35,6 @@ const [URL0, SHOTS] = process.argv.slice(2); let ok = 0, bad = 0; const t = (n, 
   let x = await ask(phone, "How many photo reads were there today? One short sentence.", /answered in/); const deskSaw = /Answered a request from your Super Admin app/.test(await desk.textContent("#log"));
   console.log(`   phone (desktop's Gemma 4), ${x.s.toFixed(1)} s: ${x.a.slice(0, 200)}`);
   t("the phone's question is answered by the desktop's Gemma 4", deskSaw && phoneAsks === 0 && /14|fourteen/i.test(x.a), x.a);
-  // talk assistant on the phone, through the desktop
-  await phone.click("#talkBtn"); await phone.waitForFunction(() => document.querySelectorAll("#tLog .a").length >= 1); await phone.click("#tMic").catch(() => {});
-  await phone.evaluate(() => { window.__kwTalk.lastAnswer = null; }); await phone.fill("#tIn", "what's a quick tip to sell more coffee sachets?"); await phone.press("#tIn", "Enter");
-  await phone.waitForFunction(() => window.__kwTalk.lastAnswer, null, { timeout: 150000 }).catch(() => {}); const ta = await phone.evaluate(() => [...document.querySelectorAll("#tLog .a")].at(-1).textContent);
-  console.log("   phone assistant (desktop's Gemma 4): " + ta.slice(0, 200)); t("phone assistant talks with the desktop's Gemma 4", ta.length > 20 && phoneAsks === 0 && !/couldn't/.test(ta), ta);
-  if (SHOTS) await phone.screenshot({ path: SHOTS + "/link-2-phone-talk.png" });
-  await phone.keyboard.press("Escape");
   // desktop turned off: its heartbeat goes stale; the phone's own Gemma 4 takes over by itself
   await desk.close(); const d = docs.get("admin/link-desk"); docs.set("admin/link-desk", { ...d, at: new Date(Date.now() - 120000).toISOString() });
   await phone.waitForFunction(() => /on this phone/.test(document.querySelector("#gemmaState").textContent), null, { timeout: 40000 }).catch(() => {});

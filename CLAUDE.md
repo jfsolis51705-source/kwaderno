@@ -134,6 +134,12 @@
   no photos or text kept). `kw-read` calls it first when the Supabase secrets `GEMMA_URL` (`https://<name>.hf.space` only) and
   `HF_TOKEN` (a read token, set by the owner in the dashboard, never in code or chat) are set; Claude is only a backup for
   receipts and bills. The probe answers `{gemma, claude}`; a sleeping Space answers "waking". Test: `backend/gemma-space/kwreadtest.ts`.
+- **Gemma 4 hosted by Google (owner's decision, 2026-12-21; used instead of the HF Space while it can't be built):** when the
+  Supabase secret `GOOGLE_AI_KEY` (a Google AI Studio key, set by the owner in the dashboard, never in code or chat) is set,
+  `kw-read` reads with Google's hosted Gemma 4 after the desktop reader and before the HF Space (largest Gemma 4 the key may use,
+  or `GEMMA_MODEL` = a `gemma-4-*` name). Still Gemma 4 only for notes, never Claude; Claude stays a backup for receipts and bills.
+  The photo goes to Google for the read and nothing is kept here; on Google's free tier Google may use what is sent, so real
+  stores need billing on for that key. The probe adds `google`. Test: `backend/gemma-space/googletest.ts`.
 - **Super Admin desktop reader (owner's request, 2026-12-14):** while the Super Admin terminal is open and Gemma 4 runs on that
   computer (`desk` loop in `admin-terminal/index.html`, a worker timer so it keeps going when minimised), `kw-read` hands a phone's
   photo to it first: `kw_job_add` → the terminal's `kw_desktop_take` (also the "I'm here" heartbeat, 40 s) → Gemma 4 with the

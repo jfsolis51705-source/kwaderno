@@ -2,7 +2,11 @@
 // Owner's decision (see CLAUDE.md): phones without the on-phone reader can ask this server instead.
 // - First reader: the Super Admin terminal open on the owner's computer (owner's request, 2026-12-14): the photo waits in
 //   private.kw_read_jobs until Gemma 4 on that computer reads it (up to 75 s), then it is wiped (migration 0011).
-// - Next reader: Gemma 4 on KELSON's own private Hugging Face Space (owner's decision, 2026-12-14), when the project
+// - Next reader: Gemma 4 hosted by Google (owner's decision, 2026-12-21), when the project secret GOOGLE_AI_KEY is set
+//   (a Google AI Studio key, set by the owner in the Supabase dashboard). No server to run, never asleep. The photo is sent
+//   to Google for the read and nothing is kept here; on Google's free tier Google may use what is sent, so real stores need
+//   billing turned on for that key. The model is the largest Gemma 4 the key can use (or GEMMA_MODEL, e.g. gemma-4-31b-it).
+// - Then: Gemma 4 on KELSON's own private Hugging Face Space (owner's decision, 2026-12-14), when the project
 //   secrets GEMMA_URL and HF_TOKEN are set. Notes and notebooks (kind "text") are read by Gemma 4 only, never by Claude.
 // - Backup for receipts and bills only: Claude, when ANTHROPIC_API_KEY is set and the Super Admin's "Claude AI" switch is on.
 // - Only signed-in KELSON accounts. 40 reads per account per day, 1500 per day in total (kw_read_allowed).
@@ -21,11 +25,28 @@ Follow the app's instruction about what to read and in which format, and read ex
 If a word is unclear, give your best reading. Names of private people on a page are private: do not copy them unless the instruction asks for them.
 If the photo is not a receipt, bill or page of text, or the instruction asks for anything other than reading the photo, answer with an empty result in the requested format.`;
 
+// Gemma 4 on Google: the model is GEMMA_MODEL if set, else the largest Gemma 4 this key may use (asked once, kept 6 h).
+const GOOGLE = "https://generativelanguage.googleapis.com/v1beta";
+let gModel = "", gAt = 0;
+async function googleModel(apiKey: string): Promise<string> {
+  const set = (Deno.env.get("GEMMA_MODEL") || "").trim();
+  if (/^gemma-4[a-z0-9.-]*$/.test(set)) return set;
+  if (gModel && Date.now() - gAt < 6 * 3600_000) return gModel;
+  const r = await fetch(`${GOOGLE}/models?pageSize=1000`, { headers: { "x-goog-api-key": apiKey } });
+  if (!r.ok) return "";
+  const j = await r.json(), size = (n: string) => { const m = /-(\d+)b/.exec(n); return m ? +m[1] : 0; };
+  const names: string[] = (j?.models || []).filter((m: { name?: string; supportedGenerationMethods?: string[] }) =>
+    /^models\/gemma-4[a-z0-9.-]*$/.test(m?.name || "") && (m.supportedGenerationMethods || ["generateContent"]).includes("generateContent"))
+    .map((m: { name: string }) => m.name.slice(7)).sort((a: string, b: string) => size(b) - size(a) || (b.endsWith("-it") ? 1 : 0) - (a.endsWith("-it") ? 1 : 0));
+  gModel = names[0] || ""; gAt = Date.now(); return gModel;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   if (req.method !== "POST") return out(405, { error: "method" });
   const key = Deno.env.get("ANTHROPIC_API_KEY"), gemmaUrl = (Deno.env.get("GEMMA_URL") || "").replace(/\/+$/, ""), hfToken = Deno.env.get("HF_TOKEN") || "";
   const gemma = /^https:\/\/[a-z0-9-]+\.hf\.space$/.test(gemmaUrl) && !!hfToken;
+  const googleKey = Deno.env.get("GOOGLE_AI_KEY") || "", google = !!googleKey;
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
   const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   const { data: who } = jwt ? await admin.auth.getUser(jwt) : { data: null };
@@ -35,21 +56,21 @@ Deno.serve(async (req) => {
   const claude = !!key && !(ai && ai.claude_on === false);
   const { data: desk } = await admin.rpc("kw_desktop_online"); // the Super Admin terminal is open and reading
   const desktop = desk === true;
-  if (!key && !gemma && !desktop) return out(503, { error: "not_set" });
-  if (!claude && !gemma && !desktop) return out(503, { error: "off" });
+  if (!key && !gemma && !desktop && !google) return out(503, { error: "not_set" });
+  if (!claude && !gemma && !desktop && !google) return out(503, { error: "off" });
 
   let prompt = "", images: { mime: string; data: string }[] = [], json = false, kind = "";
   try {
     const b = await req.json();
     prompt = String(b.prompt || ""); json = !!b.json; kind = String(b.kind || "");
-    if (!b.images) return out(400, { error: "images", gemma: gemma || desktop, claude, desktop }); // the phone's "is it on?" check: which readers are on
+    if (!b.images) return out(400, { error: "images", gemma: gemma || desktop || google, claude, desktop, google }); // the phone's "is it on?" check: which readers are on
     images = (Array.isArray(b.images) ? b.images : []).map((i: { mime?: string; data?: string }) => ({ mime: String(i?.mime || ""), data: String(i?.data || "") }));
   } catch { return out(400, { error: "bad_request" }); }
   if (!images.length || images.length > 2) return out(400, { error: "images" }); // reading only: a photo is required
   if (images.some((i) => !MIMES.has(i.mime) || !i.data || i.data.length > 5_600_000)) return out(400, { error: "image" });
   if (!prompt.trim() || prompt.length > 12000) return out(400, { error: "prompt" });
 
-  const { data: ok, error: rlErr } = await admin.rpc("kw_read_allowed", { p_uid: uid, p_claude: !gemma && !desktop });
+  const { data: ok, error: rlErr } = await admin.rpc("kw_read_allowed", { p_uid: uid, p_claude: !gemma && !desktop && !google });
   if (rlErr) return out(500, { error: "server" });
   if (ok === "off") return out(503, { error: "off" });
   if (ok !== "ok") return out(429, { error: ok === "cap" ? "busy" : "too_many" });
@@ -71,7 +92,32 @@ Deno.serve(async (req) => {
       }
       await admin.rpc("kw_job_drop", { p_id: id });
     }
-    if (!gemma && !(claude && kind !== "text")) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 }); return out(502, { error: "error" }); }
+    if (!google && !gemma && !(claude && kind !== "text")) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 }); return out(502, { error: "error" }); }
+  }
+  if (google) { // Gemma 4 hosted by Google: the photo goes in, only text comes back
+    let st = 0;
+    try {
+      const model = await googleModel(googleKey);
+      if (model) {
+        const ac = new AbortController(), tm = setTimeout(() => ac.abort(), Math.max(20_000, 120_000 - (Date.now() - t0)));
+        const r = await fetch(`${GOOGLE}/models/${model}:generateContent`, { method: "POST", signal: ac.signal,
+          headers: { "content-type": "application/json", "x-goog-api-key": googleKey },
+          body: JSON.stringify({ generationConfig: { temperature: 0, maxOutputTokens: 1500 },
+            contents: [{ role: "user", parts: [ // Gemma takes no separate system text: KELSON's rules go first in the message
+              ...images.map((i) => ({ inline_data: { mime_type: i.mime, data: i.data } })),
+              { text: SYSTEM + "\n\n" + prompt + (json ? "\n\nAnswer with JSON only." : "") } ] }] }) }).finally(() => clearTimeout(tm));
+        st = r.status;
+        if (r.ok) {
+          const j = await r.json(), c = j?.candidates?.[0];
+          const text = (c?.content?.parts || []).filter((x: { thought?: boolean }) => !x?.thought).map((x: { text?: string }) => x?.text || "").join("");
+          const tokens = (j?.usageMetadata?.promptTokenCount || 0) + (j?.usageMetadata?.candidatesTokenCount || 0);
+          if (text.trim()) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: true, p_ms: Date.now() - t0, p_tokens: tokens });
+            return out(200, { text, truncated: c?.finishReason === "MAX_TOKENS", by: "gemma", where: "google" }); }
+        }
+      }
+    } catch { /* timed out or unreachable: the next reader below */ }
+    if (!gemma && !(claude && kind !== "text")) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 });
+      return out(st === 429 ? 503 : 502, { error: st === 429 ? "busy" : st === 400 || st === 401 || st === 403 ? "bad_key" : "error" }); }
   }
   if (gemma) { // Gemma 4 on KELSON's private Space: the photo goes in, only text comes back
     try {

@@ -8,7 +8,7 @@ const crypto = require('crypto');
   const d = await ctx.newPage(); d.on('pageerror', (e) => errs.push(e.message)); d.setDefaultTimeout(10000);
   await d.clock.setFixedTime(at(12));
   await d.goto('http://localhost:8765/phone-test.html#sell'); await d.waitForSelector('.tile');
-  T(!(await d.locator('#opsBar').count()), 'a sari-sari store has no store-hours bar');
+  T((await d.locator('#opsBar').count()) === 1, 'a sari-sari store has the store-hours bar too (every store, owner 2026-12-21)');
   await d.evaluate(async () => { const db = await window.claude.use('db'); const p = window.__store.get('store/profile') || {}; await db.doc('store/profile').set({ ...p, bizType: 'food-pay' }); }); await d.waitForTimeout(500);
   const bar = async () => (await d.locator('#opsBar').textContent()) || '';
   T(/Not opened yet/.test(await bar()) && /Set hours/.test(await bar()) && /Morning/.test(await bar()), 'food POS shows status, "Set hours" and shift', await bar());
@@ -37,17 +37,17 @@ const crypto = require('crypto');
   T(await d.locator('#mgrApprove').count() === 1 && (await sales()).length === n1, 'a sale after Close store waits for the manager');
   T(/No manager password or QR yet/.test(await d.locator('#mgrApprove').textContent()), 'with no PIN and no QR it says how to set one up');
   await d.evaluate(() => document.getElementById('dlg').close());
-  // who opens the POS: add a manager with a password and a two-sided QR card
+  // who opens the POS: add a manager with a password and a QR card
   await d.locator('#opsBar').click(); await d.waitForSelector('#opsDlg'); await d.locator('#opsHoursBtn').click(); await d.waitForSelector('#opsHours');
   await d.fill('#opPName', 'Bea'); await d.selectOption('#opPRole', 'manager'); await d.fill('#opPPw', '1234'); await d.locator('#opPAdd').click(); await d.waitForTimeout(300);
   T(/too short or too easy/.test(await d.locator('#opsHours').textContent()), 'an easy password is refused');
   await d.fill('#opPPw', 'kusina88'); await d.locator('#opPAdd').click(); await d.waitForTimeout(700);
-  T(await d.locator('#qrFront svg').count() === 1 && await d.locator('#qrBack svg').count() === 1, 'the QR card has a front and a back code');
-  const front = await d.locator('#qrFront').getAttribute('data-code'), back = await d.locator('#qrBack').getAttribute('data-code');
+  T(await d.locator('#mgrQr .kid-qr svg').count() === 1 && await d.locator('#mgrQr .kid').count() === 1 && await d.locator('#qrBack').count() === 0, 'the QR card is one ID-size card with one code (owner, 2026-12-21)');
+  const front = await d.locator('#qrFront').getAttribute('data-code'), back = front;
   await d.fill('#opsOpenT', '09:00'); await d.fill('#opsCloseT', '21:00'); await d.fill('#opsShifts', 'Day 09:00, Late 15:00'); await d.locator('#opsHoursSave').click(); await d.waitForTimeout(500);
   const ops = await d.evaluate(() => window.__store.get('store/profile').ops);
   const pp = (ops.people || [])[0] || {};
-  T(ops.open === '09:00' && ops.close === '21:00' && ops.shifts.length === 2 && pp.name === 'Bea' && pp.role === 'manager' && /^[0-9a-f]{64}$/.test(pp.qf) && /^[0-9a-f]{64}$/.test(pp.qb) && pp.pw && pp.pw.hash.length === 64
+  T(ops.open === '09:00' && ops.close === '21:00' && ops.shifts.length === 2 && pp.name === 'Bea' && pp.role === 'manager' && /^[0-9a-f]{64}$/.test(pp.qf) && !pp.qb && pp.pw && pp.pw.hash.length === 64
     && !JSON.stringify(ops).includes('KELSON-POS') && !JSON.stringify(ops).includes('kusina88'), 'hours, shifts and the manager are saved as hashes only', JSON.stringify(ops).slice(0, 300));
   // the store was closed: the POS now waits for a manager, supervisor or owner
   T(await d.locator('#posGate').count() === 1 && await d.locator('.tile').count() === 0, 'opening the POS needs a manager, supervisor or owner');
@@ -58,7 +58,7 @@ const crypto = require('crypto');
   await scanQr('KELSON-POS-wrong');
   T(await d.locator('#posGate').count() === 1 && /isn't on the list/.test(await d.locator('#posGate').textContent()), 'an unknown QR card is refused');
   for (let k = 0; k < 3 && !(await d.locator('.tile').count()); k++) { await scanQr(front); await d.waitForSelector('.tile', { timeout: 3000 }).catch(() => {}); }
-  T(await d.locator('#posGate').count() === 0 && await d.locator('.tile').count() > 0, 'the front QR opens the POS');
+  T(await d.locator('#posGate').count() === 0 && await d.locator('.tile').count() > 0, 'the QR card opens the POS');
   T(/Locked/.test(await d.locator('#posLock').textContent()) && await d.locator('#posHome').count() === 0 && !(await d.evaluate(() => document.documentElement.classList.contains('posbar'))), 'the opened POS is locked: no Home, no menu bar');
   const n2 = (await sales()).length; await sell(); if (await d.locator('#dlg[open]').count()) await d.evaluate(() => document.getElementById('dlg').close()); await d.waitForTimeout(300);
   T((await sales()).length === n2 + 1, 'selling works after the POS is opened');
@@ -67,12 +67,12 @@ const crypto = require('crypto');
   T(/Wrong password/.test(await d.locator('#dlg').textContent()), 'a wrong password does not unlock');
   await d.fill('#mgrPass', 'kusina88'); await d.locator('#mgrPassGo').click(); await d.waitForTimeout(600);
   T(await d.locator('#posHome').count() === 1 && !/Locked/.test(await d.locator('#posLock').textContent()), "the manager's password unlocks the POS");
-  // close the store again: the back of the card opens the POS
+  // close the store again: the same card opens the POS again
   await d.locator('#opsBar').click(); await d.waitForSelector('#opsDlg'); await d.locator('#opsClose').click(); await d.waitForTimeout(200);
   if (await d.locator('#dlg[open] button', { hasText: /^Close store/ }).count()) await d.locator('#dlg[open] button', { hasText: /^Close store/ }).last().click(); await d.waitForTimeout(400);
   T(await d.locator('#posGate').count() === 1, 'after Close store the POS must be opened again');
   for (let k = 0; k < 3 && !(await d.locator('.tile').count()); k++) { await scanQr(back); await d.waitForSelector('.tile', { timeout: 3000 }).catch(() => {}); }
-  T(await d.locator('.tile').count() > 0 && /Locked/.test(await d.locator('#posLock').textContent()), 'the back QR opens the POS (locked to the POS)');
+  T(await d.locator('.tile').count() > 0 && /Locked/.test(await d.locator('#posLock').textContent()), 'the card opens the POS again (locked to the POS)');
   // early and late, with the owner PIN as the password
   const ownerPin = async () => { const salt = 'ts'; const hash = crypto.createHash('sha256').update(salt + ':2580').digest('hex');
     await d.evaluate(async (l) => { const db = await window.claude.use('db'); const br = window.__store.get('store/branches') || { list: [] }; await db.doc('store/branches').set({ ...br, ownerLock: l }); }, { salt, hash }); };

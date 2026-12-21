@@ -416,9 +416,15 @@
   `shop.post`, delivery, payment, hours, address, then the link; our own wording, never another shop's). No link is made without a
   WhatsApp, SMS or Messenger, since customers order there. The link points to the public KELSON site, so it works from the phone app
   as well as the claude.ai preview. Test: `shoptest.js`.
-- **QR codes in Settings (owner, 2026-12-21):** Store settings → 🔳 QR codes (`qrCodesCard`) shows every QR code for every kind of store:
-  staff QR cards (owner PIN → `opsHoursDialog`) and the recovery QR (signed-in phone app; the claude.ai preview says it is made in the
-  phone app). Test: `qrsettings.js`.
+- **QR codes and the POS (owner, 2026-12-21):** Store settings → 🔳 QR codes (`qrCodesCard`) shows the recovery QR (signed-in phone
+  app; the claude.ai preview says it is made in the phone app) and says staff QR cards are in the POS now (`#qrStaffWhere`). Every kind of
+  store has the POS hours bar and opening (`opsOn() = true`). A staff QR card has **one** code (`KELSON-POS-…`, only its hash kept) on a
+  **tech-style ID card**, CR80 size 85.6 × 54 mm (`idCardHtml`, `ID_CSS`): 🖨 Print (ID size, `@page 85.6mm 54mm`) or 💾 Save the card
+  (a printable .html file). "Scan the QR card" opens the front camera first (`kw-scanface-qr`). **Front camera reading:** looks rotate
+  middle / whole / middle careful / middle mirrored / 70% close-up careful; "careful" = ZXing TRY_HARDER (~0.5 s a look on a 4-core
+  computer vs ~0.05 s), a dark picture turns the screen white as a light. The scanner site (`app.js`) uses TRY_HARDER on 2 of 5 looks
+  with the front camera. Measured on made-up mirrored, dim, blurred clips: a small EAN not read in 40 s before, read in 22 s after;
+  the blurriest clip is still not read. Not checked on a real phone yet. Tests: `qrsettings.js`, `storehours.js`, `frontscan.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

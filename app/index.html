@@ -5185,22 +5185,6 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       h("label", { style: "display:flex;gap:8px;align-items:center;font-weight:600" }, h("input", { type: "checkbox", id: "shopTerms", checked: !!sh.terms, onchange: (e) => { sh.terms = shopDraft.terms = e.target.checked ? new Date().toISOString() : ""; } }),
         L("Nabasa ko at sang-ayon ako sa mga tuntunin", "I read and agree to these terms")));
   }
-  // Online shop payments (owner, 2026-12-21: "this is for online shop"): a customer orders by chat and pays by QR Ph or bank and
-  // sends the screenshot; the owner records the order here (POS opens on E-wallet, tagged online), adds the screenshot and swipes
-  // once the money is really in their own app. Sales and Reports update with the sale; unchecked ones stay flagged.
-  function onlinePayCard() {
-    const rows = S.sales.filter((x) => x.channel === "online" && !x.voided).sort((a, b) => b.at.localeCompare(a.at)), open = rows.filter((x) => x.payOk === false);
-    return h("div", { class: "card grid", id: "onlinePayCard", style: "gap:8px" },
-      h("h2", { text: "💳 " + L("Bayad sa online shop", "Online shop payments") }),
-      h("p", { class: "small muted", style: "margin:0", text: L("Itala ang order na binayaran sa QR Ph o bangko, idagdag ang screenshot ng customer, at i-swipe kapag nakita mo na ang pera sa app mo. Papasok ito sa benta at Reports.", "Record an order paid by QR Ph or bank, add the customer's screenshot, and swipe once you see the money in your app. It goes into your sales and Reports.") }),
-      h("button", { class: "btn primary", id: "onlineRecord", onclick: () => { cart.online = true; cart.method = "gcash"; go("sell"); } }, "➕ " + L("Itala ang online order", "Record an online order")),
-      open.length ? h("div", { class: "note err", id: "onlineOpen", text: "⚠️ " + L(`${open.length} bayad ang hindi pa nasusuri`, `${open.length} payment(s) not checked yet`) }) : null,
-      rows.length ? h("ul", { class: "list" }, rows.slice(0, 20).map((x) => h("li", { style: "cursor:pointer", onclick: () => showReceipt(x) },
-        h("div", { class: "grow" }, h("div", { class: "trunc", text: (x.lines || []).map((l) => `${qtyFmt(l.qty)}× ${l.name}`).join(", ") }), h("div", { class: "muted small", text: when(x.at) + (x.proof ? " · 📸" : "") })),
-        h("span", { class: "chip", text: x.payOk ? "✅ " + L("nasuri", "checked") : "⚠️ " + L("suriin", "check") }), h("span", { class: "num", text: peso(x.total) }))))
-        : h("div", { class: "muted small", text: L("Wala pang online order na naitala.", "No online orders recorded yet.") }),
-      h("div", { class: "muted small", text: PAY_NOTE() }));
-  }
   function viewShop() {
     loadShopAi(); const sh = { ...shopOf(), ...shopDraft }, C = storeCfg();
     const field = (k, label, ph, type) => { const el = h(type === "area" ? "textarea" : "input", { id: "shop-" + k, placeholder: ph || "", rows: type === "area" ? 2 : null, maxlength: 300, oninput: (e) => { sh[k] = shopDraft[k] = e.target.value.trim(); } }); el.value = sh[k] || ""; return h("label", { class: "f" }, label, el); };
@@ -5304,7 +5288,6 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         h("div", { class: "muted small", text: L("Makikita ng publiko ang number, address at presyo na ilalagay mo rito.", "The number, address and prices you enter here are public on your shop page.") }),
         shopTermsBox(sh),
         h("button", { class: "btn primary big", id: "shopMake", onclick: (e) => makeLink(e.currentTarget) }, L("🔗 Gawin ang link ng shop", "🔗 Make the shop link")), linkOut),
-      onlinePayCard(),
       h("div", { class: "card grid", id: "faqCard" }, h("h2", { text: L(`2 · Mga sagot ng chat (${faqList.length})`, `2 · Chat answers (${faqList.length})`) }),
         h("div", { class: "muted small", text: L("Ginawa ang ilan mula sa detalye ng shop mo. Nauuna ang madalas itanong.", "Some are made from your shop details. The most-asked come first.") }),
         faqList.length ? h("ul", { class: "list" }, faqList.map((f) => h("li", {}, h("div", { class: "grow" }, h("div", { style: "font-weight:600", text: f.q }), h("div", { class: "small muted", text: f.a })),

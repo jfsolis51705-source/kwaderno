@@ -1,4 +1,12 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}.lt-call::backdrop{background:#000a}.lt-call[open]{display:flex}.lt-call{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;box-sizing:border-box;z-index:2147483000;background:radial-gradient(circle at 50% 30%,#14324a,#06101a 70%);color:#eaf4ff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px 16px;text-align:center}
+.lt-top{display:grid;gap:2px}.lt-top .muted{color:#9fb6c9}
+.lt-orb{width:150px;height:150px;border-radius:50%;border:0;background:radial-gradient(circle at 35% 30%,#7fe3ff,#1b8fd1 55%,#0a3a63);box-shadow:0 0 40px #2bb3ff66;cursor:pointer;transition:transform .2s}
+.lt-call[data-state=listening] .lt-orb{animation:ltBreath 2.4s ease-in-out infinite}.lt-call[data-state=hearing] .lt-orb{transform:scale(1.12);box-shadow:0 0 60px #6fffc4aa}
+.lt-call[data-state=thinking] .lt-orb{animation:ltBreath .9s ease-in-out infinite;filter:saturate(.6)}.lt-call[data-state=speaking] .lt-orb{animation:ltBreath .5s ease-in-out infinite}
+@keyframes ltBreath{50%{transform:scale(1.07)}}@media (prefers-reduced-motion:reduce){.lt-orb{animation:none!important}}
+.lt-state{font-size:1.1rem;min-height:1.5em;max-width:30em}.lt-caps{display:grid;gap:8px;max-width:34em;width:100%}.lt-me{color:#9fb6c9;font-size:.95rem}.lt-z{font-size:1.15rem;line-height:1.45}
+.lt-note{color:#8aa3b8;max-width:30em;margin:0}.lt-end{background:#d6404a;color:#fff;border:0;border-radius:99px;padding:10px 22px}
+</style></head><body>
 <script>/* tech look: dark + neon (Mobius style), the same as the phone app, always (an old saved "light" choice or the host's theme is ignored) */(()=>{const r=document.documentElement,on=()=>{if(!r.classList.contains("tech"))r.classList.add("tech");if(r.dataset.theme!=="dark")r.dataset.theme="dark";};on();try{localStorage.removeItem("kw-theme");}catch(e){}try{new MutationObserver(on).observe(r,{attributes:true,attributeFilter:["class","data-theme"]});}catch(e){}})();</script>
 <title>KELSON</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -9647,13 +9655,13 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         if (!(await cache.match(key))) { const r = await fetch(`https://huggingface.co/${REAL.model}/resolve/${REAL.rev}/${f}`); if (!r.ok) throw new Error("model " + r.status); await cache.put(key, r); } } } catch (e) { if (/model \d/.test(e?.message)) throw e; }
       const src = `let tts; self.onmessage = async (e) => { const m = e.data; try {
         if (m.op === "load") { const k = await import(m.lib); try { k.env.wasmPaths = m.wasm; } catch (x) {} tts = await k.KokoroTTS.from_pretrained(m.model, { dtype: "q8", device: "wasm" }); postMessage({ id: m.id, ok: true }); }
-        else { const a = await tts.generate(m.text, { voice: m.voice }); postMessage({ id: m.id, audio: a.audio, sr: a.sampling_rate }, [a.audio.buffer]); }
+        else { const a = await tts.generate(m.text, { voice: m.voice, speed: m.speed || 1 }); postMessage({ id: m.id, audio: a.audio, sr: a.sampling_rate }, [a.audio.buffer]); }
       } catch (x) { postMessage({ id: m.id, err: String(x && x.message || x) }); } };`;
       const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })), { type: "module" }), wait = new Map(); let n = 0;
       w.onmessage = (e) => { const f = wait.get(e.data.id); if (f) { wait.delete(e.data.id); f(e.data); } };
       const call = (m) => new Promise((ok, no) => { const id = ++n; wait.set(id, (d) => (d.err ? no(new Error(d.err)) : ok(d))); w.postMessage({ ...m, id }); });
       await call({ op: "load", lib: REAL.lib, wasm: "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/dist/", model: REAL.model });
-      const t = { generate: (text, o) => call({ op: "gen", text, voice: o.voice }).then((d) => ({ audio: d.audio, sampling_rate: d.sr })) };
+      const t = { generate: (text, o) => call({ op: "gen", text, voice: o.voice, speed: o.speed }).then((d) => ({ audio: d.audio, sampling_rate: d.sr })) };
       const t0 = performance.now(), a = await t.generate("Good day. I am your store helper.", { voice: realVoiceId() }); REAL.rtf = (performance.now() - t0) / 1000 / Math.max(0.3, a.audio.length / a.sampling_rate);
       REAL.tts = t; try { localStorage.setItem("kw-zvreal-got", "1"); } catch { /* fine */ } return t; })().catch((e) => { REAL.err = String(e?.message || e).slice(0, 120); REAL.loading = null; return null; });
     return REAL.loading; }
@@ -9961,6 +9969,180 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       fact = facts[Math.floor(Math.random() * facts.length)]; } catch { fact = null; }
     const ask = pickI([L3("Ano'ng maitutulong ko?", "What can I do for you?", `Ada yang bisa saya bantu?`), L3("Ano'ng gusto mong pag-usapan?", "What would you like to talk about?", `Mau bicara tentang apa?`), L3("Tanong ka lang, sasagutin ko.", "Ask me anything about the store.", `Tanyakan apa saja tentang toko Anda.`), L3("Saan tayo magsisimula?", "Where shall we start?", `Mau mulai dari mana?`)], "kw-zintro-b");
     return [me, fact, ask].filter(Boolean).join(" ");
+  }
+  // ---------- 📞 Live talk (owner, 2026-12-22): a fresh design, not the removed one. A business partner on a live call, Gemma 4 only
+  // (KELSON AI on the phone, else Gemma 4 on this computer at 127.0.0.1:8080); never Claude. The voice is heard on the device and the
+  // recording is deleted after the read; nothing is kept but the words on screen until the call ends.
+  // Pipeline: mic → light voice detector (VAD, barge-in) → 16 kHz WAV → Gemma 4 (thinking off, instructions before the audio) → reply
+  // streamed → spoken phrase by phrase. The reply starts with a hidden [TONE:…] tag (never said) that sets the speaking pace.
+  const LT_LANES = {
+    SALES: { re: /\b(sell|selling|sales|close|closing|objection|too expensive|expensive|mahal|tawad|discount|haggl\w*|customer said|follow.?up|benta|magbenta|bentahan|jualan|menjual|pembeli|nego|deal|client|kliyente|pitch|quote)\b/gi,
+      rules: ["Turn price into value: what it saves or earns the buyer, in pesos or rupiah.", "Find the real objection first: ask one short question before answering.", "Offer one clear close: a choice of two, a small first order, or a deadline that is true.", "Never cut price before trading something for it (bigger order, cash now, a referral)."],
+      ex: "Owner: They say my price is too high. Partner: [TONE:CALM] Then show what it saves them per week, not the price. Is it really the price, or the payment terms?" },
+    MARKETING: { re: /\b(promo|promotion|marketing|advert\w*|ads?|post|posting|facebook|tiktok|hook|offer|loyal\w*|retention|suki|brand|flyer|campaign|iklan|promosi|pelanggan baru|new customers?|bagong customer|followers?)\b/gi,
+      rules: ["Hook one specific pain the buyer feels today.", "Make one clear offer with a reason to act now.", "Pick one channel you can measure (messages, coupons, sales that day).", "Reward the regulars first: they bring the next customers."],
+      ex: "Owner: Nobody comes in the afternoon. Partner: [TONE:WARM] Run a 3-to-5 pm bundle for the school crowd and count the sales for a week. Want a bundle idea?" },
+    ACCOUNTING: { re: /\b(cogs|cost of goods|gross|net|margin|vat|tax|taxes|buwis|pajak|receivables?|payables?|pautang|kasbon|credit|utang ng customer|piutang|ledger|books|bookkeeping|records?|accrual|cash basis|resibo|invoice|tubo|kita|untung|laba|expenses?|gastos|biaya|profit)\b/gi,
+      rules: ["Separate sales from profit: profit is what is left after the cost of the goods.", "Gross margin first (price minus cost), then the expenses.", "Keep the store's money apart from the family's money.", "Write down credit given (kasbon) the same day."],
+      ex: "Owner: I sold a lot but I have no money. Partner: [TONE:URGENT] That's stressful, I get it. Check your margin and your kasbon list today: profit and cash are not the same. How much is out on credit?" },
+    FINANCE: { re: /\b(break.?even|runway|roi|return|invest\w*|loan|utang|capital|puhunan|modal|interest|interes|bunga|risk|savings|ipon|tabungan|cash ?flow|pinjaman|expand|branch|bagong tindahan)\b/gi,
+      rules: ["Protect cash flow first: never spend the money for next week's stock.", "Check break-even before any spending: fixed cost divided by margin per sale.", "Borrow only for things that earn back the loan and its interest.", "Compare risk and payback in months before you decide."],
+      ex: "Owner: Should I borrow to open a second store? Partner: [TONE:CALM] Only if the first store's profit can pay the loan for six months on its own. What does it make a month now?" },
+    BUSINESS: { re: /\b(staff|kpi|sop|delegate|schedule|supplier|stock|inventory|tauhan|karyawan|helper|bantay|opening|closing time|system|process|operations?|time|oras|waktu)\b/gi,
+      rules: ["Pick one number to watch each day (sales, stock-outs or waiting time).", "Write the steps once so anyone can do it the same way.", "Hand off the routine work; keep the decisions.", "Fix the biggest bottleneck first."],
+      ex: "Owner: I'm always tired, I do everything. Partner: [TONE:URGENT] That's a heavy load. Hand the restock count to your helper with a written list this week. Which task eats most of your day?" },
+  };
+  function ltLane(text, prev) { let best = prev || "BUSINESS", top = 0;
+    for (const [k, v] of Object.entries(LT_LANES)) { const n = (String(text || "").match(v.re) || []).length; if (n > top) { top = n; best = k; } }
+    return best; }
+  function ltSystem(lane, hist) { const p = LT_LANES[lane] || LT_LANES.BUSINESS;
+    return [`You are the store owner's business partner and strategist on a live voice call. You know business operations, sales, marketing, accounting and finance for small stores in ${storeCountry() === "ID" ? "Indonesia" : "the Philippines"}.`,
+      "Listen to how the owner sounds (tone, speed, emotion), not only the words.",
+      "Start EVERY reply with exactly one tag: [TONE:URGENT] if they sound stressed, angry, rushed or worried; [TONE:WARM] if happy, excited or friendly; [TONE:CALM] otherwise. Never mention the tag.",
+      "Then talk like a real person on a call: at most 2 short sentences, under 35 words. No lists, no markdown, no lecturing.",
+      "If they sound stressed, first acknowledge the feeling in 3 to 5 words, then give one clear, decisive business move.",
+      "End with a short question only when it helps the conversation.",
+      "Answer in the language they speak (Tagalog, English, Taglish or Bahasa Indonesia). Never say you are an AI and never name any model or company. Never invent the store's numbers; ask for them.",
+      "After your reply, on a new line, write HEARD: and the owner's words exactly as you heard them.",
+      `Focus: ${lane}. Rules:\n- ${p.rules.join("\n- ")}\nExample:\n${p.ex}`,
+      hist ? `Earlier in this call:\n${hist}` : ""].filter(Boolean).join("\n"); }
+  // the reply as it streams: hidden tone tag, the spoken part, and what Gemma heard
+  function ltParse(raw) { let t = String(raw || "").replace(/<\|?[a-z_]+\|?>/gi, ""); const m = t.match(/^\s*\[\s*TONE\s*:\s*(URGENT|WARM|CALM)\s*\]/i), tone = m ? m[1].toUpperCase() : "";
+    if (m) t = t.slice(m[0].length); else if (/^\s*\[[^\]]{0,16}$/.test(t)) t = ""; // the tag is still arriving
+    const hi = t.search(/\n?\s*HEARD\s*:/i), heard = hi >= 0 ? t.slice(hi).replace(/^\s*HEARD\s*:\s*/i, "").trim() : "";
+    let say = (hi >= 0 ? t.slice(0, hi) : t.replace(/\n?\s*H(E(A(R(D)?)?)?)?\s*$/i, "")).replace(/\[\s*TONE[^\]]*\]/gi, "").replace(/[*_#`>]/g, "").replace(/\s+/g, " ").trim();
+    return { tone, say, heard, done: hi >= 0 }; }
+  // the length rule is kept by the app too, not only asked for: at most N sentences and about W words (a small model runs long)
+  function ltCap(text, n, w) { const sents = String(text || "").match(/[^.!?]+[.!?]+(\s|$)|[^.!?]+$/g) || []; let out = "", words = 0;
+    for (const x of sents.slice(0, n)) { const k = x.trim().split(/\s+/).length; if (out && words + k > w) break; out += x; words += k; }
+    return out.trim(); }
+  // pieces ready to speak: a full sentence, or a clause of 4+ words before a comma
+  function ltChunks(text, from = 0) { const out = []; let i = from, s = from;
+    for (; i < text.length; i++) { const c = text[i], nx = text[i + 1];
+      if (/[.!?]/.test(c) && (nx === " " || nx === undefined)) { if (nx === undefined) break; out.push(text.slice(s, i + 1).trim()); s = i + 1; }
+      else if (c === "," && nx === " " && text.slice(s, i).trim().split(/\s+/).length >= 4) { out.push(text.slice(s, i + 1).trim()); s = i + 1; } }
+    return { out: out.filter(Boolean), next: s }; }
+  // tone → pace only (bending the pitch sounds robotic): stressed owner → slower, warm/excited → a little quicker
+  const ltRate = (tone) => (tone === "URGENT" ? 0.9 : tone === "WARM" ? 1.07 : 1);
+  function ltWav(chunks, rate) { // Float32 pieces at the mic's rate → 16 kHz mono 16-bit WAV
+    const n = chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n); let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
+    const k = rate / 16000, m = Math.floor(n / k), buf = new ArrayBuffer(44 + m * 2), v = new DataView(buf), ws = (p, s) => { for (let i = 0; i < s.length; i++) v.setUint8(p + i, s.charCodeAt(i)); };
+    ws(0, "RIFF"); v.setUint32(4, 36 + m * 2, true); ws(8, "WAVE"); ws(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); ws(36, "data"); v.setUint32(40, m * 2, true);
+    for (let i = 0; i < m; i++) { let acc = 0, c0 = 0; const a = Math.floor(i * k), b = Math.min(n, Math.floor((i + 1) * k) || a + 1); for (let j = a; j < b; j++) { acc += all[j]; c0++; } const s = Math.max(-1, Math.min(1, c0 ? acc / c0 : 0)); v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true); }
+    const bytes = new Uint8Array(buf); let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return "data:audio/wav;base64," + btoa(bin); }
+  // which Gemma 4 hears: the phone's own (KELSON AI), else Gemma 4 on this computer
+  async function ltEngine() {
+    if (window.kwAI?.hears?.() && window.kwAI.ready?.()) return "phone";
+    try { const r = await fetch("http://127.0.0.1:8080/health", { signal: AbortSignal.timeout(1200) }); if (r.ok) return "desk"; } catch { /* not running */ }
+    return ""; }
+  async function ltDeskAsk(system, wav, onText, signal) { // Gemma 4 on this computer (llama.cpp server), streamed, thinking off
+    const r = await fetch("http://127.0.0.1:8080/v1/chat/completions", { method: "POST", signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stream: true, max_tokens: 140, temperature: 0.6, chat_template_kwargs: { enable_thinking: false },
+      messages: [{ role: "system", content: system }, { role: "user", content: [{ type: "text", text: "The owner's voice:" }, { type: "input_audio", input_audio: { data: wav.split(",")[1], format: "wav" } }] }] }) });
+    if (!r.ok || !r.body) throw new Error("desk " + r.status); const rd = r.body.getReader(), dec = new TextDecoder(); let out = "", buf = "";
+    for (;;) { const { value, done } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true }); const lines = buf.split("\n"); buf = lines.pop();
+      for (const ln of lines) { const d = ln.replace(/^data:\s*/, "").trim(); if (!d || d === "[DONE]") continue; try { const x = JSON.parse(d).choices?.[0]?.delta?.content; if (x) { out += x; onText(out); } } catch { /* partial */ } } }
+    return out; }
+  // ---- Fast Front / Smart Back (owner, 2026-12-22): Gemma 4 answers at once (thinking off); a question that needs real strategy is also
+  // sent to the back brain in the background: Qwen on this computer (llama.cpp server at 127.0.0.1:8081; Apache-2.0), else, on a phone alone,
+  // Gemma 4 itself in a second pass with thinking on (two models don't fit in a phone's memory), else Gemma 4 on this computer with thinking on. Its follow-up is said only when the owner
+  // isn't talking, and dropped when a newer question came in. On a phone the back pass is stopped the moment the owner speaks.
+  const LT_DEEP = /\b(should (i|we)|plan|strategy|strategi|why|bakit|kenapa|analy\w*|compare|break.?even|loan|invest\w*|pricing|price|expand|budget|forecast|how much|magkano|diskarte|dapat ba|paano ko|bagaimana|sebaiknya|worth it|margin|profit|tubo|untung|laba|what (do|should) i do|ano(ng)? gagawin|gimana|harus apa)\b/i;
+  const ltNeedsDeep = (heard, lane) => String(heard || "").length >= 12 && (LT_DEEP.test(heard) || ((lane === "FINANCE" || lane === "ACCOUNTING") && /\d/.test(heard)));
+  async function ltBackEngine() {
+    try { const r = await fetch("http://127.0.0.1:8081/health", { signal: AbortSignal.timeout(800) }); if (r.ok) return "qwen"; } catch { /* not running */ }
+    if (window.kwAI?.ready?.()) return "gemma-think";
+    try { const r = await fetch("http://127.0.0.1:8080/health", { signal: AbortSignal.timeout(800) }); if (r.ok) return "desk-think"; } catch { /* not running */ }
+    return ""; }
+  function ltBackSystem(lane) { const p = LT_LANES[lane] || LT_LANES.BUSINESS;
+    return [`You are the senior strategist behind a live business call with a small store owner in ${storeCountry() === "ID" ? "Indonesia" : "the Philippines"}. A quick partner already answered; you think it through properly.`,
+      "Weigh cash flow first, profit versus sales, break-even, risk and the owner's feelings. Then give ONE follow-up for the owner to hear.",
+      "Start with exactly one tag: [TONE:CALM], [TONE:WARM] or [TONE:URGENT]. Then at most 3 short sentences, under 50 words, plain talk like a person, in the owner's language. No lists, no markdown, never name an AI, a model or a company, never invent the store's numbers.",
+      `Focus: ${lane}. Rules:\n- ${p.rules.join("\n- ")}`].join("\n"); }
+  async function ltBackAsk(eng, system, user, signal) {
+    if (eng === "qwen" || eng === "desk-think") { const r = await fetch(`http://127.0.0.1:${eng === "qwen" ? 8081 : 8080}/v1/chat/completions`, { method: "POST", signal, headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ max_tokens: 1200, temperature: 0.6, chat_template_kwargs: { enable_thinking: true }, messages: [{ role: "system", content: system }, { role: "user", content: user }] }) });
+      if (!r.ok) throw new Error(eng + " " + r.status); const j = await r.json(); return String(j.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim(); }
+    return window.kwAI.ask({ system: "<|think|>\n" + system, user, max: 700, timeout: 120000 }); }
+  function liveTalk(z) {
+    if (document.getElementById("ltCall")) return;
+    const T = { tl: (a, b, c) => L3(a, b, c) }, hist = [], st = { state: "idle", lane: "BUSINESS", tok: 0, engine: "", speaking: 0, q: [], tone: "", lastSay: "" };
+    let stream = null, ac = null, node = null, srcN = null, closed = false;
+    const orb = h("button", { class: "lt-orb", id: "ltOrb", type: "button", "aria-label": T.tl("Tapikin para magsalita o pigilan", "Tap to talk or stop", "Ketuk untuk bicara atau berhenti") }, h("span"));
+    const label = h("div", { class: "lt-state", id: "ltState", role: "status", "aria-live": "polite" });
+    const capMe = h("div", { class: "lt-me", id: "ltMe" }), capZ = h("div", { class: "lt-z", id: "ltZ" });
+    const lanes = h("div", { class: "lt-lane muted small", id: "ltLane" });
+    const end = h("button", { class: "btn lt-end", id: "ltEnd", type: "button" }, "✕ " + T.tl("Tapusin", "End call", "Akhiri"));
+    const box = h("dialog", { class: "lt-call", id: "ltCall", "aria-label": "Live talk" },
+      h("div", { class: "lt-top" }, h("b", { text: "📞 Live talk" }), h("span", { class: "muted small", text: T.tl("Kausap mo ang business partner mo", "Your business partner on the line", "Partner bisnis Anda di telepon") })),
+      orb, label, lanes, h("div", { class: "lt-caps" }, capMe, capZ),
+      h("p", { class: "muted small lt-note", text: T.tl("Sa device lang naririnig ang boses mo at binubura agad ang recording. Puwede kang sumabat anumang oras.", "Your voice is heard on this device and the recording is deleted right away. You can cut in any time.", "Suara Anda didengar di perangkat ini dan rekaman langsung dihapus. Anda bisa menyela kapan saja.") }), end);
+    const setState = (s, msg) => { st.state = s; box.dataset.state = s; label.textContent = msg || ({ idle: T.tl("Tapikin ang bilog para magsimula", "Tap the circle to start", "Ketuk lingkaran untuk mulai"), listening: T.tl("Nakikinig…", "Listening…", "Mendengarkan…"), hearing: T.tl("Naririnig kita…", "I hear you…", "Saya dengar…"), thinking: T.tl("Sandali…", "One moment…", "Sebentar…"), speaking: T.tl("Nagsasalita… (sumabat lang)", "Talking… (just cut in)", "Bicara… (sela saja)") })[s] || ""; };
+    // ---- speaking: phrase by phrase; Kokoro for English when ready, else the phone's own voice
+    function voiceFor(lg) { const hv = helperVoice(); if (voiceLgOf(hv) === lg) return hv; return voicesNow().find((x) => voiceLgOf(x) === lg && x.localService !== false) || voicesNow().find((x) => voiceLgOf(x) === lg) || hv; }
+    function sayPiece(text, tok) { if (NO_VOICE() || tok !== st.tok) return; const s = sayable(text); if (!/[\p{L}\p{N}]/u.test(s)) return; const lg = textLang(s);
+      st.speaking++; setState("speaking"); const done = () => { if (--st.speaking <= 0 && tok === st.tok) { st.speaking = 0; if (st.state === "speaking") setState("listening"); } };
+      if (lg === "en" && realReady() && REAL.tts) { st.q.push(REAL.tts.generate(s, { voice: realVoiceId(), speed: ltRate(st.tone) }).then((a) => ({ a })).catch(() => ({ s }))); pump(tok, done); return; }
+      try { const u = new SpeechSynthesisUtterance(s), v = voiceFor(lg); if (v) { try { u.voice = v; } catch { /* lang only */ } u.lang = v.lang; } else u.lang = lg === "id" ? "id-ID" : lg === "tl" ? "fil-PH" : "en-GB";
+        u.rate = ltRate(st.tone); u.pitch = 1; u.onend = done; u.onerror = done; speechSynthesis.speak(u); } catch { done(); } }
+    let pumping = false, at = 0; const srcs = new Set();
+    async function pump(tok, done) { if (pumping) return; pumping = true;
+      while (st.q.length && tok === st.tok) { const r = await st.q.shift(); if (tok !== st.tok) break;
+        if (r.a) { const A = REAL.ac = REAL.ac || new (window.AudioContext || window.webkitAudioContext)(); try { await A.resume(); } catch { /* fine */ }
+          const b = A.createBuffer(1, r.a.audio.length, r.a.sampling_rate); b.copyToChannel(r.a.audio, 0); const sN = A.createBufferSource(); sN.buffer = b; sN.connect(A.destination);
+          at = Math.max(at, A.currentTime + 0.02); sN.start(at); at += b.duration + 0.08; srcs.add(sN); sN.onended = () => { srcs.delete(sN); done(); }; }
+        else done(); }
+      pumping = false; }
+    function hush() { st.tok++; st.q = []; st.speaking = 0; at = 0; for (const s of srcs) { try { s.stop(); } catch { /* ended */ } } srcs.clear(); try { speechSynthesis.cancel(); } catch { /* fine */ } try { bargeIn(); } catch { /* fine */ } }
+    // ---- the smart back layer: thinks in the background, speaks one follow-up when the line is free
+    let backCtl = null;
+    async function smartBack(heard, quick, tok) { const eng = await ltBackEngine(); if (!eng || tok !== st.tok || closed) return;
+      st.back = eng; backCtl = new AbortController(); const t0 = performance.now(); box.dataset.back = "1";
+      try { const out = await ltBackAsk(eng, ltBackSystem(st.lane), `Earlier in this call:\n${hist.slice(-8).join("\n")}\n\nThe owner just said: ${heard}\nThe quick answer was: ${quick}\n\nYour follow-up:`, backCtl.signal);
+        st.back = ""; delete box.dataset.back; const p = ltParse(out); p.say = ltCap(p.say, 3, 50); if (!p.say || closed) return;
+        const t1 = Date.now(); while ((st.state !== "listening" || V.on || st.speaking) && Date.now() - t1 < 20000 && !closed) await new Promise((r) => setTimeout(r, 250));
+        if (tok !== st.tok || closed || st.state !== "listening") return; // a newer question came in: this follow-up is stale
+        if (p.tone) st.tone = p.tone; capZ.textContent = "💡 " + p.say; lanes.textContent += " · 💡 " + Math.round(performance.now() - t0) / 1000 + " s";
+        hist.push(`You (follow-up): ${p.say}`); for (const x of [...ltChunks(p.say, 0).out, p.say.slice(ltChunks(p.say, 0).next).trim()].filter(Boolean)) sayPiece(x, tok);
+      } catch { st.back = ""; delete box.dataset.back; } }
+    function stopBack() { if (!st.back) return; try { backCtl?.abort(); } catch { /* fine */ } if (st.back === "gemma-think") { try { window.kwAI?.stopAll?.(); } catch { /* fine */ } } st.back = ""; delete box.dataset.back; }
+    // ---- one turn: the owner's recording → Gemma 4 → spoken reply
+    let ask = null;
+    async function turn(wav) { hush(); const tok = st.tok; st.tone = ""; setState("thinking"); capZ.textContent = ""; let spoken = 0, t0 = performance.now();
+      const sys = ltSystem(st.lane, hist.slice(-6).join("\n"));
+      const onText = (full) => { if (tok !== st.tok) return; const p = ltParse(full); p.say = ltCap(p.say, 2, 40); if (p.tone) st.tone = p.tone; capZ.textContent = p.say;
+        const c = ltChunks(p.say, spoken); spoken = c.next; c.out.forEach((x) => sayPiece(x, tok)); };
+      try { let out;
+        if (st.engine === "phone") out = await window.kwAI.ask({ system: sys, user: "", audio: wav, max: 140, onText, timeout: 60000 });
+        else { ask = new AbortController(); out = await ltDeskAsk(sys, wav, onText, ask.signal); }
+        if (tok !== st.tok) return; const p = ltParse(out); p.say = ltCap(p.say, 2, 40); onText(out); const rest = p.say.slice(spoken).trim(); if (rest) sayPiece(rest, tok);
+        if (!p.say) { setState("listening", T.tl("Hindi kita narinig nang malinaw. Ulitin mo?", "I didn't catch that. Say it again?", "Kurang jelas. Ulangi?")); return; }
+        capMe.textContent = p.heard ? "🗣 " + p.heard : ""; st.lane = ltLane(p.heard, st.lane); lanes.textContent = "◎ " + st.lane[0] + st.lane.slice(1).toLowerCase() + " · " + Math.round(performance.now() - t0) / 1000 + " s";
+        hist.push(`Owner: ${p.heard || "(voice)"}`, `You: ${p.say}`); st.lastSay = p.say; if (!st.speaking) setState("listening");
+        if (ltNeedsDeep(p.heard, st.lane)) smartBack(p.heard, p.say, tok);
+      } catch (e) { if (tok === st.tok) setState("listening", T.tl("Hindi nasagot ngayon. Subukan ulit.", "Couldn't answer this time. Try again.", "Belum bisa menjawab. Coba lagi.")); } }
+    // ---- the light voice detector: speech = louder than the room's noise for ~150 ms; the end = ~0.7 s of quiet
+    const V = { floor: 0.004, on: false, hits: 0, quiet: 0, pre: [], buf: [], ms: 0 };
+    function frame(x, rate) { let e = 0; for (let i = 0; i < x.length; i++) e += x[i] * x[i]; const rms = Math.sqrt(e / x.length), fms = x.length / rate * 1000;
+      const talking = st.state === "speaking" || st.speaking > 0, thr = Math.max(V.floor * (talking ? 6 : 3), talking ? 0.03 : 0.012), loud = rms > thr;
+      if (!V.on) { if (!loud) V.floor = V.floor * 0.97 + rms * 0.03; V.pre.push(x); if (V.pre.length * fms > 320) V.pre.shift(); V.hits = loud ? V.hits + fms : Math.max(0, V.hits - fms / 2);
+        if (V.hits >= (talking ? 220 : 150)) { V.on = true; if (st.back === "gemma-think") stopBack(); /* the phone has one worker: the owner's new question goes first */ V.buf = V.pre.slice(); V.pre = []; V.quiet = 0; V.ms = 0; if (talking || st.state === "thinking") { hush(); try { ask?.abort(); } catch { /* fine */ } try { window.kwAI?.stopAll?.(); } catch { /* fine */ } } setState("hearing"); } return; }
+      V.buf.push(x); V.ms += fms; V.quiet = loud ? 0 : V.quiet + fms;
+      if (V.quiet >= 700 || V.ms >= 15000) { V.on = false; V.hits = 0; const b = V.buf; V.buf = []; if (V.ms - V.quiet >= 250) turn(ltWav(b, rate)); else setState("listening"); } }
+    async function start() {
+      setState("thinking", T.tl("Hinahanap ang KELSON AI…", "Getting ready…", "Menyiapkan…")); st.engine = await ltEngine();
+      if (!st.engine) { setState("idle", T.tl("Kailangan ng KELSON AI sa phone para sa Live talk (Android app → Settings → KELSON AI). Hindi pa ito kaya rito.", "Live talk needs KELSON AI on the phone (Android app → Settings → KELSON AI). It can't run here yet.", "Live talk butuh KELSON AI di HP (aplikasi Android → Pengaturan → KELSON AI). Belum bisa di sini.")); box.dataset.need = "ai"; return; }
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); }
+      catch { setState("idle", T.tl("Hindi pinayagan ang mikropono.", "The microphone wasn't allowed.", "Mikrofon tidak diizinkan.")); return; }
+      if (closed) return stop();
+      ac = new (window.AudioContext || window.webkitAudioContext)(); srcN = ac.createMediaStreamSource(stream); node = ac.createScriptProcessor(1024, 1, 1);
+      node.onaudioprocess = (e) => frame(new Float32Array(e.inputBuffer.getChannelData(0)), ac.sampleRate); srcN.connect(node); node.connect(ac.destination);
+      setState("listening"); }
+    function stop() { hush(); stopBack(); try { ask?.abort(); } catch { /* fine */ } try { window.kwAI?.stopAll?.(); } catch { /* fine */ } try { node?.disconnect(); srcN?.disconnect(); } catch { /* fine */ } try { stream?.getTracks().forEach((t) => t.stop()); } catch { /* fine */ } try { ac?.close(); } catch { /* fine */ } node = srcN = stream = ac = null; }
+    orb.onclick = () => { if (!stream) return start(); if (st.state === "speaking" || st.state === "thinking") { hush(); try { ask?.abort(); } catch { /* fine */ } try { window.kwAI?.stopAll?.(); } catch { /* fine */ } setState("listening"); } };
+    const close = () => { if (closed) return; closed = true; stop(); try { box.close(); } catch { /* fine */ } box.remove(); };
+    end.onclick = close; box.addEventListener("cancel", (e) => { e.preventDefault(); close(); }); document.body.append(box); try { box.showModal(); } catch { box.setAttribute("open", ""); } /* its own top layer, above the chat */ setState("idle"); start();
+    window.__kwLiveTalk = { st, turn, frame, close, parse: ltParse, chunks: ltChunks, lane: ltLane, system: ltSystem, deep: ltNeedsDeep, backSystem: ltBackSystem, cap: ltCap };
   }
   function zodiacChat() {
     const z = zodiacMine();
@@ -10437,6 +10619,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         h("button", { role: "menuitem", onclick: () => { menu.hidden = true; fileIn.click(); } }, "📎 " + L3("Mag-attach ng file", "Attach a file", `Lampirkan file`)),
         h("button", { role: "menuitem", onclick: () => { menu.hidden = true; ask(L3("I-report ang problema", "Report a problem", `Laporkan masalah`)); } }, "🛠 " + L3("I-report ang problema", "Report a problem", `Laporkan masalah`)),
         h("button", { role: "menuitem", onclick: () => { menu.hidden = true; ask(L3("Paano magbenta?", "How do I sell?", `Bagaimana cara berjualan?`)); } }, "❓ " + L3("Paano gamitin ang app", "How to use the app", `Cara memakai aplikasi`)),
+        NO_VOICE() ? null : h("button", { role: "menuitem", id: "zLive", onclick: () => { menu.hidden = true; bargeIn(); liveTalk(z); } }, "📞 Live talk · " + L3("business partner", "business partner", "partner bisnis")),
         h("button", { role: "menuitem", id: "zCoach", onclick: () => { menu.hidden = true; speakingCoach(z); } }, "🎙 " + L3("Speaking coach (Tagalog · Indonesia)", "Speaking coach (Tagalog · Indonesian)", `Pelatih bicara (Tagalog · Indonesia)`)),
         h("button", { role: "menuitem", id: "zVoicesItem", onclick: () => { menu.hidden = true; zVoiceOffer.show?.(); } }, "🔊 " + L3("Mga boses: Tagalog · English · Indonesian", "Voices: Tagalog · English · Indonesian", "Suara: Tagalog · Inggris · Indonesia")),
         vlBtn, gBtn, regBtn);

@@ -29,7 +29,7 @@ const { chromium } = require('playwright');
   T((await said(p)).slice(-1)[0].v === 'Samantha', 'choosing a voice plays it');
   await p.locator('#zVoices .zv-x').click(); const n = (await said(p)).length; await ask(p, 'How do I add a product?');
   s = (await said(p)).slice(n); T(s.length && s.every((x) => x.v === 'Samantha'), 'chat replies now use the chosen voice', JSON.stringify(s));
-  T(!(await p.locator('#zLive').count()), 'no Live talk button (removed)');
+  T((await p.locator('#zLive').count()) === 1, 'the new 📞 Live talk (business partner) is in the chat ＋ menu');
   await ctx.close();
   // 2. Tagalog chat with a Filipino voice: that one voice for Tagalog and English replies
   [ctx, p] = await open('tl', VOICES); await ask(p, 'Paano magbenta?'); await ask(p, 'How do I sell?');

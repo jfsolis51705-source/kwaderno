@@ -248,10 +248,24 @@
   "Please answer" / "I need an answer" / "sagutin mo" (`zNeedAnswer`) answers the last real question again with a sorry (`ctx.lastUserQ`);
   a sentence cut off at the end ("I don't have a") asks for the rest; "how do we grow sales?", "business tips" get real tips (the 100
   questions' n=73); money worries, "ang saya naman" and "okay, thank you" get a person's reply. Test: `smoothtalk.js`.
-- **Live talk and Super Admin Talk removed (owner, 2026-12-21: "remove all live chat … remove the code because it is a bug"):** the
-  chat's 🎙 Live talk screen and the terminal's 🎙 Talk voice assistant were deleted, code and tests (`livetalk`, `liveconvo`,
-  `liveread`, `realvoice`, `talktest`, `ostest`). Typed chat, the helper's spoken answers and alerts stay. Do not bring them back
-  from git history; a new voice chat would start from a fresh design.
+- **Live talk and Super Admin Talk removed (owner, 2026-12-21):** the old 🎙 Live talk and the terminal's 🎙 Talk were deleted, code and
+  tests (`livetalk`, `liveconvo`, `liveread`, `realvoice`, `talktest`, `ostest`). Do not bring them back from git history.
+- **📞 Live talk, rebuilt fresh (owner, 2026-12-22): a business partner on a live call, Gemma 4 only, never Claude (not in the MVP either).**
+  Chat ＋ menu → 📞 Live talk (`liveTalk`, its own `<dialog>`; hidden while every voice is off). Fast Front: Gemma 4 hears the owner's voice
+  (KELSON AI on the phone, else Gemma 4 on this computer at 127.0.0.1:8080; neither → "needs KELSON AI on the phone"), thinking off,
+  instructions in the system turn before the audio (`ltSystem`), reply streamed and spoken phrase by phrase (`ltChunks`), length kept by
+  the app (`ltCap`: 2 sentences / 40 words). Every reply starts with a hidden `[TONE:URGENT|WARM|CALM]` (`ltParse`, never spoken) that
+  sets only the pace (0.9 / 1.07 / 1; no pitch), and ends with `HEARD:` (captions + routing). Router (`ltLane`): keywords → SALES /
+  MARKETING / ACCOUNTING / FINANCE / BUSINESS; only that lane's 4 rules + 1 example go in the prompt (`LT_LANES`, our own words). Voice
+  detector: light energy VAD with a room noise floor (start ~150 ms, end ~0.7 s quiet, max 15 s), 16 kHz WAV (`ltWav`); barge-in stops
+  the voice and the answer (`kwAI.stopAll`, `ai-bridge.js`). Smart Back (`smartBack`, `ltNeedsDeep`): strategy questions also go, in the
+  background, to Qwen on this computer (llama.cpp server at 127.0.0.1:8081, Apache-2.0), else Gemma 4 on the phone with thinking on (two
+  models don't fit in a phone), else Gemma 4 on this computer with thinking on; its follow-up (💡, 3 sentences / 50 words) is said only
+  when the line is free and dropped if a newer question came. On a phone the back pass stops when the owner speaks (one worker).
+  Recording deleted after the read; nothing kept after the call. Measured on the 4-core test computer (real Gemma 4 E2B, Piper test
+  voices): first word ~2.5–3 s after the owner stops; Qwen3 1.7B follow-up ~17 s. Not checked on a real phone; Tagalog/Bahasa voice input
+  not tested. Next: LiteRT-LM engine (new APK + a second ~2.6 GB download), Silero VAD, Qwen in the desktop kit (pinned, SHA-256).
+  Test: `partnertalk.js`.
 - **Instant answers from the internet (owner's decision, 2026-12-15):** when the chat isn't sure, it looks the question up at once
   (Wikipedia's free search, no key; only the question's words, names, numbers and links taken out, nothing about the store; Google
   needs a paid key, so it isn't used). KELSON AI on the phone (Gemma 4) writes the answer from what was found; without it the chat gives

@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
   const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://localhost:8799' });
-  await ctx.addInitScript(() => { localStorage.setItem('kw-layout', 'desktop'); localStorage.setItem('kw-autospeak', '0'); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-shop-url', 'http://localhost:8765/'); });
+  await ctx.addInitScript(() => { localStorage.setItem('kw-layout', 'desktop'); localStorage.setItem('kw-autospeak', '0'); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-shop-beta', '1'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-shop-url', 'http://localhost:8765/'); });
   const m = await ctx.newPage(); m.on('pageerror', (e) => errors.push('app: ' + e.message)); m.setDefaultTimeout(10000);
   await m.goto('http://localhost:8765/merchant-test.html'); await m.waitForSelector('#su-name');
   await m.fill('#su-name', 'Tindahan ni Lito'); await m.fill('#su-city', 'Quezon City'); await m.check('#su-consent'); await m.selectOption('#bdMonth', '03').catch(() => {}); await m.selectOption('#bdDay', '21').catch(() => {});
@@ -37,6 +37,16 @@ const { chromium } = require('playwright');
   // without Messenger only: all buttons, Messenger small
   await go({ ...cat, ct: { wa: '639171234567', sms: '', ms: 'https://m.me/aling.nena.store' } });
   check('without "Messenger only", WhatsApp and Messenger both show', await s.locator('#dbody a[href^="https://wa.me/"]').count() === 1 && (await s.locator('#msGo').innerText()) === 'Messenger' && /m\.me\/aling\.nena\.store\?/.test(await s.locator('#msGo').getAttribute('href')));
+  // on hold for now (owner, 2026-12-21): without the beta switch the tile, the Settings button and the screen say "Coming soon"
+  const c2 = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  await c2.addInitScript(() => { localStorage.setItem('kw-layout', 'desktop'); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); });
+  const q = await c2.newPage(); q.on('pageerror', (e) => errors.push('hold: ' + e.message)); q.setDefaultTimeout(10000);
+  await q.goto('http://localhost:8765/phone-test.html#home'); await q.waitForSelector('.hero');
+  check('the Online shop tile is locked: "Coming soon"', /Coming soon/.test(await q.locator('#shopSoon').innerText().catch(() => '')));
+  await q.locator('#shopSoon').click({ force: true }); await q.waitForTimeout(300);
+  check('tapping it doesn\'t open the shop', !/home-shop/.test(q.url()) && await q.locator('#shop-ms').count() === 0);
+  await q.goto('http://localhost:8765/phone-test.html#home-shop'); await q.waitForTimeout(500);
+  check('the shop screen itself says coming soon', /coming soon/.test(await q.locator('#shopSoonView').innerText().catch(() => '')) && await q.locator('#shop-ms').count() === 0);
   check('no page errors', !errors.length, errors.join(' | '));
   console.log(fails ? `${fails} FAILED` : 'ALL PASS'); await b.close(); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('ERROR', e.message); process.exit(2); });

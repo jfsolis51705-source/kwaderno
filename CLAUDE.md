@@ -383,7 +383,7 @@
   Touch ID or passcode). KELSON never sees or keeps them; the app says so (`phoneLockNote`). It is asked before opening a store from
   "Which store?" (`storeGate`, switch `kw-storelock`, on by default; when it passes the store's PIN isn't asked), before Change
   password and before the recovery QR (`confirmOwner`: the phone's lock, else the account password). **Recovery QR** (Settings →
-  KELSON account): `KELSON-RECOVER-…` shown once to print; only its SHA-256 is kept (`kw_recovery_set`); Forgot password → "Use my
+  KELSON account): `KELSON-RECOVER-…` shown once to print (the phone app can't print, so it asks for a screenshot, `#recQrShot`); only its SHA-256 is kept (`kw_recovery_set`); Forgot password → "Use my
   recovery QR" (`recoverQrDialog`, function `kw-account` "recover": works once, 10 wrong tries/hour/address). **Super Admin terminal →
   Accounts**: every account with its sign-up details (`kw_admin_accounts`), search, 🔑 Default password (one-time `Kelson-XXXX-0000`,
   shown once; the owner must choose a new one at sign-in, `must_change`) and 🗑 Delete (type the email; synced store data go too).
@@ -444,7 +444,7 @@
 - **QR codes and the POS (owner, 2026-12-21):** Store settings → 🔳 QR codes (`qrCodesCard`) shows the recovery QR (signed-in phone
   app; the claude.ai preview says it is made in the phone app) and says staff QR cards are in the POS now (`#qrStaffWhere`). Every kind of
   store has the POS hours bar and opening (`opsOn() = true`). A staff QR card has **one** code (`KELSON-POS-…`, only its hash kept) on a
-  **tech-style ID card**, CR80 size 85.6 × 54 mm (`idCardHtml`, `ID_CSS`): 🖨 Print (ID size, `@page 85.6mm 54mm`) or 💾 Save the card
+  **tech-style ID card**, CR80 size 85.6 × 54 mm (`idCardHtml`, `ID_CSS`), shown first; after "✅ Looks right, show Print" (`#qrOk`, owner 2026-12-21): 🖨 Print (ID size, `@page 85.6mm 54mm`) or 💾 Save the card
   (a printable .html file). "Scan the QR card" opens the front camera first (`kw-scanface-qr`). **Front camera reading:** looks rotate
   middle / whole / middle careful / middle mirrored / 70% close-up careful; "careful" = ZXing TRY_HARDER (~0.5 s a look on a 4-core
   computer vs ~0.05 s), a dark picture turns the screen white as a light. The scanner site (`app.js`) uses TRY_HARDER on 2 of 5 looks

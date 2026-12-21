@@ -7770,7 +7770,10 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
     return h("div", { id: "mgrQr", class: "grid", style: "gap:8px" },
       h("style", { text: ID_CSS + ".kid-prev{display:flex;justify-content:center;overflow:hidden}.kid-prev .kid{zoom:var(--kidz,1)}#mgrQr .kid-trace{background:none;border-radius:0}#mgrQr .kid-qr svg{width:32mm;height:32mm;background:none}#qrSave{color:inherit;text-decoration:none}" }),
       prev,
-      h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
+      // show the card first; Print / Save only after the owner confirms it looks right (owner, 2026-12-21: "show this first then print icon if confirm")
+      h("div", { class: "small", id: "qrCheck", style: "font-weight:600", text: L("Tingnan muna ang card: pangalan, tungkulin at tindahan.", "Check the card first: name, role and store.") }),
+      h("button", { class: "btn primary", type: "button", id: "qrOk", onclick: (e) => { e.currentTarget.nextElementSibling.hidden = false; e.currentTarget.previousElementSibling.remove(); e.currentTarget.remove(); } }, "✅ " + L("Tama, ipakita ang Print", "Looks right, show Print")),
+      h("div", { class: "row", id: "qrActions", hidden: true, style: "gap:8px;flex-wrap:wrap" },
         h("button", { class: "btn", type: "button", id: "qrPrint", onclick: () => { const w = window.open("", "_blank"); if (!w) { toast(L("Naharang ang pag-print — i-save ang file at i-print iyon", "Printing was blocked — save the file and print that")); return; }
           w.document.write(idCardPage(p, code).replace("</body>", "<script>setTimeout(()=>print(),300)<\/script></body>")); w.document.close(); } }, "🖨 " + L("I-print (ID size)", "Print (ID size)")),
         h("a", { class: "btn", id: "qrSave", download: `KELSON-QR-card-${safe}.html`, href: "#", onclick: (e) => { e.currentTarget.href = file(); } }, "💾 " + L("I-save ang card (file)", "Save the card (file)"))),
@@ -11022,14 +11025,16 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
       let code; try { code = await H.recoveryMake(); } catch { return toast(L("Kailangan ng internet — subukan ulit", "This needs internet — try again")); }
       const svg = qrSvg(code), box = h("div", { id: "recQrImg", style: "background:#fff;border-radius:12px;padding:10px;max-width:260px;margin:0 auto" }); box.innerHTML = svg;
       const print = () => { const w = window.open("", "_blank"); if (!w) return toast(L("Payagan ang pop-up para mag-print", "Allow pop-ups to print"));
-        w.document.write(`<!doctype html><meta charset=utf-8><title>KELSON recovery QR</title><body style="font-family:sans-serif;text-align:center;padding:24px"><h2>KELSON recovery QR</h2><div style="width:260px;margin:0 auto">${svg}</div><p style="font-family:monospace;font-size:12px;word-break:break-all">${htmlEsc(code)}</p><p>Keep it private, like a key. It works once: on the sign-in screen tap “Forgot password?” → “Use my recovery QR”.</p></body>`);
+        w.document.write(`<!doctype html><meta charset=utf-8><title>KELSON recovery QR</title><body style="font-family:sans-serif;text-align:center;padding:24px"><h2>KELSON recovery QR</h2><div style="width:260px;margin:0 auto">${svg}</div><p style="font-family:monospace;font-size:12px;word-break:break-all">${htmlEsc(code)}</p><p>Keep it private, like a key. It works once: on the sign-in screen tap “Forgot password?” → “Use my recovery QR”.</p><style>@media print{button{display:none}}</style><button onclick="window.close()" style="font-size:16px;padding:10px 18px;margin-top:12px">✕ Close</button></body>`);
         w.document.close(); w.focus(); w.print(); };
       openDialog(L3("🔐 Recovery QR mo", "🔐 Your recovery QR", "🔐 QR pemulihan Anda"), h("div", { class: "grid", id: "recQrBox", style: "gap:10px" },
         h("div", { class: "note", style: "margin:0", text: L3("Isang beses lang ito ipapakita. I-print o i-screenshot at itago na parang susi. Kapag nakalimutan ang password: Sign in → Nakalimutan ang password? → Gamitin ang recovery QR.",
           "Shown only this once. Print it or take a screenshot and keep it private, like a key. If you forget your password: Sign in → Forgot password? → Use my recovery QR.",
           "Hanya ditampilkan sekali ini. Cetak atau tangkap layar dan simpan seperti kunci. Jika lupa sandi: Masuk → Lupa sandi? → Pakai QR pemulihan.") }),
         box, h("code", { id: "recQrCode", style: "font-size:.75rem;word-break:break-all;text-align:center", text: code }),
-        h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" }, h("button", { class: "btn primary", id: "recQrPrint", onclick: print }, "🖨 Print"),
+        h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" }, // the phone app can't print and its print page had no way back (owner's phone, 2026-12-21): there it asks for a screenshot instead
+          window.__kwOwnDevice ? h("div", { class: "note", id: "recQrShot", style: "margin:0", text: "📸 " + L3("Mag-screenshot ngayon at itago sa ligtas na lugar.", "Take a screenshot now and keep it somewhere safe.", "Tangkap layar sekarang dan simpan di tempat aman.") })
+            : h("button", { class: "btn primary", id: "recQrPrint", onclick: print }, "🖨 Print"),
           h("button", { class: "btn", onclick: async () => { try { await navigator.clipboard.writeText(code); toast(L("Nakopya", "Copied")); } catch { toast(code); } } }, L3("Kopyahin ang code", "Copy the code", "Salin kode"))),
         h("p", { class: "muted small", style: "margin:0", text: L3("Gumagana ito isang beses. Pagkatapos gamitin, gumawa ng bago sa Settings.", "It works once. After using it, make a new one in Settings.", "Berlaku sekali. Setelah dipakai, buat yang baru di Pengaturan.") })));
     });

@@ -43,6 +43,8 @@ const crypto = require('crypto');
   T(/too short or too easy/.test(await d.locator('#opsHours').textContent()), 'an easy password is refused');
   await d.fill('#opPPw', 'kusina88'); await d.locator('#opPAdd').click(); await d.waitForTimeout(700);
   T(await d.locator('#mgrQr .kid-qr svg').count() === 1 && await d.locator('#mgrQr .kid').count() === 1 && await d.locator('#qrBack').count() === 0, 'the QR card is one ID-size card with one code (owner, 2026-12-21)');
+  T(!(await d.locator('#qrPrint').isVisible()) && await d.locator('#qrOk').isVisible(), 'the card shows first; Print waits for "Looks right"');
+  await d.click('#qrOk'); T(await d.locator('#qrPrint').isVisible() && await d.locator('#qrSave').isVisible() && await d.locator('#qrOk').count() === 0, 'after "Looks right", Print and Save show');
   const front = await d.locator('#qrFront').getAttribute('data-code'), back = front;
   await d.fill('#opsOpenT', '09:00'); await d.fill('#opsCloseT', '21:00'); await d.fill('#opsShifts', 'Day 09:00, Late 15:00'); await d.locator('#opsHoursSave').click(); await d.waitForTimeout(500);
   const ops = await d.evaluate(() => window.__store.get('store/profile').ops);

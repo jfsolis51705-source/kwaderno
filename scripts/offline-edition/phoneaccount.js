@@ -47,6 +47,7 @@ const { chromium } = require('playwright');
     await p.evaluate(() => { window.__fpOk = true; window.__fpAsked = 0; }); await p.click('#hubRecQrMake'); await p.waitForSelector('#recQrBox');
     T((await p.evaluate(() => window.__fpAsked)) === 1, 'the recovery QR asks the phone lock first');
     const code = await p.locator('#recQrCode').innerText(), up = calls.find((c) => /kw_recovery_set/.test(c)) || '';
+    T(await p.locator('#recQrShot').isVisible() && await p.locator('#recQrPrint').count() === 0, 'phone app: no print page (it had no way back); it asks for a screenshot instead');
     T(/^KELSON-RECOVER-[A-Z2-9]{32}$/.test(code) && /"p_hash":"[0-9a-f]{64}"/.test(up) && !up.includes(code) && await p.locator('#recQrImg svg').count() === 1, 'recovery QR: shown once as a QR; only its SHA-256 goes to KELSON', up);
     T(/KELSON never sees/.test(await p.locator('#accountCard').innerText()) && await p.locator('#storeLockSw').isChecked(), 'Settings: the phone-lock switch and the note');
     await ctx.close();

@@ -82,16 +82,20 @@ try { window.__kwDemoApp = !!(window.KelsonApp && window.KelsonApp.edition && wi
     st: { busy: false, lastSync: ls.get("kelson-hub-last"), error: null, backupAt: ls.get("kelson-hub-backup-at") },
     listeners: new Set(),
     emit() { for (const f of this.listeners) { try { f(this.status()); } catch { /* ignore */ } } },
-    status() { return { signedIn: !!this.s, email: this.s?.email || null, admin: !!this.s?.admin, mustChange: !!this.s?.mustChange, recoveryAt: this.s?.recoveryAt || null, store: me, pending: outbox.size, lastSync: this.st.lastSync, busy: this.st.busy, error: this.st.error, backupAt: this.st.backupAt, online: navigator.onLine !== false, bio: { avail: bio.avail(), kind: bio.kind(), on: !!ls.get("kelson-bio"), email: ls.get("kelson-bio")?.email || null } }; },
+    status() { return { signedIn: !!this.s && !this.s.dead, ended: !!this.s?.dead, email: this.s?.email || null, admin: !!this.s?.admin, mustChange: !!this.s?.mustChange, recoveryAt: this.s?.recoveryAt || null, store: me, pending: outbox.size, lastSync: this.st.lastSync, busy: this.st.busy, error: this.st.error, backupAt: this.st.backupAt, online: navigator.onLine !== false, bio: { avail: bio.avail(), kind: bio.kind(), on: !!ls.get("kelson-bio"), email: ls.get("kelson-bio")?.email || null } }; },
     async auth(path, body) {
       const r = await fetch(HUB.url + "/auth/v1/" + path, { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: JSON.stringify(body) });
-      const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.msg || j.error_description || j.message || "HTTP " + r.status), { code: j.error_code || j.code || r.status }); return j;
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.msg || j.error_description || j.message || "HTTP " + r.status), { code: j.error_code || j.code || r.status, status: r.status }); return j;
     },
-    keep(t, extra = {}) { this.s = { ...(this.s || {}), access: t.access_token, refresh: t.refresh_token, exp: Date.now() + (t.expires_in || 3600) * 1000, email: t.user?.email || this.s?.email, uid: t.user?.id || this.s?.uid, ...extra }; ls.set("kelson-hub-session", this.s); },
+    keep(t, extra = {}) { this.s = { ...(this.s || {}), access: t.access_token, refresh: t.refresh_token, exp: Date.now() + (t.expires_in || 3600) * 1000, email: t.user?.email || this.s?.email, uid: t.user?.id || this.s?.uid, dead: false, ...extra }; ls.set("kelson-hub-session", this.s); },
     async token() {
-      if (!this.s) throw Object.assign(new Error("signed out"), { code: "signed_out" });
+      if (!this.s || this.s.dead) throw Object.assign(new Error("signed out"), { code: "signed_out" });
       if (Date.now() > this.s.exp - 60000) { try { this.keep(await this.auth("token?grant_type=refresh_token", { refresh_token: this.s.refresh })); }
-        catch (e) { if (navigator.onLine !== false && /invalid|not found|revoked|expired/i.test(String(e.message))) { this.st.error = "signin"; this.emit(); } throw e; } }
+        catch (e) {
+          // the sign-in service said no for good (owner's phone, 2026-12-21: a refused renewal was retried every 2 s and the phone still looked signed in):
+          // mark the sign-in as ended, stop retrying, and say "sign in again"; the store's data on the phone is untouched
+          if (e.status >= 400 && e.status < 500 || /invalid|not found|revoked|expired/i.test(String(e.message))) { this.s.dead = true; ls.set("kelson-hub-session", this.s); this.st.error = "signin"; this.emit(); throw Object.assign(new Error("signed out"), { code: "signed_out" }); }
+          throw e; } }
       return this.s.access;
     },
     async rest(path, opt = {}, retry = true) {

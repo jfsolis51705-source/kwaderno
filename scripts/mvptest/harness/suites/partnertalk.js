@@ -88,6 +88,25 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   const note = await p.evaluate(() => (document.getElementById('ltState') || {}).textContent + ' | call:' + !!document.getElementById('ltCall') + ' ' + (document.getElementById('ltCall') || {}).dataset?.state + ' n=' + document.querySelectorAll('#ltCall').length + ' ' + document.getElementById('ltCall')?.parentElement?.tagName);
   T(/needs KELSON AI on the phone/.test(note), 'without Gemma 4 it says Live talk needs KELSON AI on the phone', note);
   await ctx.close();
+  // 5) the phone has the app but no KELSON AI yet: Live talk fetches it right there, shows progress, and starts by itself when ready
+  for (const mode of ['wifi', 'metered']) {
+    const ctx2 = await b.newContext({ viewport: { width: 390, height: 844 } });
+    await ctx2.addInitScript((mode) => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-ai-auto', 'off');
+      navigator.mediaDevices.getUserMedia = () => Promise.reject(new Error('no mic in the test'));
+      const S = { state: 'none', got: 0, total: 3398849280, size: 3398849280, metered: mode === 'metered', capable: false, canTry: true, ramGB: 3.7 }; window.__dl = [];
+      window.KelsonAI = { status: () => JSON.stringify(S), hears: () => true, generate: () => 'queued', stop() {}, cancel() {}, remove() {}, retry() {},
+        download: (data) => { window.__dl.push(data); if (S.metered && !data) return 'metered'; S.state = 'downloading'; const t = setInterval(() => { S.got += 1.2e9; if (S.got >= S.total) { S.got = S.total; S.state = 'ready'; clearInterval(t); } }, 900); return 'downloading'; } }; }, mode);
+    await ctx2.addInitScript({ content: BRIDGE });
+    const q = await ctx2.newPage(); q.on('pageerror', (e) => errs.push(e.message)); await q.goto('http://localhost:8765/phone-test.html#home'); await q.waitForTimeout(2500); await openTalk(q);
+    if (mode === 'metered') { await q.waitForTimeout(800); const t1 = await q.locator('#ltState').innerText();
+      T(/Wi-Fi/.test(t1) && await q.locator('#ltAiData').isVisible(), 'on mobile data: it waits for Wi-Fi and offers "Use mobile data" (the owner chooses)', t1);
+      await q.locator('#ltAiData').click(); }
+    await q.waitForTimeout(1200); const pct = await q.locator('#ltAiPct').innerText().catch(() => '');
+    T(/%/.test(pct) && /GB/.test(pct), `${mode}: download starts from Live talk (even with auto-download paused) and shows progress`, pct);
+    await q.waitForFunction(() => /microphone/i.test(document.getElementById('ltState')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
+    const t2 = await q.evaluate(() => ({ s: document.getElementById('ltState').textContent, dl: window.__dl, hidden: document.getElementById('ltAi').hidden }));
+    T(/microphone/i.test(t2.s) && t2.hidden, `${mode}: when KELSON AI is ready the call starts by itself (asks for the mic)`, JSON.stringify(t2));
+    await ctx2.close(); }
   T(!errs.length, 'no page errors', errs.join(' | '));
   await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
 })();

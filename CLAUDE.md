@@ -433,6 +433,22 @@
   computer vs ~0.05 s), a dark picture turns the screen white as a light. The scanner site (`app.js`) uses TRY_HARDER on 2 of 5 looks
   with the front camera. Measured on made-up mirrored, dim, blurred clips: a small EAN not read in 40 s before, read in 22 s after;
   the blurriest clip is still not read. Not checked on a real phone yet. Tests: `qrsettings.js`, `storehours.js`, `frontscan.js`.
+- **Find by photo, Quick add, name box, Fill in (owner's videos, 2026-12-22: "get some idea … ours is better"; ideas only, our own
+  look and words):** every photo is compared on the phone, nothing sent (`photoSig`/`sigDist`: shape dHash + a 12-bin hue histogram
+  with soft bins + a 4×4 colour grid, `SIG_V` 2; ~2 ms a photo; kept on the product as `ph`). **POS → 📷 Photo** (`photoFind`):
+  "Is it one of these?" with the 5 closest products (or type the name); a tap adds it to the sale. **Products → 📸 Quick add**
+  (`quickAddPhoto`): snap or pick a photo; saved at once as "No name yet N" (`noName: true`, price 0); a look-alike at distance ≤
+  `SAME_D` 0.22 first asks "Already in your store?" (This one / No, it's new). Before/after on 35 real pack photos × 3 made-up
+  re-takes (moved, turned, lighter/darker, blurred), kept outside the repo: right product first 104/105, top 5 105/105 (shape only:
+  77 and 98); same pack caught 91 → 100/105 after the soft hue bins, 8/105 other packs asked "same?" (one tap). Not checked on a real
+  phone yet. **🏷️ Name box** (`nameBox`): pops up on Home once per visit while products have no name (`nameBoxSoon`; "Later" holds
+  for the visit), also from the Products banner (`#nbOpen`) and Quick add. KELSON AI on the phone (Gemma 4, offline; `aiNameLater`,
+  one photo at a time, `NAME_PROMPT`) reads the name off the pack; `cleanAiName` drops "unknown", numbers, links and tidies to a
+  SKU universe name (`skuFind`). It is only a guess ("✨ please check") until the owner taps Save; a name the store already has is
+  warned (`dupName`) and asked again at Save. Not timed on a real phone yet. **✏️ Fill in** (`bulkView`): Names / Prices / Costs
+  in one list, each box saves when you leave it, profit shows at once, Enter goes to the next box, nameless and ₱0 items first.
+  **No ₱0 by mistake:** adding a goods product with no price at the POS asks "How much is it?" (`askPriceThen`) and saves it. Bundle
+  prices ("2 for ₱3") and sizes of one product are Next. Test: `photoadd.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

@@ -5,7 +5,7 @@
 .lt-call[data-state=thinking] .lt-orb{animation:ltBreath .9s ease-in-out infinite;filter:saturate(.6)}.lt-call[data-state=speaking] .lt-orb{animation:ltBreath .5s ease-in-out infinite}
 @keyframes ltBreath{50%{transform:scale(1.07)}}@media (prefers-reduced-motion:reduce){.lt-orb{animation:none!important}}
 .lt-state{font-size:1.1rem;min-height:1.5em;max-width:30em}.lt-caps{display:grid;gap:8px;max-width:34em;width:100%}.lt-me{color:#9fb6c9;font-size:.95rem}.lt-z{font-size:1.15rem;line-height:1.45}
-.lt-note{color:#8aa3b8;max-width:30em;margin:0}.lt-end{background:#d6404a;color:#fff;border:0;border-radius:99px;padding:10px 22px}
+.lt-ai{gap:8px;width:min(30em,100%)}.lt-bar{height:10px;border-radius:99px;background:#ffffff22;overflow:hidden}.lt-bar i{display:block;height:100%;background:#4cc9ff;transition:width .4s}.lt-note{color:#8aa3b8;max-width:30em;margin:0}.lt-end{background:#d6404a;color:#fff;border:0;border-radius:99px;padding:10px 22px}
 </style></head><body>
 <script>/* tech look: dark + neon (Mobius style), the same as the phone app, always (an old saved "light" choice or the host's theme is ignored) */(()=>{const r=document.documentElement,on=()=>{if(!r.classList.contains("tech"))r.classList.add("tech");if(r.dataset.theme!=="dark")r.dataset.theme="dark";};on();try{localStorage.removeItem("kw-theme");}catch(e){}try{new MutationObserver(on).observe(r,{attributes:true,attributeFilter:["class","data-theme"]});}catch(e){}})();</script>
 <title>KELSON</title>
@@ -10072,10 +10072,11 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const label = h("div", { class: "lt-state", id: "ltState", role: "status", "aria-live": "polite" });
     const capMe = h("div", { class: "lt-me", id: "ltMe" }), capZ = h("div", { class: "lt-z", id: "ltZ" });
     const lanes = h("div", { class: "lt-lane muted small", id: "ltLane" });
+    const aiBox = h("div", { class: "lt-ai grid", id: "ltAi", hidden: true });
     const end = h("button", { class: "btn lt-end", id: "ltEnd", type: "button" }, "✕ " + T.tl("Tapusin", "End call", "Akhiri"));
     const box = h("dialog", { class: "lt-call", id: "ltCall", "aria-label": "Live talk" },
       h("div", { class: "lt-top" }, h("b", { text: "📞 Live talk" }), h("span", { class: "muted small", text: T.tl("Kausap mo ang business partner mo", "Your business partner on the line", "Partner bisnis Anda di telepon") })),
-      orb, label, lanes, h("div", { class: "lt-caps" }, capMe, capZ),
+      orb, label, aiBox, lanes, h("div", { class: "lt-caps" }, capMe, capZ),
       h("p", { class: "muted small lt-note", text: T.tl("Sa device lang naririnig ang boses mo at binubura agad ang recording. Puwede kang sumabat anumang oras.", "Your voice is heard on this device and the recording is deleted right away. You can cut in any time.", "Suara Anda didengar di perangkat ini dan rekaman langsung dihapus. Anda bisa menyela kapan saja.") }), end);
     const setState = (s, msg) => { st.state = s; box.dataset.state = s; label.textContent = msg || ({ idle: T.tl("Tapikin ang bilog para magsimula", "Tap the circle to start", "Ketuk lingkaran untuk mulai"), listening: T.tl("Nakikinig…", "Listening…", "Mendengarkan…"), hearing: T.tl("Naririnig kita…", "I hear you…", "Saya dengar…"), thinking: T.tl("Sandali…", "One moment…", "Sebentar…"), speaking: T.tl("Nagsasalita… (sumabat lang)", "Talking… (just cut in)", "Bicara… (sela saja)") })[s] || ""; };
     // ---- speaking: phrase by phrase; Kokoro for English when ready, else the phone's own voice
@@ -10129,16 +10130,42 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         if (V.hits >= (talking ? 220 : 150)) { V.on = true; if (st.back === "gemma-think") stopBack(); /* the phone has one worker: the owner's new question goes first */ V.buf = V.pre.slice(); V.pre = []; V.quiet = 0; V.ms = 0; if (talking || st.state === "thinking") { hush(); try { ask?.abort(); } catch { /* fine */ } try { window.kwAI?.stopAll?.(); } catch { /* fine */ } } setState("hearing"); } return; }
       V.buf.push(x); V.ms += fms; V.quiet = loud ? 0 : V.quiet + fms;
       if (V.quiet >= 700 || V.ms >= 15000) { V.on = false; V.hits = 0; const b = V.buf; V.buf = []; if (V.ms - V.quiet >= 250) turn(ltWav(b, rate)); else setState("listening"); } }
+    // ---- no KELSON AI on this phone yet: get it right here (the owner tapped Live talk), show the progress, and start the call when it is ready
+    let aiPoll = 0;
+    function getAI(allowData) { const A = window.kwAI; if (closed || !A) return; clearTimeout(aiPoll);
+      let s0 = A.status() || {}; if (s0.state === "ready") { aiBox.hidden = true; delete box.dataset.need; return start(); }
+      const gb = (n) => (Math.max(0, n || 0) / 1e9).toFixed(1), btn = (id, t, f) => h("button", { class: "btn sm", id, type: "button", onclick: f }, t);
+      let r = s0.state;
+      if (!(A.capable?.())) r = "not-capable";
+      else if (s0.state === "crashed") r = "crashed";
+      else if (s0.state !== "downloading") { r = A.download(!!allowData); s0 = A.status() || s0; }
+      aiBox.hidden = false; aiBox.replaceChildren();
+      if (r === "downloading" || s0.state === "downloading") { const got = s0.got || 0, tot = s0.total || s0.size || 1, pct = Math.min(100, Math.round(got / tot * 100));
+        setState("idle", T.tl("Kinukuha ang KELSON AI para sa Live talk (isang beses lang)…", "Getting KELSON AI for Live talk (one time only)…", "Mengunduh KELSON AI untuk Live talk (sekali saja)…"));
+        aiBox.append(h("div", { class: "lt-bar" }, h("i", { style: `width:${pct}%` })), h("div", { class: "small", id: "ltAiPct", text: `${pct}% · ${gb(got)} / ${gb(tot)} GB` + (s0.metered ? "" : " · Wi-Fi") }),
+          h("div", { class: "small muted", text: T.tl("Puwede mong gamitin ang app habang hinihintay. Kusang magsisimula ang Live talk pagkatapos.", "You can use the app meanwhile. Live talk starts by itself when it's done.", "Anda bisa pakai aplikasi sambil menunggu. Live talk mulai sendiri setelah selesai.") }));
+        aiPoll = setTimeout(() => getAI(allowData), 2000); return; }
+      if (r === "metered") { setState("idle", T.tl("Kailangan ng Wi-Fi para makuha ang KELSON AI.", "KELSON AI downloads on Wi-Fi.", "KELSON AI diunduh lewat Wi-Fi."));
+        aiBox.append(h("div", { class: "small", text: T.tl(`Mag-Wi-Fi at kusang kukunin (${gb(s0.size)} GB, isang beses). O gamitin ang mobile data (malaki ang gastos sa load).`, `Join Wi-Fi and it starts by itself (${gb(s0.size)} GB, once). Or use mobile data (it uses a lot of load).`, `Sambungkan Wi-Fi dan unduhan mulai sendiri (${gb(s0.size)} GB, sekali). Atau pakai data seluler (boros kuota).`) }),
+          btn("ltAiData", T.tl("Gamitin ang mobile data", "Use mobile data", "Pakai data seluler"), () => getAI(true)));
+        aiPoll = setTimeout(() => getAI(false), 5000); return; }
+      if (r === "no-space") { setState("idle", T.tl("Kulang ang space sa phone para sa KELSON AI.", "Not enough space on the phone for KELSON AI.", "Ruang HP tidak cukup untuk KELSON AI."));
+        aiBox.append(h("div", { class: "small", text: T.tl(`Kailangan ng mga ${gb((s0.size || 0) + 3e8)} GB na libre. Magbura ng video o app, tapos subukan ulit.`, `It needs about ${gb((s0.size || 0) + 3e8)} GB free. Remove some videos or apps, then try again.`, `Butuh sekitar ${gb((s0.size || 0) + 3e8)} GB kosong. Hapus video atau aplikasi, lalu coba lagi.`) }), btn("ltAiAgain", T.tl("Subukan ulit", "Try again", "Coba lagi"), () => getAI(allowData))); return; }
+      if (r === "crashed") { setState("idle", T.tl("Huminto ang KELSON AI dati dahil kulang ang memory.", "KELSON AI stopped last time (the phone ran out of memory).", "KELSON AI berhenti sebelumnya (memori HP penuh)."));
+        aiBox.append(h("div", { class: "small", text: T.tl("Isara ang ibang app, tapos subukan ulit.", "Close other apps, then try again.", "Tutup aplikasi lain, lalu coba lagi.") }), btn("ltAiRetry", T.tl("Subukan ulit", "Try again", "Coba lagi"), () => { try { window.kwAI.retry(); } catch { /* old app */ } getAI(allowData); })); return; }
+      if (r === "not-capable") { setState("idle", T.tl("Hindi kaya ng phone na ito ang KELSON AI.", "This phone can't run KELSON AI.", "HP ini tidak bisa menjalankan KELSON AI."));
+        aiBox.append(h("div", { class: "small", text: T.tl(`Kailangan ng 64-bit na phone na may 4 GB RAM o higit pa (ang phone na ito: ${s0.ramGB || "?"} GB). Gumagana pa rin ang chat na ita-type.`, `It needs a 64-bit phone with 4 GB RAM or more (this phone: ${s0.ramGB || "?"} GB). The typed chat still works.`, `Butuh HP 64-bit dengan RAM 4 GB atau lebih (HP ini: ${s0.ramGB || "?"} GB). Chat ketik tetap jalan.`) })); return; }
+      setState("idle", T.tl("Hindi pa makuha ang KELSON AI ngayon.", "KELSON AI can't be fetched right now.", "KELSON AI belum bisa diunduh sekarang.")); aiBox.append(h("div", { class: "small muted", text: String(s0.err || r || "") }), btn("ltAiAgain", T.tl("Subukan ulit", "Try again", "Coba lagi"), () => getAI(allowData))); }
     async function start() {
       setState("thinking", T.tl("Hinahanap ang KELSON AI…", "Getting ready…", "Menyiapkan…")); st.engine = await ltEngine();
-      if (!st.engine) { setState("idle", T.tl("Kailangan ng KELSON AI sa phone para sa Live talk (Android app → Settings → KELSON AI). Hindi pa ito kaya rito.", "Live talk needs KELSON AI on the phone (Android app → Settings → KELSON AI). It can't run here yet.", "Live talk butuh KELSON AI di HP (aplikasi Android → Pengaturan → KELSON AI). Belum bisa di sini.")); box.dataset.need = "ai"; return; }
+      if (!st.engine) { box.dataset.need = "ai"; if (window.kwAI) return getAI(); setState("idle", T.tl("Kailangan ng KELSON AI sa phone para sa Live talk (Android app → Settings → KELSON AI). Hindi pa ito kaya rito.", "Live talk needs KELSON AI on the phone (Android app → Settings → KELSON AI). It can't run here yet.", "Live talk butuh KELSON AI di HP (aplikasi Android → Pengaturan → KELSON AI). Belum bisa di sini.")); return; }
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); }
       catch { setState("idle", T.tl("Hindi pinayagan ang mikropono.", "The microphone wasn't allowed.", "Mikrofon tidak diizinkan.")); return; }
       if (closed) return stop();
       ac = new (window.AudioContext || window.webkitAudioContext)(); srcN = ac.createMediaStreamSource(stream); node = ac.createScriptProcessor(1024, 1, 1);
       node.onaudioprocess = (e) => frame(new Float32Array(e.inputBuffer.getChannelData(0)), ac.sampleRate); srcN.connect(node); node.connect(ac.destination);
       setState("listening"); }
-    function stop() { hush(); stopBack(); try { ask?.abort(); } catch { /* fine */ } try { window.kwAI?.stopAll?.(); } catch { /* fine */ } try { node?.disconnect(); srcN?.disconnect(); } catch { /* fine */ } try { stream?.getTracks().forEach((t) => t.stop()); } catch { /* fine */ } try { ac?.close(); } catch { /* fine */ } node = srcN = stream = ac = null; }
+    function stop() { clearTimeout(aiPoll); hush(); stopBack(); try { ask?.abort(); } catch { /* fine */ } try { window.kwAI?.stopAll?.(); } catch { /* fine */ } try { node?.disconnect(); srcN?.disconnect(); } catch { /* fine */ } try { stream?.getTracks().forEach((t) => t.stop()); } catch { /* fine */ } try { ac?.close(); } catch { /* fine */ } node = srcN = stream = ac = null; }
     orb.onclick = () => { if (!stream) return start(); if (st.state === "speaking" || st.state === "thinking") { hush(); try { ask?.abort(); } catch { /* fine */ } try { window.kwAI?.stopAll?.(); } catch { /* fine */ } setState("listening"); } };
     const close = () => { if (closed) return; closed = true; stop(); try { box.close(); } catch { /* fine */ } box.remove(); };
     end.onclick = close; box.addEventListener("cancel", (e) => { e.preventDefault(); close(); }); document.body.append(box); try { box.showModal(); } catch { box.setAttribute("open", ""); } /* its own top layer, above the chat */ setState("idle"); start();

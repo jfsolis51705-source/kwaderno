@@ -5035,7 +5035,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const photo = (p) => { const u = p.photo?.url; return typeof u === "string" && /^https:\/\//.test(u) ? u : 0; };
     const c = COUNTRIES[storeCountry()];
     const body = { v: 1, n: S.store.name || "Store", b: brand, c: storeCountry(), lg: lang, k: storeCfg().biz, cur: c.cur, loc: c.loc,
-      ct: { wa: sh.wa || "", sms: sh.sms || "", ms: sh.ms || "" }, h: sh.hours || "", ad: sh.addr || "", dl: sh.delivery || "", py: sh.pay || "", nt: sh.note || "",
+      ct: { wa: sh.wa || "", sms: sh.sms || "", ms: sh.ms || "" }, ...shipPayData(sh), h: sh.hours || "", ad: sh.addr || "", dl: sh.delivery || "", py: sh.pay || "", nt: sh.note || "",
       cats, p: prods.map((p) => [p.name, p.price, cats.indexOf(p.category || "Other"), photo(p), p.unit || "pc"]),
       f: allFaqs(sh).sort((a, b) => b.asked - a.asked).map((f) => ({ q: f.q, a: f.a, alt: f.alt?.length ? f.alt.slice(-14) : undefined, topic: f.topic || undefined, intent: f.intent || undefined })) };
     const json = JSON.stringify(body); let packed;
@@ -5061,12 +5061,63 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const SHOP_TAKEN = /^(admin|admin-apk|admin-app|ai|apk|app|classic|demo-apk|faq|icons|index|learn|license|manifest|meaning|photos|readme|reset|robots|save|shop|sim|styles|sw|vendor|wrangler|kelson-meaning|404)$/;
   const shopSlug = (n) => { const b = shopSlug0(n); return SHOP_TAKEN.test(b) ? b + "-store" : b; };
   // a ready post for Facebook / Messenger groups: store name first, the owner's own lines, then the shop link
+  // Delivery choices and payments on the shop page (owner, 2026-12-21: "choose logistic", "QRPh payments", "bank account details").
+  // Delivery: up to 6 choices, each a name and a fee (blank = the courier tells the fee). Payment: cash, the store's own QR Ph code
+  // (a picture of the QR from its bank or e-wallet; customers scan it with any QR Ph app, KELSON adds no fee or limit) and up to
+  // 3 bank accounts. All of it is public on the shop page, and the customer sends the payment screenshot in the chat.
+  const SHIP_QUICK = [["🏪", "Pickup sa tindahan", "Pickup at the store", 0], ["🛵", "Sariling rider", "Our own rider", null], ["📦", "Courier", "Courier", null]];
+  function shipPayData(sh) {
+    const dlo = (sh.dlo || []).filter((d) => d && String(d.n || "").trim()).slice(0, 6).map((d) => [String(d.n).trim().slice(0, 60), d.f == null || d.f === "" ? null : Math.max(0, Math.round(+d.f || 0))]);
+    const bk = (sh.bk || []).filter((b) => b && String(b.n || "").replace(/\D/g, "").length >= 4).slice(0, 3).map((b) => [String(b.b || "").trim().slice(0, 40), String(b.a || "").trim().slice(0, 60), String(b.n || "").trim().slice(0, 34)]);
+    const qr = typeof sh.qr === "string" && /^data:image\/(png|jpeg|webp);base64,/.test(sh.qr) && sh.qr.length < 150000 ? sh.qr : "";
+    return { do: dlo, pm: { cod: sh.cod === false ? 0 : 1, qr, bk } };
+  }
+  function shipPayCard(sh) {
+    const box = h("div", { class: "card grid", id: "shipPay", style: "gap:10px" });
+    const save = () => { shopDraft.dlo = sh.dlo; shopDraft.bk = sh.bk; shopDraft.qr = sh.qr; shopDraft.cod = sh.cod; };
+    const draw = () => {
+      const dl = sh.dlo || [], bk = sh.bk || [];
+      const dRow = (d, i) => h("div", { class: "toolbar ship-row", style: "gap:6px;flex-wrap:wrap" },
+        h("input", { class: "ship-n", value: d.n || "", maxlength: 60, placeholder: L("Pangalan (hal. Pickup, rider, courier)", "Name (e.g. Pickup, rider, courier)"), style: "flex:2;min-width:150px", oninput: (e) => { d.n = e.target.value; save(); } }),
+        h("input", { class: "ship-f", type: "number", min: 0, step: "1", inputmode: "numeric", value: d.f == null ? "" : String(d.f / 100), placeholder: L("Bayad (blangko = sasabihin ng courier)", "Fee (blank = courier tells)"), style: "flex:1;min-width:120px", oninput: (e) => { d.f = e.target.value === "" ? null : Math.round(+e.target.value * 100); save(); } }),
+        h("button", { class: "btn sm", "aria-label": L("Alisin", "Remove"), onclick: () => { sh.dlo = dl.filter((_, j) => j !== i); save(); draw(); } }, "✕"));
+      const bRow = (b, i) => h("div", { class: "toolbar bank-row", style: "gap:6px;flex-wrap:wrap" },
+        h("input", { class: "bank-b", value: b.b || "", maxlength: 40, placeholder: L("Bangko o e-wallet", "Bank or e-wallet"), style: "flex:1;min-width:120px", oninput: (e) => { b.b = e.target.value; save(); } }),
+        h("input", { class: "bank-a", value: b.a || "", maxlength: 60, placeholder: L("Pangalan ng account", "Account name"), style: "flex:1;min-width:140px", oninput: (e) => { b.a = e.target.value; save(); } }),
+        h("input", { class: "bank-n", value: b.n || "", maxlength: 34, inputmode: "numeric", placeholder: L("Account number", "Account number"), style: "flex:1;min-width:140px", oninput: (e) => { b.n = e.target.value; save(); } }),
+        h("button", { class: "btn sm", "aria-label": L("Alisin", "Remove"), onclick: () => { sh.bk = bk.filter((_, j) => j !== i); save(); draw(); } }, "✕"));
+      const qrIn = h("input", { type: "file", accept: "image/*", id: "qrFile", hidden: true, onchange: async (e) => {
+        const f = e.target.files?.[0]; if (!f) return;
+        try { const bmp = await createImageBitmap(f), k = Math.min(1, 480 / Math.max(bmp.width, bmp.height)), cv = document.createElement("canvas");
+          cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k); const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0, cv.width, cv.height);
+          let u = cv.toDataURL("image/png"); if (u.length > 140000) u = cv.toDataURL("image/jpeg", 0.9);
+          if (u.length > 140000) { toast(L("Masyadong malaki ang larawan — i-crop sa QR lang", "The picture is too big — crop it to just the QR")); return; }
+          sh.qr = u; save(); draw(); toast(L("Nailagay ang QR Ph ✓", "QR Ph added ✓")); } catch { toast(L("Hindi mabasa ang larawan", "Couldn't read that picture")); } } });
+      box.replaceChildren(
+        h("h3", { text: L("🚚 Paano makukuha ng customer", "🚚 How customers get their order"), style: "margin:0" }),
+        h("div", { class: "muted small", text: L("Pipili ang customer dito sa shop. Ang bayad ay idadagdag sa total.", "Customers choose one in the shop. The fee is added to their total.") }),
+        ...dl.map(dRow),
+        h("div", { class: "toolbar", style: "gap:6px;flex-wrap:wrap" }, dl.length < 6 ? SHIP_QUICK.map(([e, tl, en, f]) => h("button", { class: "btn sm", "data-ship": en, onclick: () => { sh.dlo = [...dl, { n: L(tl, en), f }]; save(); draw(); } }, `+ ${e} ${L(tl, en)}`)) : null),
+        h("h3", { text: L("💳 Bayad", "💳 Payment"), style: "margin:6px 0 0" }),
+        h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "payCod", checked: sh.cod !== false, onchange: (e) => { sh.cod = e.target.checked; save(); } }), L("Cash sa pickup o delivery", "Cash on pickup or delivery")),
+        h("div", { class: "grid", style: "gap:6px" }, h("b", { class: "small", text: "QR Ph" }),
+          sh.qr ? h("div", { class: "toolbar", style: "gap:10px;align-items:center" }, h("img", { src: sh.qr, alt: "QR Ph", id: "qrPrev", style: "width:110px;height:110px;object-fit:contain;background:#fff;border-radius:8px" }),
+            h("button", { class: "btn sm", onclick: () => qrIn.click() }, L("Palitan", "Change")), h("button", { class: "btn sm", onclick: () => { sh.qr = ""; save(); draw(); } }, L("Alisin", "Remove")))
+          : h("button", { class: "btn sm", id: "qrAdd", onclick: () => qrIn.click() }, L("+ Ilagay ang larawan ng QR Ph mo", "+ Add a picture of your QR Ph code")),
+          h("div", { class: "muted small", text: L("Kunin ang QR Ph sa app ng bangko o e-wallet mo (Receive / Tanggap ng bayad), i-screenshot, at ilagay dito. Walang dagdag na bayad o limit mula sa KELSON.", "Get your QR Ph from your bank or e-wallet app (Receive money), screenshot it and add it here. KELSON adds no fee and no limit.") }), qrIn),
+        h("div", { class: "grid", style: "gap:6px" }, h("b", { class: "small", text: L("Bank account (hanggang 3)", "Bank accounts (up to 3)") }), ...bk.map(bRow),
+          bk.length < 3 ? h("button", { class: "btn sm", id: "bankAdd", onclick: () => { sh.bk = [...bk, { b: "", a: "", n: "" }]; save(); draw(); } }, L("+ Bank account", "+ Bank account")) : null),
+        h("div", { class: "note small", style: "margin:0", text: L("Makikita ng publiko sa shop page ang QR at bank details. Ipapadala ng customer ang screenshot ng bayad sa chat; tingnan muna sa bangko bago ibigay ang order.", "The QR and bank details are public on the shop page. Customers send a screenshot of their payment in the chat; check your bank before handing over the order.") }));
+    };
+    draw(); return box;
+  }
   function shopPostText(sh, url) {
     const first = (t) => String(t || "").split(/\n/)[0].trim(), out = [`🏪 ${String(S.store.name || "Store").toUpperCase()}`];
     for (const l of String(sh.post || "").split(/\n/).map((x) => x.trim()).filter(Boolean).slice(0, 8)) out.push(`✅ ${l}`);
     out.push(L("🛒 Tingnan ang produkto at presyo, umorder sa chat", "🛒 See our products and prices, order by chat"));
-    if (first(sh.delivery)) out.push(`🚚 ${first(sh.delivery)}`);
-    if (first(sh.pay)) out.push(`💵 ${first(sh.pay)}`);
+    const sp = shipPayData(sh), pays = [sp.pm.cod ? L("Cash", "Cash") : "", sp.pm.qr ? "QR Ph" : "", sp.pm.bk.length ? L("Bank transfer", "Bank transfer") : ""].filter(Boolean);
+    if (first(sh.delivery) || sp.do.length) out.push(`🚚 ${first(sh.delivery) || sp.do.map((d) => d[0]).join(" · ")}`);
+    if (first(sh.pay) || pays.length > 1 || sp.pm.qr || sp.pm.bk.length) out.push(`💵 ${first(sh.pay) || pays.join(" · ")}`);
     if (first(sh.hours)) out.push(`🕘 ${first(sh.hours)}`);
     if (first(sh.addr)) out.push(`📍 ${first(sh.addr)}`);
     out.push("", `🛒 ${L("Link ng shop", "Shop link")}: ${url}`);
@@ -5199,8 +5250,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         h("div", { class: "grid two" }, field("wa", L("WhatsApp o contact number", "WhatsApp or contact number"), storeCountry() === "PK" ? "923001234567" : storeCountry() === "ID" ? "6281234567890" : "639171234567"), field("sms", "SMS", storeCountry() === "PK" ? "03001234567" : "09171234567")),
         field("ms", L("Messenger username (opsyonal)", "Messenger username (optional)"), "mystore"),
         h("div", { class: "grid two" }, field("hours", L("Oras ng bukas", "Opening hours"), L("7am–9pm, araw-araw", "7am–9pm, every day")), field("addr", L("Address (opsyonal)", "Address (optional)"), L("hal. Purok 3, Brgy. San Isidro", "e.g. Street 5, Gulberg III"))),
-        field("delivery", L("Delivery", "Delivery"), L("hal. Libre sa loob ng 1 km; ₱30 lampas", "e.g. Free within 1 km; fee beyond"), "area"),
-        field("pay", L("Paraan ng bayad", "How customers pay"), L("hal. Cash, e-wallet o bank transfer", "e.g. Cash, e-wallet or bank transfer"), "area"),
+        shipPayCard(sh),
+        field("delivery", L("Dagdag na paliwanag sa delivery (opsyonal)", "More about delivery (optional)"), L("hal. Libre sa loob ng 1 km; ₱30 lampas", "e.g. Free within 1 km; fee beyond"), "area"),
+        field("pay", L("Dagdag na paliwanag sa bayad (opsyonal)", "More about payment (optional)"), L("hal. Ipadala ang screenshot ng bayad sa chat", "e.g. Send a screenshot of your payment in the chat"), "area"),
         field("note", L("Maikling mensahe sa itaas ng shop (opsyonal)", "Short message at the top of the shop (optional)"), "", "area"),
         field("post", L("Mga linya ng post, isa bawat linya (opsyonal)", "Lines for your post, one per line (optional)"), L("hal. Bagong dating!\nMay restock na\nWalang minimum na order", "e.g. New arrivals!\nRestocked\nNo minimum order"), "area"),
         h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", checked: sh.inStock, onchange: (e) => { sh.inStock = e.target.checked; } }), L("Ipakita lang ang may stock", "Show only items in stock")),

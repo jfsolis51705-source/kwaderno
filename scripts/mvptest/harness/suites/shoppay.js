@@ -19,7 +19,7 @@ const { chromium } = require('playwright');
   const png = Buffer.from((await m.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 200; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 200, 200); g.fillStyle = '#000'; for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) if ((i * 7 + j * 3) % 5 < 2) g.fillRect(i * 10, j * 10, 10, 10); return c.toDataURL('image/png').split(',')[1]; })), 'base64');
   await m.setInputFiles('#qrFile', { name: 'qr.png', mimeType: 'image/png', buffer: png }); await m.waitForSelector('#qrPrev');
   check('owner: the QR Ph picture shows in the settings', await m.locator('#qrPrev').count() === 1);
-  await m.click('#shopMake'); await m.waitForSelector('#shopLink');
+  await m.check('#shopTerms').then(() => m.click('#shopMake')); await m.waitForSelector('#shopLink');
   const cat = (await m.evaluate(() => window.__pub))[0]?.cat || {};
   check('the shop list carries the delivery choices with their fees', JSON.stringify(cat.do) === JSON.stringify([['Pickup at the store', 0], ['Our own rider', 3500]]), JSON.stringify(cat.do));
   check('the shop list carries cash, the QR Ph picture and the bank account', cat.pm?.cod === 1 && /^data:image\/png;base64,/.test(cat.pm?.qr || '') && JSON.stringify(cat.pm?.bk) === JSON.stringify([['Sample Bank', 'Juan Dela Cruz', '1234 5678 9012']]), JSON.stringify({ ...cat.pm, qr: (cat.pm?.qr || '').slice(0, 30) }));

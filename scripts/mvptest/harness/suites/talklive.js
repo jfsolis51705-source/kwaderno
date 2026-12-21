@@ -13,7 +13,7 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
       Object.defineProperty(speechSynthesis, 'getVoices', { value: () => vs }); Object.defineProperty(speechSynthesis, 'speaking', { get: () => busy });
       Object.defineProperty(speechSynthesis, 'speak', { value: (u) => { q.push(u); next(); } }); Object.defineProperty(speechSynthesis, 'cancel', { value: () => { W.cancels = (W.cancels || 0) + 1; q = []; busy = false; } });
       if (o.noai) return;
-      window.KelsonAI = { status: () => JSON.stringify({ capable: true, state: o.none ? 'none' : 'ready', size: 3398849280, got: 0, total: 3398849280, ramGB: 8, err: '' }), hears: () => true, generate: () => 'busy', stop() {}, download: () => 'metered', cancel() {}, remove() {} };
+      window.KelsonAI = { status: () => JSON.stringify({ capable: true, state: o.none ? 'none' : 'ready', size: 3398849280, got: 0, total: 3398849280, ramGB: 8, err: '' }), hears: () => true, generate: (id) => { setTimeout(() => window.__kwAIev('done', id, 'OK'), 50); return 'queued'; }, stop() {}, download: () => 'metered', cancel() {}, remove() {} };
       window.KelsonTalk = { status: () => JSON.stringify({ capable: true, state: o.none ? 'none' : 'ready', size: 2481831936, got: 0, err: '' }), warm() {}, release: () => { W.released = 1; }, stop: (id) => W.stops.push(id), download: () => 'started', cancel() {}, remove() {}, retry() {},
         generate: (id, audio, system, user, max, temp) => { W.gen.push({ audio: audio.length, system, user, temp }); const ev = (...a) => setTimeout(() => window.__kwTalkEv(...a), 0);
           if (audio) { setTimeout(() => window.__kwTalkEv('done', id, W.heard), 40); return 'queued'; }

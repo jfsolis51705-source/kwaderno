@@ -276,7 +276,11 @@
   `android-app/src/com/kelson/store/KelsonTalk.java` + `TalkEngine.java`: LiteRT-LM 0.21.0 (Apache-2.0; `android-app/talk/get.sh`, pinned, SHA-256)
   with `gemma-4-E2B-it.litertlm` (2.48 GB, optional download in Settings → KELSON AI, thinking off, GPU first then CPU, the draft head (MTP) on the GPU only, a `busy` marker after a crash). It needs a
   new APK; building it needs JDK 25 and R8 9.6.3 (`build.sh` gets R8). Not run on a real phone yet.
-  Tests: `talklive.js`, `scripts/livetalk/eartest.js <folder of recordings>`, `android-app/talk/TalkTest.java`.
+  **Never cancel an answer because the owner speaks while waiting** (owner's phone, 2026-12-22, site v137: "Not working", no voice; they said "Hello", "Not working", "Hello",
+  "Hi" 4–6 s apart and each one started the answer over). Only a pause under 1.5 s is joined to the sentence; later speech waits its turn (`st.wait`, `hearLater`), "hello?" and the same
+  question again are dropped (`LIVE.nudge`), "stop" still stops. KELSON AI is loaded into memory before "Listening" shows; the wait is counted on screen with a soft tick every 4 s; `👂 s · 💬 s`
+  shows the time to hear and to the first phrase. KELSON AI's own engine does one job at a time and can't be stopped while it reads sound, so `ai-bridge.js` hands over the next job only when the last one ended.
+  Tests: `talkslow.js` (that phone, replayed), `talklive.js`, `scripts/livetalk/eartest.js <folder of recordings>`, `android-app/talk/TalkTest.java`.
 - **Instant answers from the internet (owner's decision, 2026-12-15):** when the chat isn't sure, it looks the question up at once
   (Wikipedia's free search, no key; only the question's words, names, numbers and links taken out, nothing about the store; Google
   needs a paid key, so it isn't used). KELSON AI on the phone (Gemma 4) writes the answer from what was found; without it the chat gives

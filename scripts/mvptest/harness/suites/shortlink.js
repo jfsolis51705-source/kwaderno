@@ -50,15 +50,27 @@ const { chromium } = require('playwright');
   await p2.route('https://njzuhthfvlaapzgzosbu.supabase.co/**', (r) => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors2 }); const j = r.request().postDataJSON(); keys.push(j);
     if (firstTry) { firstTry = false; return r.fulfill({ status: 400, headers: cors2, contentType: 'application/json', body: JSON.stringify({ message: 'taken' }) }); }
     r.fulfill({ status: 200, headers: cors2, contentType: 'application/json', body: JSON.stringify(j.p_slug) }); });
-  await p2.click('#shopMake'); await p2.waitForFunction(() => /\/shop\?/.test(document.querySelector('#shopLink')?.value || ''), null, { timeout: 8000 }).catch(() => {});
+  await p2.click('#shopMake'); await p2.waitForFunction(() => /\/shop\?[a-z0-9-]+-2$/.test(document.querySelector('#shopLink')?.value || ''), null, { timeout: 8000 }).catch(() => {});
   const u2 = await p2.inputValue('#shopLink');
   check('MVP: short link right away (a name in use gets -2)', /\/shop\?[a-z0-9-]+-2$/.test(u2) && keys.length === 2 && keys[1].p_key === keys[0].p_key, u2);
   check('MVP: no message box and no Sign in', await p2.locator('#shopLongNote, #shopSignIn').count() === 0);
   await p2.click('#shopMake'); await p2.waitForTimeout(800);
   check('MVP: making it again keeps the same link and key', (await p2.inputValue('#shopLink')) === u2 && keys.length === 3 && keys[2].p_slug === keys[1].p_slug && keys[2].p_key === keys[1].p_key, JSON.stringify(keys.map((k) => k.p_slug)));
-  // offline/blocked: the long link quietly, no box
+  // claude.ai blocks the MVP from KELSON online: a small KELSON page opens, saves the list with the store key and closes; the MVP shows the short link
   const p3 = await ctx.newPage(); await p3.goto('http://localhost:8765/merchant-test.html#home-shop'); await p3.waitForSelector('#shopMake');
-  await p3.route('https://njzuhthfvlaapzgzosbu.supabase.co/**', (r) => r.abort()); await p3.fill('#shop-wa', '639171234567'); await p3.click('#shopMake'); await p3.waitForSelector('#shopLink');
-  check('blocked: the long link still works, no message box', (await p3.inputValue('#shopLink')).includes('#z') && await p3.locator('#shopLongNote, #shopSignIn').count() === 0);
+  await p3.route('https://njzuhthfvlaapzgzosbu.supabase.co/**', (r) => r.abort()); await p3.fill('#shop-wa', '639171234567');
+  await ctx.route('**/save/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: 'ok' }));
+  const [savePop] = await Promise.all([ctx.waitForEvent('page', { timeout: 8000 }).catch(() => null), p3.click('#shopMake')]); await p3.waitForSelector('#shopLink');
+  const u3 = await p3.inputValue('#shopLink'), su = savePop ? savePop.url() : '';
+  check('blocked: the MVP still shows the short link', /\/shop\?[a-z0-9-]+$/.test(u3), u3);
+  check('blocked: the KELSON save page opens with the store key, name and list (after #, never sent)', /\/save\/#k=[a-f0-9]{64}&s=[a-z0-9-]+&d=z/.test(su) && su.includes('&s=' + u3.split('?')[1] + '&'), su.slice(0, 120));
+  if (savePop) await savePop.close().catch(() => {}); await ctx.unroute('**/save/**');
+  // the save page itself (served from the site): saves with the key, shows the link, clears the address
+  const sp = await ctx.newPage(); let saved = null;
+  await sp.route('https://njzuhthfvlaapzgzosbu.supabase.co/rest/v1/rpc/kw_shop_publish_key', (r) => { const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' }; if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors }); saved = r.request().postDataJSON(); r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(saved.p_slug) }); });
+  await sp.goto(su.replace(/^https?:\/\/[^/]+\/(kwaderno\/)?/, 'http://localhost:8799/'));
+  await sp.waitForFunction(() => /saved/i.test(document.querySelector('#t')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
+  check('save page: saves the list with the key under that name', saved && saved.p_slug === u3.split('?')[1] && /^[a-f0-9]{64}$/.test(saved.p_key) && Array.isArray(saved.p_catalog?.p), JSON.stringify(saved || {}).slice(0, 100));
+  check('save page: the key is cleared from the address', !(await sp.evaluate(() => location.hash)).includes('k='));
   check('no page errors', !errors.length, errors.join(' | '));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0); })();

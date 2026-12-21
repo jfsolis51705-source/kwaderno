@@ -1920,10 +1920,66 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
     return out.sort((a, b) => b.tot - a.tot).slice(0, 5);
   }
-  const BC_FORMATS = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "itf", "qr_code"];
+  const BC_FORMATS = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "itf", "qr_code", "data_matrix"];
+  /** GS1 element strings (DataMatrix / GS1-128 / GS1 QR, or typed as "(01)…(17)…(10)…") → {gtin, exp, best, batch, serial, count}.
+   *  Read on the phone, no internet. Dates are YYMMDD; day 00 = last day of that month; the century is the one within
+   *  49 years back / 50 years ahead of today (GS1 rule). Returns null for an ordinary barcode. */
+  const GS1_FIX = { "00": 18, "01": 14, "02": 14, "11": 6, "12": 6, "13": 6, "15": 6, "16": 6, "17": 6, "20": 2 };
+  const GS1_VAR = { "10": 20, "21": 20, "22": 20, "30": 8, "37": 8, "240": 30, "241": 30, "250": 30, "400": 30 };
+  function gs1Date(v) {
+    if (!/^\d{6}$/.test(v)) return null;
+    let y = 2000 + +v.slice(0, 2); const m = +v.slice(2, 4), now = new Date().getFullYear();
+    if (y - now > 50) y -= 100; else if (now - y > 49) y += 100;
+    if (m < 1 || m > 12) return null;
+    let d = +v.slice(4, 6); const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    if (d === 0) d = last; if (d > last) return null;
+    return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  }
+  function gtinOk(g) { if (!/^\d{14}$/.test(g)) return false; const d = g.split("").map(Number), last = d.pop();
+    return (10 - (d.reverse().reduce((a, x, i) => a + x * (i % 2 === 0 ? 3 : 1), 0) % 10)) % 10 === last; }
+  function gs1Parse(raw) {
+    let t = String(raw || "").replace(/^\](d2|C1|Q3|e0|J1)/, "").replace(/^\u00e8|^<GS>/i, "").replace(/<GS>|\u00e8/gi, "\u001d");
+    const out = {};
+    if (/^\(\d{2,4}\)/.test(t)) { // typed with brackets
+      for (const m of t.matchAll(/\((\d{2,4})\)([^(]*)/g)) out[m[1]] = m[2].replace(/\u001d/g, "").trim();
+    } else {
+      t = t.replace(/^\u001d+/, ""); if (!/^\d{4}/.test(t)) return null;
+      let i = 0, guard = 0;
+      while (i < t.length && guard++ < 20) {
+        if (t[i] === "\u001d") { i++; continue; }
+        const ai2 = t.slice(i, i + 2), ai3 = t.slice(i, i + 3);
+        let ai, len, fixed;
+        if (GS1_FIX[ai2]) { ai = ai2; len = GS1_FIX[ai2]; fixed = true; }
+        else if (GS1_VAR[ai2]) { ai = ai2; len = GS1_VAR[ai2]; }
+        else if (GS1_VAR[ai3]) { ai = ai3; len = GS1_VAR[ai3]; }
+        else if (/^3[1-6]\d\d/.test(t.slice(i, i + 4))) { ai = t.slice(i, i + 4); len = 6; fixed = true; } // weights/measures
+        else break; // unknown AI: keep what was read so far
+        i += ai.length;
+        let v;
+        if (fixed) { v = t.slice(i, i + len); i += len; }
+        else { const gs = t.indexOf("\u001d", i), end = gs < 0 ? t.length : Math.min(gs, i + len); v = t.slice(i, end); i = end; }
+        out[ai] = v;
+      }
+    }
+    const gtin = out["01"] || out["02"];
+    if (!gtin || !gtinOk(gtin)) return null;
+    const exp = gs1Date(out["17"] || ""), best = gs1Date(out["15"] || out["16"] || "");
+    const clean = (v) => (v ? String(v).replace(/[^\x20-\x7e]/g, "").trim().slice(0, 20) || null : null);
+    return { gtin, code: gtin.replace(/^0+(?=\d{8})/, ""), exp: exp || best, expKind: exp ? "exp" : best ? "best" : null, made: gs1Date(out["11"] || ""),
+      batch: clean(out["10"]), serial: clean(out["21"]), count: out["30"] || out["37"] ? Number(out["30"] || out["37"]) || null : null };
+  }
+  let lastGs1 = null;
+  // ZXing's decode(image, hints) replaces the hints set with setHints, so each call passes this one: GS1-128 keeps its separators (]C1 / GS).
+  let gs1H = null; const gs1Hints = (ZX) => (gs1H ??= new Map([[ZX.DecodeHintType.ASSUME_GS1, true]]));
+  /** A scan result that is a GS1 code → the product code (expiry/batch kept in lastGs1); anything else unchanged. */
+  const gs1Code = (v) => { if (typeof v !== "string") return v; const g = gs1Parse(v); if (!g) return v; lastGs1 = { ...g, at: Date.now() }; return g.code; };
   const barcodeInfo = { native: "BarcodeDetector" in window ? "yes" : "no", reader: "not loaded", tries: 0, ms: 0, step: "" };
   /** Photo → barcode text. Tries the phone's own detector, then the bundled reader on several sizes, crops and turns. */
   async function decodeBarcode(file, onStep) {
+    // a GS1 code (DataMatrix / GS1-128) carries the product code plus expiry and batch: hand back the product code and keep the rest
+    lastGs1 = null; return gs1Code(await decodeRaw(file, onStep));
+  }
+  async function decodeRaw(file, onStep) {
     const t0 = performance.now(); barcodeInfo.tries = 0; barcodeInfo.step = "open";
     const bmp = await createImageBitmap(file).catch(() => null);
     if (!bmp) throw new Error("open");
@@ -1945,14 +2001,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     barcodeInfo.step = "decode"; onStep?.("decode");
     const hints = new Map();
     hints.set(ZX.DecodeHintType.TRY_HARDER, true);
-    hints.set(ZX.DecodeHintType.POSSIBLE_FORMATS, ["EAN_13", "EAN_8", "UPC_A", "UPC_E", "CODE_128", "CODE_39", "ITF", "QR_CODE"].map((f) => ZX.BarcodeFormat[f]).filter((x) => x !== undefined));
+    hints.set(ZX.DecodeHintType.POSSIBLE_FORMATS, ["EAN_13", "EAN_8", "UPC_A", "UPC_E", "CODE_128", "CODE_39", "ITF", "QR_CODE", "DATA_MATRIX"].map((f) => ZX.BarcodeFormat[f]).filter((x) => x !== undefined));
     const reader = new ZX.MultiFormatReader(); reader.setHints(hints);
     const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
     const attempt = () => {
       const src = new ZX.HTMLCanvasElementLuminanceSource(c);
       for (const Bin of [ZX.HybridBinarizer, ZX.GlobalHistogramBinarizer]) {
         barcodeInfo.tries++;
-        try { const text = reader.decode(new ZX.BinaryBitmap(new Bin(src))).getText().trim(); if (text && eanOk(text)) return text; } catch { /* not here */ } finally { reader.reset(); }
+        try { const text = reader.decode(new ZX.BinaryBitmap(new Bin(src)), gs1Hints(ZX)).getText().trim(); if (text && eanOk(text)) return text; } catch { /* not here */ } finally { reader.reset(); }
       }
       return null;
     };
@@ -1994,7 +2050,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       for (const Bin of [ZX.HybridBinarizer, ZX.GlobalHistogramBinarizer]) {
         barcodeInfo.tries++;
         try {
-          const text = reader.decode(new ZX.BinaryBitmap(new Bin(src))).getText().trim();
+          const text = reader.decode(new ZX.BinaryBitmap(new Bin(src)), gs1Hints(ZX)).getText().trim();
           if (text && eanOk(text)) { barcodeInfo.ms = Math.round(performance.now() - t0); return text; }
         } catch { /* not found in this try */ } finally { reader.reset(); }
       }
@@ -2070,7 +2126,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
             g.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
             let code = null;
             if (det) { try { const r = await det.detect(c); code = r.map((x) => (x.rawValue || "").trim()).find((v) => v && eanOk(v)) || null; } catch { det = null; } }
-            if (!code && reader) { for (const Bin of [ZX.HybridBinarizer, ZX.GlobalHistogramBinarizer]) { try { const t = reader.decode(new ZX.BinaryBitmap(new Bin(new ZX.HTMLCanvasElementLuminanceSource(c)))).getText().trim(); if (t && eanOk(t)) { code = t; break; } } catch { /* nothing here */ } } }
+            if (!code && reader) { for (const Bin of [ZX.HybridBinarizer, ZX.GlobalHistogramBinarizer]) { try { const t = reader.decode(new ZX.BinaryBitmap(new Bin(new ZX.HTMLCanvasElementLuminanceSource(c))), gs1Hints(ZX)).getText().trim(); if (t && eanOk(t)) { code = t; break; } } catch { /* nothing here */ } } }
             if (code) got(code);
           } catch { /* next frame */ } finally { busy = false; }
         }
@@ -2112,7 +2168,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         const cw = Math.round(sw * k), ch = Math.round(sh * k); c.width = tilt === 90 ? ch : cw; c.height = tilt === 90 ? cw : ch;
         g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.translate(c.width / 2, c.height / 2); g.rotate(tilt * Math.PI / 180); g.translate(-cw / 2, -ch / 2); g.drawImage(bmp, sx, sy, sw, sh, 0, 0, cw, ch);
         for (const Bin of [ZX.HybridBinarizer, ZX.GlobalHistogramBinarizer]) {
-          try { const t = reader.decode(new ZX.BinaryBitmap(new Bin(new ZX.HTMLCanvasElementLuminanceSource(c)))).getText().trim(); if (t && eanOk(t)) { show(bw, bh, true); scanBeep(true); setTimeout(() => onCode(t), 300); return; } } catch { /* next */ } finally { reader.reset(); }
+          try { const t = reader.decode(new ZX.BinaryBitmap(new Bin(new ZX.HTMLCanvasElementLuminanceSource(c))), gs1Hints(ZX)).getText().trim(); if (t && eanOk(t)) { show(bw, bh, true); scanBeep(true); setTimeout(() => onCode(t), 300); return; } } catch { /* next */ } finally { reader.reset(); }
         }
         await new Promise((res) => setTimeout(res, 0));
       }
@@ -2180,8 +2236,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   /** A code from outside: the scanner tab, a Bluetooth/USB scanner, or a #scan- link. */
   function incomingCode(code, mode) {
     code = String(code || "").trim().slice(0, 128); if (!code) return;
+    code = gs1Code(code); // a GS1 code (USB/Bluetooth scanner, camera): the product code; expiry and batch kept in lastGs1
     if (scanWait) return scanWait.resolve(code);
     const hit = byBarcode(code);
+    // a GS1 code with an expiry date, scanned outside the sale: offer to track that batch
+    if (hit && mode !== "sell" && view !== "sell" && !(view === "products" && sub === "stockin") && lastGs1?.exp && Date.now() - lastGs1.at < 5000) { scanBeep(true); return expiryCapture(hit.id, lastGs1); }
     if (mode !== "sell" && view === "products" && sub === "stockin") return stockAddCodes([code]);
     if ((mode || (view === "sell" ? "sell" : "")) === "sell") {
       if (view !== "sell") go("sell");
@@ -2222,19 +2281,20 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }, true);
   function takePendingScan() { if (!pendingScan || !S.ready) return; const { mode, codes } = pendingScan; pendingScan = null; setTimeout(() => codes.forEach((c, i) => setTimeout(() => incomingCode(c, mode), i * 50)), 100); }
   function scanBarcode(opts = {}) {
-    if (opts.ask && !opts.file && !liveCameraAllowed()) return externalScan(opts.title || L("Magdagdag ng barcode", "Add barcode")); // one box: the scanner (opened straight from the tap) or type the number
+    if (opts.ask && !opts.file && !liveCameraAllowed()) return externalScan(opts.title || L("Magdagdag ng barcode", "Add barcode")).then(gs1Code); // one box: the scanner (opened straight from the tap) or type the number
     return new Promise((resolve) => {
       let done = false;
       let handOff = false; // closing this box to open the live scanner is not a cancel
       const prevWait = scanWait; // a Bluetooth/USB scanner used while this box is open fills it
       scanWait = { resolve: (c) => { if (dlg.open) dlg.close(); finish(c); } };
-      const finish = (v) => { if (done) return; done = true; scanWait = prevWait && prevWait !== scanWait ? prevWait : null; resolve(v); };
+      const finish = (v) => { if (done) return; done = true; scanWait = prevWait && prevWait !== scanWait ? prevWait : null; resolve(gs1Code(v)); };
       const status = h("div", { class: "small", role: "status", style: "min-height:1.3em" });
       const thumb = h("img", { alt: "", hidden: true, style: "max-height:140px;border-radius:10px;justify-self:start" });
       const typed = h("input", { type: "text", inputmode: "numeric", autocomplete: "off", id: "bcTyped", placeholder: L("hal. 4800016644290", "e.g. 4800016644290"), maxlength: 48 });
       const detail = h("div", { class: "muted small", style: "font-size:.72rem" });
       const useTyped = () => {
-        const v = typed.value.replace(/\s+/g, "");
+        let v = typed.value.replace(/\s+/g, "");
+        { const g = gs1Parse(v); if (g) { lastGs1 = { ...g, at: Date.now() }; v = g.code; } } // typed "(01)…(17)…(10)…"
         if (!v) return status.textContent = L("I-type ang numero sa ilalim ng barcode.", "Type the number under the barcode.");
         if (codeIssue(v)) { scanBeep(false); return status.textContent = codeIssue(v); }
         scanBeep(true); dlg.close(); finish(v);
@@ -8468,21 +8528,44 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   const daysLeft = (date) => { const t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((new Date(date + "T00:00:00") - t) / 864e5); };
   const activeExpiries = () => S.expiries.filter((e) => e.status === "active" && productById(e.productId)).sort((a, b) => a.date.localeCompare(b.date));
   async function uploadPhoto(file) { return keepPhoto(file); }
-  function expiryCapture(productId) {
-    const st = { productId: productId || "", prodPhoto: null, labelPhoto: null, date: "", qty: "", busy: false, reading: false };
+  /** Pack code → product, expiry and batch (GS1 DataMatrix / GS1-128, read on the phone). The code is the proof, so photos are optional then. */
+  async function expiryFromCode(st, file) {
+    try {
+      lastGs1 = null;
+      const code = file ? await decodeBarcode(file) : await scanBarcode({ title: L("I-scan ang code sa pakete", "Scan the code on the pack") });
+      if (!code) return false;
+      const g = lastGs1 && Date.now() - lastGs1.at < 60000 && normCode(lastGs1.code) === normCode(code) ? lastGs1 : null;
+      const p = byBarcode(code);
+      if (p) st.productId = p.id;
+      if (!g?.exp) { toast(p ? L("Walang expiry sa code na ito — kunan ng litrato ang label", "This code has no expiry date — take a photo of the label") : L("Walang produktong may ganitong barcode", "No product has this barcode")); return !!p; }
+      st.date = g.exp; st.batch = g.batch || ""; st.fromCode = true; if (g.count && !st.qty) st.qty = String(g.count);
+      toast(L(`Nabasa: ${g.expKind === "best" ? "best before" : "expiry"} ${g.exp}${g.batch ? ", batch " + g.batch : ""} — pakisuri`, `Read: ${g.expKind === "best" ? "best before" : "expiry"} ${g.exp}${g.batch ? ", batch " + g.batch : ""} — please check`));
+      if (!p) toast(L("Piliin ang produkto — wala pa ang barcode na ito", "Choose the product — this barcode isn't in your products yet"));
+      return true;
+    } catch { toast(L("Hindi mabasa ang code — subukan ulit o i-type ang petsa", "Couldn't read the code — try again or type the date")); return false; }
+  }
+  function expiryCapture(productId, gs1) {
+    const st = { productId: productId || "", prodPhoto: null, labelPhoto: null, date: gs1?.exp || "", batch: gs1?.batch || "", fromCode: !!gs1?.exp, qty: gs1?.count ? String(gs1.count) : "", busy: false, reading: false };
     const body = h("div", { class: "grid" });
     const draw = () => {
-      const step = !st.productId ? 1 : !st.prodPhoto ? 2 : !st.labelPhoto ? 3 : 4;
+      const step = !st.productId ? 1 : st.fromCode ? 4 : !st.prodPhoto ? 2 : !st.labelPhoto ? 3 : 4;
       const stepBox = (n, title, ...kids) => h("div", { class: "card", style: `display:grid;gap:8px;${step < n ? "opacity:.5;pointer-events:none" : ""}` },
         h("b", { text: `${step > n ? "✓" : n + "."} ${title}` }), ...kids);
       const thumb = (f) => (f ? h("img", { src: URL.createObjectURL(f), alt: "", style: "width:84px;height:84px;object-fit:cover;border-radius:8px;border:1px solid var(--line)" }) : null);
       body.replaceChildren(
+        h("div", { class: "card", style: "display:grid;gap:6px" },
+          h("b", { text: L("📦 May DataMatrix o mahabang barcode ba ang pakete?", "📦 Does the pack have a DataMatrix or long GS1 barcode?") }),
+          h("div", { class: "muted small", text: L("Isang scan lang: produkto, expiry at batch — binabasa sa phone, walang internet. Hindi na kailangan ng litrato.", "One scan fills in the product, expiry and batch — read on the phone, no internet. No photos needed then.") }),
+          h("button", { class: "btn", id: "exScanCode", onclick: async () => { if (await expiryFromCode(st)) draw(); } }, "▦ " + L("I-scan ang code sa pakete", "Scan the code on the pack")),
+          st.fromCode ? h("div", { class: "small", id: "exCodeRead", text: `✓ ${L("Mula sa code", "From the code")}: ${st.date}${st.batch ? " · batch " + st.batch : ""}` }) : null),
         stepBox(1, "Which product?", h("select", { id: "exProd", onchange: (e) => { st.productId = e.target.value; draw(); } }, h("option", { value: "", text: "Choose product…" }), activeProducts().map((p) => h("option", { value: p.id, selected: st.productId === p.id, text: p.name })))),
         stepBox(2, "Photo of the product", h("div", { style: "display:flex;gap:10px;align-items:center" }, thumb(st.prodPhoto), h("button", { class: "btn", onclick: async () => { const f = await pickPhoto(true); if (f) { st.prodPhoto = f; st.labelPhoto = null; draw(); } } }, camIcon(), st.prodPhoto ? "Retake" : "Take product photo"))),
         stepBox(3, "Photo of the expiry date label", h("div", { style: "display:flex;gap:10px;align-items:center" }, thumb(st.labelPhoto), h("button", { class: "btn", onclick: async () => { const f = await pickPhoto(true); if (f) { st.labelPhoto = f; draw(); } } }, camIcon(), st.labelPhoto ? "Retake" : "Take label photo"))),
         stepBox(4, "Date and quantity",
-          h("button", { class: "btn sm", disabled: st.reading, onclick: async () => {
+          st.fromCode ? null : h("button", { class: "btn sm", disabled: st.reading, onclick: async () => {
             st.reading = true; draw();
+            // a GS1 code in the label photo is exact and offline: try it first
+            if (await expiryFromCode(st, st.labelPhoto).catch(() => false) && st.fromCode) { st.reading = false; return draw(); }
             try {
               const r = await askClaudeJson('The photo shows the expiry/best-before label of a grocery product. Return ONLY JSON {"date": "YYYY-MM-DD"|null}. Philippine labels often print "EXP 12/2026" or "BB 05 03 27" (day month year). If only month and year are printed, use the last day of that month. Use null if no date is readable; never guess.', [st.labelPhoto]);
               if (r?.date && /^\d{4}-\d{2}-\d{2}$/.test(r.date)) { st.date = r.date; toast("Date read: " + r.date + " — please check it"); } else toast("No date readable — type it");
@@ -8490,13 +8573,15 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
             st.reading = false; draw();
           } }, st.reading ? "Reading…" : "Read the date with KELSON AI"),
           h("label", { class: "f" }, "Expiry date (as printed)", h("input", { type: "date", id: "exDate", value: st.date, oninput: (e) => { st.date = e.target.value; } })),
+          h("label", { class: "f" }, L("Batch / lot (opsyonal)", "Batch / lot (optional)"), h("input", { type: "text", id: "exBatch", maxlength: 20, value: st.batch || "", oninput: (e) => { st.batch = e.target.value.trim(); } })),
           h("label", { class: "f" }, "How many have this date? (optional)", h("input", { type: "text", inputmode: "decimal", id: "exQty", value: st.qty, oninput: (e) => { st.qty = e.target.value; } })),
           h("button", { class: "btn primary big", disabled: st.busy, onclick: async () => {
+            if (!st.productId) return toast("Choose product…");
             if (!st.date) return toast("Enter the date printed on the label");
             st.busy = true; draw();
             try {
-              const [a, b] = await Promise.all([uploadPhoto(st.prodPhoto), uploadPhoto(st.labelPhoto)]);
-              await write("expiries/" + uid(), { productId: st.productId, date: st.date, qty: Number(st.qty) > 0 ? Number(st.qty) : null, productPhoto: { id: a.id, url: a.url }, labelPhoto: { id: b.id, url: b.url }, status: "active", at: new Date().toISOString(), by: S.me || null });
+              const [a, b] = await Promise.all([st.prodPhoto ? uploadPhoto(st.prodPhoto) : null, st.labelPhoto ? uploadPhoto(st.labelPhoto) : null]);
+              await write("expiries/" + uid(), { productId: st.productId, date: st.date, qty: Number(st.qty) > 0 ? Number(st.qty) : null, batch: st.batch || null, source: st.fromCode ? "gs1" : "photo", productPhoto: a ? { id: a.id, url: a.url } : null, labelPhoto: b ? { id: b.id, url: b.url } : null, status: "active", at: new Date().toISOString(), by: S.me || null });
               dlg.close(); toast("Expiry saved"); go("products", "expiry");
             } catch (e) { st.busy = false; draw(); toast(e?.code === "no_assets" ? "Saving photos needs Editor access to this app" : "Could not save: " + (e?.code || "try again")); }
           } }, st.busy ? "Saving…" : "Save expiry")));
@@ -8529,7 +8614,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       list.length ? groups.map(([title, test]) => { const items = list.filter((e) => test(daysLeft(e.date))); return items.length ? h("div", { class: "card" }, h("h2", { text: `${title} (${items.length})`, style: "margin-bottom:6px" }),
         h("ul", { class: "list" }, items.map((e) => { const p = productById(e.productId), d = daysLeft(e.date); return h("li", { style: "flex-wrap:wrap" },
           photoUrlOk(e.labelPhoto?.url) ? h("img", { src: e.labelPhoto.url, alt: "Expiry label", loading: "lazy", style: "width:52px;height:52px;object-fit:cover;border-radius:8px;border:1px solid var(--line)" }) : null,
-          h("div", { class: "grow" }, h("div", { class: "trunc", style: "font-weight:600", text: p.name }), h("div", { class: "muted small", text: `Expires ${new Date(e.date + "T00:00").toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" })}${e.qty ? ` · ${qtyFmt(e.qty)} ${p.unit}` : ""} · ${qtyFmt(stockOf(p.id))} in stock` })),
+          h("div", { class: "grow" }, h("div", { class: "trunc", style: "font-weight:600", text: p.name }), h("div", { class: "muted small", text: `Expires ${new Date(e.date + "T00:00").toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" })}${e.batch ? ` · batch ${e.batch}` : ""}${e.qty ? ` · ${qtyFmt(e.qty)} ${p.unit}` : ""} · ${qtyFmt(stockOf(p.id))} in stock` })),
           h("span", { class: "chip " + (d < 0 ? "out" : d <= 7 ? "low" : ""), text: d < 0 ? `${-d} day(s) ago` : d === 0 ? "Today" : `${d} day(s) left` }),
           h("button", { class: "btn sm", onclick: async () => { await ref("expiries/" + e.id).update({ status: "cleared", clearReason: "sold_out", clearedAt: new Date().toISOString() }); toast("Batch closed"); } }, "Sold out"),
           h("button", { class: "btn sm danger", onclick: () => disposeDialog(e) }, "Dispose")); }))) : null; })

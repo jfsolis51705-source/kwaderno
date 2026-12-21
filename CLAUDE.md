@@ -416,6 +416,9 @@
   `shop.post`, delivery, payment, hours, address, then the link; our own wording, never another shop's). No link is made without a
   WhatsApp, SMS or Messenger, since customers order there. The link points to the public KELSON site, so it works from the phone app
   as well as the claude.ai preview. Test: `shoptest.js`.
+- **QR codes in Settings (owner, 2026-12-21):** Store settings → 🔳 QR codes (`qrCodesCard`) shows every QR code for every kind of store:
+  staff QR cards (owner PIN → `opsHoursDialog`) and the recovery QR (signed-in phone app; the claude.ai preview says it is made in the
+  phone app). Test: `qrsettings.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

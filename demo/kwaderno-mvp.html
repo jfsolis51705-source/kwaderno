@@ -5248,6 +5248,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     return h("div", { class: "view" },
       h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: L("Setting ng tindahan", "Store settings"), style: "margin-top:8px" }))),
       accountCard(),
+      qrCodesCard(),
       adminTerminalCard(),
       countryLangCard(),
       (() => { const z = zodiacMine(), bp = birthdayPicker(); return h("div", { class: "card grid", id: "zodiacCard" }, h("h2", { text: L("Ang chat helper mo", "Your chat helper") }),
@@ -10704,6 +10705,19 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
   // KELSON ID: the same short code the Super Admin terminal shows for this account (from the account id; no name, number or email in it)
   const kwId = (uid) => { let h1 = 0x811c9dc5, h2 = 0x9747b28c; for (const ch of String(uid || "")) { const x = ch.charCodeAt(0); h1 = Math.imul(h1 ^ x, 16777619) >>> 0; h2 = Math.imul(h2 ^ x, 0x5bd1e995) >>> 0; h2 = (h2 ^ (h2 >>> 15)) >>> 0; }
     const A = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; let n = BigInt(h1) * 4294967296n + BigInt(h2), out = ""; for (let i = 0; i < 8; i++) { out += A[Number(n % 31n)]; n /= 31n; } return "K-" + out.slice(0, 4) + "-" + out.slice(4); };
+  // every QR code in one place in Settings (owner, 2026-12-21: "I cannot see the QR code in the settings")
+  function qrCodesCard() {
+    const H = window.__kwHub, st = H?.status?.();
+    const rec = !H ? h("div", { class: "muted small", id: "qrRecNote", text: L3("Recovery QR: ginagawa sa KELSON phone app pagka-sign in (Settings → KELSON account). Ang preview na ito ay naka-sign in sa ibang account, kaya walang KELSON password na mababawi rito.",
+        "Recovery QR: made in the KELSON phone app after you sign in (Settings → KELSON account). This preview is signed in with another account, so it has no KELSON password to recover.",
+        "QR pemulihan: dibuat di aplikasi HP KELSON setelah masuk (Pengaturan → Akun KELSON). Pratinjau ini masuk dengan akun lain, jadi tidak ada sandi KELSON untuk dipulihkan.") })
+      : st?.signedIn ? h("button", { class: "btn", id: "qrRecBtn", onclick: recoveryQrDialog }, "🔐 " + (st.recoveryAt ? L3("Bagong recovery QR", "New recovery QR", "QR pemulihan baru") : L3("Gumawa ng recovery QR", "Make my recovery QR", "Buat QR pemulihan")))
+      : h("button", { class: "btn", id: "qrRecSignIn", onclick: () => hubDialog("signin") }, "🔐 " + L3("Mag-sign in para gumawa ng recovery QR", "Sign in to make a recovery QR", "Masuk untuk membuat QR pemulihan"));
+    return h("div", { class: "card grid", id: "qrCodesCard" }, h("h2", { text: "🔳 " + L3("Mga QR code", "QR codes", "Kode QR") }),
+      h("div", { class: "small", text: L3("QR card ng manager o supervisor: pambukas ng POS at ng POS lock.", "Manager or supervisor QR card: opens the POS and the POS lock.", "Kartu QR manajer atau supervisor: membuka POS dan kunci POS.") }),
+      h("button", { class: "btn", id: "qrStaffBtn", onclick: () => askUnlock(["owner"], L("Owner PIN", "Owner PIN"), opsHoursDialog) }, "🔳 " + L3("Mga QR card ng staff (owner)", "Staff QR cards (owner)", "Kartu QR staf (pemilik)")),
+      h("div", { class: "small", text: L3("Recovery QR: para sa nakalimutang password, walang email.", "Recovery QR: for a forgotten password, no email needed.", "QR pemulihan: untuk sandi yang lupa, tanpa email.") }), rec);
+  }
   function accountCard() {
     const H = window.__kwHub; if (!H) return null;
     const st = H.status(), box = h("div", { class: "card grid", id: "accountCard" });

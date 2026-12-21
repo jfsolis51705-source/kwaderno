@@ -14,14 +14,6 @@ img, video { -webkit-user-drag: none; user-drag: none; pointer-events: auto; }
 @media print { body * { display: none !important; } body::after { content: "KELSON — printing is not allowed."; display: block; font: 700 20px sans-serif; } }
 </style>
 <style id="kw-look-css">
-/* Payment proof + swipe to confirm (owner, 2026-12-21) */
-.swipe { position: relative; height: 48px; border-radius: 24px; background: var(--soft, #eef2f0); border: 1px solid var(--line, #ccd); overflow: hidden; user-select: none; touch-action: pan-y; }
-.swipe .sw-txt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 12px 0 54px; font-size: .85rem; font-weight: 600; text-align: center; pointer-events: none; }
-.swipe .sw-knob { position: absolute; left: 3px; top: 3px; width: 42px; height: 40px; border-radius: 20px; border: 0; background: var(--brand, #0a7d4f); color: #fff; font-size: 1.4rem; font-weight: 800; cursor: grab; touch-action: none; transition: transform .15s; }
-.swipe .sw-knob:active { transition: none; cursor: grabbing; }
-.swipe.ok { background: #d9f5e5; border-color: #2e9b62; }
-.proof-img { max-height: 90px; border-radius: 8px; border: 1px solid var(--line, #ccd); }
-.proof-img.big { max-height: 320px; display: block; margin: 6px auto; }
 
 /* Mobius Zodiac helper */
 
@@ -3865,7 +3857,6 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         h("div", { class: "small", style: "opacity:.85", text: hideMoney ? "Amounts hidden" : `Cash ${peso(by("cash"))} · E-wallet ${peso(by("gcash"))} · Credit ${peso(by("credit"))}` }),
         ),
       expired || soon ? h("button", { class: "note" + (expired ? " err" : ""), style: "text-align:left;border:0", onclick: () => go("products", "expiry") }, expired ? `${expired} batch(es) expired` + (soon ? `, ${soon} more expire this week` : "") + " — check the expiry list" : `${soon} batch(es) expire within 7 days — check the expiry list`) : null,
-      payUnchecked().length ? h("button", { class: "note", id: "payWarn", style: "text-align:left;border:0", onclick: () => { histFilter = "unchecked"; go("home", "history"); } }, "⚠️ " + L(`${payUnchecked().length} e-wallet na bayad ang hindi pa nasusuri — tingnan ang app mo at i-swipe`, `${payUnchecked().length} e-wallet payment(s) not checked yet — check your app and swipe`)) : null,
       billsDue().length ? h("button", { class: "note", style: "text-align:left;border:0", onclick: () => go("home", "bills") }, `${billsDue().length} bill(s) due soon or overdue — ${billsDue().map((b) => b.name).slice(0, 3).join(", ")}`) : null,
       h("div", { class: "apps-block grid", style: "gap:12px" },
       h("div", { class: "sec-title" }, h("h2", { text: "Kwaderno" }), h("span", { class: "muted small", text: "Your store ledger" })),
@@ -3880,7 +3871,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         h("div", { class: "card" }, h("div", { style: "display:flex;justify-content:space-between;align-items:baseline;gap:8px" }, h("h2", { text: "Recent sales" }), h("button", { class: "btn sm", onclick: () => go("home", "history") }, "All ›")),
           recent.length ? h("ul", { class: "list" }, recent.map((s) => h("li", { style: "cursor:pointer", onclick: () => showReceipt(s) },
             h("div", { class: "grow" }, h("div", { class: "trunc", style: s.voided ? "text-decoration:line-through" : null, text: (s.lines || []).map((l) => `${qtyFmt(l.qty)}× ${l.name}`).join(", ") }), h("div", { class: "muted small", text: `${when(s.at)}${s.customerId ? " · " + (custName(s.customerId)) : ""}` })),
-            h("span", { class: "chip " + (s.method === "credit" ? "credit" : ""), text: s.voided ? "voided" : s.method === "credit" ? "utang" : s.method === "gcash" ? (s.channel === "online" ? "🛒 " : "") + (s.payOk === false ? "e-wallet ⚠️" : s.payOk ? "e-wallet ✅" : "e-wallet") : s.method }),
+            h("span", { class: "chip " + (s.method === "credit" ? "credit" : ""), text: s.voided ? "voided" : s.method === "credit" ? "utang" : s.method === "gcash" ? (s.channel === "online" ? "🛒 " : "") + "e-wallet" : s.method }),
             h("span", { class: "num", text: money(s.total) }))))
             : h("div", { class: "empty", text: "No sales yet. Tap “Sell”." })),
         h("div", { class: "card" }, h("h2", { text: "Low stock" }),
@@ -5117,7 +5108,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         h("div", { class: "grid", style: "gap:6px" }, h("b", { class: "small", text: L("Bank account (hanggang 3)", "Bank accounts (up to 3)") }), ...bk.map(bRow),
           bk.length < 3 ? h("button", { class: "btn sm", id: "bankAdd", onclick: () => { sh.bk = [...bk, { b: "", a: "", n: "" }]; save(); draw(); } }, L("+ Bank account", "+ Bank account")) : null),
         h("div", { class: "note small", style: "margin:0", text: L("Makikita ng publiko sa shop page ang QR at bank details. Ipapadala ng customer ang screenshot ng bayad sa chat; tingnan muna sa bangko bago ibigay ang order.", "The QR and bank details are public on the shop page. Customers send a screenshot of their payment in the chat; check your bank before handing over the order.") }),
-        h("div", { class: "muted small", style: "margin:0", text: PAY_NOTE() + " " + L("Itala ang order sa POS gamit ang E-wallet, idagdag ang screenshot, at i-swipe kapag nasuri mo na.", "Record the order in POS as E-wallet, add the screenshot, and swipe once you checked it.") }));
+        h("div", { class: "muted small", style: "margin:0", text: PAY_NOTE() + " " + L("Itala ang order sa POS: E-wallet, i-tsek ang 🛒 Order mula sa online shop, tapos Paid ✅.", "Record the order in POS: E-wallet, tick 🛒 Online shop order, then Paid ✅.") }));
     };
     draw(); return box;
   }
@@ -6664,17 +6655,17 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
 
   // ---------- SALES HISTORY ----------
   function viewHistory() {
-    const all = [...S.sales].sort((a, b) => b.at.localeCompare(a.at)).filter((s) => histFilter === "all" || (histFilter === "voided" ? s.voided : histFilter === "unchecked" ? !s.voided && s.method === "gcash" && s.payOk === false : !s.voided && s.method === histFilter));
+    const all = [...S.sales].sort((a, b) => b.at.localeCompare(a.at)).filter((s) => histFilter === "all" || (histFilter === "voided" ? s.voided : !s.voided && s.method === histFilter));
     const groups = new Map(); for (const s of all.slice(0, 300)) { const d = dayKey(s.at); if (!groups.has(d)) groups.set(d, []); groups.get(d).push(s); }
     return h("div", { class: "view" },
       h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: "Sales history", style: "margin-top:8px" }))),
-      h("div", { class: "cats" }, [["all", "All"], ["cash", "Cash"], ["gcash", "E-wallet"], ["unchecked", "⚠️ " + L("Hindi pa nasuri", "Not checked")], ["credit", "Credit"], ["voided", "Voided"]].map(([k, l]) => h("button", { "aria-pressed": String(histFilter === k), onclick: () => { histFilter = k; render(); } }, l))),
+      h("div", { class: "cats" }, [["all", "All"], ["cash", "Cash"], ["gcash", "E-wallet"], ["credit", "Credit"], ["voided", "Voided"]].map(([k, l]) => h("button", { "aria-pressed": String(histFilter === k), onclick: () => { histFilter = k; render(); } }, l))),
       h("div", { class: "card" }, groups.size ? [...groups.entries()].flatMap(([d, arr]) => [
         h("div", { class: "daygrp" }, h("span", { text: new Date(d + "T00:00:00").toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" }) + ` · ${arr.length} sale(s)` }), h("span", { class: "num", text: peso(arr.filter((s) => !s.voided).reduce((a, s) => a + s.total, 0)) })),
         h("ul", { class: "list" }, arr.map((s) => h("li", { style: "cursor:pointer", onclick: () => showReceipt(s) },
           h("div", { class: "grow" }, h("div", { class: "trunc", style: s.voided ? "text-decoration:line-through" : null, text: (s.lines || []).map((l) => `${qtyFmt(l.qty)}× ${l.name}`).join(", ") }),
             h("div", { class: "muted small", text: new Date(s.at).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" }) + (s.customerId ? " · " + custName(s.customerId) : "") })),
-          h("span", { class: "chip " + (s.method === "credit" ? "credit" : ""), text: s.voided ? "voided" : s.method === "credit" ? "utang" : s.method === "gcash" ? (s.channel === "online" ? "🛒 " : "") + (s.payOk === false ? "e-wallet ⚠️" : s.payOk ? "e-wallet ✅" : "e-wallet") : s.method }),
+          h("span", { class: "chip " + (s.method === "credit" ? "credit" : ""), text: s.voided ? "voided" : s.method === "credit" ? "utang" : s.method === "gcash" ? (s.channel === "online" ? "🛒 " : "") + "e-wallet" : s.method }),
           h("span", { class: "num", style: "font-weight:600", text: peso(s.total) }))))]) : h("div", { class: "empty", text: "No sales here yet." })),
       all.length > 300 ? h("p", { class: "muted small", text: "Showing the latest 300. Download everything from Reports." }) : null);
   }
@@ -7401,11 +7392,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         if (c.change != null) box.append(h("div", { class: "change num" + (c.change < 0 ? " short" : ""), text: c.change < 0 ? `Kulang ${peso(-c.change)}` : `Sukli: ${peso(c.change)}` }));
       } else if (cart.method === "gcash") {
         box.append(h("label", { class: "f" }, "E-wallet reference no. (optional)", h("input", { type: "text", inputmode: "numeric", id: "ref", value: cart.ref, oninput: (e) => { cart.ref = e.target.value; } })));
-        const pf = h("input", { type: "file", accept: "image/*", hidden: true, id: "proofFile", onchange: async (e) => { const f = e.target.files?.[0]; if (!f) return; cart.proof = await proofPhoto(f) || ""; if (!cart.proof) toast(L("Hindi mabuksan ang larawan", "Couldn't open that picture")); render(); } });
-        box.append(h("div", { class: "grid", style: "gap:6px" }, pf,
-          cart.proof ? h("div", { class: "row", style: "align-items:center;gap:8px" }, h("img", { src: cart.proof, alt: L("Screenshot ng bayad", "Payment screenshot"), class: "proof-img" }), h("button", { class: "btn sm", onclick: () => { cart.proof = ""; render(); } }, "✕ " + L("Alisin", "Remove")))
-            : h("button", { class: "btn", id: "proofAdd", onclick: () => pf.click() }, "📸 " + L("Screenshot o litrato ng bayad", "Payment screenshot or photo")),
-          cart.payOk ? h("div", { class: "note", id: "payOkNote", text: "✅ " + L("Nasuri mo na ang bayad", "You checked this payment") }) : swipeConfirm(SWIPE_TXT(), () => { cart.payOk = true; setTimeout(render, 250); }),
+        box.append(h("div", { class: "grid", style: "gap:6px" },
           h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "onlineOrder", checked: !!cart.online, onchange: (e) => { cart.online = e.target.checked; } }), "🛒 " + L("Order mula sa online shop", "Online shop order")),
           h("div", { class: "muted small", text: PAY_NOTE() })));
       } else {
@@ -7420,13 +7407,13 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       const cust = S.customers.find((x) => x.id === cart.customerId);
       const overLimit = cart.method === "credit" && cust?.limit && (D.balance.get(cust.id) || 0) + c.total > cust.limit;
       const can = c.lines.length && !c.short.length && c.lines.every((l) => l.q > 0) && c.disc <= c.subtotal && !((cart.disc.type === "senior" || cart.disc.type === "pwd") && !c.discInfo) && (cart.method !== "credit" || (cart.customerId && !overLimit)) && (cart.method !== "cash" || c.change == null || c.change >= 0);
-      box.append(h("button", { class: "btn primary big", disabled: !can, onclick: charge }, cart.method === "credit" ? `Record credit ${peso(c.total)}` : `Charge ${peso(c.total)}`));
+      box.append(h("button", { class: "btn primary big", disabled: !can, onclick: charge }, cart.method === "credit" ? `Record credit ${peso(c.total)}` : cart.method === "gcash" ? `Paid ✅ ${peso(c.total)}` : `Charge ${peso(c.total)}`));
       box.append(h("button", { class: "btn", onclick: saveTab }, cart.tabId ? L(`I-save ang bill: ${cart.tabLabel}`, `Save bill: ${cart.tabLabel}`) : L("Open bill — bayaran mamaya", "Open bill — pay later")));
       return box;
     };
     const dock = phoneDock(), kiosk = dock && !f && prods.length > 0 && sellViewMode === "grid";
     const cancelSale = async () => { if (!(await askYes(L("Kanselahin ang order?", "Cancel this order?"), L("Aalisin ang lahat ng nasa order na ito.", "Everything in this order is removed."), L("Kanselahin", "Cancel order"), L("Huwag", "Keep it")))) return;
-      Object.assign(cart, { lines: [], tendered: "", ref: "", proof: "", payOk: false, online: false, disc: { type: "none" } }); render(); };
+      Object.assign(cart, { lines: [], tendered: "", ref: "", online: false, disc: { type: "none" } }); render(); };
     // sideways phone: the photos get the whole screen; title, buttons and search live in a side panel (swipe left)
     const drawerMode = sellDrawerLayout();
     const posButtons = () => [
@@ -7812,7 +7799,7 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
       at: new Date().toISOString(), by: S.me || null, method: cart.method, subtotal: c.subtotal, discount: c.disc, discountInfo: c.disc ? c.discInfo : null, total: c.total,
       orderNo: storeCfg().food ? S.sales.filter((x) => dayKey(x.at) === todayKey()).length + 1 : null, orderType: storeCfg().dine ? cart.orderType || "dine" : null, kioskNo: cart.kioskNo || null, tabLabel: cart.tabId ? cart.tabLabel : null,
       tendered: cart.method === "cash" ? c.tendered ?? c.total : null, ref: cart.method === "gcash" ? cart.ref.trim() || null : null,
-      ...(cart.method === "gcash" && cart.online ? { channel: "online" } : {}), ...(cart.method === "gcash" ? { payOk: !!cart.payOk, payOkAt: cart.payOk ? new Date().toISOString() : null, proof: !!cart.proof } : {}),
+      ...(cart.method === "gcash" && cart.online ? { channel: "online" } : {}),
       customerId: cart.method === "credit" ? cart.customerId : null, voided: false, ...incentOf(c), ...(opsOn() ? { cashier: opsState().cashier || null, shift: opsState().shift || shiftNow() } : {}),
       lines: c.lines.map((l) => ({ productId: l.custom ? l.custom.of || null : l.productId, name: l.p.name, qty: l.q, price: l.p.price, cost: l.p.cost || 0, ...(l.custom ? (l.custom.of ? { opt: true } : { custom: true }) : {}) })),
     };
@@ -7820,7 +7807,6 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
     const id = uid(); // client id: a retried save can never create two sales
     try {
       await write("sales/" + id, sale);
-      if (sale.proof) await storeDb("payproof").doc(S.base + "payproof/" + id).set({ img: cart.proof, at: sale.at }).catch(() => {}); // the picture stays on this device
       // only food made to order goes to the kitchen (owner, 2026-12-15: "that's canned goods, not food"); canned goods, bottled drinks and
       // other shop goods are handed over at the counter. A food store with no menu items yet sends everything, as before.
       const anyMenu = S.products.some((p) => p.menu && !p.archived), cook = anyMenu ? sale.lines.filter((l) => l.custom || productById(l.productId)?.menu) : sale.lines;
@@ -7828,7 +7814,7 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
         lines: cook.map((l) => ({ n: l.name, q: l.qty })), call: storeCfg().callBy === "name" ? callName(cart.callName) || null : null }); window.__kwHub?.soon?.(200); } catch { /* the sale is saved; the kitchen copy is extra */ } }
       if (cart.kioskId) { const ko = S.kioskOrders.find((o) => o.id === cart.kioskId); await storeDb("kiosk").doc(S.base + "kiosk/" + cart.kioskId).set({ ...(ko || {}), id: undefined, status: "paid", call: null, saleId: id, paidAt: new Date().toISOString() }).catch(() => {}); window.__kwHub?.soon?.(200); }
       if (cart.tabId) await ref("tabs/" + cart.tabId).update({ status: "closed", saleId: id, closedAt: new Date().toISOString() }).catch(() => {});
-      Object.assign(cart, { lines: [], tendered: "", ref: "", proof: "", payOk: false, online: false, discount: "", customerId: "", method: "cash", disc: { type: "none" }, tabId: "", tabLabel: "", kioskId: "", kioskNo: "", callName: "", workerId: "" });
+      Object.assign(cart, { lines: [], tendered: "", ref: "", online: false, discount: "", customerId: "", method: "cash", disc: { type: "none" }, tabId: "", tabLabel: "", kioskId: "", kioskNo: "", callName: "", workerId: "" });
       if (dlg.open) dlg.close();
       showReceipt({ id, ...sale }, c.change);
     } catch (e) { toast("Could not save the sale: " + (e?.message || e?.code || "try again")); }
@@ -7842,46 +7828,10 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
     if (i.mode === "food") return [who, row(`${i.rate}% (${i.qual}/${i.pax} pax)`, i.disc), i.vatExempt ? row("VAT exempt", i.vatExempt) : null];
     return [who, i.medDisc ? row(`${i.rate20}% ${L("gamot", "medicines")}`, i.medDisc) : null, i.medVat ? row("VAT exempt", i.medVat) : null, i.bnDisc ? row(`${i.bnpcRate}% BNPC`, i.bnDisc) : null];
   }
-  // ---------- Payment proof (owner, 2026-12-21: "saved screenshot or photo of the payment … add swipe verification") ----------
-  // E-wallet / QR Ph / bank payments: the owner keeps the customer's screenshot (or a photo) with the sale and swipes once they
-  // checked that the money really arrived in their own bank or e-wallet app. KELSON never checks payments. The photo stays on
-  // this device (payproof/<saleId>, not shared); the sale keeps only payOk / payOkAt / proof:true, so Reports and the sales list
-  // show what is still unchecked. Old sales (no payOk) are not flagged.
-  const proofPhoto = async (file) => { try { const bmp = await createImageBitmap(file); const k = Math.min(1, 1000 / Math.max(bmp.width, bmp.height)), cv = document.createElement("canvas");
-    cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k); cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height); return cv.toDataURL("image/jpeg", 0.72); } catch { return null; } };
-  const PAY_NOTE = () => L("Hindi sinusuri ng KELSON ang bayad. Ang bayad na hindi mo pa nasuri ay sarili mong panganib; walang pananagutan ang KELSON dito.", "KELSON doesn't check payments. A payment you haven't checked is your own risk; KELSON isn't responsible for it.");
-  const SWIPE_TXT = () => L("I-swipe → kapag nasuri mo na: pumasok na ang pera sa bangko o e-wallet mo", "Swipe → once you checked: the money is in your bank or e-wallet");
-  const payUnchecked = () => S.sales.filter((x) => !x.voided && x.method === "gcash" && x.payOk === false);
-  function swipeConfirm(label, onDone) {
-    const knob = h("button", { class: "sw-knob", type: "button", "aria-label": label + L(" (o pindutin ang Enter)", " (or press Enter)") }, "›");
-    const txt = h("span", { class: "sw-txt", text: label }), bar = h("div", { class: "swipe", role: "group" }, txt, knob);
-    let x0 = null, dx = 0, done = false;
-    const max = () => Math.max(1, bar.clientWidth - knob.offsetWidth - 6);
-    const set = (v) => { dx = Math.max(0, Math.min(max(), v)); knob.style.transform = `translateX(${dx}px)`; txt.style.opacity = String(Math.max(0.15, 1 - dx / max())); };
-    const finish = () => { if (done) return; done = true; set(max()); bar.classList.add("ok"); txt.textContent = "✅ " + L("Nasuri na", "Checked"); txt.style.opacity = "1"; try { navigator.vibrate?.(30); } catch { /* ignore */ } onDone(); };
-    knob.addEventListener("pointerdown", (e) => { if (done) return; x0 = e.clientX - dx; try { knob.setPointerCapture(e.pointerId); } catch { /* ignore */ } });
-    knob.addEventListener("pointermove", (e) => { if (x0 != null) set(e.clientX - x0); });
-    const up = () => { if (x0 == null) return; x0 = null; if (dx >= max() * 0.85) finish(); else set(0); };
-    knob.addEventListener("pointerup", up); knob.addEventListener("pointercancel", up);
-    knob.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); finish(); } });
-    return bar;
-  }
-  function proofPanel(s) {
-    const box = h("div", { class: "card grid", id: "proofPanel", style: "gap:8px" }), pdoc = () => storeDb("payproof").doc(S.base + "payproof/" + s.id);
-    const draw = async () => {
-      const d = await pdoc().get().catch(() => null), img = d?.exists ? d.data()?.img : null;
-      const pf = h("input", { type: "file", accept: "image/*", hidden: true, onchange: async (e) => { const u = e.target.files?.[0] && await proofPhoto(e.target.files[0]); if (!u) return toast(L("Hindi mabuksan ang larawan", "Couldn't open that picture"));
-        try { await pdoc().set({ img: u, at: new Date().toISOString() }); await ref("sales/" + s.id).update({ proof: true }).catch(() => {}); s.proof = true; draw(); } catch { toast(L("Hindi na-save", "Not saved")); } } });
-      box.replaceChildren(h("h3", { style: "margin:0", text: "📸 " + L("Patunay ng bayad", "Payment proof") }), pf,
-        img ? h("img", { src: img, alt: L("Screenshot ng bayad", "Payment screenshot"), class: "proof-img big" }) : h("div", { class: "muted small", text: L("Wala pang screenshot o litrato.", "No screenshot or photo yet.") }),
-        h("button", { class: "btn sm", id: "proofPick", onclick: () => pf.click() }, img ? L("Palitan ang larawan", "Replace the picture") : "📸 " + L("Idagdag ang screenshot o litrato", "Add the screenshot or photo")),
-        s.payOk ? h("div", { class: "note", id: "payOkNote", text: "✅ " + L("Nasuri mo na ang bayad", "You checked this payment") + (s.payOkAt ? " · " + when(s.payOkAt) : "") })
-          : swipeConfirm(SWIPE_TXT(), async () => { const at = new Date().toISOString();
-            try { await ref("sales/" + s.id).update({ payOk: true, payOkAt: at }); s.payOk = true; s.payOkAt = at; toast(L("Nasuri na ang bayad", "Payment marked as checked")); setTimeout(draw, 300); } catch { toast(L("Hindi na-save — subukan ulit", "Not saved — try again")); } }),
-        h("div", { class: "muted small", text: PAY_NOTE() }));
-    };
-    draw(); return box;
-  }
+  // ---------- E-wallet / online shop payments (owner, 2026-12-21: "lets just have inventory, sales, they mark up its already payed") ----------
+  // Kept simple: the owner checks the money in their own bank or e-wallet app and taps "Paid ✅"; stock and sales update like any sale.
+  // No screenshot, no swipe. An online shop order is tagged channel: "online". KELSON never checks payments.
+  const PAY_NOTE = () => L("Hindi sinusuri ng KELSON ang bayad. Tingnan muna ang pera sa bangko o e-wallet mo bago i-tap ang Paid ✅; walang pananagutan ang KELSON sa bayad na hindi mo nasuri.", "KELSON doesn't check payments. See the money in your bank or e-wallet first, then tap Paid ✅; KELSON isn't responsible for a payment you didn't check.");
   function showReceipt(s, change) {
     const body = h("div", { class: "grid" },
       h("div", { class: "receipt" },
@@ -7897,10 +7847,9 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
         h("div", { class: "row", style: "font-weight:700;font-size:1.05rem" }, h("span", { text: "TOTAL" }), h("span", { class: "num", text: peso(s.total) })),
         h("div", { class: "row" }, h("span", { text: s.method === "credit" ? "Credit — " + custName(s.customerId) : s.method === "gcash" ? "E-wallet" + (s.ref ? " ref " + s.ref : "") : "Cash" }), h("span", { class: "num", text: peso(s.method === "cash" ? s.tendered ?? s.total : s.total) })),
         change != null && change > 0 ? h("div", { class: "row", style: "font-weight:700" }, h("span", { text: "Sukli" }), h("span", { class: "num", text: peso(change) })) : null,
-        s.method === "gcash" && s.payOk != null ? h("div", { class: "small", id: "rcPayState", style: "text-align:center;font-weight:600", text: s.payOk ? "✅ " + L("Nasuri ng tindahan ang bayad", "Payment checked by the store") : "⚠️ " + L("Hindi pa nasusuri ang bayad", "Payment not checked yet") }) : null,
+        s.method === "gcash" ? h("div", { class: "small", id: "rcPayState", style: "text-align:center;font-weight:600", text: (s.channel === "online" ? "🛒 " + L("Online shop · ", "Online shop · ") : "") + "✅ " + L("Bayad na", "Paid") }) : null,
         h("div", { class: "muted small", style: "text-align:center", text: L("Order slip · Hindi opisyal na resibo", "Order slip · Not an official receipt") }),
         h("div", { class: "muted small", style: "text-align:center", text: "Salamat po! · Not an official receipt" })),
-      s.method === "gcash" && s.id && !s.voided ? proofPanel(s) : null,
       h("button", { class: "btn primary big", onclick: () => dlg.close() }, "New sale"),
       h("button", { class: "btn", onclick: () => { try { window.print(); } catch { toast("Printing is not available here"); } } }, "Print receipt (Bluetooth / USB printer)"),
       !s.voided && s.id ? h("button", { class: "btn danger", onclick: () => voidSale(s) }, "Void this sale") : null);

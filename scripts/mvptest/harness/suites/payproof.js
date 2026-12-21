@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); const errors = []; let fails = 0;
   const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
-  await ctx.addInitScript(() => { localStorage.setItem('kw-layout', 'desktop'); localStorage.setItem('kw-autospeak', '0'); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-dockmin', '0'); localStorage.setItem('kw-shop-url', 'http://localhost:8765/'); window.open = () => null; });
+  await ctx.addInitScript(() => { localStorage.setItem('kw-layout', 'desktop'); localStorage.setItem('kw-autospeak', '0'); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-shop-beta', '1'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-dockmin', '0'); localStorage.setItem('kw-shop-url', 'http://localhost:8765/'); window.open = () => null; });
   const d = await ctx.newPage(); d.on('pageerror', (e) => errors.push('app: ' + e.message)); d.setDefaultTimeout(10000);
   await d.goto('http://localhost:8765/phone-test.html#sell'); await d.waitForSelector('.tile');
   const cartScope = async () => { if (!(await d.locator('.cart.desktop').isVisible())) { await d.locator('.mobile-cart').click(); await d.waitForSelector('#dlg[open]'); } return (await d.locator('#dlg[open]').count()) ? d.locator('#dlg') : d.locator('.cart.desktop'); };

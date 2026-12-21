@@ -432,6 +432,9 @@
   a shop link is made (`sh.terms` = when); the customer page shows them (`#shopTerms` in shop.js), a "the store checks your payment" note for
   QR/bank, and the order message says "Payment: to be checked by the store" and "Order slip · Not an official receipt". Not legal advice: have a
   PH lawyer/accountant check the wording. Test: `payproof.js`.
+- **Online shop on hold (owner, 2026-12-21: "hold online selling icon for now lock it put comming soon"):** the Home tile (`#shopSoon`),
+  Settings' `#openShop` and the `#home-shop` screen show "🔒 Online shop: coming soon" (`SHOP_SOON()`); everything below stays built. Shop links
+  already made keep working for customers. Tests unlock it with localStorage `kw-shop-beta` = "1". Test: `msshop.js`.
 - **Messenger for the online shop (owner, 2026-12-21: "facebook messenger link or facebook page messenger … with out orders que"):** the
   owner pastes any Facebook Page, m.me or messenger.com link (or a username) in Online shop & chat; `msName` (same rules in shop.js) keeps only
   the m.me name (`#msHint` shows it, or "Can't read this link" for share links). "Messenger only" (`sh.msOnly` → `ct.mo: 1`, no wa/sms in the

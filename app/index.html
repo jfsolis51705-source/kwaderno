@@ -250,7 +250,7 @@ nav.bottom { display: none; }
 .lockwait #app { visibility: hidden; }
 #liveScan { position: fixed; inset: 0; z-index: 70; background: #000; display: grid; grid-template-rows: 1fr auto; }
 .bscan [hidden] { display: none !important; }
-#liveScan.bscan.lit { background: #fff; color: #111; } #liveScan.bscan.lit .btn { background: #eef3f5; color: #111; border-color: #b9c7cc; } #liveScan.bscan.lit .bs-last, #liveScan.bscan.lit .bs-status { color: #234; } #liveScan.bscan.lit .bs-head small { color: #0a5f8a; } #liveScan.bscan.lit .bs-undo:disabled { opacity: .55; }
+#liveScan.bscan.flash::after { content: ""; position: fixed; inset: 0; background: #fff; pointer-events: none; animation: bsWash .25s ease-out forwards; } @keyframes bsWash { from { opacity: .7 } to { opacity: 0 } }
 #liveScan.bscan { display: flex; flex-direction: column; gap: 8px; padding: max(12px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom)); background: #07131a; color: #e6f6f8; overflow: auto; }
 .bscan .bs-head { text-align: center; line-height: 1.1; } .bscan .bs-head b { letter-spacing: .14em; } .bscan .bs-head small { display: block; color: #8fd3ff; font-size: 11px; }
 .bscan .bs-last { margin: 0; text-align: center; font-size: 14px; color: #cfe; }
@@ -260,7 +260,7 @@ nav.bottom { display: none; }
 .bscan .bs-rows { flex: 1; overflow: auto; } .bscan .bs-empty { text-align: center; color: #7a9aa3; margin: 16px; }
 .bscan .bs-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #12323b; }
 .bscan .bs-row.new { background: #0f3a3a; box-shadow: inset 4px 0 #35e07a; } .bscan .bs-row small { display: block; color: #8fb9c2; font: 11px ui-monospace, monospace; } .bscan .bs-q { color: #6ff3ff; font-weight: 800; }
-.bscan .bs-cam { height: 0; overflow: hidden; border-radius: 12px; transition: height .2s; } .bscan .bs-cam.on { height: 34vh; } .bscan .bs-cam video { width: 100%; height: 100%; object-fit: cover; } .bscan .bs-cam.front video { transform: scaleX(-1); }
+.bscan .bs-cam { height: 0; overflow: hidden; border-radius: 12px; transition: height .2s; } .bscan .bs-cam.on { height: 34vh; } .bscan .bs-cam video { width: 100%; height: 100%; object-fit: cover; }
 .bscan .bs-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .bscan .btn { background: #0d2830; color: #e6f6f8; border-color: #1d4a55; }
 .bscan .bs-undo:not(:disabled) { border-color: #a34; background: #2a1016; } .bscan .bs-send { background: #5b5bf0; border-color: #5b5bf0; color: #fff; font-weight: 700; }
 .bscan .bs-status { text-align: center; font-size: 13px; color: #9cc; }
@@ -2071,17 +2071,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   /** The KELSON scanner, as it was: camera hidden (tap Show camera to see it), keeps scanning, a big +1 for each item,
    *  a list with names and counts, then "Send N to KELSON". opts.batch → resolves an array of codes (repeats = quantity);
    *  otherwise it closes on the first code and resolves that code. "__type__" = type the number, "__photo__" = camera refused. */
-  /** Mean brightness 0–255 of a canvas (every 16th pixel): is it too dark for the front camera? */
-  function frontMean(g, w, hh) { const d = g.getImageData(0, 0, w, hh).data; let sum = 0, n = 0; for (let i = 0; i < d.length; i += 64) { sum += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; n++; } return n ? sum / n : 255; }
   function liveScan(title, opts = {}) {
     return new Promise((resolve) => {
       const batch = !!opts.batch;
-      let stream = null, stopped = false, timer = null, busy = false, pass = 0, camShown = false, lit = false, darkN = 0, camAt = 0;
-      // which camera: back (default) or front — the front one is for a tablet or phone standing at the counter (customer shows the code)
-      // a QR card scan (manager / supervisor) opens the front camera first: the card is held up to the counter tablet (owner, 2026-12-21)
-      const faceKey = opts.faceKey || "kw-scanface";
-      let face = opts.face || "environment"; try { const v = localStorage.getItem(faceKey); if (v === "user" || v === "environment") face = v; } catch { /* default */ }
-      const aimText = () => face === "user" ? L("Itapat ang barcode o QR sa harap na camera, mga 15–25 cm, patag at hindi gumagalaw", "Hold the barcode or QR up to the front camera, about 15–25 cm away, flat and still") : L("Itapat ang likod ng phone sa barcode", "Point the back of the phone at a barcode");
+      let stream = null, stopped = false, timer = null, busy = false, pass = 0, camShown = false;
+      // back camera only (owner, 2026-12-21: "remove the front camera idea")
+      // the beep needs sound unlocked by this tap (phones block sound started later without a tap)
+      try { beepCtx = beepCtx || new (window.AudioContext || window.webkitAudioContext)(); if (beepCtx.state === "suspended") beepCtx.resume().catch(() => {}); } catch { /* no sound here */ }
+      let torch = false, torchOn = false;
+      const aimText = () => L("Itapat ang likod ng phone sa barcode", "Point the back of the phone at a barcode");
       const items = [], hist = [], seenAt = new Map();
       const video = h("video", { playsinline: true, muted: true, autoplay: true }); video.muted = true;
       const camBox = h("div", { class: "bs-cam" }, video);
@@ -2091,9 +2089,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const ring = h("div", { class: "bs-ring", hidden: true });
       const undoBtn = h("button", { class: "btn bs-undo", disabled: true, onclick: () => { const c = hist.pop(); if (!c) return; const it = items.find((x) => x.code === c); if (it && --it.qty <= 0) items.splice(items.indexOf(it), 1); draw(); } });
       const camBtn = h("button", { class: "btn", onclick: () => { camShown = !camShown; camBox.classList.toggle("on", camShown); camBtn.textContent = camShown ? L("🙈 Itago ang camera", "🙈 Hide camera") : L("👁 Ipakita ang camera", "👁 Show camera"); } }, L("👁 Ipakita ang camera", "👁 Show camera"));
-      const faceLabel = () => face === "user" ? L("🔄 Likod na camera", "🔄 Back camera") : L("🔄 Harap na camera", "🔄 Front camera");
-      const flipBtn = h("button", { class: "btn", id: "bsFlip", onclick: () => { face = face === "user" ? "environment" : "user"; try { localStorage.setItem(faceKey, face); } catch { /* this visit only */ }
-        flipBtn.textContent = faceLabel(); camBox.classList.toggle("front", face === "user"); showCam(face === "user"); if (face !== "user") { lit = false; box.classList.remove("lit"); } last.textContent = aimText(); draw(); startCam(); } }, faceLabel());
+      // 💡 the phone's flashlight (back camera, Android; iPhone doesn't let apps in a browser use it): on by itself, like the scanner site
+      const setTorch = (on) => stream?.getVideoTracks()[0]?.applyConstraints({ advanced: [{ torch: on }] }).catch(() => {});
+      const lightBtn = h("button", { class: "btn", id: "bsLight", hidden: true, onclick: () => { torchOn = !torchOn; setTorch(torchOn); try { localStorage.setItem("kw-scanlight", torchOn ? "on" : "off"); } catch { /* this visit */ } lightBtn.textContent = torchOn ? L("💡 Patayin ang ilaw", "💡 Light off") : L("💡 Buksan ang ilaw", "💡 Light on"); } });
+      const flashRead = () => { box.classList.remove("flash"); void box.offsetWidth; box.classList.add("flash");
+        if (!torch) return; if (torchOn) { setTorch(false); setTimeout(() => { if (torchOn) setTorch(true); }, 110); } else { setTorch(true); setTimeout(() => setTorch(false), 150); } };
       const sendBtn = h("button", { class: "btn primary bs-send", hidden: true, onclick: () => end(hist.slice()) });
       const end = (v) => { if (stopped) return; stopped = true; clearTimeout(timer); stream?.getTracks().forEach((t) => t.stop()); box.remove(); resolve(v); };
       const nameOf = (it) => it.name || (/^\d+$/.test(it.code) ? (it.code.length === 13 ? "EAN-13" : it.code.length === 12 ? "UPC-A" : it.code.length === 8 ? "EAN-8" : L("Barcode", "Barcode")) : "QR");
@@ -2108,7 +2108,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       }
       function got(code) {
         const now = Date.now(); if (now - (seenAt.get(code) || 0) < 1600) { seenAt.set(code, now); return; } seenAt.set(code, now);
-        scanBeep(true);
+        scanBeep(true); flashRead();
         let it = items.find((x) => x.code === code);
         if (it) { it.qty++; items.splice(items.indexOf(it), 1); items.unshift(it); }
         else { const p = byBarcode(code); it = { code, qty: 1, name: p?.name || "" }; items.unshift(it);
@@ -2121,7 +2121,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const box = h("div", { id: "liveScan", class: "bscan", role: "dialog", "aria-modal": "true", "aria-label": title || L("Scanner", "Scanner") },
         h("div", { class: "bs-head" }, h("b", { text: "SCAN" }), h("small", { text: "→ KELSON" })), last,
         h("div", { class: "bs-list" }, h("div", { class: "bs-th" }, h("span", { text: L("PANINDA", "ITEM") }), h("span", { text: "QTY" })), rows, total),
-        camBox, undoBtn, h("div", { class: "bs-two" }, camBtn, flipBtn), h("button", { class: "btn", onclick: () => end("__type__") }, L("⌨ I-type ang numero", "⌨ Type the number")),
+        camBox, undoBtn, h("div", { class: "bs-two" }, camBtn, lightBtn), h("button", { class: "btn", onclick: () => end("__type__") }, L("⌨ I-type ang numero", "⌨ Type the number")),
         sendBtn, status, h("button", { class: "btn", onclick: () => end(batch && hist.length ? hist.slice() : null) }, batch && false ? "" : L("Kanselahin", "Cancel")), ring);
       draw(); document.body.append(box);
       const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
@@ -2132,21 +2132,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           busy = true;
           try {
             // the camera is hidden, so read the whole middle of the picture; every other frame the full picture.
-            // The front camera is a different camera (owner, 2026-12-21): fewer pixels, fixed focus, darker, and some phones send its
-            // picture mirrored. It takes 5 looks in turn: the middle, the whole picture, the middle read carefully, the middle mirrored
-            // back, and a closer look at the centre read carefully. "Carefully" = the reader's try-harder mode: on 20 frames of a dim,
-            // small, mirrored EAN it read 4–8 where the quick read got 0, at ~0.5 s a look on the 4-core test computer (quick: ~0.05 s),
-            // so it is used on 2 looks of 5. A raised-contrast look was tried and read fewer, so it isn't used.
-            const vw = video.videoWidth, vh = video.videoHeight, front = face === "user";
-            const look = front ? (pass = (pass + 1) % 5) : ((pass = (pass + 1) % 2) === 0 ? 1 : 0);
-            const [sx, sy, sw, sh] = look === 1 ? [0, 0, vw, vh] : look === 4 ? [vw * 0.15, vh * 0.2, vw * 0.7, vh * 0.6] : [vw * 0.05, vh * 0.2, vw * 0.9, vh * 0.6];
-            const k = Math.min(look === 4 ? 3 : 1.5, (look === 4 ? 1400 : 1100) / sw); c.width = Math.round(sw * k); c.height = Math.round(sh * k);
-            const flip = look === 3, careful = front && (look === 2 || look === 4); g.imageSmoothingQuality = "high";
-            g.setTransform(flip ? -1 : 1, 0, 0, 1, flip ? c.width : 0, 0); g.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height); g.setTransform(1, 0, 0, 1, 0, 0);
-            // a camera's first frames are black while it starts: only after 2 s, and dark 3 looks in a row
-            if (front && look === 1 && !lit && Date.now() - camAt > 2000 && (frontMean(g, c.width, c.height) < 60 ? ++darkN : (darkN = 0)) >= 3) {
-              // too dark for the front camera: light the code with the screen itself (a white screen, like a selfie light)
-              lit = true; box.classList.add("lit"); last.textContent = L("Madilim — gagamitin ang liwanag ng screen", "It's dark — using the screen as a light"); }
+            const vw = video.videoWidth, vh = video.videoHeight, look = (pass = (pass + 1) % 2) === 0 ? 1 : 0;
+            const [sx, sy, sw, sh] = look === 1 ? [0, 0, vw, vh] : [vw * 0.05, vh * 0.2, vw * 0.9, vh * 0.6];
+            const k = Math.min(1.5, 1100 / sw); c.width = Math.round(sw * k); c.height = Math.round(sh * k); g.imageSmoothingQuality = "high";
+            g.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height); const careful = false;
             let code = null;
             if (det) { try { const r = await det.detect(c); code = r.map((x) => (x.rawValue || "").trim()).find((v) => v && eanOk(v)) || null; } catch { det = null; } }
             if (!code && reader) { for (const Bin of [ZX.HybridBinarizer, ZX.GlobalHistogramBinarizer]) { try { const t = reader.decode(new ZX.BinaryBitmap(new Bin(new ZX.HTMLCanvasElementLuminanceSource(c))), careful ? gs1Hints(ZX, true) : gs1Hints(ZX)).getText().trim(); if (t && eanOk(t)) { code = t; break; } } catch { /* nothing here */ } } }
@@ -2155,20 +2144,17 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         }
         if (!stopped) timer = setTimeout(tick, 200);
       };
-      camBox.classList.toggle("front", face === "user");
-      // the front camera shows its picture (like a selfie) so the code can be aimed at it; the back camera stays hidden (owner's phone, 2026-12-21: "Front camera not working")
       const showCam = (on) => { camShown = on; camBox.classList.toggle("on", on); camBtn.textContent = on ? L("🙈 Itago ang camera", "🙈 Hide camera") : L("👁 Ipakita ang camera", "👁 Show camera"); };
-      if (face === "user") showCam(true);
       const openCam = async () => {
         stream?.getTracks().forEach((t) => t.stop());
-        // ask for exactly this side first (some phones hand back the other camera for "ideal"), then any camera on that side
-        const size = { width: { ideal: 1920 }, height: { ideal: 1080 } };
-        try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: face }, ...size }, audio: false }); }
-        catch { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: face }, ...size }, audio: false }); }
-        camAt = Date.now(); darkN = 0;
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
         if (stopped) { stream.getTracks().forEach((t) => t.stop()); return false; }
         video.srcObject = stream; await video.play().catch(() => {});
         try { const tr = stream.getVideoTracks()[0], cp = tr.getCapabilities?.() || {}; if ((cp.focusMode || []).includes("continuous")) await tr.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch { /* fixed-focus lens */ }
+        try { torch = !!stream.getVideoTracks()[0].getCapabilities?.().torch; } catch { torch = false; }
+        let lightPref = "on"; try { lightPref = localStorage.getItem("kw-scanlight") || "on"; } catch { /* default on */ }
+        torchOn = torch && lightPref !== "off"; if (torchOn) await setTorch(true);
+        lightBtn.hidden = !torch; lightBtn.textContent = torchOn ? L("💡 Patayin ang ilaw", "💡 Light off") : L("💡 Buksan ang ilaw", "💡 Light on");
         return true;
       };
       const startCam = () => openCam().catch(() => { status.textContent = L("Hindi mabuksan ang camerang ito.", "This camera couldn't open."); });
@@ -7693,7 +7679,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const qrOn = !!(opsCfg().mgr || opsPeople().some((p) => p.qf));
     const qrBtn = qrOn ? scanButton("btn big", ["📷 ", L("I-scan ang QR card", "Scan the QR card")], async (code) => {
       if (dlg.open && !dlg.querySelector("#mgrApprove")) dlg.close(); // the scanner's own box
-      const by = await approverByQr(code); if (by) { clearFails(); onOk(by); } else { noteFail(); const t = L("Hindi kilala ang QR na ito", "That QR card isn't on the list"); if (onWrongQr) onWrongQr(t); else msg.textContent = t; } }, L("I-scan ang QR card", "Scan the QR card"), { face: "user", faceKey: "kw-scanface-qr" }) : null;
+      const by = await approverByQr(code); if (by) { clearFails(); onOk(by); } else { noteFail(); const t = L("Hindi kilala ang QR na ito", "That QR card isn't on the list"); if (onWrongQr) onWrongQr(t); else msg.textContent = t; } }, L("I-scan ang QR card", "Scan the QR card")) : null;
     // in a dialog, step aside first so the scanner can open its own box (a wrong card brings this one back)
     if (qrBtn) qrBtn.addEventListener("click", () => { if (dlg.open && dlg.contains(qrBtn)) dlg.close(); }, true);
     return h("div", { class: "grid", id: "mgrApprove", style: "gap:10px" },

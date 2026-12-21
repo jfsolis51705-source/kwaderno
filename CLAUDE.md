@@ -406,13 +406,11 @@
   average; `storeForecast`). Needs 2 weeks of sales. Restock tips use its run-out days. Backtest `scripts/forecast/backtest.js`
   (simulated stores, 2 unseen weeks): auto-pick 12–18.6% off vs the plain average 13–20%; ~1 ms for 40 products. Not yet checked on a
   real store's sales. Test: `forecast.js`.
-- **Front camera for the scanner (owner, 2026-12-21):** the back camera reads hidden (👁 Show camera to see it); the front camera shows its
-  picture, mirrored, so the code can be aimed (owner's phone: "Front camera not working"), opens with `facingMode: exact` first, and only
-  turns the screen white after 2 s and 3 dark looks (a starting camera's black frames aren't a dark room; the white screen keeps readable buttons);
-  🔄 Front / Back camera (`kw-scanface`, this device) — the front one is for a tablet or phone standing at the counter. The front camera's
-  own picture isn't mirrored (only its preview, shown like a selfie), and the barcode reader reads mirrored codes anyway (tested: a
-  mirrored EAN-13 and a mirrored QR read the same with or without the flip); 1 look in 4 is flipped as a backup for phones' own readers.
-  Test: `frontscan.js` (CAM=<mirrored code .y4m>, CODE).
+- **Scanner: back camera only, light and beep (owner, 2026-12-21: "remove the front camera idea", "no flash light and sound"):** the live
+  scanner (`liveScan`) reads with the back camera, hidden (👁 Show camera to see it); the front-camera option was removed (an old
+  `kw-scanface` is ignored; QR card scans use the back camera too). The flashlight turns on by itself when the camera has one (💡 Light
+  on/off, `kw-scanlight`), and every read beeps (sound unlocked by the tap that opened the scanner), vibrates and flashes the light and
+  screen, like the scanner site. Test: `backscan.js` (CAM=<code .y4m>, CODE).
 - **Shop link with the store's name and a ready post (owner, 2026-12-21):** Online shop & chat makes a ready post to copy (`shopPostText`:
   🏪 STORE NAME, the owner's own lines `shop.post`, delivery, payment, hours, address, then the link; our own wording, never another shop's).
   No link is made without a WhatsApp, SMS or Messenger, since customers order there. **Short link (owner: "the link is too long"):** a
@@ -447,7 +445,7 @@
   app; the claude.ai preview says it is made in the phone app) and says staff QR cards are in the POS now (`#qrStaffWhere`). Every kind of
   store has the POS hours bar and opening (`opsOn() = true`). A staff QR card has **one** code (`KELSON-POS-…`, only its hash kept) on a
   **tech-style ID card**, CR80 size 85.6 × 54 mm (`idCardHtml`, `ID_CSS`), shown first; after "✅ Looks right, show Print" (`#qrOk`, owner 2026-12-21): 🖨 Print (ID size, `@page 85.6mm 54mm`) or 💾 Save the card
-  (a printable .html file). "Scan the QR card" opens the front camera first (`kw-scanface-qr`). **Front camera reading:** looks rotate
+  (a printable .html file). **Front camera reading (removed from the app 2026-12-21; the scanner site keeps it):** looks rotate
   middle / whole / middle careful / middle mirrored / 70% close-up careful; "careful" = ZXing TRY_HARDER (~0.5 s a look on a 4-core
   computer vs ~0.05 s), a dark picture turns the screen white as a light. The scanner site (`app.js`) uses TRY_HARDER on 2 of 5 looks
   with the front camera. Measured on made-up mirrored, dim, blurred clips: a small EAN not read in 40 s before, read in 22 s after;

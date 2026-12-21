@@ -10113,21 +10113,25 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       const sys = ltSystem(st.lane, hist.slice(-6).join("\n"));
       const onText = (full) => { if (tok !== st.tok) return; const p = ltParse(full); p.say = ltCap(p.say, 2, 40); if (p.tone) st.tone = p.tone; capZ.textContent = p.say;
         const c = ltChunks(p.say, spoken); spoken = c.next; c.out.forEach((x) => sayPiece(x, tok)); };
+      let secs = 0, loading = false; const tick = setInterval(() => { if (tok !== st.tok || st.state !== "thinking") return clearInterval(tick); secs++;
+        label.textContent = (loading ? T.tl("Ginigising ang KELSON AI (mas matagal sa unang beses)…", "Waking up KELSON AI (slower the first time)…", "Menyiapkan KELSON AI (lebih lama pertama kali)…") : T.tl("Sandali…", "One moment…", "Sebentar…")) + " " + secs + " s"; }, 1000);
       try { let out;
-        if (st.engine === "phone") out = await window.kwAI.ask({ system: sys, user: "", audio: wav, max: 140, onText, timeout: 60000 });
+        if (st.engine === "phone") out = await window.kwAI.ask({ system: sys, user: "", audio: wav, max: 140, onText, onLoading: () => { loading = true; }, timeout: 150000 });
         else { ask = new AbortController(); out = await ltDeskAsk(sys, wav, onText, ask.signal); }
         if (tok !== st.tok) return; const p = ltParse(out); p.say = ltCap(p.say, 2, 40); onText(out); const rest = p.say.slice(spoken).trim(); if (rest) sayPiece(rest, tok);
         if (!p.say) { setState("listening", T.tl("Hindi kita narinig nang malinaw. Ulitin mo?", "I didn't catch that. Say it again?", "Kurang jelas. Ulangi?")); return; }
         capMe.textContent = p.heard ? "🗣 " + p.heard : ""; st.lane = ltLane(p.heard, st.lane); lanes.textContent = "◎ " + st.lane[0] + st.lane.slice(1).toLowerCase() + " · " + Math.round(performance.now() - t0) / 1000 + " s";
         hist.push(`Owner: ${p.heard || "(voice)"}`, `You: ${p.say}`); st.lastSay = p.say; if (!st.speaking) setState("listening");
         if (ltNeedsDeep(p.heard, st.lane)) smartBack(p.heard, p.say, tok);
-      } catch (e) { if (tok === st.tok) setState("listening", T.tl("Hindi nasagot ngayon. Subukan ulit.", "Couldn't answer this time. Try again.", "Belum bisa menjawab. Coba lagi.")); } }
+      } catch (e) { if (tok === st.tok) setState("listening", /memory|crash/i.test(String(e?.message)) ? T.tl("Naubusan ng memory ang phone. Isara ang ibang app at subukan ulit.", "The phone ran out of memory. Close other apps and try again.", "Memori HP penuh. Tutup aplikasi lain dan coba lagi.") : T.tl("Hindi nasagot ngayon. Subukan ulit.", "Couldn't answer this time. Try again.", "Belum bisa menjawab. Coba lagi.")); }
+      finally { clearInterval(tick); } }
     // ---- the light voice detector: speech = louder than the room's noise for ~150 ms; the end = ~0.7 s of quiet
     const V = { floor: 0.004, on: false, hits: 0, quiet: 0, pre: [], buf: [], ms: 0 };
-    function frame(x, rate) { let e = 0; for (let i = 0; i < x.length; i++) e += x[i] * x[i]; const rms = Math.sqrt(e / x.length), fms = x.length / rate * 1000;
-      const talking = st.state === "speaking" || st.speaking > 0, thr = Math.max(V.floor * (talking ? 6 : 3), talking ? 0.03 : 0.012), loud = rms > thr;
+    function frame(x, rate) { if (st.state === "thinking" && !V.on) { V.pre = []; V.hits = 0; return; } // a slow phone must be allowed to finish its answer: cut in while it talks, or tap the circle
+      let e = 0; for (let i = 0; i < x.length; i++) e += x[i] * x[i]; const rms = Math.sqrt(e / x.length), fms = x.length / rate * 1000;
+      const talking = st.state === "speaking" || st.speaking > 0, thr = Math.max(V.floor * (talking ? 6 : 3.5), talking ? 0.03 : 0.016), loud = rms > thr;
       if (!V.on) { if (!loud) V.floor = V.floor * 0.97 + rms * 0.03; V.pre.push(x); if (V.pre.length * fms > 320) V.pre.shift(); V.hits = loud ? V.hits + fms : Math.max(0, V.hits - fms / 2);
-        if (V.hits >= (talking ? 220 : 150)) { V.on = true; if (st.back === "gemma-think") stopBack(); /* the phone has one worker: the owner's new question goes first */ V.buf = V.pre.slice(); V.pre = []; V.quiet = 0; V.ms = 0; if (talking || st.state === "thinking") { hush(); try { ask?.abort(); } catch { /* fine */ } try { window.kwAI?.stopAll?.(); } catch { /* fine */ } } setState("hearing"); } return; }
+        if (V.hits >= (talking ? 220 : 200)) { V.on = true; if (st.back === "gemma-think") stopBack(); /* the phone has one worker: the owner's new question goes first */ V.buf = V.pre.slice(); V.pre = []; V.quiet = 0; V.ms = 0; if (talking) { hush(); try { ask?.abort(); } catch { /* fine */ } try { window.kwAI?.stopAll?.(); } catch { /* fine */ } } setState("hearing"); } return; }
       V.buf.push(x); V.ms += fms; V.quiet = loud ? 0 : V.quiet + fms;
       if (V.quiet >= 700 || V.ms >= 15000) { V.on = false; V.hits = 0; const b = V.buf; V.buf = []; if (V.ms - V.quiet >= 250) turn(ltWav(b, rate)); else setState("listening"); } }
     // ---- no KELSON AI on this phone yet: get it right here (the owner tapped Live talk), show the progress, and start the call when it is ready

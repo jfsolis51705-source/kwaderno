@@ -116,8 +116,16 @@
   $("#dclose").addEventListener("click", () => $("#dlg").close());
   $("#orderBtn").addEventListener("click", openOrder);
   $("#askBtn").addEventListener("click", openChat);
+  const HUB = { url: "https://njzuhthfvlaapzgzosbu.supabase.co", key: "sb_publishable_MQSK8Hrfm1-cY-r-ZJFvIw_jlE48Bvd" };
+  async function live(slug) {
+    $("#sname").textContent = "…";
+    const r = await fetch(HUB.url + "/rest/v1/rpc/kw_shop_get", { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: JSON.stringify({ p_slug: slug }), cache: "no-store" });
+    const j = r.ok ? await r.json() : null; if (!j || typeof j !== "object" || !Array.isArray(j.p)) throw new Error("no shop"); return j;
+  }
   async function start() {
-    try { D = await decode(location.hash); }
+    // short link (owner, 2026-12-21): shop?<store-name> with no # reads the store's list from KELSON online (public read, nothing sent about the visitor)
+    const slug = decodeURIComponent(location.search.slice(1).split("&")[0] || "").toLowerCase();
+    try { if (location.hash.length < 3 && /^[a-z0-9][a-z0-9-]{1,39}$/.test(slug)) D = await live(slug); else D = await decode(location.hash); }
     catch { $("#sname").textContent = "Online shop"; $("#main").replaceChildren(h("p", { class: "empty err", text: T.en.bad + " · " + T.tl.bad })); return; }
     lang = T[D.lg] ? D.lg : "en"; t = T[lang]; document.documentElement.lang = lang; if (lang === "ur") document.documentElement.dir = "rtl";
     cart.clear(); render();

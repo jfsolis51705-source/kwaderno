@@ -2219,6 +2219,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return h("button", { class: cls, onclick: async () => { const code = await externalScan(title); if (code) onCode(code); } }, ...kids);
   }
   // ---------- LIVE SCANNER APP: auto-capture in its own tab, the code comes back here ----------
+  // Shop links live on KELSON's Cloudflare address (owner, 2026-12-21): shop.kelsonstore.workers.dev/<store-name>, no GitHub name in it.
+  const SHOP_URL = () => { try { return localStorage.getItem("kw-shop-url") || "https://shop.kelsonstore.workers.dev/"; } catch { return "https://shop.kelsonstore.workers.dev/"; } };
   const SCANNER_URL = () => { try { return localStorage.getItem("kw-scanner-url") || "https://jfsolis51705-source.github.io/kwaderno/"; } catch { return "https://jfsolis51705-source.github.io/kwaderno/"; } };
   const APP_URL = "https://claude.ai/artifact/8JVsaCApj6gs8P2kSzpASY";
   let scanWait = null; // { resolve } while the scanner tab is open
@@ -5046,16 +5048,18 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       if (!phone && !/^[a-f0-9]{64}$/.test(sh.pubKey || "")) sh.pubKey = newShopKey();
       for (const slug of tries) {
         try { if (phone) await phone.shopPublish(slug, body, true); else await keyShopHub.shopPublish(slug, body, sh.pubKey);
-          sh.slug = slug; return { url: SCANNER_URL() + "shop?" + slug, short: true, slug, products: prods.length, faqs: body.f.length }; }
+          sh.slug = slug; return { url: SHOP_URL() + slug, short: true, slug, products: prods.length, faqs: body.f.length }; }
         catch (e) { if (e.code === "blocked" && !phone) { // claude.ai keeps the MVP from reaching KELSON online: a small KELSON page saves it instead
             const slug = tries[0]; sh.slug = slug;
-            return { url: SCANNER_URL() + "shop?" + slug, short: true, slug, save: SCANNER_URL() + "save/#k=" + sh.pubKey + "&s=" + slug + "&d=" + packed, long: SCANNER_URL() + "shop.html?" + shopSlug(body.n) + "#" + packed, products: prods.length, faqs: body.f.length }; }
+            return { url: SHOP_URL() + slug, short: true, slug, save: SHOP_URL() + "save/#k=" + sh.pubKey + "&s=" + slug + "&d=" + packed, long: SHOP_URL() + "shop.html?" + shopSlug(body.n) + "#" + packed, products: prods.length, faqs: body.f.length }; }
           if (e.code !== "taken") break; } }
     }
-    return { url: SCANNER_URL() + "shop.html?" + shopSlug(body.n) + "#" + packed, products: prods.length, faqs: body.f.length };
+    return { url: SHOP_URL() + "shop.html?" + shopSlug(body.n) + "#" + packed, products: prods.length, faqs: body.f.length };
   }
   // the store's name, readable in the link (shop.html?nena-store#…); the page itself reads only the part after #
-  const shopSlug = (n) => String(n || "store").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "store";
+  const shopSlug0 = (n) => String(n || "store").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "store";
+  const SHOP_TAKEN = /^(admin|admin-apk|admin-app|ai|apk|app|classic|demo-apk|faq|icons|index|learn|license|manifest|meaning|photos|readme|reset|robots|save|shop|sim|styles|sw|vendor|wrangler|kelson-meaning|404)$/;
+  const shopSlug = (n) => { const b = shopSlug0(n); return SHOP_TAKEN.test(b) ? b + "-store" : b; };
   // a ready post for Facebook / Messenger groups: store name first, the owner's own lines, then the shop link
   function shopPostText(sh, url) {
     const first = (t) => String(t || "").split(/\n/)[0].trim(), out = [`🏪 ${String(S.store.name || "Store").toUpperCase()}`];

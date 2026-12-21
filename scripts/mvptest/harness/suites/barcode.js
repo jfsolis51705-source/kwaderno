@@ -25,7 +25,7 @@ const fs = require('fs');
   const files = {}; for (const [k, v] of Object.entries(imgs)) { const f = `${process.argv[2]}/bc-${k}.jpg`; fs.writeFileSync(f, Buffer.from(v.split(',')[1], 'base64')); files[k] = f; }
   // 2) the app: product page → Add barcode
   const ctx = await b.newContext({ viewport: { width: 412, height: 860 } });
-  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'phone'); window.__OCR_CDN = 'http://localhost:8765/cdn/npm'; delete window.BarcodeDetector; });
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-layout', 'phone'); window.__OCR_CDN = 'http://localhost:8765/cdn/npm'; delete window.BarcodeDetector; });
   const d = await ctx.newPage(); d.on('pageerror', (e) => errors.push(e.message)); d.setDefaultTimeout(20000);
   const pid = await (async () => { await d.goto('http://localhost:8765/phone-test.html#products'); await d.waitForTimeout(800);
     return d.evaluate(() => [...window.__store.entries()].find(([k, v]) => /^products\/[^/]+$/.test(k) && !v.archived && !(v.barcodes || []).length)[0].split('/')[1]); })();

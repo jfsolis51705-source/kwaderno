@@ -2,7 +2,7 @@ const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }); let fails = 0; const errors = [];
   const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
   const ctx = await b.newContext({ viewport: { width: 412, height: 860 } });
-  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'phone'); window.__OCR_CDN = 'http://localhost:8765/cdn/npm'; delete window.BarcodeDetector;
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-layout', 'phone'); window.__OCR_CDN = 'http://localhost:8765/cdn/npm'; delete window.BarcodeDetector;
     window.__tones = []; window.__vib = []; navigator.vibrate = (p) => { window.__vib.push(p); return true; };
     const AC = window.AudioContext; window.AudioContext = class extends AC { createOscillator() { const o = super.createOscillator(); const st = o.start.bind(o); o.start = (t) => { window.__tones.push(o.type + ':' + o.frequency.value); st(t); }; return o; } }; });
   const d = await ctx.newPage(); d.on('pageerror', (e) => errors.push(e.message)); d.setDefaultTimeout(20000);

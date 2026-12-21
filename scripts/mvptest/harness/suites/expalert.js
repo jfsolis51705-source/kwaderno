@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
   const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
   const ctx = await b.newContext({ viewport: { width: 412, height: 860 } });
   await ctx.addInitScript(() => { window.__kwVoiceTest = true; }); // these checks are about the voice (off in the app for now)
-  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'phone'); localStorage.setItem('kw-stockalert3', '1'); localStorage.setItem('kw-reminders3', '0');
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-layout', 'phone'); localStorage.setItem('kw-stockalert3', '1'); localStorage.setItem('kw-reminders3', '0');
     if (!sessionStorage.getItem('once')) { sessionStorage.setItem('once', '1'); localStorage.setItem('kw-expalert', '1'); }
     window.__spoken = []; if (window.speechSynthesis) window.speechSynthesis.speak = (u) => { window.__spoken.push('device:' + u.text); };
     // stub Claude's voice

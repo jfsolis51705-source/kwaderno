@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
   const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
   for (const [w, h, lay] of [[484, 589, 'tablet'], [1000, 590, 'tablet'], [1000, 590, 'tablet-land'], [700, 900, 'tablet'], [1440, 900, 'tablet-land']]) {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2 });
-    await ctx.addInitScript((l) => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', l); }, lay);
+    await ctx.addInitScript((l) => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-layout', l); }, lay);
     const d = await ctx.newPage(); d.on('pageerror', (e) => errors.push(e.message));
     await d.goto('http://localhost:8765/phone-test.html#sell'); await d.waitForSelector('.tile'); await d.waitForTimeout(400);
     const r = await d.evaluate(() => { const ph = document.getElementById('phone').getBoundingClientRect(), t = document.querySelector('.tile'), k = getComputedStyle(document.documentElement).getPropertyValue('--tabk');

@@ -2,7 +2,7 @@
 // and a main store that got the restaurant look that way is put back with one tap (the sample dishes are taken off, nothing else).
 const { chromium, devices } = require('playwright');
 (async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
-  const ctx = await b.newContext({ ...devices['Pixel 7'] }); await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-dockmin', '0'); });
+  const ctx = await b.newContext({ ...devices['Pixel 7'] }); await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-dockmin', '0'); });
   const d = await ctx.newPage(); d.on('pageerror', (e) => errs.push(e.message)); d.setDefaultTimeout(10000);
   await d.goto('http://localhost:8765/phone-test.html#home'); await d.waitForTimeout(3000);
   // the mistake from before: the main store became a canteen and got sample dishes

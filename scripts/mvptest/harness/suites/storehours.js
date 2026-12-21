@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 const crypto = require('crypto');
 (async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
   const at = (hh, mm = 0) => new Date(2026, 11, 20, hh, mm, 0);
-  const ctx = await b.newContext({ viewport: { width: 1366, height: 820 } }); await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'desktop'); });
+  const ctx = await b.newContext({ viewport: { width: 1366, height: 820 } }); await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-layout', 'desktop'); });
   const d = await ctx.newPage(); d.on('pageerror', (e) => errs.push(e.message)); d.setDefaultTimeout(10000);
   await d.clock.setFixedTime(at(12));
   await d.goto('http://localhost:8765/phone-test.html#sell'); await d.waitForSelector('.tile');

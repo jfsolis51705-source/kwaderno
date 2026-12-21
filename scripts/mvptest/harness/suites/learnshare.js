@@ -5,7 +5,7 @@
 const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
-  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-learn', 'off'); });
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-learn', 'off'); });
   const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
   await p.goto('http://localhost:8765/phone-test.html#home'); await p.waitForTimeout(2500);
   const db = (fn, ...a) => p.evaluate(async ([src, a]) => { const db = await window.claude.use('db'); return (0, eval)('(' + src + ')')(db, ...a); }, [fn.toString(), a]);

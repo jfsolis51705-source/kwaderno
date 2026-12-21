@@ -1,7 +1,7 @@
 const { chromium } = require('playwright'); const SP = process.argv[2];
 (async () => { const b = await chromium.launch(); const errors = []; let fails = 0;
   const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
-  const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-autospeak', '0'); });
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-autospeak', '0'); });
   const d = await ctx.newPage(); d.on('pageerror', (e) => errors.push(e.message)); d.setDefaultTimeout(6000);
   await d.goto('http://localhost:8765/phone-test.html#home-attendance'); await d.waitForSelector('text=Staff attendance');
   const addStaff = async (name, pin, rate, type, shift) => { await d.getByRole('button', { name: /\+ Staff|Add the first staff member/ }).first().click(); await d.fill('#stName', name); await d.fill('#stPin', pin); await d.fill('#stRate', rate); await d.selectOption('#stRateType', type); if (shift) await d.fill('#stShift', shift); await d.getByRole('button', { name: 'Save', exact: true }).click(); await d.waitForTimeout(150); };

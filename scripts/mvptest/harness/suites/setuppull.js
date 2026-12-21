@@ -3,7 +3,7 @@
 const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
-  await ctx.addInitScript(() => { sessionStorage.setItem('kw-device-test', '1'); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-dockmin', '0');
+  await ctx.addInitScript(() => { sessionStorage.setItem('kw-device-test', '1'); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-dockmin', '0');
     // the "online" copy (the test's in-memory db) gets the setup made online, from the second load on
     let st; Object.defineProperty(window, '__store', { configurable: true, get: () => st, set: (m) => { st = m; if (!sessionStorage.getItem('seed-setup')) return; const now = new Date().toISOString();
       m.set('store/profile', { name: 'Online Store Name', bizType: 'retail', bizBy: 'owner' });

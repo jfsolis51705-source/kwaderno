@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
   const b = await chromium.launch(); let fails = 0; const errs = [];
   const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
-  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-zvoice', '1'); localStorage.setItem('kw-stockalert3', '1'); localStorage.setItem('kw-reminders3', '1');
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-zvoice', '1'); localStorage.setItem('kw-stockalert3', '1'); localStorage.setItem('kw-reminders3', '1');
     window.__kwVoiceOff = true; window.kwAI = undefined; window.__spoke = [];
     const V = [{ name: 'Samantha', lang: 'en-US', localService: true }];
     try { Object.defineProperty(speechSynthesis, 'getVoices', { value: () => V }); } catch { /* fine */ }

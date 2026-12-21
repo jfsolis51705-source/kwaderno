@@ -7,7 +7,7 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
 (async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
   const DIR = process.argv[2] || '.', IMG = path.join(DIR, 'fake-receipt.png');
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
-  await ctx.addInitScript(() => { localStorage.setItem('kw-stockalert3', '1'); localStorage.setItem('kw-reminders3', '1'); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-scanai', 'off'); window.__aiAsked = [];
+  await ctx.addInitScript(() => { localStorage.setItem('kw-stockalert3', '1'); localStorage.setItem('kw-reminders3', '1'); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-scanai', 'off'); window.__aiAsked = [];
     const receipt = { supplier: 'Test Wholesale', ref: 'INV-88', total: 516, lines: [
       { description: '555 Tuna Adobo 155g', qty: 12, unitCost: 25.5, amount: 306 },
       { description: 'ArgCrndBf150', name: null, qty: 6, unitCost: null, amount: 180 },

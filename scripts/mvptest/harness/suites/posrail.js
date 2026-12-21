@@ -4,7 +4,7 @@
 const { chromium, devices } = require('playwright');
 (async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
   const S = process.argv[2];
-  const ctx = await b.newContext({ ...devices['Pixel 7'] }); await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-dockmin', '0'); });
+  const ctx = await b.newContext({ ...devices['Pixel 7'] }); await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-dockmin', '0'); });
   const d = await ctx.newPage(); d.on('pageerror', (e) => errs.push(e.message));
   await d.goto('http://localhost:8765/phone-test.html#sell'); await d.waitForSelector('.tile');
   T((await d.locator('#bottom').innerText()).includes('POS'), 'bottom tab is called POS');

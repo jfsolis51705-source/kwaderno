@@ -374,6 +374,20 @@
   **6-digit code** (`H.recoverCode` → `/auth/v1/verify` type recovery), the link still works too. The code only arrives once the owner
   adds `{{ .Token }}` to Supabase → Authentication → Emails → Reset Password. The "KELSON · Confidential" watermark is gone everywhere
   (owner's request). Tests: `scripts/offline-edition/phonepw.js`, `accounttest.js`.
+- **Sign-up, accounts and the phone's lock (owner, 2026-12-20; our own look, never another app's design or name):** a new phone first
+  shows 4 welcome slides on a tech background (`welcomeSlides`, `kw-welcome-seen`), then the country. Create account opens `signupFlow`
+  (4 steps: You → Store → Account → Security): name, mobile (optional), store name, kind, city, email, password; **no OTP and no email
+  check**. The details go with `kw-signup` into `private.kw_profiles` (migration 0012) for the Super Admin; never the password. Store
+  set-up is prefilled (`kw-su-prefill`). **The phone's lock** (`phoneCheck`): fingerprint, face, PIN, pattern or password, checked by the
+  phone itself (Android: `KelsonBio`, APK 45+ offers fingerprint or the screen lock; iPhone/browsers: WebAuthn platform check = Face ID,
+  Touch ID or passcode). KELSON never sees or keeps them; the app says so (`phoneLockNote`). It is asked before opening a store from
+  "Which store?" (`storeGate`, switch `kw-storelock`, on by default; when it passes the store's PIN isn't asked), before Change
+  password and before the recovery QR (`confirmOwner`: the phone's lock, else the account password). **Recovery QR** (Settings →
+  KELSON account): `KELSON-RECOVER-…` shown once to print; only its SHA-256 is kept (`kw_recovery_set`); Forgot password → "Use my
+  recovery QR" (`recoverQrDialog`, function `kw-account` "recover": works once, 10 wrong tries/hour/address). **Super Admin terminal →
+  Accounts**: every account with its sign-up details (`kw_admin_accounts`), search, 🔑 Default password (one-time `Kelson-XXXX-0000`,
+  shown once; the owner must choose a new one at sign-in, `must_change`) and 🗑 Delete (type the email; synced store data go too).
+  Super Admin accounts can't be reset or deleted there. Tests: `scripts/offline-edition/phoneaccount.js`, `suites/phonelock.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

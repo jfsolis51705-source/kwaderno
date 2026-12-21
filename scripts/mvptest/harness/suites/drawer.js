@@ -28,6 +28,6 @@ const { chromium, devices } = require('playwright');
   const before = Number(await d.locator('.tile').nth(3).locator('.inq').innerText()); await d.locator('.tile').nth(3).click(); await d.waitForTimeout(200); check('tapping a photo still adds it', Number(await d.locator('.tile').nth(3).locator('.inq').innerText()) === before + 1);
   // other layouts unchanged
   for (const [name, o] of [['portrait', devices['Pixel 7']], ['tablet', { viewport: { width: 1180, height: 820 } }]]) {
-    const c2 = await b.newContext(o); await c2.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'tablet-land'); }); const e = await c2.newPage(); await e.goto('http://localhost:8765/phone-test.html#sell'); await e.waitForSelector('.tile');
+    const c2 = await b.newContext(o); await c2.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-layout', 'tablet-land'); }); const e = await c2.newPage(); await e.goto('http://localhost:8765/phone-test.html#sell'); await e.waitForSelector('.tile');
     check(`${name}: ${name === 'tablet' ? 'desktop-style POS: no side panel, the cart on the right' : 'no side panel'}`, !(await e.locator('.sd-wrap').count()) && (name !== 'tablet' || await e.locator('.cart.desktop').isVisible())); await c2.close(); }
   console.log(`\n${fails ? fails + ' FAILED' : 'ALL PASSED'} · errors: ${errors.length ? errors.join('; ') : 'none'}`); await b.close(); })();

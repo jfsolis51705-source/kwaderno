@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
   const S = process.argv[2];
   const ctx = await b.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true });
-  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'tablet-land'); window.__kwKioskIdle = 3000; });
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-layout', 'tablet-land'); window.__kwKioskIdle = 3000; });
   const d = await ctx.newPage(); d.on('pageerror', (e) => errs.push(e.message)); d.setDefaultTimeout(10000);
   const store = () => d.evaluate(() => [...window.__store.entries()].filter(([k, v]) => /^(kiosk|kitchen)\//.test(k) && v.kind !== 'assist').map(([k, v]) => [k.split('/')[0], v]));
   const drawer = async () => { if (await d.locator('.sd-tab').count() && !(await d.locator('.sd-wrap.open').count())) { await d.locator('.sd-tab').click(); await d.waitForTimeout(400); } };

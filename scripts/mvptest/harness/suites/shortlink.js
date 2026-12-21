@@ -27,6 +27,13 @@ const { chromium } = require('playwright');
   if (pop) await pop.close().catch(() => {});
   check('only Facebook: no other share button', await m.locator('text=Post to social media').count() === 0);
   check('the app explains the short link', await m.locator('#shopShortNote').count() === 1);
+  // signed out on the phone: the app says why the link is long and offers Sign in
+  await m.evaluate(() => { window.__kwHub.status = () => ({ signedIn: false }); });
+  await m.click('#shopMake'); await m.waitForSelector('#shopLongNote');
+  check('signed out: the note says sign in for the short link', await m.getAttribute('#shopLongNote', 'data-why') === 'signin' && /signed in/i.test(await m.textContent('#shopLongNote')), await m.textContent('#shopLongNote'));
+  await m.click('#shopSignIn').catch(() => {}); await m.waitForTimeout(300);
+  check('signed out: Sign in opens the KELSON sign-in', await m.locator('#hubEmail').count() === 1);
+  await m.keyboard.press('Escape').catch(() => {});
   // the customer opens the short link: the page reads the list from KELSON online
   const s = await ctx.newPage(); s.on('pageerror', (e) => errors.push('shop: ' + e.message));
   let asked = null; await s.route('**/rest/v1/rpc/kw_shop_get', (r) => { const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' }; if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors }); asked = r.request().postDataJSON(); r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(pub[0].cat) }); });

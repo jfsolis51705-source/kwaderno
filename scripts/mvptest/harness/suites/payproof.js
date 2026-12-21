@@ -59,21 +59,19 @@ const { chromium } = require('playwright');
   await d.evaluate(() => document.getElementById('dlg').close());
   await d.goto('http://localhost:8765/phone-test.html#home'); await d.waitForSelector('.hero'); await d.waitForTimeout(300);
   check('after the swipe on the receipt, the warning is gone', await d.locator('#payWarn').count() === 0);
-  // online shop order: recorded from the Online shop screen
-  await d.goto('http://localhost:8765/phone-test.html#home-shop'); await d.waitForSelector('#onlinePayCard');
-  await d.click('#onlineRecord'); await d.waitForSelector('.tile'); await d.locator('.tile').nth(0).click(); await d.waitForTimeout(150);
-  { const sc2 = await cartScope(); check('Record an online order opens POS on E-wallet, tagged "Online shop order"', await sc2.locator('#onlineOrder').isChecked() && (await sc2.locator('.methods button[aria-checked="true"]').allInnerTexts()).includes('E-wallet'));
+  // online shop order: tagged inside the transaction itself (owner, 2026-12-21: "it should be inside every 1 transaction … remove this")
+  await d.goto('http://localhost:8765/phone-test.html#home-shop'); await d.waitForSelector('#shopTermsBox');
+  check('no separate Online shop payments card', await d.locator('#onlinePayCard').count() === 0);
+  await d.goto('http://localhost:8765/phone-test.html#sell'); await d.waitForSelector('.tile'); await d.locator('.tile').nth(0).click(); await d.waitForTimeout(150);
+  { let sc2 = await cartScope(); await sc2.locator('button[role="radio"]', { hasText: /^E-wallet$/ }).click(); sc2 = await cartScope();
+    await sc2.locator('#onlineOrder').check();
     const btn = sc2.locator('button', { hasText: /^Charge/ }); await btn.scrollIntoViewIfNeeded(); await btn.click({ force: true }); await d.waitForTimeout(700); }
-  if (await d.locator('#dlg[open]').count()) await d.evaluate(() => document.getElementById('dlg').close());
   const on = await d.evaluate(() => [...window.__store.entries()].filter(([k, v]) => /(^|\/)sales\//.test(k) && v.channel === 'online').map(([, v]) => v));
   check('the sale is saved as an online order, not checked yet', on.length === 1 && on[0].payOk === false && on[0].method === 'gcash', JSON.stringify(on));
-  await d.goto('http://localhost:8765/phone-test.html#home-shop'); await d.waitForSelector('#onlinePayCard');
-  const opc = await d.locator('#onlinePayCard').innerText();
-  check('Online shop payments lists it as "check" with 1 not checked', /1 payment\(s\) not checked yet/.test(opc) && /⚠️ check/.test(opc), opc);
-  await d.locator('#onlinePayCard li').first().click(); await d.waitForSelector('#proofPanel .swipe');
+  check('its receipt has the payment proof and the swipe', await d.locator('#dlg #proofPanel .swipe').count() === 1);
   await d.locator('#proofPanel .sw-knob').focus(); await d.keyboard.press('Enter'); await d.waitForSelector('#proofPanel #payOkNote'); await d.evaluate(() => document.getElementById('dlg').close());
-  await d.goto('http://localhost:8765/phone-test.html#home'); await d.waitForSelector('.hero'); await d.goto('http://localhost:8765/phone-test.html#home-shop'); await d.waitForSelector('#onlinePayCard');
-  check('after the swipe the online order shows as checked', /✅ checked/.test(await d.locator('#onlinePayCard').innerText()) && await d.locator('#onlineOpen').count() === 0);
+  await d.goto('http://localhost:8765/phone-test.html#home'); await d.waitForSelector('.hero'); await d.waitForTimeout(300);
+  check('after the swipe nothing is left unchecked', await d.locator('#payWarn').count() === 0);
   // shop terms gate
   const m = await ctx.newPage(); m.on('pageerror', (e) => errors.push('shop-owner: ' + e.message)); m.setDefaultTimeout(10000);
   await m.goto('http://localhost:8765/merchant-test.html'); await m.waitForSelector('#su-name');

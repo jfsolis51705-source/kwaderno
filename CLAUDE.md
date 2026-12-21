@@ -251,8 +251,8 @@
 - **Old Live talk and Super Admin Talk removed (owner, 2026-12-21: "remove all live chat … because it is a bug"):** code and tests
   (`livetalk`, `liveconvo`, `liveread`, `realvoice`, `talktest`, `ostest`) are gone; do not bring them back from git history.
 - **📞 Live talk (owner's requests, 2026-12-22: a business partner on a live call, "like Jarvis", on/off, Tagalog and English; Gemma 4 only, never
-  Claude, not in the MVP either):** chat → 📞 Live talk (`#zTalkBtn`, or ＋ menu `#zLive`; `liveTalk(z, brain)`, its own `<dialog>`; hidden while every
-  voice is off). Two builds of the same day were joined: #87's call screen and Smart Back, with a tested listening and answering core. No voice kept or sent. Loop:
+  Claude, not in the MVP either):** chat → 📞 Live talk (`#zCall`, or ＋ menu `#zLive`; `liveTalk(z, brain)`, its own `<dialog>`; hidden while every
+  voice is off). No KELSON AI on the phone yet: it starts the download itself (`getAI`: Wi-Fi, or "Use mobile data"), shows progress and starts the call when ready. Two builds of the same day were joined: #87's call screen and Smart Back, with a tested listening and answering core. No voice kept or sent. Loop:
   the ear (`scripts/offline-edition/live-ear.js`: Silero VAD 6.2.0 in plain JavaScript, `vendor/`, int8 253 KB, ~0.8 ms per 32 ms on a computer; in a computer's
   browser the light `ltLightEar`) finds where the owner starts and stops → Gemma 4 writes the words + tone (`LIVE.HEAR`) → stop words (`LIVE.command`: "stop listening", "bye",
   "paalam", "patayin" end it; "teka", "sandali", "listen", "stop" over its voice only hush it; "stop" while it is quiet ends it) → price math

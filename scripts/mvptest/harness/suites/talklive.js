@@ -29,7 +29,7 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
     await p.waitForTimeout(1500); return [ctx, p]; }
   const w = (p) => p.evaluate(() => ({ ...window.__t, on: null, live: { on: !!document.querySelector('#ltCall'), st: window.__kwLiveTalk?.st.state }, sub: document.querySelector('#ltState')?.textContent, cap: document.querySelector('#ltMe')?.textContent + ' | ' + document.querySelector('#ltZ')?.textContent }));
   const idle = (p) => p.waitForFunction(() => !document.querySelector('#ltCall') || window.__kwLiveTalk.st.state === 'listening', null, { timeout: 15000 });
-  const on = async (p) => { const n = await p.evaluate(() => window.__t.said.length); await p.locator('#zTalkBtn').click(); await p.waitForFunction((n) => window.__t.said.length > n, n, { timeout: 5000 }); await idle(p); };
+  const on = async (p) => { const n = await p.evaluate(() => window.__t.said.length); await p.locator('#zCall').click(); await p.waitForFunction((n) => window.__t.said.length > n, n, { timeout: 5000 }); await idle(p); };
   const turn = async (p, raw, reply, v) => { const n = (await w(p)).said.length, g = (await w(p)).gen.length; await p.evaluate(([a, r, v]) => window.__t.talk(a, r, v), [raw, reply, v]); await p.waitForTimeout(120); await idle(p); const x = await w(p); return { ...x, new: x.said.slice(n), asks: x.gen.slice(g).filter((y) => !y.audio) }; };
   let ctx, p, x;
 
@@ -57,7 +57,7 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   T(pure.tone.join() === 'EXCITED,URGENT,CALM,URGENT', 'tone: a voice raised above the usual one, happy or heavy words', pure.tone.join());
 
   // --- a conversation ---
-  T(await p.locator('#zTalkBtn').isVisible() && !(await p.locator('#ltCall').count()), 'the chat has a Live talk button; nothing listens yet');
+  T(await p.locator('#zCall').isVisible() && !(await p.locator('#ltCall').count()), 'the chat has a Live talk button; nothing listens yet');
   await p.locator('#zPlus').click(); await p.locator('#zLive').click(); await p.waitForTimeout(300); T(await p.locator('#ltCall').isVisible(), 'also opens from the + menu'); await p.locator('#ltEnd').click(); await p.evaluate(() => { window.__t.opened = window.__t.closed = 0; window.__t.said = []; });
   await on(p); x = await w(p); T(x.opened === 1 && x.live.on, 'one tap turns it on: the microphone opens and KELSON says hello', JSON.stringify(x.said));
   T(/heard on this device/.test(await p.locator('#ltCall').innerText()), 'it says the voice stays on the device');
@@ -121,7 +121,8 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   [ctx, p] = await open('tl', { noTl: true }); await on(p); x = await turn(p, '[TONE:CALM] Paano ako makakakuha ng maraming customer?', '[TONE:CALM] Tell your regulars about a bundle.'); T(/simple spoken English/.test(x.asks[0]?.user || ''), 'no Filipino voice on the phone: it answers in English', JSON.stringify(x.new)); await ctx.close();
 
   // --- when it can't ---
-  [ctx, p] = await open('en', { nomic: true }); await p.locator('#zTalkBtn').click(); await p.waitForTimeout(400); T(/microphone wasn't allowed/.test((await w(p)).sub), 'microphone refused: it says so and stays off'); await ctx.close();
-  [ctx, p] = await open('en', { none: true }); await p.locator('#zTalkBtn').click(); await p.waitForTimeout(1500); T(/needs KELSON AI on the phone/.test((await w(p)).sub), 'not downloaded yet: it says what to do'); await ctx.close();
-  [ctx, p] = await open('en', { noai: true }); T(!(await p.locator('#zTalkBtn').isVisible()), 'browser with no KELSON AI: no Live talk button in the chat bar'); await ctx.close();
+  [ctx, p] = await open('en', { nomic: true }); await p.locator('#zCall').click(); await p.waitForTimeout(400); T(/microphone wasn't allowed/.test((await w(p)).sub), 'microphone refused: it says so and stays off'); await ctx.close();
+  [ctx, p] = await open('en', { none: true }); await p.locator('#zCall').click(); await p.waitForTimeout(1500); T(/downloads on Wi-Fi/.test((await w(p)).sub) && await p.locator('#ltAiData').isVisible(), 'not downloaded yet, on mobile data: waits for Wi-Fi, the owner may choose mobile data', (await w(p)).sub);
+  await p.evaluate(() => { let k = 0; const S = { capable: true, state: 'downloading', size: 3398849280, got: 9e8, total: 3398849280, ramGB: 8 }; window.KelsonAI.download = () => 'started'; window.KelsonAI.status = () => JSON.stringify(++k > 4 ? { ...S, state: 'ready', got: S.total } : S); }); await p.locator('#ltAiData').click(); await p.waitForTimeout(200); T(/26%/.test(await p.locator('#ltAiPct').innerText()), 'the download shows its progress'); await p.waitForFunction(() => window.__t.opened === 1, null, { timeout: 12000 }).catch(() => {}); T((await w(p)).opened === 1 && await p.locator('#ltAi').isHidden(), 'when it is ready the call starts by itself'); await ctx.close();
+  [ctx, p] = await open('en', { noai: true }); await p.locator('#zCall').click(); await p.waitForTimeout(1800); T(/needs KELSON AI on the phone/.test((await w(p)).sub), 'a browser with no KELSON AI: it says so, no other AI is used'); await ctx.close();
   T(errs.length === 0, 'no page errors', errs.join(' | ')); console.log(fails ? 'SOME FAILED' : 'ALL PASS'); await b.close(); })();

@@ -268,6 +268,14 @@
   better answer (the usual "Babalikan kita" path, signed-in phones only). Questions the general tips answered badly now get direct
   answers (`zDirect`): the store's own product count and low/out-of-stock numbers, "what should I restock" from real stock levels,
   how to run a sari-sari store (5 steps), and fast-moving consumer goods with the store's own top sellers. Test: `liveread.js`.
+- **Smooth conversation (owner's videos, 2026-12-21):** "hi" is a greeting (a laugh needs "haha", "hihi"…); a bare "report" asks
+  "Sales report or a problem with the app?" and only "report a problem", "bug"… start a report; while a report is open, a real store
+  question (`leavesReport`: an intent, a question word, a 100-questions match, nothing about an app problem) leaves it and gets its answer.
+  "Please answer" / "I need an answer" / "sagutin mo" (`zNeedAnswer`) answers the last real question again with a sorry (`ctx.lastUserQ`);
+  a sentence cut off at the end ("I don't have a") asks for the rest; "how do we grow sales?", "business tips" get real tips (the 100
+  questions' n=73); money worries, "ang saya naman" and "okay, thank you" get a person's reply. Live talk: a spoken "please …" is not a
+  "yes" (yes/no only in ≤3 words); no "Next, I can tell you…" or "Anything else?" after answers; long answers are spoken short
+  (`shortSay`: ≤~240 characters, then "Want to hear more?"); no typing pause in Live talk (120 ms). Test: `smoothtalk.js`.
 - **Instant answers from the internet (owner's decision, 2026-12-15):** when the chat isn't sure, it looks the question up at once
   (Wikipedia's free search, no key; only the question's words, names, numbers and links taken out, nothing about the store; Google
   needs a paid key, so it isn't used). KELSON AI on the phone (Gemma 4) writes the answer from what was found; without it the chat gives

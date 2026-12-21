@@ -251,7 +251,7 @@
 - **Live talk and Super Admin Talk removed (owner, 2026-12-21):** the old 🎙 Live talk and the terminal's 🎙 Talk were deleted, code and
   tests (`livetalk`, `liveconvo`, `liveread`, `realvoice`, `talktest`, `ostest`). Do not bring them back from git history.
 - **📞 Live talk, rebuilt fresh (owner, 2026-12-22): a business partner on a live call, Gemma 4 only, never Claude (not in the MVP either).**
-  Chat ＋ menu → 📞 Live talk (`liveTalk`, its own `<dialog>`; hidden while every voice is off). Fast Front: Gemma 4 hears the owner's voice
+  Chat header 📞 Live (`#zCall`) or ＋ menu → 📞 Live talk (`liveTalk`, its own `<dialog>`; hidden while every voice is off). Fast Front: Gemma 4 hears the owner's voice
   (KELSON AI on the phone, else Gemma 4 on this computer at 127.0.0.1:8080; neither → "needs KELSON AI on the phone"), thinking off,
   instructions in the system turn before the audio (`ltSystem`), reply streamed and spoken phrase by phrase (`ltChunks`), length kept by
   the app (`ltCap`: 2 sentences / 40 words). Every reply starts with a hidden `[TONE:URGENT|WARM|CALM]` (`ltParse`, never spoken) that

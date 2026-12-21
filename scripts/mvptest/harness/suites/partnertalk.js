@@ -32,6 +32,8 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   // 1) pure parts: tone tag, HEARD split, phrases, lanes
   let [ctx, p] = await open(true); await openTalk(p);
   T(await p.locator('#ltCall').isVisible(), 'Live talk opens from the chat ＋ menu as a full-screen call');
+  await p.locator('#ltEnd').click(); T(await p.locator('#zCall').isVisible(), 'a 📞 Live button sits in the chat header');
+  await p.locator('#zCall').click(); await p.waitForTimeout(600); T(await p.locator('#ltCall').isVisible(), '📞 opens Live talk in one tap');
   const pure = await p.evaluate(() => { const L = window.__kwLiveTalk;
     return { a: L.parse('[TONE:WARM] Nice one, let us do it.\nHEARD: we sold out'), b: L.parse('[TON'), c: L.chunks('Okay. Run a bundle from 3 to 5 pm for the kids, and count it. Want'), lanes: [L.lane('my customer says too expensive'), L.lane('what is my gross margin and cogs'), L.lane('should I take a loan for capital'), L.lane('how do I get more facebook followers promo'), L.lane('hello')] }; });
   T(pure.a.tone === 'WARM' && pure.a.say === 'Nice one, let us do it.' && pure.a.heard === 'we sold out', 'hidden tone tag and HEARD are taken out of the spoken text', JSON.stringify(pure.a));

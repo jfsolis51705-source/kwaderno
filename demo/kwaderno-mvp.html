@@ -10114,11 +10114,11 @@ Rules:
     for (;;) { const { value, done } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true }); const lines = buf.split("\n"); buf = lines.pop();
       for (const ln of lines) { const d = ln.replace(/^data:\s*/, "").trim(); if (!d || d === "[DONE]") continue; try { const x = JSON.parse(d).choices?.[0]?.delta?.content; if (x) { out += x; onText?.(out); } } catch { /* partial */ } } }
     return out; }
-  /** the microphone where live-ear.js isn't there (the app in a computer's browser): speech = louder than the room for ~150 ms, the end = ~0.7 s of quiet */
+  /** the microphone where live-ear.js isn't there (the app in a computer's browser): speech = louder than the room for ~200 ms, the end = ~0.7 s of quiet */
   function ltLightEar(on, rate) { const V = { floor: 0.004, on: false, hits: 0, quiet: 0, pre: [], buf: [], ms: 0, over: false }; let talking = false, hard = 1;
-    return { speaking: (v) => { talking = v; }, tough: () => { hard = Math.min(3, hard + 0.5); }, frame(x) { let e = 0; for (let i = 0; i < x.length; i++) e += x[i] * x[i]; const rms = Math.sqrt(e / x.length), fms = x.length / rate * 1000, loud = rms > (talking ? Math.max(V.floor * 6, 0.03) * hard : Math.max(V.floor * 3, 0.012)); on.level?.(20 * Math.log10(rms + 1e-6));
+    return { speaking: (v) => { talking = v; }, tough: () => { hard = Math.min(3, hard + 0.5); }, frame(x) { let e = 0; for (let i = 0; i < x.length; i++) e += x[i] * x[i]; const rms = Math.sqrt(e / x.length), fms = x.length / rate * 1000, loud = rms > (talking ? Math.max(V.floor * 6, 0.03) * hard : Math.max(V.floor * 3.5, 0.016)); on.level?.(20 * Math.log10(rms + 1e-6));
       if (!V.on) { if (!loud) V.floor = V.floor * 0.97 + rms * 0.03; V.pre.push(x); if (V.pre.length * fms > 700) V.pre.shift(); V.hits = loud ? V.hits + fms : Math.max(0, V.hits - fms / 2);
-        if (V.hits >= (talking ? 220 : 150)) { Object.assign(V, { on: true, buf: V.pre.slice(), pre: [], quiet: 0, ms: 0, over: talking }); on.start(); } return; }
+        if (V.hits >= (talking ? 220 : 200)) { Object.assign(V, { on: true, buf: V.pre.slice(), pre: [], quiet: 0, ms: 0, over: talking }); on.start(); } return; }
       V.buf.push(x); V.ms += fms; V.quiet = loud ? 0 : V.quiet + fms;
       if (V.quiet >= 700 || V.ms >= 15000) { V.on = false; V.hits = 0; const b = V.buf, k = rate / 16000, n = b.reduce((q, c) => q + c.length, 0), all = new Float32Array(n), pcm = new Float32Array(Math.floor(n / k)); V.buf = []; let o = 0; for (const c of b) { all.set(c, o); o += c.length; }
         for (let i = 0; i < pcm.length; i++) { const p = Math.floor(i * k), q = Math.max(p + 1, Math.floor((i + 1) * k)); let t = 0; for (let j = p; j < q; j++) t += all[j] || 0; pcm[i] = t / (q - p); }

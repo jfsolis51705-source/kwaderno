@@ -59,6 +59,11 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   const cap = await p.evaluate(() => ({ me: document.getElementById('ltMe').textContent, z: document.getElementById('ltZ').textContent, lane: document.getElementById('ltLane').textContent, st: window.__kwLiveTalk.st.lane }));
   T(/no money/.test(cap.me) && /kasbon/.test(cap.z) && !/HEARD|TONE/.test(cap.z), 'captions: what Gemma heard and the reply', JSON.stringify(cap));
   T(cap.st === 'ACCOUNTING', 'the next turn is routed to the accounting playbook from what was heard', cap.st);
+  // owner's phone video (2026-12-22): room sound while the phone was still working out the answer cut it off every time, so nothing was ever said
+  await p.evaluate(() => { window.__cancels = 0; window.__kwLiveTalk.st.speaking = 0; window.__kwLiveTalk.st.state = 'thinking'; });
+  await feed(p, [[900, 0.5]]);
+  const th = await p.evaluate(() => ({ c: window.__cancels, s: window.__kwLiveTalk.st.state }));
+  T(th.s === 'thinking' && th.c === 0, 'while the phone works out the answer, sound does not cut it off (a slow phone gets to finish)', JSON.stringify(th));
   // 3) barge-in: the owner talks over the partner
   await p.evaluate(() => { window.__cancels = 0; window.__kwLiveTalk.st.speaking = 1; window.__kwLiveTalk.st.state = 'speaking'; });
   await feed(p, [[400, 0.5]]);

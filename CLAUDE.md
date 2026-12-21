@@ -257,7 +257,7 @@
   the app (`ltCap`: 2 sentences / 40 words). Every reply starts with a hidden `[TONE:URGENT|WARM|CALM]` (`ltParse`, never spoken) that
   sets only the pace (0.9 / 1.07 / 1; no pitch), and ends with `HEARD:` (captions + routing). Router (`ltLane`): keywords → SALES /
   MARKETING / ACCOUNTING / FINANCE / BUSINESS; only that lane's 4 rules + 1 example go in the prompt (`LT_LANES`, our own words). Voice
-  detector: light energy VAD with a room noise floor (start ~150 ms, end ~0.7 s quiet, max 15 s), 16 kHz WAV (`ltWav`); barge-in stops
+  detector: light energy VAD with a room noise floor (start ~150 ms, end ~0.7 s quiet, max 15 s), 16 kHz WAV (`ltWav`); barge-in (only while it speaks; sound while it works out the answer is ignored, so a slow phone finishes; a seconds counter shows, "Waking up KELSON AI" on the first load) stops
   the voice and the answer (`kwAI.stopAll`, `ai-bridge.js`). Smart Back (`smartBack`, `ltNeedsDeep`): strategy questions also go, in the
   background, to Qwen on this computer (llama.cpp server at 127.0.0.1:8081, Apache-2.0), else Gemma 4 on the phone with thinking on (two
   models don't fit in a phone), else Gemma 4 on this computer with thinking on; its follow-up (💡, 3 sentences / 50 words) is said only

@@ -417,7 +417,7 @@
   signed-in phone app keeps the shop's list online (`__kwHub.shopPublish` → `kw_shop_publish`, migration 0013; owner-only, ≤5 shops,
   ≤400 KB; only what the customer page shows) and the link is `…/kwaderno/shop?<store-name>` (`shopSlug`; a name another store has gets
   -2, -3…; kept in `shop.slug`). Making the link again updates the same link. `shop.js` reads `?<name>` with no # from `kw_shop_get`
-  (public read). Without the phone app (claude.ai preview) the long `shop.html?<name>#z…` link stays, with a note. **📘 Post on Facebook**
+  (public read). Without the phone app (claude.ai preview) the long `shop.html?<name>#z…` link stays, with a note. When the link stays long the note says why (`r.why`: signin → "Sign in" button `#shopSignIn`, offline, many (>5 shops), error, preview). **📘 Post on Facebook**
   only (owner's choice): copies the ready post and opens Facebook's own share page with the link. Online orders into the POS
   (`kw_shop_order`, `kw_shop_orders`) are built in the database but not in the app yet (Next). Tests: `shoptest.js`, `shortlink.js`.
   **Shortest form, …/<store-name> (owner, 2026-12-21):** gh-pages `404.html` is the shop page, so a store name that isn't a file opens its

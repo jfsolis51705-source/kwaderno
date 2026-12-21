@@ -6,7 +6,7 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
 (async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
   const DIR = process.argv[2] || '.', IMG = path.join(DIR, 'fake-receipt.png');
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
-  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-scanai', 'off'); window.__aiAsked = [];
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-scanai', 'off'); window.__aiAsked = [];
     const answer = (image, user) => !image ? 'MOCK-AI: restock your low items first.'
       : /supplier receipt/.test(user) ? JSON.stringify({ supplier: 'Test Wholesale', ref: 'INV-77', lines: [{ description: '555 Tuna Adobo 155g', qty: 12, unitCost: 25.5 }, { description: 'Mystery Snack XL', qty: 3, unitCost: 10 }] })
       : /bill for a small store/.test(user) ? '```json\n{"biller": "City Power Co", "amount": 1234.5, "due": "2026-12-28", "category": "power"}\n```'

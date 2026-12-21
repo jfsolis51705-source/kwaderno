@@ -1,7 +1,7 @@
 const { chromium } = require('playwright');
 (async () => { const S = process.argv[2]; const b = await chromium.launch(); let fails = 0; const errors = [];
   const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
-  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } }); await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'desktop'); });
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } }); await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-layout', 'desktop'); });
   // new merchant: consent required at sign-up
   const m = await ctx.newPage(); m.on('pageerror', (e) => errors.push('m: ' + e.message)); m.setDefaultTimeout(15000);
   await m.goto('http://localhost:8765/merchant-test.html#home'); await m.waitForSelector('text=Set up your store');

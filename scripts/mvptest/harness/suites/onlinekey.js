@@ -3,7 +3,7 @@
 const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
   async function open(withKey) { const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
-    await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-zvoice', '0'); });
+    await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-zvoice', '0'); });
     if (withKey) await ctx.addInitScript(() => { let key = null; window.__okCalls = [];
       window.kwOnlineKey = { has: async () => !!key, model: (m) => (m ? m : 'reader-1'),
         set: async (k) => { window.__okCalls.push('set'); if (!/^GOOD/.test(k)) throw Object.assign(new Error('bad'), { code: 'bad_key' }); key = k; return true; },

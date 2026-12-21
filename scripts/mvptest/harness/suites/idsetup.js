@@ -1,6 +1,6 @@
 const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark' });
-  await ctx.addInitScript(() => { if (!sessionStorage.getItem('init')) { sessionStorage.setItem('init', '1'); localStorage.setItem('kw-layout', 'phone'); localStorage.setItem('kw-autospeak', '0'); localStorage.setItem('kw-lang', 'en'); localStorage.removeItem('kw-country'); } window.__kwCloudStoreForTests = true; });
+  await ctx.addInitScript(() => { if (!sessionStorage.getItem('init')) { sessionStorage.setItem('init', '1'); localStorage.setItem('kw-layout', 'phone'); localStorage.setItem('kw-autospeak', '0'); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.removeItem('kw-country'); } window.__kwCloudStoreForTests = true; });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto('http://localhost:8765/merchant-test.html'); await p.waitForSelector('#su-name');
   const st = () => p.evaluate(() => ({ h1: document.querySelector('h1').textContent, labels: [...document.querySelectorAll('form label.f')].map(l => l.firstChild.textContent.trim()), btn: document.querySelector('button[type=submit]').textContent, lang: localStorage.getItem('kw-lang') }));

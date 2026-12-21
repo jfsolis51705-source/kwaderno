@@ -10,7 +10,7 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
     words: [['sdns', 'sardines']], tips: { bill: ['TIP-BILL-123: the amount is next to Please Pay.', '<script>alert(1)</script> see https://example.invalid/x now'], receipt: ['TIP-RCPT-9'] } }));
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); let packHits = 0;
   ctx.on('request', (r) => { if (/learn-test\.json/.test(r.url())) packHits++; });
-  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-scanai', 'off'); window.__LEARN_URL = location.origin + '/learn-test.json'; window.__asked = [];
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-scanai', 'off'); window.__LEARN_URL = location.origin + '/learn-test.json'; window.__asked = [];
     window.KelsonAI = { status: () => JSON.stringify({ capable: true, state: 'ready', size: 1, got: 0, total: 1, ramGB: 8, err: '' }),
       generate: (id, image, system, user) => { window.__asked.push(user); setTimeout(() => window.__kwAIev('done', id, '{"biller": "KALAYAAN POWER CORPORATION", "account": null, "amount": 980.5, "due": "2026-12-20", "category": "power"}'), 50); return 'queued'; },
       stop() {}, download: () => 'started', cancel() {}, remove() {} }; });

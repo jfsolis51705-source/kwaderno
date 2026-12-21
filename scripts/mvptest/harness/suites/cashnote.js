@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
 (async () => { let fails = 0; const errors = [];
   const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 412, height: 860 } });
-  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'phone'); });
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-layout', 'phone'); });
   const d = await ctx.newPage(); d.on('pageerror', (e) => errors.push(e.message)); d.setDefaultTimeout(15000);
   await d.goto('http://localhost:8765/phone-test.html#home-cash'); await d.getByRole('button', { name: '+ Cash in' }).click(); await d.waitForSelector('#cmPicks');
   const chips = await d.locator('#cmPicks button').allInnerTexts();

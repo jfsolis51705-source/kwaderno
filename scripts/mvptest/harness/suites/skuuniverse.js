@@ -8,7 +8,7 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   const DIR = process.argv[2] || '.', IMG = path.join(DIR, 'fake-receipt.png');
   // ----- store owner: Shelf Scan with the SKU universe -----
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
-  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-scanai', 'off'); localStorage.setItem('kw-ai-auto', 'off'); window.__asked = [];
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-scanai', 'off'); localStorage.setItem('kw-ai-auto', 'off'); window.__asked = [];
     // strip 0: the store's own brand · strip 1: "Young's Town" (KELSON's product list) · strip 2: "Argentna" (misspelled) · the rest: none
     let reads = 0; const said = () => [window.__ownWord, "Young's Town", 'Argentna'];
     const answer = (image, user) => {

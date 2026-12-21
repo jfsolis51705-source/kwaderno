@@ -3,7 +3,7 @@
 const { chromium, devices } = require('playwright');
 (async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
   for (const [nm, dev] of [['phone', devices['Pixel 7']], ['tablet', devices['Galaxy Tab S4']]]) {
-    const ctx = await b.newContext({ ...dev }); await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); });
+    const ctx = await b.newContext({ ...dev }); await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); });
     const d = await ctx.newPage(); d.on('pageerror', (e) => errs.push(e.message)); d.setDefaultTimeout(10000);
     await d.goto('http://localhost:8765/phone-test.html#home'); await d.waitForTimeout(2500);
     await d.goto('http://localhost:8765/phone-test.html#home-kitchen'); await d.waitForTimeout(1200);

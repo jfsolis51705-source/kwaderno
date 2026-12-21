@@ -11,13 +11,20 @@ const URL0 = process.argv[2]; let ok = 0, bad = 0; const t = (n, c, x) => { c ? 
   await p.route("**/rest/v1/rpc/kw_set_claude", async (r) => { claudeOn = JSON.parse(r.request().postData()).p_on; r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ claude_on: claudeOn }) }); });
   await p.route("**/rest/v1/kw_docs**", async (r) => { const q = r.request();
     if (q.method() === "PATCH") { patched = JSON.parse(q.postData()); reports.items = patched.data.items; return r.fulfill({ status: 204, body: "" }); }
+    if (/top=eq\.stores/.test(q.url())) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{ path: "stores/dev-abc123", name: "Demo Store", city: "Quezon City", barangay: "Barangay Uno", products: 60, branches: [{ id: "b1" }, { id: "b2" }, { id: "b3" }, { id: "b4" }], last: new Date(Date.now() - 2 * 3600e3).toISOString(), sample: true }]) });
     r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{ path: "reports/dev-abc123", data: reports, updated_at: "2026-12-12T09:00:00Z" }]) }); });
+  await p.route("**/rest/v1/kw_owners**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{ sid: "dev-abc123", uid: "u-1", created_at: "2026-12-11T10:30:18Z" }]) }));
   await p.route("**/functions/v1/kw-admin-ai", (r) => { adminAsked = JSON.parse(r.request().postData()); r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ text: "14 photo reads today, 13 OK." }) }); });
   await p.goto(URL0);
   t("sign-in shown first", await p.isVisible("#siForm"));
   await p.fill("#siEmail", "admin@example.com"); await p.fill("#siPass", "password123"); await p.click("#siBtn");
   await p.waitForSelector("#tiles .tile");
   t("overview tiles", (await p.textContent("#tiles")).includes("Linked phones") && (await p.textContent("#tiles")).includes("14"));
+  const ac = await p.textContent("#accts");
+  t("accounts panel lists each linked account by KELSON ID with its store, area, 4 branches, 60 products", /Account 1 · K-/.test(ac) && /Demo Store · SAMPLE/.test(ac) && /Barangay Uno, Quezon City/.test(ac) && JSON.stringify(await p.$$eval("#accts td", (x) => x.map((c) => c.textContent))).includes('"4 (Sari-sari)","60","2 h ago"'));
+  t("accounts panel says how many signed up without a phone, and shows no emails", /11 accounts have signed up but not linked/.test(ac) && !/@/.test(ac));
+  await p.locator("#tiles .tile.go").click(); await p.waitForTimeout(600);
+  t("Accounts tile opens the accounts panel", await p.evaluate(() => { const r = document.getElementById("acctPanel").getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }));
   t("switch shows ON", (await p.textContent("#claudeTxt")) === "Claude AI: ON");
   t("password not kept", !(await p.evaluate(() => JSON.stringify(sessionStorage) + JSON.stringify(localStorage))).includes("password123"));
   await p.waitForFunction(() => /^running/.test(document.querySelector("#gemmaState").textContent), null, { timeout: 10000 });

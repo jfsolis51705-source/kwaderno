@@ -3,7 +3,7 @@ const { chromium, devices } = require('playwright');
   const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
   const ctx = await b.newContext({ ...devices['Pixel 7'] });
   // library seeded before the app loads: name match, wrong-size, barcode-only
-  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); const iv = setInterval(() => { const s = window.__store; if (!s) return; clearInterval(iv);
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); const iv = setInterval(() => { const s = window.__store; if (!s) return; clearInterval(iv);
     s.set('library/t1', { name: '555 Tuna Adobo 155 g', photo: { id: 'a1', url: '/_blob/a1' } });
     s.set('library/t2', { name: '555 Tuna Mechado 425g', photo: { id: 'a2', url: '/_blob/a2' } });
     s.set('library/t3', { name: 'Totally Different Label', barcodes: ['4800000000017'], photo: { id: 'a3', url: '/_blob/a3' } }); }, 0); });

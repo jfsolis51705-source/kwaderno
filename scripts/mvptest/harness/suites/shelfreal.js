@@ -12,7 +12,7 @@ const PHOTO = process.env.SHELF_PHOTO, ROWS = process.env.SHELF_ROWS || '4', GEM
     const r = await fetch(GEMMA + '/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: image } }, { type: 'text', text: user }] }],
       temperature: 0.1, max_tokens: max || 64, chat_template_kwargs: { enable_thinking: false } }) });
     return (await r.json())?.choices?.[0]?.message?.content || ''; });
-  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-scanai', 'off'); localStorage.setItem('kw-ai-auto', 'off'); window.__calls = 0;
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-scanai', 'off'); localStorage.setItem('kw-ai-auto', 'off'); window.__calls = 0;
     window.KelsonAI = { status: () => JSON.stringify({ capable: true, state: 'ready', size: 1, got: 1, total: 1, ramGB: 8, err: '' }),
       generate: (id, image, system, user, max) => { window.__calls++; window.__gemma(image, user, max).then((t) => window.__kwAIev('done', id, t), (e) => window.__kwAIev('error', id, String(e))); return 'queued'; },
       stop() {}, download: () => 'started', cancel() {}, remove() {} }; });

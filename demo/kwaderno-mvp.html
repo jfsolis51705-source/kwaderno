@@ -5137,6 +5137,16 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const cats = [...new Set(activeProducts().map((p) => p.category || "Other"))].sort(), off = new Set(sh.offCats || []);
     const linkOut = h("div", { class: "grid", id: "shopLinkOut", style: "gap:8px" });
     const drawLink = (r) => linkOut.replaceChildren(
+        // why the link is long + Sign in go first (owner, 2026-12-21: in the MVP they were below the fold)
+        r.short ? null : h("div", { class: "note small", id: "shopLongNote", "data-why": r.why || "preview" },
+            h("div", { text: ({
+              signin: L("Mahaba ang link dahil hindi ka naka-sign in sa KELSON account. Mag-sign in, tapos pindutin ulit ang Gumawa ng link para sa maikling link.", "This link is long because this phone isn't signed in to a KELSON account. Sign in, then tap Make the shop link again for the short link."),
+              offline: L("Mahaba ang link dahil walang internet. Kumonekta, tapos gawin ulit ang link.", "This link is long because there's no internet. Connect, then make the link again."),
+              many: L("Hanggang 5 shop link lang bawat account.", "One account can have up to 5 shop links."),
+              error: L("Hindi nai-save online ang shop, kaya mahaba ang link. Subukan ulit mamaya.", "The shop couldn't be saved online, so the link is long. Try again in a moment."),
+              blocked: L("Hindi maabot ang KELSON online mula rito, kaya mahaba ang link. Gawin ang maikling link sa KELSON phone app.", "KELSON online can't be reached from here, so the link is long. Make the short link in the KELSON phone app."),
+              preview: L("Mahaba ang link na ito. Para sa maikling link (gaya ng …/shop?pangalan-ng-tindahan), gawin ito sa KELSON phone app na naka-sign in.", "This link is long. For a short link (like …/shop?your-store-name), make it in the KELSON phone app, signed in.") })[r.why || "preview"] }),
+            r.why === "signin" ? h("button", { class: "btn primary", id: "shopSignIn", style: "margin-top:8px", onclick: () => shopSignIn(() => $("#shopMake")?.click()) }, L("Mag-sign in", "Sign in")) : null),
         h("div", { class: "small", text: L(`Handa na: ${r.products} produkto, ${r.faqs} sagot. Gawin ulit ang link kapag nagbago ang presyo o sagot.`, `Ready: ${r.products} products, ${r.faqs} answers. Make the link again when prices or answers change.`) }),
         h("input", { id: "shopLink", readonly: true, value: r.url, onfocus: (e) => e.target.select() }),
         h("div", { class: "small muted", text: L("Handang post (pangalan ng tindahan + link):", "Ready post (store name + link):") }),
@@ -5150,15 +5160,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
             toast(w === null && !window.__kwOwnDevice ? L("Naharang ang Facebook — kopyahin ang post at i-paste doon", "Facebook was blocked — copy the post and paste it there") : L("Nakopya ang post — i-paste sa Facebook", "Post copied — paste it in Facebook")); } }, L("📘 I-post sa Facebook", "📘 Post on Facebook")),
           h("a", { class: "btn", href: r.url, target: "_blank", rel: "noopener" }, L("Buksan ang shop", "Open the shop"))),
         r.short ? h("div", { class: "small muted", id: "shopShortNote", text: L("Maikling link: ang listahan ay nasa KELSON online. Nagbago ang presyo? Pindutin ulit ang Gumawa ng link — pareho pa rin ang link.", "Short link: the list is kept on KELSON online. Prices changed? Tap Make the link again — the link stays the same.") })
-          : h("div", { class: "note small", id: "shopLongNote", "data-why": r.why || "preview" },
-            h("div", { text: ({
-              signin: L("Mahaba ang link dahil hindi ka naka-sign in sa KELSON account. Mag-sign in, tapos pindutin ulit ang Gumawa ng link para sa maikling link.", "This link is long because this phone isn't signed in to a KELSON account. Sign in, then tap Make the shop link again for the short link."),
-              offline: L("Mahaba ang link dahil walang internet. Kumonekta, tapos gawin ulit ang link.", "This link is long because there's no internet. Connect, then make the link again."),
-              many: L("Hanggang 5 shop link lang bawat account.", "One account can have up to 5 shop links."),
-              error: L("Hindi nai-save online ang shop, kaya mahaba ang link. Subukan ulit mamaya.", "The shop couldn't be saved online, so the link is long. Try again in a moment."),
-              blocked: L("Hindi maabot ang KELSON online mula rito, kaya mahaba ang link. Gawin ang maikling link sa KELSON phone app.", "KELSON online can't be reached from here, so the link is long. Make the short link in the KELSON phone app."),
-              preview: L("Mahaba ang link na ito. Para sa maikling link (gaya ng …/shop?pangalan-ng-tindahan), gawin ito sa KELSON phone app na naka-sign in.", "This link is long. For a short link (like …/shop?your-store-name), make it in the KELSON phone app, signed in.") })[r.why || "preview"] }),
-            r.why === "signin" ? h("button", { class: "btn primary", id: "shopSignIn", style: "margin-top:8px", onclick: () => shopSignIn(() => $("#shopMake")?.click()) }, L("Mag-sign in", "Sign in")) : null));
+          : null);
     if (lastShopLink) drawLink(lastShopLink);
     const makeLink = async (btn) => {
       // a link with no WhatsApp, SMS or Messenger lets customers look but never order (owner's link, 2026-12-21)

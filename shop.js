@@ -66,7 +66,7 @@
     $("#ssub").textContent = [str(D.ad, 80), D.h ? "⏰ " + str(D.h, 60) : ""].filter(Boolean).join(" · ");
     const chips = h("div", { class: "chips", role: "group" }, [[-1, t.all], ...cats.map((c, i) => [i, c])].map(([i, l]) => h("button", { type: "button", class: "chip", "aria-pressed": String(cat === i), onclick: () => { cat = i; render(); } }, l)));
     const search = h("input", { type: "search", placeholder: t.search, value: query, "aria-label": t.search, oninput: (e) => { query = e.target.value; drawList(); } });
-    $("#main").replaceChildren(info(), h("div", { class: "bar" }, search), cats.length > 1 ? chips : null, h("div", { class: "grid", id: "plist", style: "margin-top:10px" }), h("p", { class: "muted small", text: t.priceNote }));
+    $("#main").replaceChildren(...[info(), h("div", { class: "bar" }, search), cats.length > 1 ? chips : null, h("div", { class: "grid", id: "plist", style: "margin-top:10px" }), h("p", { class: "muted small", text: t.priceNote })].filter(Boolean)); // an empty info box was shown as "null"
     drawList(); drawCart();
     $("#orderBtn").textContent = t.order; const ask = $("#askBtn"); ask.textContent = t.ask; ask.hidden = false;
     $("#foot").replaceChildren(h("div", { text: t.privacy }), h("div", { style: "margin-top:6px" }, `${t.made} ${D.b === "KWADERNO" ? "KWADERNO" : "KELSON"}`));

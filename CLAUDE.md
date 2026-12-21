@@ -411,6 +411,11 @@
   own picture isn't mirrored (only its preview, shown like a selfie), and the barcode reader reads mirrored codes anyway (tested: a
   mirrored EAN-13 and a mirrored QR read the same with or without the flip); 1 look in 4 is flipped as a backup for phones' own readers.
   Test: `frontscan.js` (CAM=<mirrored code .y4m>, CODE).
+- **Shop link with the store's name and a ready post (owner, 2026-12-21):** Online shop & chat makes `shop.html?<store-name>#z…`
+  (`shopSlug`; the page reads only the part after #) and a ready post to copy (`shopPostText`: 🏪 STORE NAME, the owner's own lines
+  `shop.post`, delivery, payment, hours, address, then the link; our own wording, never another shop's). No link is made without a
+  WhatsApp, SMS or Messenger, since customers order there. The link points to the public KELSON site, so it works from the phone app
+  as well as the claude.ai preview. Test: `shoptest.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

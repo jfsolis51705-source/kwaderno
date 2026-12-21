@@ -5013,7 +5013,21 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const json = JSON.stringify(body); let packed;
     try { const buf = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer(); packed = "z" + b64uOf(new Uint8Array(buf)); }
     catch { packed = "j" + b64uOf(new TextEncoder().encode(json)); }
-    return { url: SCANNER_URL() + "shop.html#" + packed, products: prods.length, faqs: body.f.length };
+    return { url: SCANNER_URL() + "shop.html?" + shopSlug(body.n) + "#" + packed, products: prods.length, faqs: body.f.length };
+  }
+  // the store's name, readable in the link (shop.html?nena-store#…); the page itself reads only the part after #
+  const shopSlug = (n) => String(n || "store").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "store";
+  // a ready post for Facebook / Messenger groups: store name first, the owner's own lines, then the shop link
+  function shopPostText(sh, url) {
+    const first = (t) => String(t || "").split(/\n/)[0].trim(), out = [`🏪 ${String(S.store.name || "Store").toUpperCase()}`];
+    for (const l of String(sh.post || "").split(/\n/).map((x) => x.trim()).filter(Boolean).slice(0, 8)) out.push(`✅ ${l}`);
+    out.push(L("🛒 Tingnan ang produkto at presyo, umorder sa chat", "🛒 See our products and prices, order by chat"));
+    if (first(sh.delivery)) out.push(`🚚 ${first(sh.delivery)}`);
+    if (first(sh.pay)) out.push(`💵 ${first(sh.pay)}`);
+    if (first(sh.hours)) out.push(`🕘 ${first(sh.hours)}`);
+    if (first(sh.addr)) out.push(`📍 ${first(sh.addr)}`);
+    out.push("", `🛒 ${L("Link ng shop", "Shop link")}: ${url}`);
+    return out.join("\n");
   }
   const engineProducts = (sh) => shopProducts(sh).map((p) => ({ n: p.name, p: p.price, id: p.id }));
   const stripMsg = (t) => String(t || "").replace(/^\s*❓[^\n]*:\s*\n?/u, "").trim();
@@ -5059,13 +5073,20 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const drawLink = (r) => linkOut.replaceChildren(
         h("div", { class: "small", text: L(`Handa na: ${r.products} produkto, ${r.faqs} sagot. Gawin ulit ang link kapag nagbago ang presyo o sagot.`, `Ready: ${r.products} products, ${r.faqs} answers. Make the link again when prices or answers change.`) }),
         h("input", { id: "shopLink", readonly: true, value: r.url, onfocus: (e) => e.target.select() }),
+        h("div", { class: "small muted", text: L("Handang post (pangalan ng tindahan + link):", "Ready post (store name + link):") }),
+        (() => { const ta = h("textarea", { id: "shopPost", rows: 8, readonly: true, onfocus: (e) => e.target.select() }); ta.value = shopPostText(sh, r.url); return ta; })(),
+        h("button", { class: "btn", id: "shopPostCopy", onclick: async () => { try { await navigator.clipboard.writeText(shopPostText(sh, r.url)); toast(L("Nakopya ang post — i-paste sa Facebook o chat", "Post copied — paste it on Facebook or in a chat")); } catch { toast(L("Hindi nakopya", "Couldn't copy")); } } }, L("📋 Kopyahin ang post", "📋 Copy the post")),
         h("div", { class: "toolbar", style: "flex-wrap:wrap;gap:8px" },
           h("button", { class: "btn primary", onclick: async () => { try { await navigator.clipboard.writeText(r.url); toast(L("Nakopya ang link", "Link copied")); } catch { toast(L("Hindi nakopya", "Couldn't copy")); } } }, L("📋 Kopyahin ang link", "📋 Copy link")),
           typeof navigator.share === "function" ? h("button", { class: "btn", onclick: async () => { try { await navigator.share({ title: S.store.name, text: L("Umorder at magtanong dito:", "Order and ask us here:"), url: r.url }); } catch { /* closed */ } } }, L("📣 I-post sa social media", "📣 Post to social media")) : null,
           h("a", { class: "btn", href: r.url, target: "_blank", rel: "noopener" }, L("Buksan ang shop", "Open the shop"))),
         r.url.length > 7000 ? h("div", { class: "note small", text: L("Mahaba ang link. Itago ang ilang kategorya para umikli.", "The link is long. Hide some categories to make it shorter.") }) : null);
     if (lastShopLink) drawLink(lastShopLink);
-    const makeLink = async (btn) => { btn.disabled = true;
+    const makeLink = async (btn) => {
+      // a link with no WhatsApp, SMS or Messenger lets customers look but never order (owner's link, 2026-12-21)
+      const okWa = String(sh.wa || "").replace(/\D/g, "").length >= 8, okSms = String(sh.sms || "").replace(/[^\d+]/g, "").length >= 7, okMs = !!String(sh.ms || "").replace(/[^A-Za-z0-9.]/g, "");
+      if (!okWa && !okSms && !okMs) { toast(L("Ilagay muna ang WhatsApp, SMS o Messenger — doon ipapadala ng customer ang order", "Add a WhatsApp, SMS or Messenger first — customers send their orders there")); document.getElementById("shop-wa")?.focus(); return; }
+      btn.disabled = true;
       const r = await shopLink(sh); lastShopLink = r; drawLink(r);
       if (!(await saveShop(sh, true))) { btn.disabled = false; return; }
       btn.disabled = false; toast(L("Handa na ang link ng shop", "Shop link ready")); };
@@ -5132,6 +5153,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         field("delivery", L("Delivery", "Delivery"), L("hal. Libre sa loob ng 1 km; ₱30 lampas", "e.g. Free within 1 km; fee beyond"), "area"),
         field("pay", L("Paraan ng bayad", "How customers pay"), L("hal. Cash, e-wallet o bank transfer", "e.g. Cash, e-wallet or bank transfer"), "area"),
         field("note", L("Maikling mensahe sa itaas ng shop (opsyonal)", "Short message at the top of the shop (optional)"), "", "area"),
+        field("post", L("Mga linya ng post, isa bawat linya (opsyonal)", "Lines for your post, one per line (optional)"), L("hal. Bagong dating!\nMay restock na\nWalang minimum na order", "e.g. New arrivals!\nRestocked\nNo minimum order"), "area"),
         h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", checked: sh.inStock, onchange: (e) => { sh.inStock = e.target.checked; } }), L("Ipakita lang ang may stock", "Show only items in stock")),
         cats.length ? h("div", { class: "small muted", text: L("Mga kategoryang ipapakita:", "Categories to show:") }) : null,
         cats.length ? h("div", { style: "display:flex;flex-wrap:wrap;gap:6px 14px" }, cats.map((c) => h("label", { class: "small", style: "display:flex;gap:6px;align-items:center" }, h("input", { type: "checkbox", checked: !off.has(c), onchange: (e) => { e.target.checked ? off.delete(c) : off.add(c); sh.offCats = [...off]; } }), c))) : null,

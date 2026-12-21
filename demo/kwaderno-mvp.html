@@ -250,6 +250,7 @@ nav.bottom { display: none; }
 .lockwait #app { visibility: hidden; }
 #liveScan { position: fixed; inset: 0; z-index: 70; background: #000; display: grid; grid-template-rows: 1fr auto; }
 .bscan [hidden] { display: none !important; }
+#liveScan.bscan.lit { background: #fff; color: #111; } #liveScan.bscan.lit .btn { color: #111; }
 #liveScan.bscan { display: flex; flex-direction: column; gap: 8px; padding: max(12px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom)); background: #07131a; color: #e6f6f8; overflow: auto; }
 .bscan .bs-head { text-align: center; line-height: 1.1; } .bscan .bs-head b { letter-spacing: .14em; } .bscan .bs-head small { display: block; color: #8fd3ff; font-size: 11px; }
 .bscan .bs-last { margin: 0; text-align: center; font-size: 14px; color: #cfe; }
@@ -345,7 +346,7 @@ nav.bottom { display: none; }
 .kit-h2 { display: inline-flex; align-items: center; gap: 6px; } .kit-emojis { display: flex; flex-wrap: wrap; gap: 6px; } .kit-emojis .btn { font-size: 1.2rem; min-width: 44px; }
 .kbox-acts { display: flex; gap: 6px; }
 .ops-bar { all: unset; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 8px 14px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: .9rem; box-sizing: border-box; width: 100%; }
-.ops-bar:hover, .ops-bar:focus-visible { border-color: var(--accent); } .ops-now { display: grid; gap: 2px; } #mgrQr svg { width: min(200px, 34vw); height: auto; background: #fff; border-radius: 8px; } .qr-two { display: flex; gap: 10px; flex-wrap: wrap; } .qr-side { display: grid; gap: 4px; justify-items: center; } .kbox-acts .btn:last-child { flex: 1; }
+.ops-bar:hover, .ops-bar:focus-visible { border-color: var(--accent); } .ops-now { display: grid; gap: 2px; } .qr-side { display: grid; gap: 4px; justify-items: center; } .kbox-acts .btn:last-child { flex: 1; }
 .kcol-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .kcol-head h2 { margin: 0; }
 .kbox-list li { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; display: grid; gap: 4px; }
 .kbox-list li.k-ready { border-color: var(--accent); } .kbox-list li.late { border-color: #e5484d; }
@@ -1970,7 +1971,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
   let lastGs1 = null;
   // ZXing's decode(image, hints) replaces the hints set with setHints, so each call passes this one: GS1-128 keeps its separators (]C1 / GS).
-  let gs1H = null; const gs1Hints = (ZX) => (gs1H ??= new Map([[ZX.DecodeHintType.ASSUME_GS1, true]]));
+  let gs1H = null, gs1T = null; // careful = also TRY_HARDER (front camera only; slower, reads dim and small codes)
+  const gs1Hints = (ZX, careful) => careful ? (gs1T ??= new Map([[ZX.DecodeHintType.ASSUME_GS1, true], [ZX.DecodeHintType.TRY_HARDER, true]])) : (gs1H ??= new Map([[ZX.DecodeHintType.ASSUME_GS1, true]]));
   /** A scan result that is a GS1 code → the product code (expiry/batch kept in lastGs1); anything else unchanged. */
   const gs1Code = (v) => { if (typeof v !== "string") return v; const g = gs1Parse(v); if (!g) return v; lastGs1 = { ...g, at: Date.now() }; return g.code; };
   const barcodeInfo = { native: "BarcodeDetector" in window ? "yes" : "no", reader: "not loaded", tries: 0, ms: 0, step: "" };
@@ -2069,13 +2071,17 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   /** The KELSON scanner, as it was: camera hidden (tap Show camera to see it), keeps scanning, a big +1 for each item,
    *  a list with names and counts, then "Send N to KELSON". opts.batch → resolves an array of codes (repeats = quantity);
    *  otherwise it closes on the first code and resolves that code. "__type__" = type the number, "__photo__" = camera refused. */
+  /** Mean brightness 0–255 of a canvas (every 16th pixel): is it too dark for the front camera? */
+  function frontMean(g, w, hh) { const d = g.getImageData(0, 0, w, hh).data; let sum = 0, n = 0; for (let i = 0; i < d.length; i += 64) { sum += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; n++; } return n ? sum / n : 255; }
   function liveScan(title, opts = {}) {
     return new Promise((resolve) => {
       const batch = !!opts.batch;
-      let stream = null, stopped = false, timer = null, busy = false, pass = 0, pass2 = 0, camShown = false;
+      let stream = null, stopped = false, timer = null, busy = false, pass = 0, camShown = false, lit = false;
       // which camera: back (default) or front — the front one is for a tablet or phone standing at the counter (customer shows the code)
-      let face = "environment"; try { if (localStorage.getItem("kw-scanface") === "user") face = "user"; } catch { /* default */ }
-      const aimText = () => face === "user" ? L("Itapat ang barcode o QR sa harap na camera (sa screen)", "Hold the barcode or QR up to the front camera (screen side)") : L("Itapat ang likod ng phone sa barcode", "Point the back of the phone at a barcode");
+      // a QR card scan (manager / supervisor) opens the front camera first: the card is held up to the counter tablet (owner, 2026-12-21)
+      const faceKey = opts.faceKey || "kw-scanface";
+      let face = opts.face || "environment"; try { const v = localStorage.getItem(faceKey); if (v === "user" || v === "environment") face = v; } catch { /* default */ }
+      const aimText = () => face === "user" ? L("Itapat ang barcode o QR sa harap na camera, mga 15–25 cm, patag at hindi gumagalaw", "Hold the barcode or QR up to the front camera, about 15–25 cm away, flat and still") : L("Itapat ang likod ng phone sa barcode", "Point the back of the phone at a barcode");
       const items = [], hist = [], seenAt = new Map();
       const video = h("video", { playsinline: true, muted: true, autoplay: true }); video.muted = true;
       const camBox = h("div", { class: "bs-cam" }, video);
@@ -2086,8 +2092,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const undoBtn = h("button", { class: "btn bs-undo", disabled: true, onclick: () => { const c = hist.pop(); if (!c) return; const it = items.find((x) => x.code === c); if (it && --it.qty <= 0) items.splice(items.indexOf(it), 1); draw(); } });
       const camBtn = h("button", { class: "btn", onclick: () => { camShown = !camShown; camBox.classList.toggle("on", camShown); camBtn.textContent = camShown ? L("🙈 Itago ang camera", "🙈 Hide camera") : L("👁 Ipakita ang camera", "👁 Show camera"); } }, L("👁 Ipakita ang camera", "👁 Show camera"));
       const faceLabel = () => face === "user" ? L("🔄 Likod na camera", "🔄 Back camera") : L("🔄 Harap na camera", "🔄 Front camera");
-      const flipBtn = h("button", { class: "btn", id: "bsFlip", onclick: () => { face = face === "user" ? "environment" : "user"; try { localStorage.setItem("kw-scanface", face); } catch { /* this visit only */ }
-        flipBtn.textContent = faceLabel(); camBox.classList.toggle("front", face === "user"); draw(); startCam(); } }, faceLabel());
+      const flipBtn = h("button", { class: "btn", id: "bsFlip", onclick: () => { face = face === "user" ? "environment" : "user"; try { localStorage.setItem(faceKey, face); } catch { /* this visit only */ }
+        flipBtn.textContent = faceLabel(); camBox.classList.toggle("front", face === "user"); if (face !== "user") { lit = false; box.classList.remove("lit"); } last.textContent = aimText(); draw(); startCam(); } }, faceLabel());
       const sendBtn = h("button", { class: "btn primary bs-send", hidden: true, onclick: () => end(hist.slice()) });
       const end = (v) => { if (stopped) return; stopped = true; clearTimeout(timer); stream?.getTracks().forEach((t) => t.stop()); box.remove(); resolve(v); };
       const nameOf = (it) => it.name || (/^\d+$/.test(it.code) ? (it.code.length === 13 ? "EAN-13" : it.code.length === 12 ? "UPC-A" : it.code.length === 8 ? "EAN-8" : L("Barcode", "Barcode")) : "QR");
@@ -2125,17 +2131,24 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         if (!busy && video.videoWidth) {
           busy = true;
           try {
-            // the camera is hidden, so read the whole middle of the picture; every other frame the full picture
-            const vw = video.videoWidth, vh = video.videoHeight, full = (pass = (pass + 1) % 2) === 0;
-            const sx = full ? 0 : vw * 0.05, sy = full ? 0 : vh * 0.2, sw = full ? vw : vw * 0.9, sh = full ? vh : vh * 0.6;
-            const k = Math.min(1.5, 1100 / sw); c.width = Math.round(sw * k); c.height = Math.round(sh * k);
-            // front camera: the picture itself isn't mirrored (only the preview is), but some phones send it mirrored — so every
-            // 1 look in 4 is flipped back (the barcode reader already reads mirrored codes; this is for phones whose own reader may not)
-            const flip = face === "user" && (pass2 = (pass2 + 1) % 4) === 3;
+            // the camera is hidden, so read the whole middle of the picture; every other frame the full picture.
+            // The front camera is a different camera (owner, 2026-12-21): fewer pixels, fixed focus, darker, and some phones send its
+            // picture mirrored. It takes 5 looks in turn: the middle, the whole picture, the middle read carefully, the middle mirrored
+            // back, and a closer look at the centre read carefully. "Carefully" = the reader's try-harder mode: on 20 frames of a dim,
+            // small, mirrored EAN it read 4–8 where the quick read got 0, at ~0.5 s a look on the 4-core test computer (quick: ~0.05 s),
+            // so it is used on 2 looks of 5. A raised-contrast look was tried and read fewer, so it isn't used.
+            const vw = video.videoWidth, vh = video.videoHeight, front = face === "user";
+            const look = front ? (pass = (pass + 1) % 5) : ((pass = (pass + 1) % 2) === 0 ? 1 : 0);
+            const [sx, sy, sw, sh] = look === 1 ? [0, 0, vw, vh] : look === 4 ? [vw * 0.15, vh * 0.2, vw * 0.7, vh * 0.6] : [vw * 0.05, vh * 0.2, vw * 0.9, vh * 0.6];
+            const k = Math.min(look === 4 ? 3 : 1.5, (look === 4 ? 1400 : 1100) / sw); c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+            const flip = look === 3, careful = front && (look === 2 || look === 4); g.imageSmoothingQuality = "high";
             g.setTransform(flip ? -1 : 1, 0, 0, 1, flip ? c.width : 0, 0); g.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height); g.setTransform(1, 0, 0, 1, 0, 0);
+            if (front && look === 1 && !lit && frontMean(g, c.width, c.height) < 60) {
+              // too dark for the front camera: light the code with the screen itself (a white screen, like a selfie light)
+              lit = true; box.classList.add("lit"); last.textContent = L("Madilim — gagamitin ang liwanag ng screen", "It's dark — using the screen as a light"); }
             let code = null;
             if (det) { try { const r = await det.detect(c); code = r.map((x) => (x.rawValue || "").trim()).find((v) => v && eanOk(v)) || null; } catch { det = null; } }
-            if (!code && reader) { for (const Bin of [ZX.HybridBinarizer, ZX.GlobalHistogramBinarizer]) { try { const t = reader.decode(new ZX.BinaryBitmap(new Bin(new ZX.HTMLCanvasElementLuminanceSource(c))), gs1Hints(ZX)).getText().trim(); if (t && eanOk(t)) { code = t; break; } } catch { /* nothing here */ } } }
+            if (!code && reader) { for (const Bin of [ZX.HybridBinarizer, ZX.GlobalHistogramBinarizer]) { try { const t = reader.decode(new ZX.BinaryBitmap(new Bin(new ZX.HTMLCanvasElementLuminanceSource(c))), careful ? gs1Hints(ZX, true) : gs1Hints(ZX)).getText().trim(); if (t && eanOk(t)) { code = t; break; } } catch { /* nothing here */ } } }
             if (code) got(code);
           } catch { /* next frame */ } finally { busy = false; }
         }
@@ -2146,7 +2159,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         stream?.getTracks().forEach((t) => t.stop());
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: face }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
         if (stopped) { stream.getTracks().forEach((t) => t.stop()); return false; }
-        video.srcObject = stream; await video.play().catch(() => {}); return true;
+        video.srcObject = stream; await video.play().catch(() => {});
+        try { const tr = stream.getVideoTracks()[0], cp = tr.getCapabilities?.() || {}; if ((cp.focusMode || []).includes("continuous")) await tr.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch { /* fixed-focus lens */ }
+        return true;
       };
       const startCam = () => openCam().catch(() => { status.textContent = L("Hindi mabuksan ang camerang ito.", "This camera couldn't open."); });
       (async () => {
@@ -2194,9 +2209,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
   /** A scan button that IS the camera picker (direct tap opens the camera on phones). If the camera can't open here,
    *  the scan screen opens with the reason and the type-the-number box. onCode gets the code. */
-  function scanButton(cls, kids, onCode, title) {
+  function scanButton(cls, kids, onCode, title, scanOpts) {
     if (liveCameraAllowed()) return h("button", { class: cls, onclick: async () => {
-      const code = await liveScan(title);
+      const code = await liveScan(title, scanOpts || {});
       const got = code === "__type__" || code === "__photo__" ? await scanBarcode({ ask: true, title, note: code === "__photo__" ? pickerStuckMsg(true) : "" }) : code;
       if (got) onCode(got);
     } }, ...kids);
@@ -7481,7 +7496,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   // store profile (store.ops); the day's state (open, cashier, shift, manager approval) is kept on this register (kw-ops:<store>).
   // A sale opens the store by itself when nobody pressed Open during the hours; before opening time, after closing time or after
   // Close store, a sale needs a manager: the owner PIN or the manager QR (approval lasts 60 min).
-  const opsOn = () => storeCfg().food;
+  const opsOn = () => true; // every kind of store (owner, 2026-12-21: open the POS with a password or the QR card in any store)
   const hmOf = (t) => { const [a, b] = String(t || "0:0").split(":").map(Number); return (a || 0) * 60 + (b || 0); };
   const opsCfg = () => { const o = S.store?.ops || {}; const sh = Array.isArray(o.shifts) && o.shifts.length ? o.shifts : [["Morning", "06:00"], ["Afternoon", "14:00"], ["Night", "22:00"]];
     return { set: !!o.open, open: o.open || "08:00", close: o.close || "22:00", shifts: sh.slice().sort((a, b) => hmOf(a[1]) - hmOf(b[1])), mgr: o.mgr || "" }; };
@@ -7528,7 +7543,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   async function approverByQr(code) {
     const hx = await sha256(String(code).trim());
     if (opsCfg().mgr && hx === opsCfg().mgr) return { name: L("Manager", "Manager"), role: "manager", how: "QR" };
-    for (const p of opsPeople()) if (hx === p.qf || hx === p.qb) return { name: p.name, role: p.role, how: "QR " + (hx === p.qf ? L("harap", "front") : L("likod", "back")) };
+    for (const p of opsPeople()) if (hx === p.qf || (p.qb && hx === p.qb)) return { name: p.name, role: p.role, how: "QR" };
     return null;
   }
   const byText = (by) => by && typeof by === "object" ? `${by.name} (${ROLES()[by.role] || by.role}, ${by.how})` : String(by || "");
@@ -7542,9 +7557,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       clearFails(); onOk(by); };
     pw.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); tryPw(); } });
     const qrOn = !!(opsCfg().mgr || opsPeople().some((p) => p.qf));
-    const qrBtn = qrOn ? scanButton("btn big", ["📷 ", L("I-scan ang QR card (harap o likod)", "Scan the QR card (front or back)")], async (code) => {
+    const qrBtn = qrOn ? scanButton("btn big", ["📷 ", L("I-scan ang QR card", "Scan the QR card")], async (code) => {
       if (dlg.open && !dlg.querySelector("#mgrApprove")) dlg.close(); // the scanner's own box
-      const by = await approverByQr(code); if (by) { clearFails(); onOk(by); } else { noteFail(); const t = L("Hindi kilala ang QR na ito", "That QR card isn't on the list"); if (onWrongQr) onWrongQr(t); else msg.textContent = t; } }, L("I-scan ang QR card", "Scan the QR card")) : null;
+      const by = await approverByQr(code); if (by) { clearFails(); onOk(by); } else { noteFail(); const t = L("Hindi kilala ang QR na ito", "That QR card isn't on the list"); if (onWrongQr) onWrongQr(t); else msg.textContent = t; } }, L("I-scan ang QR card", "Scan the QR card"), { face: "user", faceKey: "kw-scanface-qr" }) : null;
     // in a dialog, step aside first so the scanner can open its own box (a wrong card brings this one back)
     if (qrBtn) qrBtn.addEventListener("click", () => { if (dlg.open && dlg.contains(qrBtn)) dlg.close(); }, true);
     return h("div", { class: "grid", id: "mgrApprove", style: "gap:10px" },
@@ -7566,7 +7581,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       h("button", { class: "posfull-exit pos-home", id: "posHome", onclick: () => go("home") }, "🏠 " + L("Home", "Home")),
       h("div", { class: "card", style: "max-width:440px;margin:56px auto 0;padding:18px;display:grid;gap:12px" },
         h("h1", { style: "margin:0", text: "🔐 " + L("Buksan ang POS", "Open the POS") }),
-        h("p", { class: "muted", style: "margin:0", text: st.status === "closed" ? L("Isinara ang tindahan. Ang manager, supervisor o may-ari ang magbubukas ulit ng POS.", "The store was closed. A manager, supervisor or owner opens the POS again.") : L("Ang manager, supervisor o may-ari ang magbubukas ng POS: password o QR card (harap o likod).", "A manager, supervisor or owner opens the POS: password or QR card (front or back).") }),
+        h("p", { class: "muted", style: "margin:0", text: st.status === "closed" ? L("Isinara ang tindahan. Ang manager, supervisor o may-ari ang magbubukas ulit ng POS.", "The store was closed. A manager, supervisor or owner opens the POS again.") : L("Ang manager, supervisor o may-ari ang magbubukas ng POS: password o QR card.", "A manager, supervisor or owner opens the POS: password or QR card.") }),
         approveBox("", (by) => { setOps({ posOpen: true, posBy: byText(by), posAt: new Date().toISOString(), ...(opsState().status === "closed" ? { status: "none", ovUntil: 0 } : {}) }); posLock = true; try { localStorage.setItem("kw-poslock", "1"); } catch { /* holds for this visit */ }
           toast(L("Bukas na ang POS · ", "POS opened · ") + byText(by)); render(); })));
   }
@@ -7597,24 +7612,51 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const qrSvg = (code) => { try { const q = qrcode(0, "M"); q.addData(code); q.make(); return q.createSvgTag({ cellSize: 6, margin: 3, scalable: true }); } catch { return ""; } };
   const htmlEsc = (v) => String(v ?? "").replace(/[&<>"']/g, (ch) => "&#" + ch.charCodeAt(0) + ";");
   // the QR card: a front code and a back code (either one opens the POS); shown once and printable as two pages
-  function qrCardBox(p, front, back) {
-    const side = (lbl, code, id) => { const d = h("div", { class: "qr-side", id, "data-code": code }, h("b", { class: "small", text: lbl })); d.insertAdjacentHTML("beforeend", qrSvg(code)); return d; };
+  // one QR code per card (owner, 2026-12-21: "we only need 1 qr code"); cards made earlier keep both of their codes working
+  // ID-card size (CR80: 85.6 × 54 mm, like a company ID) with one QR code (owner, 2026-12-21: "make an ID size printable file")
+  function idCardHtml(p, code) {
+    const role = htmlEsc(ROLES()[p.role] || p.role), store = htmlEsc(S.store.name || "KELSON");
+    const traces = `<svg class="kid-trace" viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#c8f23a" stroke-width=".6" opacity=".45"><path d="M0 50h40l8-8h30l6 6h40"/><path d="M0 56h70l6-6h50l8 8h66"/><path d="M120 42h20l6-6h54"/></g><g fill="#c8f23a" opacity=".7"><circle cx="124" cy="48" r="1.4"/><circle cx="146" cy="36" r="1.4"/><circle cx="48" cy="42" r="1.4"/></g></svg>`;
+    return `<div class="kid">${traces}<div class="kid-top"><b><i class="kid-dot"></i>KELSON <em>POS</em></b><span>${store}</span></div>`
+      + `<div class="kid-body"><div class="kid-who"><div class="kid-tag">ACCESS CARD</div><div class="kid-name">${htmlEsc(p.name)}</div><div class="kid-role">${role}</div>`
+      + `<div class="kid-note">${htmlEsc(L("Pambukas ng POS. Huwag ipahiram.", "Opens the POS. Do not lend."))}</div></div><div class="kid-qr">${qrSvg(code)}</div></div></div>`;
+  }
+  const ID_CSS = `.kid{position:relative;width:85.6mm;height:54mm;box-sizing:border-box;border-radius:3.2mm;overflow:hidden;color:#e6f6f8;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:grid;grid-template-rows:10mm 1fr;-webkit-print-color-adjust:exact;print-color-adjust:exact;
+background:radial-gradient(60mm 40mm at 100% 0,rgba(200,242,58,.16),transparent 70%),repeating-linear-gradient(0deg,rgba(255,255,255,.045) 0 .2mm,transparent .2mm 4mm),repeating-linear-gradient(90deg,rgba(255,255,255,.045) 0 .2mm,transparent .2mm 4mm),linear-gradient(135deg,#061417 0%,#0b2f33 55%,#0b3b3a 100%)}
+.kid-trace{position:absolute;left:0;right:0;bottom:0;width:100%;height:18mm;pointer-events:none}
+.kid-top{position:relative;display:flex;align-items:center;justify-content:space-between;gap:2mm;padding:0 4mm;font-size:3.3mm;letter-spacing:.4mm;border-bottom:.3mm solid rgba(200,242,58,.55)}
+.kid-top b{display:flex;align-items:center;gap:1.4mm}.kid-top em{font-style:normal;color:#c8f23a}.kid-dot{width:2mm;height:2mm;border-radius:50%;background:#c8f23a;box-shadow:0 0 2mm #c8f23a}
+.kid-top span{color:#9fd8d4;font-size:2.8mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44mm;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:0}
+.kid-body{position:relative;display:grid;grid-template-columns:1fr 35mm;gap:2mm;padding:2.5mm 3mm 3mm 4mm;align-items:center}
+.kid-tag{font:700 2.3mm ui-monospace,Menlo,Consolas,monospace;color:#c8f23a;letter-spacing:.5mm;border:.25mm solid rgba(200,242,58,.6);display:inline-block;padding:.4mm 1.2mm;border-radius:1mm}
+.kid-name{font-size:5mm;font-weight:800;line-height:1.1;word-break:break-word;margin-top:2mm;color:#fff}
+.kid-role{font:700 3mm ui-monospace,Menlo,Consolas,monospace;color:#c8f23a;margin-top:1mm;text-transform:uppercase;letter-spacing:.4mm}.kid-note{font-size:2.4mm;color:#9fb8b5;margin-top:2.5mm}
+.kid-qr{position:relative;background:#fff;border-radius:2mm;padding:1.5mm;box-shadow:0 0 0 .3mm #c8f23a,0 0 3mm rgba(200,242,58,.45)}.kid-qr svg{width:32mm;height:32mm;display:block}`;
+  const idCardPage = (p, code) => `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEsc(p.name)} · QR card</title><style>@page{size:85.6mm 54mm;margin:0}html,body{margin:0}
+body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media print{body{background:#fff;min-height:0}.kid{border:0}.tip{display:none}}.tip{font:13px system-ui;color:#555;margin:10px;text-align:center}${ID_CSS}</style></head>
+<body><div>${idCardHtml(p, code)}<p class="tip">${htmlEsc(L("I-print sa 100% (actual size). ID size: 85.6 × 54 mm.", "Print at 100% (actual size). ID size: 85.6 × 54 mm."))}</p></div></body></html>`;
+  function qrCardBox(p, code) {
+    const prev = h("div", { class: "kid-prev", id: "qrFront", "data-code": code }); prev.innerHTML = idCardHtml(p, code);
+    const file = () => URL.createObjectURL(new Blob([idCardPage(p, code)], { type: "text/html" }));
+    const safe = String(p.name).replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "staff";
     return h("div", { id: "mgrQr", class: "grid", style: "gap:8px" },
-      h("div", { class: "qr-two" }, side(L("Harap", "Front"), front, "qrFront"), side(L("Likod", "Back"), back, "qrBack")),
-      h("button", { class: "btn", type: "button", onclick: () => { const w = window.open("", "_blank"); if (!w) { toast(L("Naharang ang pag-print — i-screenshot na lang", "Printing was blocked — take a screenshot instead")); return; }
-        const pg = (lbl, code) => `<section style="page-break-after:always;text-align:center;padding:24px;font-family:sans-serif"><h2>${htmlEsc(S.store.name || "KELSON")}</h2><h3>${htmlEsc(p.name)} · ${htmlEsc(ROLES()[p.role] || p.role)}</h3><div style="width:260px;margin:auto">${qrSvg(code)}</div><p>${lbl} · KELSON POS</p></section>`;
-        w.document.write(`<!doctype html><meta charset=utf-8><title>QR card</title><body>${pg("Front", front)}${pg("Back", back)}<script>setTimeout(()=>print(),300)<\/script>`); w.document.close(); } }, "🖨 " + L("I-print ang card (harap at likod)", "Print the card (front and back)")),
-      h("p", { class: "small", style: "margin:0", text: L("Ipinapakita lang ngayon. Gumagana ang harap o likod. Ang bagong card ay papalit sa luma.", "Shown only now. The front or the back works. A new card replaces the old one.") }));
+      h("style", { text: ID_CSS + ".kid-prev{display:flex;justify-content:center;overflow:hidden}.kid-prev .kid{zoom:var(--kidz,1)}#mgrQr .kid-trace{background:none;border-radius:0}#mgrQr .kid-qr svg{width:32mm;height:32mm;background:none}#qrSave{color:inherit;text-decoration:none}" }),
+      prev,
+      h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
+        h("button", { class: "btn", type: "button", id: "qrPrint", onclick: () => { const w = window.open("", "_blank"); if (!w) { toast(L("Naharang ang pag-print — i-save ang file at i-print iyon", "Printing was blocked — save the file and print that")); return; }
+          w.document.write(idCardPage(p, code).replace("</body>", "<script>setTimeout(()=>print(),300)<\/script></body>")); w.document.close(); } }, "🖨 " + L("I-print (ID size)", "Print (ID size)")),
+        h("a", { class: "btn", id: "qrSave", download: `KELSON-QR-card-${safe}.html`, href: "#", onclick: (e) => { e.currentTarget.href = file(); } }, "💾 " + L("I-save ang card (file)", "Save the card (file)"))),
+      h("p", { class: "small", style: "margin:0", text: L("ID size: 85.6 × 54 mm. Ipinapakita lang ngayon; ang bagong card ay papalit sa luma. Mababasa ng harap o likod na camera.", "ID size: 85.6 × 54 mm. Shown only now; a new card replaces the old one. The front or the back camera can read it.") }));
   }
   function opsHoursDialog() {
     const c = opsCfg(), t = (id, v) => h("input", { type: "time", id, value: v });
     const op = t("opsOpenT", c.open), cl = t("opsCloseT", c.close), shTxt = h("input", { type: "text", id: "opsShifts", value: c.shifts.map(([n, x]) => `${n} ${x}`).join(", ") });
     const cardBox = h("div"), list = h("div", { class: "grid", id: "opsPeople", style: "gap:6px" });
     const savePeople = async (people) => { const ops = { ...(S.store.ops || {}), people }; await write("store/profile", { ...S.store, ops }); S.store = { ...S.store, ops }; };
-    const newCodes = async () => { const f = "KELSON-POS-" + uid().replace(/-/g, "").slice(0, 20), b = "KELSON-POS-" + uid().replace(/-/g, "").slice(0, 20); return { f, b, qf: await sha256(f), qb: await sha256(b) }; };
+    const newCodes = async () => { const f = "KELSON-POS-" + uid().replace(/-/g, "").slice(0, 20); return { f, qf: await sha256(f), qb: null }; };
     const drawList = () => list.replaceChildren(...(opsPeople().length ? opsPeople().map((p) => h("div", { class: "row ops-person", style: "gap:6px;align-items:center;flex-wrap:wrap", "data-person": p.name },
       h("b", { style: "flex:1", text: `${p.name} · ${ROLES()[p.role] || p.role}` }), h("span", { class: "small muted", text: (p.pw ? "🔑" : "") + (p.qf ? " 🔳" : "") }),
-      h("button", { class: "btn sm", onclick: async () => { const k = await newCodes(); const people = opsPeople().map((x) => x.id === p.id ? { ...x, qf: k.qf, qb: k.qb } : x); await savePeople(people); cardBox.replaceChildren(qrCardBox(p, k.f, k.b)); toast(L("Bagong QR card", "New QR card")); } }, "🔳 " + L("Bagong card", "New card")),
+      h("button", { class: "btn sm", onclick: async () => { const k = await newCodes(); const people = opsPeople().map((x) => x.id === p.id ? { ...x, qf: k.qf, qb: k.qb } : x); await savePeople(people); cardBox.replaceChildren(qrCardBox(p, k.f)); toast(L("Bagong QR card", "New QR card")); } }, "🔳 " + L("Bagong card", "New card")),
       h("button", { class: "btn sm", "aria-label": L("Alisin", "Remove"), onclick: async () => { await savePeople(opsPeople().filter((x) => x.id !== p.id)); cardBox.replaceChildren(); drawList(); } }, "✕")))
       : [h("div", { class: "small muted", text: L("Wala pa. Ang owner PIN ay gumagana na rin.", "Nobody yet. The owner PIN works too.") })]));
     drawList();
@@ -7627,7 +7669,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       if (pw.length < 4 || /^(\d)\1+$|^(1234|12345|123456|0000|password)$/i.test(pw)) { pMsg.textContent = L("Masyadong madali o maikli ang password.", "The password is too short or too easy."); return; }
       const salt = uid().slice(0, 12), k = await newCodes(), person = { id: uid(), name, role: pRole.value, pw: { salt, hash: await sha256(salt + ":" + pw) }, qf: k.qf, qb: k.qb };
       try { await savePeople([...opsPeople(), person]); } catch { pMsg.textContent = L("Hindi na-save — subukan ulit", "Not saved — try again"); return; }
-      pName.value = ""; pPw.value = ""; drawList(); cardBox.replaceChildren(qrCardBox(person, k.f, k.b)); toast(L("Naidagdag: ", "Added: ") + name); };
+      pName.value = ""; pPw.value = ""; drawList(); cardBox.replaceChildren(qrCardBox(person, k.f)); toast(L("Naidagdag: ", "Added: ") + name); };
     openDialog(L("Oras, shift at sino ang magbubukas ng POS", "Hours, shifts and who opens the POS"), h("div", { class: "grid", id: "opsHours", style: "gap:10px" },
       h("label", { class: "small", for: "opsOpenT", text: L("Bubukas", "Opens") }), op, h("label", { class: "small", for: "opsCloseT", text: L("Nagsasara", "Closes") }), cl,
       h("label", { class: "small", for: "opsShifts", text: L("Mga shift (pangalan at simula)", "Shifts (name and start)") }), shTxt,
@@ -7636,7 +7678,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         const ops = { ...(S.store.ops || {}), open: op.value || "08:00", close: cl.value || "22:00", shifts: shifts.length ? shifts : c.shifts };
         try { await write("store/profile", { ...S.store, ops }); S.store = { ...S.store, ops }; dlg.close(); toast(L("Na-save", "Saved")); render(); } catch { toast(L("Hindi na-save — subukan ulit", "Not saved — try again")); } } }, L("I-save ang oras at shift", "Save hours and shifts")),
       h("h3", { style: "margin:6px 0 0", text: "👥 " + L("Sino ang magbubukas at mag-a-unlock ng POS", "Who opens and unlocks the POS") }),
-      h("p", { class: "small muted", style: "margin:0", text: L("Manager, supervisor o may-ari: password o QR card (harap o likod). Hash lang ang naka-save.", "Manager, supervisor or owner: a password or a QR card (front or back). Only a hash is saved.") }),
+      h("p", { class: "small muted", style: "margin:0", text: L("Manager, supervisor o may-ari: password o QR card. Hash lang ang naka-save.", "Manager, supervisor or owner: a password or a QR card. Only a hash is saved.") }),
       list, h("div", { class: "grid", style: "gap:6px" }, pName, pRole, pPw, h("button", { class: "btn", id: "opPAdd", onclick: addP }, "＋ " + L("Idagdag at gumawa ng QR card", "Add and make the QR card")), pMsg), cardBox));
   }
   async function charge() {
@@ -10714,8 +10756,7 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
       : st?.signedIn ? h("button", { class: "btn", id: "qrRecBtn", onclick: recoveryQrDialog }, "🔐 " + (st.recoveryAt ? L3("Bagong recovery QR", "New recovery QR", "QR pemulihan baru") : L3("Gumawa ng recovery QR", "Make my recovery QR", "Buat QR pemulihan")))
       : h("button", { class: "btn", id: "qrRecSignIn", onclick: () => hubDialog("signin") }, "🔐 " + L3("Mag-sign in para gumawa ng recovery QR", "Sign in to make a recovery QR", "Masuk untuk membuat QR pemulihan"));
     return h("div", { class: "card grid", id: "qrCodesCard" }, h("h2", { text: "🔳 " + L3("Mga QR code", "QR codes", "Kode QR") }),
-      h("div", { class: "small", text: L3("QR card ng manager o supervisor: pambukas ng POS at ng POS lock.", "Manager or supervisor QR card: opens the POS and the POS lock.", "Kartu QR manajer atau supervisor: membuka POS dan kunci POS.") }),
-      h("button", { class: "btn", id: "qrStaffBtn", onclick: () => askUnlock(["owner"], L("Owner PIN", "Owner PIN"), opsHoursDialog) }, "🔳 " + L3("Mga QR card ng staff (owner)", "Staff QR cards (owner)", "Kartu QR staf (pemilik)")),
+      h("div", { class: "small muted", id: "qrStaffWhere", text: L3("QR card ng manager o supervisor: nasa POS na ito → 🔐 bar sa itaas → Sino ang magbubukas ng POS.", "Manager or supervisor QR cards are in the POS now: POS → the 🔐 bar at the top → Who opens the POS.", "Kartu QR manajer atau supervisor ada di POS: POS → bilah 🔐 di atas → Siapa yang membuka POS.") }),
       h("div", { class: "small", text: L3("Recovery QR: para sa nakalimutang password, walang email.", "Recovery QR: for a forgotten password, no email needed.", "QR pemulihan: untuk sandi yang lupa, tanpa email.") }), rec);
   }
   function accountCard() {

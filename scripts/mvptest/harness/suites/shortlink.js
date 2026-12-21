@@ -45,6 +45,20 @@ const { chromium } = require('playwright');
   // without a bridge (claude.ai preview) the long link stays, with a note
   const p2 = await ctx.newPage();
   await p2.goto('http://localhost:8765/merchant-test.html#home-shop'); await p2.waitForSelector('#shopMake'); await p2.fill('#shop-wa', '639171234567'); await p2.click('#shopMake'); await p2.waitForSelector('#shopLink');
-  check('preview: long link with a note saying how to get the short one', (await p2.inputValue('#shopLink')).includes('#z') && await p2.locator('#shopLongNote').count() === 1);
+  check('MVP, not signed in: long link with a Sign in button', (await p2.inputValue('#shopLink')).includes('#z') && await p2.getAttribute('#shopLongNote', 'data-why') === 'signin' && await p2.locator('#shopSignIn').count() === 1);
+  // MVP sign-in (KELSON online mocked): token only, then the short link
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' }; let mvpPub = null, auth = null;
+  await p2.route('https://njzuhthfvlaapzgzosbu.supabase.co/**', (r) => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors }); const u = r.request().url();
+    if (u.includes('/auth/v1/token')) { const j = r.request().postDataJSON(); return r.fulfill({ status: j.password === 'goodpass1' ? 200 : 400, headers: cors, contentType: 'application/json', body: JSON.stringify(j.password === 'goodpass1' ? { access_token: 'tok123', expires_in: 3600, user: { email: j.email } } : { error_code: 'invalid_credentials', msg: 'Invalid login credentials' }) }); }
+    if (u.includes('kw_shop_publish')) { auth = r.request().headers().authorization; mvpPub = r.request().postDataJSON(); return r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(mvpPub.p_slug) }); }
+    r.fulfill({ status: 404, headers: cors, body: '' }); });
+  await p2.click('#shopSignIn'); await p2.fill('#hubEmail', 'owner@example.com'); await p2.fill('#hubPw', 'wrongpass'); await p2.click('#hubGo');
+  await p2.waitForFunction(() => /Wrong email/.test(document.querySelector('#hubMsg')?.textContent || ''), null, { timeout: 5000 }).catch(() => {});
+  check('MVP: a wrong password says so', /Wrong email or password/.test(await p2.textContent('#hubMsg')));
+  await p2.fill('#hubPw', 'goodpass1'); await p2.click('#hubGo');
+  await p2.waitForFunction(() => /\/shop\?/.test(document.querySelector('#shopLink')?.value || ''), null, { timeout: 8000 }).catch(() => {});
+  const u2 = await p2.inputValue('#shopLink');
+  check('MVP signed in: short link site/shop?<store-name>', /\/shop\?[a-z0-9-]+$/.test(u2) && mvpPub && u2.endsWith(mvpPub.p_slug) && auth === 'Bearer tok123', u2);
+  check('MVP keeps no password', await p2.evaluate(() => !JSON.stringify(sessionStorage).includes('goodpass1') && !JSON.stringify(localStorage).includes('goodpass1')));
   check('no page errors', !errors.length, errors.join(' | '));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0); })();

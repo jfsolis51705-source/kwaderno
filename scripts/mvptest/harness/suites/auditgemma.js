@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
   const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
   const REAL = !!process.env.AG_GEMMA;
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
-  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'desktop'); window.__sampleUsed = 0;
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-layout', 'desktop'); window.__sampleUsed = 0;
     const realUse = null; Object.defineProperty(window, '__countSample', { value: () => window.__sampleUsed }); });
   let asked = 0;
   if (!REAL) await ctx.route('http://127.0.0.1:8080/**', async (r) => { const u = r.request().url();

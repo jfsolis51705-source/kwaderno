@@ -3,7 +3,7 @@
 const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); let fails = 0; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + g)); if (!c) fails++; };
   const errs = []; const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const calls = [];
-  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); window.__fpOk = sessionStorage.getItem('fpno') ? false : true;
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); window.__fpOk = sessionStorage.getItem('fpno') ? false : true;
     window.KelsonBio = { available: () => true, check: (id) => { window.__fpAsked = (window.__fpAsked || 0) + 1; setTimeout(() => window.__kwBio(id, window.__fpOk), 50); } };
     if (!sessionStorage.getItem('started')) { sessionStorage.setItem('started', '1'); localStorage.setItem('kelson-hub-session', JSON.stringify({ access: 'x', refresh: 'r1', exp: Date.now() + 3600e3, email: 'owner@example.com', uid: 'u1', admin: false, stores: [] })); } });
   await ctx.route(/supabase\.co/, (r) => { const u = r.request().url(); calls.push(u.replace(/^.*supabase\.co/, ''));

@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
   const ctx = await b.newContext({ viewport: { width: 412, height: 860 }, permissions: ['camera'] });
   await ctx.addInitScript(() => {
     if (location.port !== '8765') return;
-    localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'phone'); localStorage.setItem('kw-scanner-url', 'http://localhost:8766/');
+    localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-layout', 'phone'); localStorage.setItem('kw-scanner-url', 'http://localhost:8766/');
     Object.defineProperty(document, 'permissionsPolicy', { value: { allowsFeature: () => false } }); Object.defineProperty(document, 'featurePolicy', { value: { allowsFeature: () => false } });
     window.__toasts = []; new MutationObserver(() => { const t = document.getElementById('toast'); if (t && !t.hidden && t.textContent && window.__toasts.at(-1) !== t.textContent) window.__toasts.push(t.textContent); }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
   });

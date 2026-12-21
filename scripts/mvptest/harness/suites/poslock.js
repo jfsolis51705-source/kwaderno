@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
   for (const lay of ['desktop', 'phone']) {
     const ctx = await b.newContext(lay === 'phone' ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1366, height: 820 } });
-    await ctx.addInitScript((l) => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', l); }, lay);
+    await ctx.addInitScript((l) => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-layout', l); }, lay);
     const d = await ctx.newPage(); d.on('pageerror', (e) => errs.push(lay + ': ' + e.message)); d.setDefaultTimeout(10000);
     await d.goto('http://localhost:8765/phone-test.html#sell'); await d.waitForSelector('.tile'); await d.waitForTimeout(300);
     T(await d.locator('#posLock').isVisible(), lay + ': POS shows 🔒 Lock');

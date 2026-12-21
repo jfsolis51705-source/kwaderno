@@ -6,7 +6,7 @@ const { chromium } = require("playwright");
 const BASE = process.argv[2]; let ok = 0, bad = 0; const t = (n, c, g = "") => { c ? ok++ : bad++; console.log((c ? "PASS " : "FAIL ") + n + (c ? "" : " | " + g)); };
 (async () => {
   const b = await chromium.launch(), ctx = await b.newContext({ serviceWorkers: "block", viewport: { width: 390, height: 844 } }), p = await ctx.newPage();
-  await ctx.addInitScript(() => { try { localStorage.setItem("kw-lang", "en"); } catch {} });
+  await ctx.addInitScript(() => { try { localStorage.setItem("kw-lang", "en"); localStorage.setItem("kw-welcome-seen", "1"); localStorage.setItem("kw-country-ok", "1"); } catch {} });
   const errs = []; p.on("pageerror", (e) => errs.push(e.message));
   const seen = [];
   await ctx.route("**/functions/v1/kw-signup", (r) => r.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: "confirm_needed" }) }));

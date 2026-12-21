@@ -42,9 +42,11 @@ public class KelsonBio {
         act.runOnUiThread(new Runnable() { public void run() {
             try {
                 BiometricPrompt.Builder bb = new BiometricPrompt.Builder(act).setTitle(title == null || title.isEmpty() ? "KELSON" : title);
-                boolean lock = !fingerOk() && Build.VERSION.SDK_INT >= 29; // no fingerprint: the phone's own screen lock
-                if (lock && Build.VERSION.SDK_INT >= 30) bb.setAllowedAuthenticators(BiometricManager.Authenticators.DEVICE_CREDENTIAL);
-                else if (lock) bb.setDeviceCredentialAllowed(true);
+                // like unlocking the phone (owner, 2026-12-20): fingerprint, or the phone's own PIN, pattern or password.
+                // The phone checks it; KELSON never sees or keeps any of them.
+                boolean finger = fingerOk();
+                if (Build.VERSION.SDK_INT >= 30) bb.setAllowedAuthenticators(finger ? (BiometricManager.Authenticators.BIOMETRIC_WEAK | BiometricManager.Authenticators.DEVICE_CREDENTIAL) : BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+                else if (Build.VERSION.SDK_INT >= 29) bb.setDeviceCredentialAllowed(true);
                 else bb.setNegativeButton(cancel == null || cancel.isEmpty() ? "Cancel" : cancel, act.getMainExecutor(), new DialogInterface.OnClickListener() {
                         public void onClick(DialogInterface d, int w) { done(id, false, "cancel"); } });
                 BiometricPrompt p = bb.build();

@@ -2,7 +2,7 @@ const { chromium } = require('playwright');
 (async () => { const S = process.argv[2]; const b = await chromium.launch(); let fails = 0; const errors = [];
   const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
   const ctx = await b.newContext({ viewport: { width: 1366, height: 900 } });
-  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'desktop'); });
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-layout', 'desktop'); });
   const d = await ctx.newPage(); d.on('pageerror', (e) => errors.push(e.message)); d.setDefaultTimeout(15000);
   await d.goto('http://localhost:8765/lock-test.html#admin-market'); await d.waitForSelector('#mkView');
   const n = await d.locator('#mkAreas .mk-area').count(); const t = await d.locator('#mkView').innerText();

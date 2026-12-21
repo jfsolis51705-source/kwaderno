@@ -5,7 +5,7 @@ const { chromium } = require('playwright'); const fs = require('fs'), path = req
 const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname, '../../../..'), 'scripts/offline-edition/ai-bridge.js'), 'utf8');
 (async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
   async function open(withAI, state = 'ready') { const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
-    await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-zvoice', '0'); });
+    await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-zvoice', '0'); });
     if (withAI) { await ctx.addInitScript((st) => { window.__aiAsked = [];
         window.KelsonAI = { status: () => JSON.stringify({ capable: true, state: st, size: 3398849280, got: 0, total: 3398849280, ramGB: 8, err: '' }),
           generate: (id, image, system, user) => { window.__aiAsked.push({ image: !!image, system, user }); setTimeout(() => window.__kwAIev('done', id, image ? '555 tuna adobo | 8' : 'MOCK-AI: keep sugar in sealed jars.'), 50); return 'queued'; },

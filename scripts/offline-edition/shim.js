@@ -82,7 +82,7 @@ try { window.__kwDemoApp = !!(window.KelsonApp && window.KelsonApp.edition && wi
     st: { busy: false, lastSync: ls.get("kelson-hub-last"), error: null, backupAt: ls.get("kelson-hub-backup-at") },
     listeners: new Set(),
     emit() { for (const f of this.listeners) { try { f(this.status()); } catch { /* ignore */ } } },
-    status() { return { signedIn: !!this.s, email: this.s?.email || null, admin: !!this.s?.admin, store: me, pending: outbox.size, lastSync: this.st.lastSync, busy: this.st.busy, error: this.st.error, backupAt: this.st.backupAt, online: navigator.onLine !== false, bio: { avail: bio.avail(), kind: bio.kind(), on: !!ls.get("kelson-bio"), email: ls.get("kelson-bio")?.email || null } }; },
+    status() { return { signedIn: !!this.s, email: this.s?.email || null, admin: !!this.s?.admin, mustChange: !!this.s?.mustChange, recoveryAt: this.s?.recoveryAt || null, store: me, pending: outbox.size, lastSync: this.st.lastSync, busy: this.st.busy, error: this.st.error, backupAt: this.st.backupAt, online: navigator.onLine !== false, bio: { avail: bio.avail(), kind: bio.kind(), on: !!ls.get("kelson-bio"), email: ls.get("kelson-bio")?.email || null } }; },
     async auth(path, body) {
       const r = await fetch(HUB.url + "/auth/v1/" + path, { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.msg || j.error_description || j.message || "HTTP " + r.status), { code: j.error_code || j.code || r.status }); return j;
@@ -103,8 +103,9 @@ try { window.__kwDemoApp = !!(window.KelsonApp && window.KelsonApp.edition && wi
     ping() { if (navigator.onLine === false) return; const k = "kelson-hub-ping", t = ls.get(k, 0); if (Date.now() - t < 20 * 3600e3) return; ls.set(k, Date.now());
       fetch(HUB.url + "/rest/v1/rpc/kw_ping", { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: "{}", cache: "no-store" }).catch(() => {}); },
     async whoami() { const r = await this.rest("rpc/kw_me", { method: "POST", body: "{}" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); },
-    async signUp(email, password) {
-      const r = await fetch(HUB.url + "/functions/v1/kw-signup", { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: JSON.stringify({ email, password }) });
+    /** New account, ready at once (no OTP, no email check). `profile` (name, mobile, store, biz, country, area) goes to the Super Admin. */
+    async signUp(email, password, profile) {
+      const r = await fetch(HUB.url + "/functions/v1/kw-signup", { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: JSON.stringify({ email, password, profile: profile || null }) });
       const j = await r.json().catch(() => ({}));
       if (r.status === 403 && j.error === "confirm_needed") { // Super Admin: confirms by email first
         const u = await this.auth("signup", { email, password }), ids = u.identities ?? u.user?.identities;
@@ -120,7 +121,7 @@ try { window.__kwDemoApp = !!(window.KelsonApp && window.KelsonApp.edition && wi
       let salt = null; try { const r = await this.rest("kw_backup?select=salt,sid,updated_at"); const row = r.ok ? (await r.json())[0] : null; salt = row?.salt || null; this.backupRow = row || null; } catch { /* no backup yet */ }
       salt ||= b64(crypto.getRandomValues(new Uint8Array(16)));
       await this.makeKey(password, salt);
-      const who = await this.whoami(); this.keep(t, { admin: !!who.admin, stores: who.stores || [] });
+      const who = await this.whoami(); this.keep(t, { admin: !!who.admin, stores: who.stores || [], mustChange: !!who.must_change, recoveryAt: who.recovery_at || null });
       const hasStore = await localStoreDocs().then((x) => x.length > 0).catch(() => true);
       if (!who.stores.includes(me) && who.stores.length && !hasStore) return { restore: who.stores[who.stores.length - 1], backup: this.backupRow };
       if (!who.stores.includes(me)) await this.claim();
@@ -139,6 +140,8 @@ try { window.__kwDemoApp = !!(window.KelsonApp && window.KelsonApp.edition && wi
       const r = await fetch(HUB.url + "/auth/v1/user", { method: "PUT", headers: { apikey: HUB.key, authorization: "Bearer " + (await this.token()), "content-type": "application/json" }, body: JSON.stringify({ password }) });
       const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.msg || j.message || "HTTP " + r.status), { code: j.error_code || j.code || r.status });
       await this.makeKey(password, b64(crypto.getRandomValues(new Uint8Array(16)))); ls.set("kelson-hub-backup-sum", null);
+      try { await this.rest("rpc/kw_pw_changed", { method: "POST", body: "{}" }); } catch { /* cleared at the next change */ }
+      this.s.mustChange = false; ls.set("kelson-hub-session", this.s);
       if (ls.get("kelson-bio")) await keyStore("del", "bio:session"); // a locked sign-in from before is no longer needed
       try { await this.backup(true); } catch { /* backs up at the next sync */ } this.emit(); return true; },
     /** Forgot password with the 6-digit code from the reset email (no link to open): signs in, then sets the new password. */
@@ -149,6 +152,19 @@ try { window.__kwDemoApp = !!(window.KelsonApp && window.KelsonApp.edition && wi
       ls.set("kelson-hub-cursor", null); this.soon(1500); return { ok: true }; },
     /** Forgot password: KELSON's sign-in service emails a reset link that opens the site's /reset/ page (new password there). */
     async recover(email) { await this.auth("recover?redirect_to=" + encodeURIComponent(RESET_URL), { email: String(email).trim().toLowerCase() }); return true; },
+    /** A new secret recovery QR for this account (the old one stops working). Only its SHA-256 goes to KELSON; the code itself is
+     *  shown once, to print or save. Ask for the password or the phone's fingerprint / screen lock before calling this. */
+    async recoveryMake() {
+      const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", code = "KELSON-RECOVER-" + Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) => abc[x % 32]).join("");
+      const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+      const r = await this.rest("rpc/kw_recovery_set", { method: "POST", body: JSON.stringify({ p_hash: hash }) });
+      if (!r.ok) throw Object.assign(new Error("HTTP " + r.status), { code: r.status });
+      this.s.recoveryAt = await r.json().catch(() => new Date().toISOString()); ls.set("kelson-hub-session", this.s); this.emit(); return code; },
+    /** Forgot password with the recovery QR: KELSON sets the new password (the QR then stops working), and this phone signs in. */
+    async recoverQr(code, password) {
+      const r = await fetch(HUB.url + "/functions/v1/kw-account", { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: JSON.stringify({ action: "recover", code: String(code).trim(), password }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || "HTTP " + r.status), { code: j.error || r.status });
+      return this.signIn(j.email, password); },
     async claim() { const r = await this.rest("kw_owners", { method: "POST", headers: { prefer: "return=minimal" }, body: JSON.stringify({ sid: me }) });
       if (!r.ok && r.status !== 409) throw new Error("claim " + r.status); this.s.stores = [...new Set([...(this.s.stores || []), me])]; ls.set("kelson-hub-session", this.s); },
     /** Fingerprint on/off for this account on this phone (asks for the fingerprint first). */

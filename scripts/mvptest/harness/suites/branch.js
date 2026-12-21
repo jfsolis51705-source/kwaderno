@@ -1,7 +1,7 @@
 const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); const errors = []; let fails = 0;
   const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
-  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } }); await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'desktop'); localStorage.setItem('kw-autospeak', '0'); });
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } }); await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-layout', 'desktop'); localStorage.setItem('kw-autospeak', '0'); });
   const d = await ctx.newPage(); d.on('pageerror', (e) => errors.push(e.message)); d.setDefaultTimeout(8000);
   await d.goto('http://localhost:8765/phone-test.html#home'); await d.waitForSelector('.hero');
   const mainProducts = await d.evaluate(() => [...window.__store.keys()].filter((k) => /^products\/[^/]+$/.test(k)).length);

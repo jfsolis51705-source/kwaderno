@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
   const S = process.argv[2];
   for (const lay of ['desktop', 'tablet-land']) {
-    const ctx = await b.newContext({ viewport: { width: 1366, height: 820 } }); await ctx.addInitScript((l) => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', l); }, lay);
+    const ctx = await b.newContext({ viewport: { width: 1366, height: 820 } }); await ctx.addInitScript((l) => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-layout', l); }, lay);
     const d = await ctx.newPage(); d.on('pageerror', (e) => errs.push(lay + ': ' + e.message)); d.setDefaultTimeout(10000);
     await d.goto('http://localhost:8765/phone-test.html#sell'); await d.waitForSelector('.tile');
     await d.evaluate(async () => { const db = await window.claude.use('db'); const p = window.__store.get('store/profile') || {}; await db.doc('store/profile').set({ ...p, bizType: 'food-pay' }); }); await d.waitForTimeout(500);

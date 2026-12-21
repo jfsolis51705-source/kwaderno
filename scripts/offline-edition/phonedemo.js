@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); let fails = 0; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + g)); if (!c) fails++; };
   const run = async (demo) => {
     const errs = []; const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
-    await ctx.addInitScript((demo) => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-country-ok', '1'); if (demo) window.KelsonApp = { edition: () => 'demo' };
+    await ctx.addInitScript((demo) => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-country-ok', '1'); if (demo) window.KelsonApp = { edition: () => 'demo' };
       localStorage.setItem('kelson-hub-session', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 3600e3, email: 'owner@example.com', uid: 'u1', admin: false, stores: [] })); }, demo);
     await ctx.route(/supabase\.co/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
     const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message)); await p.goto('http://localhost:8796/app/index.html'); await p.waitForTimeout(4000);

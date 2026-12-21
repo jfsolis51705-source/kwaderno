@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
   await ctx.addInitScript(() => { localStorage.setItem('kw-layout', 'desktop'); localStorage.setItem('kw-autospeak', '0'); window.__kwCloudStoreForTests = true; });
   const m = await ctx.newPage(); m.on('pageerror', (e) => errors.push('store: ' + e.message)); m.setDefaultTimeout(10000);
-  await m.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); });
+  await m.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); });
   await m.goto('http://localhost:8765/merchant-test.html'); await m.waitForSelector('#su-name');
   const opts = await m.locator('#countryCard [role=radiogroup]').first().innerText();
   check('countries: Philippines and Indonesia, Pakistan hidden', opts.includes('Philippines') && opts.includes('Indonesia') && !opts.includes('Pakistan'), opts);

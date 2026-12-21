@@ -18,7 +18,7 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
     await pg.screenshot({ path: IMG }); await pg.close(); }
   const want = process.env.BILL_IMG ? null : { name: 'Luzon Electric Company', acct: '1122334455', amt: '3456.78', due: '2026-12-15' };
   const open = async (ai) => { const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
-    await ctx.addInitScript((ai) => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-scanai', 'off'); window.__OCR_CDN = location.origin + '/cdn/npm'; window.__OCR_TIMEOUT = 180000;
+    await ctx.addInitScript((ai) => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-scanai', 'off'); window.__OCR_CDN = location.origin + '/cdn/npm'; window.__OCR_TIMEOUT = 180000;
       if (ai) window.KelsonAI = { status: () => JSON.stringify({ capable: true, state: 'ready', size: 1, got: 0, total: 1, ramGB: 8, err: '' }),
         generate: (id) => { setTimeout(() => window.__kwAIev('done', id, '{"biller": "MANILA ELECTRIC COMPANY", "account": "04-1026-8576", "amount": 7208.35, "due": "2026-12-10", "category": "power"}'), 50); return 'queued'; },
         stop() {}, download: () => 'started', cancel() {}, remove() {} }; }, ai);

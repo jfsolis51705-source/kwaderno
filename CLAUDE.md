@@ -432,6 +432,12 @@
   a shop link is made (`sh.terms` = when); the customer page shows them (`#shopTerms` in shop.js), a "the store checks your payment" note for
   QR/bank, and the order message says "Payment: to be checked by the store" and "Order slip · Not an official receipt". Not legal advice: have a
   PH lawyer/accountant check the wording. Test: `payproof.js`.
+- **Messenger for the online shop (owner, 2026-12-21: "facebook messenger link or facebook page messenger … with out orders que"):** the
+  owner pastes any Facebook Page, m.me or messenger.com link (or a username) in Online shop & chat; `msName` (same rules in shop.js) keeps only
+  the m.me name (`#msHint` shows it, or "Can't read this link" for share links). "Messenger only" (`sh.msOnly` → `ct.mo: 1`, no wa/sms in the
+  list) shows one "💬 Order on Messenger" button (`#msGo`). Tapping Messenger copies the order first and says "Order copied. Paste it in the
+  chat." (`#msCopied`): m.me's pre-filled text isn't officially supported and is often dropped. KELSON keeps no order list and sends nothing
+  through Meta (no bot, no API); our own look, no Meta logo. Test: `msshop.js`.
 - **QR codes and the POS (owner, 2026-12-21):** Store settings → 🔳 QR codes (`qrCodesCard`) shows the recovery QR (signed-in phone
   app; the claude.ai preview says it is made in the phone app) and says staff QR cards are in the POS now (`#qrStaffWhere`). Every kind of
   store has the POS hours bar and opening (`opsOn() = true`). A staff QR card has **one** code (`KELSON-POS-…`, only its hash kept) on a

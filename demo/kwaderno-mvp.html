@@ -4966,6 +4966,13 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   // the newest shop settings: what this device just saved wins over a slower sync, so saves never undo each other
   let shopLive = null;
   const shopKey = () => (S.rootBase || "") + "|" + (S.branch || "");
+  // Messenger (owner, 2026-12-21: "put their facebook messenger link or facebook page messenger"): any Facebook Page, m.me or
+  // messenger.com link (or a plain username) becomes the m.me name; the same rules are in the shop page (shop.js msName).
+  const msName = (raw) => { let v = String(raw || "").trim();
+    const m = v.match(/(?:facebook\.com|fb\.com|fb\.me|m\.me|messenger\.com\/t)\/+(?:profile\.php\?id=(\d+)|pages\/[^/?#]+\/(\d{6,})|([A-Za-z0-9.]+))/i);
+    if (m) v = m[1] || m[2] || m[3] || ""; else if (/[/:]/.test(v)) v = "";
+    v = v.replace(/[^A-Za-z0-9.]/g, "");
+    return /^(profile\.php|pages|groups|share|people|messages|watch|events|marketplace|login|home\.php)?$/i.test(v) ? "" : v; };
   const shopOf = () => ({ wa: "", sms: "", ms: "", hours: "", addr: "", delivery: "", pay: "", note: "", inStock: true, offCats: [], faqs: [], autoOff: [], asked: {}, inbox: [], ...((shopLive && shopLive.key === shopKey() ? shopLive.v : S.store?.shop) || {}) });
   async function saveShop(sh, quiet) {
     if (sh !== undefined && !quiet) shopDraft = {};
@@ -4983,7 +4990,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     add("order", "order", L("Paano umorder?", "How do I order?"), ["How do I order?", "Paano umorder?", "Order kaise karein?"],
       L("Idagdag ang gusto mo sa page na ito at i-tap ang “Ipadala ang order”. Kukumpirmahin namin sa chat.", "Add what you want on this page and tap “Send order”. We confirm by chat."));
     add("contact", "contact", L("Paano kayo makokontak?", "How can I contact you?"), ["How can I contact you?", "Ano number niyo?", "Number kya hai?"],
-      [sh.wa && "WhatsApp " + sh.wa, sh.sms && "SMS " + sh.sms, sh.ms && "Messenger " + sh.ms].filter(Boolean).join(" · "));
+      (sh.msOnly && msName(sh.ms) ? ["Messenger m.me/" + msName(sh.ms)] : [sh.wa && "WhatsApp " + sh.wa, sh.sms && "SMS " + sh.sms, msName(sh.ms) && "Messenger m.me/" + msName(sh.ms)]).filter(Boolean).join(" · "));
     add("menu", "menu", C.biz === "coffee" ? L("Ano ang menu?", "What is on the menu?") : C.biz === "service" ? L("Anong serbisyo ang meron kayo?", "What services do you offer?") : L("Ano ang tinda ninyo?", "What do you sell?"),
       ["What do you sell?", "Menu?", "Ano meron kayo?"], cats.length ? L(`Meron kami: ${cats.join(", ")}. Makikita ang lahat at presyo sa page na ito.`, `We have ${cats.join(", ")}. See everything with prices on this page.`) : "");
     return out.filter((f) => !(sh.autoOff || []).includes(f.id));
@@ -5035,7 +5042,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const photo = (p) => { const u = p.photo?.url; return typeof u === "string" && /^https:\/\//.test(u) ? u : 0; };
     const c = COUNTRIES[storeCountry()];
     const body = { v: 1, n: S.store.name || "Store", b: brand, c: storeCountry(), lg: lang, k: storeCfg().biz, cur: c.cur, loc: c.loc,
-      ct: { wa: sh.wa || "", sms: sh.sms || "", ms: sh.ms || "" }, ...shipPayData(sh), h: sh.hours || "", ad: sh.addr || "", dl: sh.delivery || "", py: sh.pay || "", nt: sh.note || "",
+      ct: sh.msOnly && msName(sh.ms) ? { wa: "", sms: "", ms: msName(sh.ms), mo: 1 } : { wa: sh.wa || "", sms: sh.sms || "", ms: msName(sh.ms) }, ...shipPayData(sh), h: sh.hours || "", ad: sh.addr || "", dl: sh.delivery || "", py: sh.pay || "", nt: sh.note || "",
       cats, p: prods.map((p) => [p.name, p.price, cats.indexOf(p.category || "Other"), photo(p), p.unit || "pc"]),
       f: allFaqs(sh).sort((a, b) => b.asked - a.asked).map((f) => ({ q: f.q, a: f.a, alt: f.alt?.length ? f.alt.slice(-14) : undefined, topic: f.topic || undefined, intent: f.intent || undefined })) };
     const json = JSON.stringify(body); let packed;
@@ -5199,7 +5206,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (lastShopLink) drawLink(lastShopLink);
     const makeLink = async (btn) => {
       // a link with no WhatsApp, SMS or Messenger lets customers look but never order (owner's link, 2026-12-21)
-      const okWa = String(sh.wa || "").replace(/\D/g, "").length >= 8, okSms = String(sh.sms || "").replace(/[^\d+]/g, "").length >= 7, okMs = !!String(sh.ms || "").replace(/[^A-Za-z0-9.]/g, "");
+      const okWa = String(sh.wa || "").replace(/\D/g, "").length >= 8, okSms = String(sh.sms || "").replace(/[^\d+]/g, "").length >= 7, okMs = !!msName(sh.ms);
+      if (sh.msOnly && !okMs) { toast(L("Ilagay muna ang link ng Facebook Page mo para sa Messenger lang", "Add your Facebook Page link first for Messenger only")); document.getElementById("shop-ms")?.focus(); return; }
       if (!sh.terms) { toast(L("Basahin at i-tsek muna ang Mga Tuntunin ng online shop", "Read and tick the online shop terms first")); document.getElementById("shopTerms")?.focus(); return; }
       if (!okWa && !okSms && !okMs) { toast(L("Ilagay muna ang WhatsApp, SMS o Messenger — doon ipapadala ng customer ang order", "Add a WhatsApp, SMS or Messenger first — customers send their orders there")); document.getElementById("shop-wa")?.focus(); return; }
       btn.disabled = true;
@@ -5266,7 +5274,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         "Make a shop link you can post on social media. Customers see your products and prices, order by chat, and get their questions answered right away by 3 engines on their own phone. When the engines are not sure, the question comes to you. No cloud AI; KELSON keeps no list of your customers.")),
       h("div", { class: "card grid", id: "shopCard" }, h("h2", { text: L("1 · Detalye ng shop", "1 · Shop details") }),
         h("div", { class: "grid two" }, field("wa", L("WhatsApp o contact number", "WhatsApp or contact number"), storeCountry() === "PK" ? "923001234567" : storeCountry() === "ID" ? "6281234567890" : "639171234567"), field("sms", "SMS", storeCountry() === "PK" ? "03001234567" : "09171234567")),
-        field("ms", L("Messenger username (opsyonal)", "Messenger username (optional)"), "mystore"),
+        (() => { const hint = h("div", { class: "small", id: "msHint" }), el = field("ms", L("Facebook Page o Messenger link (opsyonal)", "Facebook Page or Messenger link (optional)"), "https://www.facebook.com/yourstore"), inp = el.querySelector("input");
+          const upd = () => { const n = msName(inp.value); hint.textContent = !inp.value.trim() ? "" : n ? "✅ Messenger: m.me/" + n : "⚠️ " + L("Hindi mabasa ang link na ito. I-paste ang link ng Facebook Page mo.", "Can't read this link. Paste your Facebook Page link."); hint.style.color = n ? "#0a7d4f" : "#b45309"; };
+          inp.addEventListener("input", upd); upd(); return h("div", { class: "grid", style: "gap:4px" }, el, hint); })(),
+        h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "msOnly", checked: !!sh.msOnly, onchange: (e) => { sh.msOnly = shopDraft.msOnly = e.target.checked; } }), L("Messenger lang (itago ang WhatsApp at SMS)", "Messenger only (hide WhatsApp and SMS)")),
         h("div", { class: "grid two" }, field("hours", L("Oras ng bukas", "Opening hours"), L("7am–9pm, araw-araw", "7am–9pm, every day")), field("addr", L("Address (opsyonal)", "Address (optional)"), L("hal. Purok 3, Brgy. San Isidro", "e.g. Street 5, Gulberg III"))),
         shipPayCard(sh),
         field("delivery", L("Dagdag na paliwanag sa delivery (opsyonal)", "More about delivery (optional)"), L("hal. Libre sa loob ng 1 km; ₱30 lampas", "e.g. Free within 1 km; fee beyond"), "area"),

@@ -1,4 +1,4 @@
-// 🎙 Live talk (new design, 2026-12-22): on/off, listens, answers out loud phrase by phrase, can be interrupted, stops when told.
+// 📞 Live talk (2026-12-22): on/off, listens, answers out loud phrase by phrase, can be interrupted, stops when told.
 // The microphone (kwEar), the phone's model (window.KelsonTalk) and its voice are stood in by fakes; ai-bridge.js is the real bridge.
 const { chromium } = require('playwright'); const fs = require('fs'), path = require('path');
 const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname, '../../../..'), 'scripts/offline-edition/ai-bridge.js'), 'utf8');
@@ -15,21 +15,21 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
       if (o.noai) return;
       window.KelsonAI = { status: () => JSON.stringify({ capable: true, state: o.none ? 'none' : 'ready', size: 3398849280, got: 0, total: 3398849280, ramGB: 8, err: '' }), hears: () => true, generate: () => 'busy', stop() {}, download: () => 'metered', cancel() {}, remove() {} };
       window.KelsonTalk = { status: () => JSON.stringify({ capable: true, state: o.none ? 'none' : 'ready', size: 2481831936, got: 0, err: '' }), warm() {}, release: () => { W.released = 1; }, stop: (id) => W.stops.push(id), download: () => 'started', cancel() {}, remove() {}, retry() {},
-        generate: (id, audio, system, user, max, temp) => { W.gen.push({ audio: !!audio, system, user, temp }); const ev = (...a) => setTimeout(() => window.__kwTalkEv(...a), 0);
+        generate: (id, audio, system, user, max, temp) => { W.gen.push({ audio: audio.length, system, user, temp }); const ev = (...a) => setTimeout(() => window.__kwTalkEv(...a), 0);
           if (audio) { setTimeout(() => window.__kwTalkEv('done', id, W.heard), 40); return 'queued'; }
-          const all = W.reply, w = all.split(/(?<=\s)/); let i = 0; W.full = false; const tick = () => { if (W.stops.includes(id)) return ev('error', id, 'stopped'); i++; window.__kwTalkEv('partial', id, w.slice(0, i).join('')); if (i < w.length) setTimeout(tick, o.slow || 25); else { W.full = true; ev('done', id, all); } }; setTimeout(tick, 30); return 'queued'; } };
-      W.wavs = []; window.kwEar = { wavUrl: (x) => W.wavs.push(x.length) && 'data:audio/wav;base64,AAAA', open: async (on) => { if (o.nomic) throw new DOMException('no', 'NotAllowedError'); W.opened++; W.on = on; return { speaking: (v) => { W.spk.push(v); W.speaking = v; }, tough: () => { W.tough++; }, clear() {}, close: () => { W.closed++; } }; } };
+          const all = /^<\|think\|>/.test(system) ? W.deep || '' : W.reply, w = all.split(/(?<=\s)/); let i = 0; W.full = false; const tick = () => { if (W.stops.includes(id)) return ev('error', id, 'stopped'); i++; window.__kwTalkEv('partial', id, w.slice(0, i).join('')); if (i < w.length) setTimeout(tick, o.slow || 25); else { W.full = true; ev('done', id, all); } }; setTimeout(tick, 30); return 'queued'; } };
+      window.kwEar = { open: async (on) => { if (o.nomic) throw new DOMException('no', 'NotAllowedError'); W.opened++; W.on = on; return { speaking: (v) => { W.spk.push(v); W.speaking = v; }, tough: () => { W.tough++; }, clear() {}, close: () => { W.closed++; } }; } };
       /** the owner says something: raw = what the model hears */
       W.talk = (raw, reply = '', v = {}) => { const over = !!W.speaking || !!v.over; W.heard = raw; W.reply = reply; W.on.start(); setTimeout(() => W.on.end({ pcm: new Float32Array(16000), sec: 1.5, over, hz: 130, hi: 160, db: -25, ...v }), 30); };
     }, [lg, o]);
     if (!o.noai) await ctx.addInitScript({ content: BRIDGE });
-    const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message)); p.on('dialog', (d) => d.accept());
+    const p = await ctx.newPage(); p.on('pageerror', (e) => { errs.push(e.message); console.log('page error:', e.message); }); p.on('dialog', (d) => d.accept());
     await p.goto('http://localhost:8765/phone-test.html#home'); await p.waitForTimeout(2500); await p.locator('#zodiacBtn').click(); await p.waitForTimeout(800);
     if (await p.locator('#zSaveBd').count()) { await p.selectOption('#bdMonth', '08'); await p.selectOption('#bdDay', '05'); await p.locator('#zSaveBd').click(); await p.waitForTimeout(1500); }
     await p.waitForTimeout(1500); return [ctx, p]; }
-  const w = (p) => p.evaluate(() => ({ ...window.__t, on: null, live: window.__kwLiveNow(), sub: document.querySelector('#zTalkSub')?.textContent }));
-  const idle = (p) => p.waitForFunction(() => window.__kwLiveNow().st === 'listen' || !window.__kwLiveNow().on, null, { timeout: 15000 });
-  const on = async (p) => { await p.locator('#zTalkBtn').click(); await p.waitForFunction(() => window.__t.said.length > 0, null, { timeout: 5000 }); await idle(p); };
+  const w = (p) => p.evaluate(() => ({ ...window.__t, on: null, live: { on: !!document.querySelector('#ltCall'), st: window.__kwLiveTalk?.st.state }, sub: document.querySelector('#ltState')?.textContent, cap: document.querySelector('#ltMe')?.textContent + ' | ' + document.querySelector('#ltZ')?.textContent }));
+  const idle = (p) => p.waitForFunction(() => !document.querySelector('#ltCall') || window.__kwLiveTalk.st.state === 'listening', null, { timeout: 15000 });
+  const on = async (p) => { const n = await p.evaluate(() => window.__t.said.length); await p.locator('#zTalkBtn').click(); await p.waitForFunction((n) => window.__t.said.length > n, n, { timeout: 5000 }); await idle(p); };
   const turn = async (p, raw, reply, v) => { const n = (await w(p)).said.length, g = (await w(p)).gen.length; await p.evaluate(([a, r, v]) => window.__t.talk(a, r, v), [raw, reply, v]); await p.waitForTimeout(120); await idle(p); const x = await w(p); return { ...x, new: x.said.slice(n), asks: x.gen.slice(g).filter((y) => !y.audio) }; };
   let ctx, p, x;
 
@@ -57,18 +57,20 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   T(pure.tone.join() === 'EXCITED,URGENT,CALM,URGENT', 'tone: a voice raised above the usual one, happy or heavy words', pure.tone.join());
 
   // --- a conversation ---
-  T(await p.locator('#zTalkBtn').isVisible() && !(await p.locator('#zTalk').isVisible()), 'the chat has a Live talk switch, off at first');
-  await on(p); x = await w(p); T(x.opened === 1 && x.live.on && (await p.locator('#zTalkBtn').getAttribute('aria-pressed')) === 'true', 'one tap turns it on: the microphone opens and KELSON says hello', JSON.stringify(x.said));
-  T(/stays on this phone/.test(await p.locator('#zChat').innerText()), 'the first time it says the voice stays on the phone');
+  T(await p.locator('#zTalkBtn').isVisible() && !(await p.locator('#ltCall').count()), 'the chat has a Live talk button; nothing listens yet');
+  await p.locator('#zPlus').click(); await p.locator('#zLive').click(); await p.waitForTimeout(300); T(await p.locator('#ltCall').isVisible(), 'also opens from the + menu'); await p.locator('#ltEnd').click(); await p.evaluate(() => { window.__t.opened = window.__t.closed = 0; window.__t.said = []; });
+  await on(p); x = await w(p); T(x.opened === 1 && x.live.on, 'one tap turns it on: the microphone opens and KELSON says hello', JSON.stringify(x.said));
+  T(/heard on this device/.test(await p.locator('#ltCall').innerText()), 'it says the voice stays on the device');
   x = await turn(p, '[TONE:CALM] My customers say my prices are too expensive', '[TONE:CALM] Show them what they get for the price. Then offer the smaller pack, so they can still buy today.');
   T(x.new.length >= 2 && !/TONE/.test(JSON.stringify(x.new)), 'answers out loud, in phrases, without the hidden tag', JSON.stringify(x.new));
   T(x.new[0].full === false, 'the first phrase is said while the answer is still being written');
   T(/PLAYBOOK SALES/.test(x.asks[0].user) && !/PLAYBOOK (MARKETING|FINANCE|CREDIT)/.test(x.asks[0].user) && x.asks[0].temp === 0.4 && /STORE FACTS/.test(x.asks[0].user), 'only the sales playbook goes in, with the store facts', x.asks[0].user);
-  T(x.live.on && x.live.st === 'listen' && x.closed === 0, 'then it listens again by itself, no tap needed');
-  T(/My customers say/.test(await p.locator('#zChat').innerText()) && /smaller pack/.test(await p.locator('#zChat').innerText()), 'both sides show in the chat');
+  T(x.live.on && x.live.st === 'listening' && x.closed === 0, 'then it listens again by itself, no tap needed');
+  T(/My customers say.*smaller pack/.test(x.cap), 'both sides show as captions');
   await p.screenshot({ path: path.join(process.argv[2] || '.', 'talklive.png') });
   x = await turn(p, '[TONE:CALM] How much are my sales today?', 'You sold 99999 pesos.');
   T(x.asks.length === 0 && x.new.length && !/99999/.test(x.new.map((s) => s.t).join(' ')), 'store numbers come from the records, not the model', JSON.stringify([x.asks.length, x.new]));
+  x = await turn(p, '[TONE:CALM] "How much did I sell today?"', 'You sold 99999 pesos.'); T(x.asks.length === 0 && x.new.length, '"How much did I sell today?" too', JSON.stringify(x.asks));
   x = await turn(p, '[TONE:CALM] What price should I sell it if the cost is 20 pesos?', 'Sell it for 500.');
   T(x.asks.length === 0 && /23 to 25/.test(x.new[0]?.t), 'a price question is worked out', JSON.stringify(x.new));
   x = await turn(p, '[TONE:CALM] I need a promo idea to get more customers', '[TONE:WARM] You can earn 5000 pesos a day. Put your best seller in front today.');
@@ -83,25 +85,33 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   const LONG = '[TONE:CALM] First, look at your shelf today. Second, move the slow items to the front. Third, tell your regulars.';
   let n = await start('[TONE:CALM] How do I organize the store?', LONG), c0 = (await w(p)).cancels || 0;
   await p.evaluate(() => { window.__t.on.start(); }); x = await w(p);
-  T((x.cancels || 0) > c0 && x.live.st === 'hear' && x.speaking === false, 'talking over KELSON stops its voice at once', JSON.stringify([x.cancels, c0, x.live]));
+  T((x.cancels || 0) > c0 && x.live.st === 'hearing' && x.speaking === false, 'talking over KELSON stops its voice at once', JSON.stringify([x.cancels, c0, x.live]));
   await p.evaluate(() => { const t = window.__t; t.hold = false; t.heard = '[TONE:CALM] Teka lang'; t.on.end({ pcm: new Float32Array(9), sec: 1, over: true, hz: 130, db: -25 }); }); await p.waitForTimeout(500); x = await w(p);
-  T(x.said.length === n && x.live.on && x.live.st === 'listen' && /all ears/.test(x.sub), '"teka lang" → KELSON is quiet and listens, still on', JSON.stringify([x.said.length, n, x.live, x.sub]));
+  T(x.said.length === n && x.live.on && x.live.st === 'listening' && /all ears/.test(x.sub), '"teka lang" → KELSON is quiet and listens, still on', JSON.stringify([x.said.length, n, x.live, x.sub]));
   n = await start('[TONE:CALM] How do I organize the store?', LONG); await p.evaluate(() => { window.__t.on.start(); }); await p.waitForTimeout(100);
   await p.evaluate(() => { const t = window.__t; t.hold = false; t.heard = '[TONE:CALM] First, look at your shelf today'; t.on.end({ pcm: new Float32Array(9), sec: 1, over: true, hz: 130, db: -25 }); }); await p.waitForTimeout(700); x = await w(p);
-  T(x.said.length > n && x.tough >= 1 && !/look at your shelf today\s*$/m.test((await p.locator('#zChat .zmsg').last().innerText())), 'its own voice in the microphone is ignored and it goes on', JSON.stringify(x.said.slice(n)));
+  T(x.said.length > n && x.tough >= 1, 'its own voice in the microphone is ignored and it goes on', JSON.stringify(x.said.slice(n)));
   await idle(p); n = await start('[TONE:CALM] How do I organize the store?', LONG); await p.evaluate(() => { window.__t.on.start(); }); await p.waitForTimeout(60); await p.evaluate(() => { window.__t.hold = false; window.__t.on.drop(); }); await p.waitForTimeout(600); x = await w(p);
   T(x.said.length > n, 'a cough or a door: KELSON picks up where it was', JSON.stringify(x.said.slice(n))); await idle(p);
   x = await turn(p, '[TONE:CALM] How should I remind the people who owe me?', '[TONE:CALM] Remind them politely before payday.'); T(/PLAYBOOK CREDIT/.test(x.asks[0]?.user || ''), 'the next question goes to its own playbook', x.asks[0]?.user);
 
   // a pause in the middle of a sentence: both halves are read together
   n = (await w(p)).gen.length; await p.evaluate(() => { const t = window.__t; t.heard = '[TONE:CALM] How do I'; t.reply = '[TONE:CALM] Write the steps on paper first.'; const v = { sec: 1, hz: 130, db: -25 }; t.on.start(); t.on.end({ ...v, pcm: new Float32Array(16000) }); t.on.start(); t.heard = '[TONE:CALM] How do I organize my helper'; t.on.end({ ...v, pcm: new Float32Array(16000) }); }); await p.waitForTimeout(200); await idle(p); x = await w(p);
-  T(x.gen.slice(n).filter((g) => !g.audio).length === 1 && x.wavs.slice(-1)[0] === 35200, 'a pause mid-sentence: the two halves are heard as one', JSON.stringify([x.wavs.slice(-2), x.gen.slice(n).length]));
+  T(x.gen.slice(n).filter((g) => !g.audio).length === 1 && Math.round(x.gen.filter((g) => g.audio).slice(-1)[0].audio / 1000) === 94, 'a pause mid-sentence: the two halves are heard as one', JSON.stringify(x.gen.slice(n).map((g) => g.audio)));
+
+  // the smart back layer: a strategy question also gets a slower, thought-through follow-up, with no made-up numbers
+  await p.evaluate(() => { window.__t.deep = '[TONE:CALM] Before any loan, see if the profit can pay it by itself. You will earn 777 pesos.'; }); n = (await w(p)).said.length;
+  await p.evaluate(() => window.__t.talk('[TONE:CALM] Should I take a loan to open a second store?', '[TONE:CALM] Protect your cash first.')); await p.waitForFunction(() => /💡/.test(document.querySelector('#ltZ').textContent), null, { timeout: 9000 }).catch(() => {}); await p.waitForTimeout(300); x = await w(p);
+  const f = x.said.slice(n).map((s) => s.t); T(/Protect your cash/.test(f[0]) && /Before any loan/.test(f.join(' ')) && !/777/.test(f.join(' ')), 'quick answer first, then the thought-through follow-up; its made-up number is left out', JSON.stringify(f)); await idle(p);
+  // a computer's browser has no live-ear.js: the light detector finds the words
+  const le = await p.evaluate(() => { const ev = [], E = window.__kwLiveTalk.lightEar({ start: () => ev.push('start'), end: (v) => ev.push(v.pcm.length), drop: () => ev.push('drop') }, 48000), f = (ms, a) => { for (let t = 0; t < ms; t += 1024 / 48) E.frame(Float32Array.from({ length: 1024 }, (_, i) => a * Math.sin(i / 6))); }; f(1300, 0.002); f(900, 0.4); f(1000, 0.002); return ev; });
+  T(le[0] === 'start' && le[1] > 16000 && le.length === 2, 'light voice detector: one sentence, at 16 kHz', JSON.stringify(le));
 
   // --- ending ---
   await p.evaluate(() => window.__t.talk('[TONE:CALM] Stop listening')); await p.waitForTimeout(400); x = await w(p);
-  T(!x.live.on && x.closed === 1 && x.released === 1 && !(await p.locator('#zTalk').isVisible()), '"stop listening" turns the microphone off', JSON.stringify([x.live, x.closed]));
-  await on(p); await p.locator('#zTalkOff').click(); x = await w(p); T(!x.live.on && x.closed === 2, 'the Off button turns it off');
-  await on(p); await p.evaluate(() => { const d = document.querySelector('#zChat').closest('dialog'); d ? d.close() : 0; }); await p.waitForTimeout(300); x = await w(p); T(x.closed === 3, 'closing the chat turns the microphone off', x.closed);
+  T(!x.live.on && x.closed === 1 && x.released === 1, '"stop listening" turns the microphone off', JSON.stringify([x.live, x.closed]));
+  await on(p); await p.locator('#ltEnd').click(); x = await w(p); T(!x.live.on && x.closed === 2, 'End call turns it off');
+  await on(p); await p.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }); await p.waitForTimeout(300); x = await w(p); T(x.closed === 3 && !x.live.on, 'leaving the app turns the microphone off', x.closed);
   await ctx.close();
 
   // --- Tagalog ---
@@ -111,7 +121,7 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   [ctx, p] = await open('tl', { noTl: true }); await on(p); x = await turn(p, '[TONE:CALM] Paano ako makakakuha ng maraming customer?', '[TONE:CALM] Tell your regulars about a bundle.'); T(/simple spoken English/.test(x.asks[0]?.user || ''), 'no Filipino voice on the phone: it answers in English', JSON.stringify(x.new)); await ctx.close();
 
   // --- when it can't ---
-  [ctx, p] = await open('en', { nomic: true }); await p.locator('#zTalkBtn').click(); await p.waitForTimeout(400); T(/allow the microphone/.test(await p.locator('#zChat').innerText()) && !(await w(p)).live.on, 'microphone refused: it says so and stays off'); await ctx.close();
-  [ctx, p] = await open('en', { none: true }); await p.locator('#zTalkBtn').click(); await p.waitForTimeout(400); T(/need KELSON AI on this phone first/.test(await p.locator('#zChat').innerText()), 'not downloaded yet: it says what to do'); await ctx.close();
-  [ctx, p] = await open('en', { noai: true }); T(!(await p.locator('#zTalkBtn').isVisible()), 'browser with no KELSON AI: no Live talk switch'); await ctx.close();
+  [ctx, p] = await open('en', { nomic: true }); await p.locator('#zTalkBtn').click(); await p.waitForTimeout(400); T(/microphone wasn't allowed/.test((await w(p)).sub), 'microphone refused: it says so and stays off'); await ctx.close();
+  [ctx, p] = await open('en', { none: true }); await p.locator('#zTalkBtn').click(); await p.waitForTimeout(1500); T(/needs KELSON AI on the phone/.test((await w(p)).sub), 'not downloaded yet: it says what to do'); await ctx.close();
+  [ctx, p] = await open('en', { noai: true }); T(!(await p.locator('#zTalkBtn').isVisible()), 'browser with no KELSON AI: no Live talk button in the chat bar'); await ctx.close();
   T(errs.length === 0, 'no page errors', errs.join(' | ')); console.log(fails ? 'SOME FAILED' : 'ALL PASS'); await b.close(); })();

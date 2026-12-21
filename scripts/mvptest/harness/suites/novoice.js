@@ -24,7 +24,7 @@ const { chromium } = require('playwright');
   await p.fill('#zIn', 'what are my sales today'); await p.press('#zIn', 'Enter'); await p.waitForTimeout(2500);
   const last = (await p.locator('#zChat .zmsg').allInnerTexts()).slice(-1)[0] || '';
   T(last.length > 5, 'the chat still answers on screen', last);
-  T(!(await p.locator('#zLive').count()), 'no Live talk button (removed)');
+  T(!(await p.locator('#zLive').count()), 'no Live talk button while every voice is off');
   T(!(await p.evaluate(() => window.__spoke)).length, 'nothing was spoken anywhere', JSON.stringify(await p.evaluate(() => window.__spoke)));
   T(!errs.length, 'no page errors', errs.join(' | '));
   console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); await b.close(); process.exit(fails ? 1 : 0); })();

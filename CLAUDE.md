@@ -250,22 +250,28 @@
   questions' n=73); money worries, "ang saya naman" and "okay, thank you" get a person's reply. Test: `smoothtalk.js`.
 - **Old Live talk and Super Admin Talk removed (owner, 2026-12-21: "remove all live chat … because it is a bug"):** code and tests
   (`livetalk`, `liveconvo`, `liveread`, `realvoice`, `talktest`, `ostest`) are gone; do not bring them back from git history.
-- **🎙 Live talk, new design (owner's request, 2026-12-22: "like Jarvis", on/off, listens and talks until told to stop, Tagalog and English):**
-  chat → 🎙 Live talk (`#zTalkBtn`; only where KELSON AI can hear, so the phone app). All on the phone, no voice kept or sent. Loop:
-  `scripts/offline-edition/live-ear.js` (Silero VAD 6.2.0 in plain JavaScript, `vendor/`, int8 253 KB, ~0.8 ms per 32 ms on a computer) finds
-  where the owner starts and stops → Gemma 4 writes the words + tone (`LIVE.HEAR`) → stop words (`LIVE.command`: "stop listening", "bye",
+- **📞 Live talk (owner's requests, 2026-12-22: a business partner on a live call, "like Jarvis", on/off, Tagalog and English; Gemma 4 only, never
+  Claude, not in the MVP either):** chat → 📞 Live talk (`#zTalkBtn`, or ＋ menu `#zLive`; `liveTalk(z, brain)`, its own `<dialog>`; hidden while every
+  voice is off). Two builds of the same day were joined: #87's call screen and Smart Back, with a tested listening and answering core. No voice kept or sent. Loop:
+  the ear (`scripts/offline-edition/live-ear.js`: Silero VAD 6.2.0 in plain JavaScript, `vendor/`, int8 253 KB, ~0.8 ms per 32 ms on a computer; in a computer's
+  browser the light `ltLightEar`) finds where the owner starts and stops → Gemma 4 writes the words + tone (`LIVE.HEAR`) → stop words (`LIVE.command`: "stop listening", "bye",
   "paalam", "patayin" end it; "teka", "sandali", "listen", "stop" over its voice only hush it; "stop" while it is quiet ends it) → price math
   (`LIVE.price`, 15–25% markup) or KELSON's own records (`talk(q)`, `ctx.src` "numbers") → else Gemma 4 with **one** playbook picked by keywords
   (`LIVE.BOOKS`/`LANES`: SALES, MARKETING, CREDIT, ACCOUNTING, FINANCE, BUSINESS) → `LIVE.cutter` speaks each finished phrase while the rest is
   still being written. The hidden `[TONE:…]` tag is never said. Talking over it stops the voice and the writing at once; its own voice in the
   microphone, a cough or a knock doesn't (it goes on). Voice speed only, no pitch bending: excited 1.07×, stressed 0.9×. Tone = Gemma's tag, happy or
-  heavy words, and a voice louder and higher than this person's own in this talk (never saved). Off by itself after 2 quiet minutes, on closing the
-  chat or leaving the app. A sentence with a number that isn't in the records, the question or the note is never said (`LIVE.numbersOk`).
+  heavy words, and a voice louder and higher than this person's own in this talk (never saved). Ends by itself after 2 quiet minutes or on
+  leaving the app. A sentence with a number that isn't in the records, the question or the note is never said (`LIVE.numbersOk`).
   **Measured choices, change only with a new before/after run:** two steps (words, then answer) beat answering from the sound; temperature
   0.4, because 1.0 made up prices; a list of hint words made hearing worse; the instruction goes **before** the sound (after it, English was misheard or translated; the
   basic engine puts the sound first, so `ai-bridge.js` sends the instruction as the system text); 0.77 s kept from before the first word.
   On a 4-core computer: the words after ~2.3 s, the first spoken phrase ~5–6 s after the owner stops, its voice cut off ~0.2 s after the owner starts talking over it; phone speed not measured.
   Tagalog is still misheard often (about 1 word in 3 on 22 recordings of people reading news sentences), so prices and records never depend on the model.
+  **Why not one step (#87 answered straight from the sound):** on the same 10 recordings it answered "How much did I sell today?" with "you're feeling
+  overwhelmed", every Tagalog question in English, and "Stop" with a new topic; the first phrase came after 4–6.5 s, about the same as two steps.
+  **Smart Back (`smartBack`, `ltNeedsDeep`):** strategy questions also go, in the background, to Qwen on this computer (llama.cpp at 127.0.0.1:8081, Apache-2.0),
+  else Gemma 4 on the phone with thinking on (the engine already in memory, never two models), else Gemma 4 on this computer with thinking on; its follow-up (💡, 3
+  sentences / 50 words, same number check) is said only when the line is free, and it stops when the owner speaks. ~23 s on a 4-core computer.
   **Two engines, one door (`kwAI.talk` in `ai-bridge.js`):** "basic" = KELSON AI's own files (any installed app that can hear); "fast" =
   `android-app/src/com/kelson/store/KelsonTalk.java` + `TalkEngine.java`: LiteRT-LM 0.21.0 (Apache-2.0; `android-app/talk/get.sh`, pinned, SHA-256)
   with `gemma-4-E2B-it.litertlm` (2.48 GB, optional download in Settings → KELSON AI, thinking off, GPU first then CPU, the draft head (MTP) on the GPU only, a `busy` marker after a crash). It needs a
@@ -452,6 +458,22 @@
   computer vs ~0.05 s), a dark picture turns the screen white as a light. The scanner site (`app.js`) uses TRY_HARDER on 2 of 5 looks
   with the front camera. Measured on made-up mirrored, dim, blurred clips: a small EAN not read in 40 s before, read in 22 s after;
   the blurriest clip is still not read. Not checked on a real phone yet. Tests: `qrsettings.js`, `storehours.js`, `frontscan.js`.
+- **Find by photo, Quick add, name box, Fill in (owner's videos, 2026-12-22: "get some idea … ours is better"; ideas only, our own
+  look and words):** every photo is compared on the phone, nothing sent (`photoSig`/`sigDist`: shape dHash + a 12-bin hue histogram
+  with soft bins + a 4×4 colour grid, `SIG_V` 2; ~2 ms a photo; kept on the product as `ph`). **POS → 📷 Photo** (`photoFind`):
+  "Is it one of these?" with the 5 closest products (or type the name); a tap adds it to the sale. **Products → 📸 Quick add**
+  (`quickAddPhoto`): snap or pick a photo; saved at once as "No name yet N" (`noName: true`, price 0); a look-alike at distance ≤
+  `SAME_D` 0.22 first asks "Already in your store?" (This one / No, it's new). Before/after on 35 real pack photos × 3 made-up
+  re-takes (moved, turned, lighter/darker, blurred), kept outside the repo: right product first 104/105, top 5 105/105 (shape only:
+  77 and 98); same pack caught 91 → 100/105 after the soft hue bins, 8/105 other packs asked "same?" (one tap). Not checked on a real
+  phone yet. **🏷️ Name box** (`nameBox`): pops up on Home once per visit while products have no name (`nameBoxSoon`; "Later" holds
+  for the visit), also from the Products banner (`#nbOpen`) and Quick add. KELSON AI on the phone (Gemma 4, offline; `aiNameLater`,
+  one photo at a time, `NAME_PROMPT`) reads the name off the pack; `cleanAiName` drops "unknown", numbers, links and tidies to a
+  SKU universe name (`skuFind`). It is only a guess ("✨ please check") until the owner taps Save; a name the store already has is
+  warned (`dupName`) and asked again at Save. Not timed on a real phone yet. **✏️ Fill in** (`bulkView`): Names / Prices / Costs
+  in one list, each box saves when you leave it, profit shows at once, Enter goes to the next box, nameless and ₱0 items first.
+  **No ₱0 by mistake:** adding a goods product with no price at the POS asks "How much is it?" (`askPriceThen`) and saves it. Bundle
+  prices ("2 for ₱3") and sizes of one product are Next. Test: `photoadd.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

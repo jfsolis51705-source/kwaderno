@@ -388,6 +388,16 @@
   Accounts**: every account with its sign-up details (`kw_admin_accounts`), search, 🔑 Default password (one-time `Kelson-XXXX-0000`,
   shown once; the owner must choose a new one at sign-in, `must_change`) and 🗑 Delete (type the email; synced store data go too).
   Super Admin accounts can't be reset or deleted there. Tests: `scripts/offline-edition/phoneaccount.js`, `suites/phonelock.js`.
+- **Expiry and batch from GS1 codes (pending list, built 2026-12-21):** a GS1 DataMatrix / GS1-128 / GS1 QR code (or typed
+  "(01)…(17)…(10)…") is read on the phone, no internet (`gs1Parse`: (01)/(02) product code with its check digit, (17) expiry or (15)/(16)
+  best before, YYMMDD with day 00 = last day of the month, (10) batch, (21) serial, (30)/(37) count). Every scan result goes through
+  `gs1Code`, so a GS1 code always becomes the plain product code (never saved as a barcode) and its expiry/batch wait in `lastGs1`. In POS
+  it just sells the product; scanned elsewhere, Track expiry opens filled in (product, date, batch) for the owner to check, and no photos
+  are needed then (`source: "gs1"`, `batch` on the expiry row, shown in the list). Track expiry → "Scan the code on the pack", and "Read the
+  date" tries the code in the label photo before KELSON AI. ZXing's `decode(img, hints)` replaces the reader's hints, so each call passes
+  `gs1Hints` (ASSUME_GS1 only: GS1-128 keeps its separators; same formats and speed as before; the reader's own TRY_HARDER/format list was
+  never applied, a separate change that needs a before/after run). The barcode scanner site (gh-pages `app.js`) doesn't read DataMatrix yet
+  (Next). Test: `gs1expiry.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

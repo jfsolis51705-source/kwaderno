@@ -411,6 +411,14 @@
   `kw-scanface` is ignored; QR card scans use the back camera too). The flashlight turns on by itself when the camera has one (💡 Light
   on/off, `kw-scanlight`), and every read beeps (sound unlocked by the tap that opened the scanner), vibrates and flashes the light and
   screen, like the scanner site. Test: `backscan.js` (CAM=<code .y4m>, CODE).
+  **Fast from any angle, close or far, and in shadow (owner, 2026-12-21):** with the phone's own reader (BarcodeDetector, any angle) it looks
+  at the full camera picture every frame (~30 ms apart), the middle zoomed 2× every 3rd look (far codes) and a shadow-evened middle every 6th;
+  the slow backup reader only every 6th look (it used to run after every miss). Without the phone's reader the backup reader takes turns:
+  middle, whole, zoom 2×, turned ±45°, shadow-evened. **Shadow fix** (`evenLight`): each pixel ÷ the paper's white level in small blocks;
+  it reads twice (8- and 6-px blocks) and keeps a number only when both agree (one 12-px pass misread a hard shadow as another valid code).
+  Before → after on made-up clips (backup reader, 4-core test computer): near 0.2 → 0.2 s, tilt 20° 0.2 → 0.3 s; far, tilt 45°, soft /
+  medium / hard shadow not read in 20 s → 0.3–0.7 s; ~8 ms per shadow pass. Not checked on a real phone yet. Test: `scanangles.js`
+  (clips from `make_scan_clips.py <barcode.png> <folder>`, kept outside the repo).
 - **Shop link with the store's name and a ready post (owner, 2026-12-21):** Online shop & chat makes a ready post to copy (`shopPostText`:
   🏪 STORE NAME, the owner's own lines `shop.post`, delivery, payment, hours, address, then the link; our own wording, never another shop's).
   No link is made without a WhatsApp, SMS or Messenger, since customers order there. **Short link (owner: "the link is too long"):** a

@@ -2126,23 +2126,59 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       draw(); document.body.append(box);
       const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
       let det = null, ZX = null, reader = null;
+      // Fast from any angle, close or far (owner, 2026-12-21). With the phone's own reader (BarcodeDetector, reads any angle by itself) it
+      // looks at the FULL camera picture every frame, and every 3rd look at the middle zoomed 2× (a far-away code is small); the backup
+      // reader runs only every 6th look (it is slow and was run after every miss before). Without the phone's reader, the backup reader
+      // takes turns: the middle, the whole picture, the middle zoomed 2×, the middle turned 45° each way (codes held at a slant), and the
+      // middle with the shadow evened out. The phone's reader also gets the shadow-evened middle every 6th look.
+      const ang = (deg) => deg * Math.PI / 180;
+      function drawLook(sx, sy, sw, sh, maxW, rot = 0) {
+        const k = Math.min(rot ? 1 : 2, maxW / sw), w = Math.round(sw * k), hh = Math.round(sh * k);
+        if (rot) { const d = Math.ceil(Math.hypot(w, hh)); c.width = d; c.height = d; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#fff"; g.fillRect(0, 0, d, d); g.translate(d / 2, d / 2); g.rotate(ang(rot)); g.drawImage(video, sx, sy, sw, sh, -w / 2, -hh / 2, w, hh); g.setTransform(1, 0, 0, 1, 0, 0); }
+        else { c.width = w; c.height = hh; g.imageSmoothingQuality = "high"; g.drawImage(video, sx, sy, sw, sh, 0, 0, w, hh); }
+      }
+      // shadow fix (owner, 2026-12-21: "also work if there's a shadow on the barcode"): even out the light by dividing each pixel by the
+      // blurred picture around it (the shadow), so a shaded half and a bright half look the same to the reader
+      const sc = document.createElement("canvas"), sg = sc.getContext("2d", { willReadFrequently: true });
+      function evenLight(B = 8) {
+        // the paper's white level in B-px blocks (the brightest part of each block), smoothed with its neighbours, then every pixel is
+        // divided by it: shade goes, bars stay black
+        const w = c.width, hh = c.height, bw = Math.ceil(w / B), bh = Math.ceil(hh / B);
+        const img = g.getImageData(0, 0, w, hh), d = img.data, lum = new Float32Array(w * hh), mx = new Float32Array(bw * bh), sm = new Float32Array(bw * bh);
+        for (let p = 0, i = 0; p < lum.length; p++, i += 4) { const v = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; lum[p] = v; const k = ((p / w | 0) / B | 0) * bw + ((p % w) / B | 0); if (v > mx[k]) mx[k] = v; }
+        for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { let s = 0, n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy, xx = x + dx; if (yy >= 0 && yy < bh && xx >= 0 && xx < bw) { s += mx[yy * bw + xx]; n++; } } sm[y * bw + x] = Math.max(s / n, mx[y * bw + x] * 0.6, 8); }
+        for (let p = 0, i = 0; p < lum.length; p++, i += 4) { const o = Math.min(255, lum[p] / sm[((p / w | 0) / B | 0) * bw + ((p % w) / B | 0)] * 235); d[i] = d[i + 1] = d[i + 2] = o; }
+        g.putImageData(img, 0, 0);
+      }
+      // A shadow's hard edge can make a wrong number whose check digit still adds up (a made-up hard shadow: 12-px blocks read
+      // 8484856000452 for 7484857000452). So the shadow look reads twice, with 8-px and 6-px blocks (both read all three test shadows right),
+      // and a number counts only when both agree; nothing is better than a wrong product.
+      const evenTwice = async (read, mid) => { drawLook(...mid, 1000); evenLight(8); const a = await read(); if (!a) return null; drawLook(...mid, 1000); evenLight(6); return (await read()) === a ? a : null; };
+      const zxRead = (both) => { for (const Bin of both ? [ZX.HybridBinarizer, ZX.GlobalHistogramBinarizer] : [ZX.HybridBinarizer]) { try { const t = reader.decode(new ZX.BinaryBitmap(new Bin(new ZX.HTMLCanvasElementLuminanceSource(c))), gs1Hints(ZX)).getText().trim(); if (t && eanOk(t)) return t; } catch { /* nothing here */ } } return null; };
+      const detRead = async (src) => { const r = await det.detect(src); return r.map((x) => (x.rawValue || "").trim()).find((v) => v && eanOk(v)) || null; };
       const tick = async () => {
         if (stopped) return;
         if (!busy && video.videoWidth) {
           busy = true;
           try {
-            // the camera is hidden, so read the whole middle of the picture; every other frame the full picture.
-            const vw = video.videoWidth, vh = video.videoHeight, look = (pass = (pass + 1) % 2) === 0 ? 1 : 0;
-            const [sx, sy, sw, sh] = look === 1 ? [0, 0, vw, vh] : [vw * 0.05, vh * 0.2, vw * 0.9, vh * 0.6];
-            const k = Math.min(1.5, 1100 / sw); c.width = Math.round(sw * k); c.height = Math.round(sh * k); g.imageSmoothingQuality = "high";
-            g.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height); const careful = false;
-            let code = null;
-            if (det) { try { const r = await det.detect(c); code = r.map((x) => (x.rawValue || "").trim()).find((v) => v && eanOk(v)) || null; } catch { det = null; } }
-            if (!code && reader) { for (const Bin of [ZX.HybridBinarizer, ZX.GlobalHistogramBinarizer]) { try { const t = reader.decode(new ZX.BinaryBitmap(new Bin(new ZX.HTMLCanvasElementLuminanceSource(c))), careful ? gs1Hints(ZX, true) : gs1Hints(ZX)).getText().trim(); if (t && eanOk(t)) { code = t; break; } } catch { /* nothing here */ } } }
+            const vw = video.videoWidth, vh = video.videoHeight; pass = (pass + 1) % 30; let code = null;
+            const mid = [vw * 0.05, vh * 0.2, vw * 0.9, vh * 0.6], zoom = [vw * 0.25, vh * 0.3, vw * 0.5, vh * 0.4];
+            if (det) {
+              try { code = await detRead(video); if (!code && pass % 3 === 1) { drawLook(...zoom, 1600); code = await detRead(c); }
+                if (!code && pass % 6 === 3) code = await evenTwice(() => detRead(c), mid); } catch { det = null; }
+              if (!code && reader && pass % 6 === 5) { drawLook(...mid, 1100); code = zxRead(false); }
+            } else if (reader) {
+              const look = pass % 6;
+              if (look === 0) { drawLook(...mid, 1100); code = zxRead(true); }
+              else if (look === 1) { drawLook(0, 0, vw, vh, 1100); code = zxRead(false); }
+              else if (look === 2) { drawLook(...zoom, 1100); code = zxRead(true); }
+              else if (look === 5) code = await evenTwice(() => zxRead(false), mid);
+              else { drawLook(...mid, 900, look === 3 ? 45 : -45); code = zxRead(false); }
+            }
             if (code) got(code);
           } catch { /* next frame */ } finally { busy = false; }
         }
-        if (!stopped) timer = setTimeout(tick, 200);
+        if (!stopped) timer = setTimeout(tick, det ? 30 : 60);
       };
       const showCam = (on) => { camShown = on; camBox.classList.toggle("on", on); camBtn.textContent = on ? L("🙈 Itago ang camera", "🙈 Hide camera") : L("👁 Ipakita ang camera", "👁 Show camera"); };
       const openCam = async () => {

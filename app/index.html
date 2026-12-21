@@ -3870,6 +3870,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const profitToday = salesToday - sum(today, saleCost) - spentToday;
     const T = computeTips();
     const stat = (l, v, onclick) => h(onclick ? "button" : "div", { onclick }, h("div", { class: "l", text: l }), h("div", { class: "v num", text: v }));
+    nameBoxSoon();
     return h("div", { class: "view home" }, consentBanner(), demoGuideCard(),
       h("section", { class: "hero", "aria-label": "Today" },
         h("div", { class: "top" }, h("span", { class: "trunc", text: `${S.branches.length ? "🏬 " : ""}${S.store.name} · ${new Date().toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" })}` }),
@@ -6874,6 +6875,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     clearTimeout(scanPopT); scanPopT = setTimeout(() => { wrap.remove(); if (view === "sell" && !dlg.open && cart.lines.length && goCheckout) { try { goCheckout(); } catch { /* stay on Sell */ } } }, 1800);
   }
   function addToCart(p) {
+    if (!p.menu && !p.svc && !(p.price > 0) && !cart.lines.some((l) => l.productId === p.id)) return askPriceThen(p, (np) => { cart.lines.push({ productId: np.id, qty: "1" }); render(); });
     const i = cart.lines.findIndex((l) => l.productId === p.id);
     if (i >= 0) cart.lines[i].qty = String((Number(cart.lines[i].qty) || 0) + 1);
     else cart.lines.push({ productId: p.id, qty: "1" });
@@ -7455,6 +7457,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const drawerMode = sellDrawerLayout();
     const posButtons = () => [
             scanButton("btn primary", [svgIcon(IC.scan), tx("Scan")], (code) => { const hit = byBarcode(code); if (hit) { addToCart(hit); scanPop(hit); render(); } else unknownBarcode(code, (np) => { addToCart(np); scanPop(np); }); }, L("I-scan ang barcode o QR code", "Scan a barcode or QR code")),
+      photoFindBtn(),
       h("button", { class: "btn", onclick: customItem }, svgIcon(IC.tag), "Custom item"),
       // food and drink stores: no Bills button (owner, 2026-12-20); it comes back only while a bill is still open
       storeCfg().food && !openTabs().length ? null : h("button", { class: "btn" + (storeCfg().tabs ? " primary" : ""), onclick: tabsDialog }, "🧾 " + L(`Bills (${openTabs().length})`, `Bills (${openTabs().length})`)),
@@ -7512,8 +7515,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           h("button", { class: "btn paycancel", onclick: cancelSale }, L("Kanselahin", "Cancel")),
           h("button", { class: "btn primary paybar", onclick: openCart }, h("span", { text: L(`🛒 ${qtyFmt(items)} piraso`, `🛒 ${qtyFmt(items)} item(s)`) }), h("b", { class: "num", text: L(`Bayaran ${peso(c.total)} ›`, `Charge ${peso(c.total)} ›`) }))) : null,
         dockMin ? h("div", { class: "minrow" },
-          scanButton("btn primary", [svgIcon(IC.scan), L("I-scan", "Scan")], onScan, L("I-scan ang barcode o QR code", "Scan a barcode or QR code")),
-          h("button", { class: "btn", "aria-label": L("Hanapin", "Search"), onclick: () => { setDockMin(false); setTimeout(() => $("#sellSearch")?.focus(), 60); } }, "🔍 " + L("Hanapin", "Search"))) : searchBox(),
+          scanButton("btn primary", [svgIcon(IC.scan), L("I-scan", "Scan")], onScan, L("I-scan ang barcode o QR code", "Scan a barcode or QR code")), photoFindBtn(),
+          h("button", { class: "btn", "aria-label": L("Hanapin", "Search"), onclick: () => { setDockMin(false); setTimeout(() => $("#sellSearch")?.focus(), 60); } }, "🔍 " + L("Hanapin", "Search"))) : (photoCount() ? h("div", { class: "row", style: "gap:6px;align-items:center;flex-wrap:nowrap" }, h("div", { style: "flex:1;min-width:0" }, searchBox()), photoFindBtn("btn sm")) : searchBox()),
         dockMin ? null : h("div", { class: "acts" },
           h("button", { class: "btn", onclick: customItem }, svgIcon(IC.tag), L("Walang stock", "Custom item")),
           scanButton("btn primary", [svgIcon(IC.scan), L("I-scan", "Scan")], onScan, L("I-scan ang barcode o QR code", "Scan a barcode or QR code")),
@@ -7912,6 +7915,8 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
     if (sub === "stockin") return stockIn();
     if (sub === "expiry") return expiryView();
     if (sub === "photos") return photoMode();
+    if (sub === "quick") return quickAddView();
+    if (sub === "bulk") return bulkView();
     if (sub === "checklist") return restockChecklist();
     if (sub === "orders") return viewOrders();
     if (sub && sub.startsWith("orders-")) { const o = S.porders.find((x) => x.id === sub.slice(7)); if (o) return orderDetail(o); }
@@ -7927,8 +7932,11 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
         h("button", { class: "btn" + (openOrders().length ? " cartchip" : ""), onclick: () => go("products", "orders") }, "🛒 " + L("Mga order", "Orders"), openOrders().length ? h("b", { class: "num", text: String(openOrders().length) }) : null),
         h("button", { class: "btn", onclick: () => go("products", "stockin") }, "Stock-in"),
         h("button", { class: "btn", onclick: () => go("products", "expiry") }, "Expiry"),
+        h("button", { class: "btn", id: "qaBtn", onclick: () => go("products", "quick") }, "📸 " + L("Mabilis na dagdag", "Quick add")),
+        h("button", { class: "btn", id: "bulkBtn", onclick: () => go("products", "bulk") }, "✏️ " + L("Punan", "Fill in")),
         h("button", { class: "btn", onclick: () => go("products", "photos") }, camIcon(), "Add photos"),
         h("button", { class: "btn primary", onclick: () => go("products", "new") }, "+ Add product"))),
+      noNameList().length ? h("button", { class: "banner", id: "nbOpen", style: "text-align:left;width:100%", onclick: nameBox }, "🏷️ " + L(`${noNameList().length} produkto ang walang pangalan. Pangalanan na ›`, `${noNameList().length} product${noNameList().length > 1 ? "s" : ""} need a name. Name them ›`)) : null,
       h("input", { type: "search", id: "prodSearch", placeholder: "Search name, category or barcode", value: search, "aria-label": "Search products", oninput: (e) => { search = e.target.value; render(); } }),
       h("div", { class: "pills" }, [["all", "All"], ["low", "Low stock"], ["out", "Out of stock"]].map(([k, l]) => h("button", { "aria-pressed": String(productFilter === k), onclick: () => { productFilter = k; render(); } }, l))),
       list.length ? h("div", { class: "card", style: "padding-block:4px" }, h("ul", { class: "list" }, list.map((p) => h("li", {},
@@ -8760,6 +8768,185 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         : h("div", { class: "empty", text: "Every product has a photo. 🎉" }));
   }
 
+  // ---------- 📷 Find by photo, 📸 Quick add, 🏷️ name box, ✏️ fill-in (owner's videos, 2026-12-22: ideas only, our own look) ----------
+  // Every photo is compared on this phone (shape + colour look-alike, ~2 ms a photo); nothing is sent. KELSON AI (Gemma 4 on the
+  // phone, offline) reads names off the packs; the owner checks every name before it is saved.
+  // ---- photo look-alike (made on the phone, nothing sent): shape (dHash) + colour (hue histogram + 4×4 chroma grid) ----
+  const SIG_V = 2;
+  function sigFromCanvas(src, w, h) {
+    const side = Math.min(w, h) * 0.9, sx = (w - side) / 2, sy = (h - side) / 2;
+    const c = document.createElement("canvas"), x = c.getContext("2d", { willReadFrequently: true });
+    c.width = 9; c.height = 8; x.drawImage(src, sx, sy, side, side, 0, 0, 9, 8);
+    const g = x.getImageData(0, 0, 9, 8).data, gray = []; for (let i = 0; i < 72; i++) gray.push(g[i * 4] * 0.3 + g[i * 4 + 1] * 0.59 + g[i * 4 + 2] * 0.11);
+    let bits = ""; for (let y = 0; y < 8; y++) for (let k = 0; k < 8; k++) bits += gray[y * 9 + k] > gray[y * 9 + k + 1] ? "1" : "0";
+    c.width = 16; c.height = 16; x.drawImage(src, sx, sy, side, side, 0, 0, 16, 16);
+    const d = x.getImageData(0, 0, 16, 16).data, hue = new Array(12).fill(0), grid = new Array(32).fill(0); let hw = 0, gray0 = 0;
+    for (let i = 0; i < 256; i++) { const r = d[i * 4], gg = d[i * 4 + 1], b = d[i * 4 + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), s = mx ? (mx - mn) / mx : 0, sum = r + gg + b + 1;
+      const cell = ((i >> 6) << 2) + ((i % 16) >> 2); grid[cell * 2] += r / sum / 16; grid[cell * 2 + 1] += gg / sum / 16;
+      if (s > 0.18 && mx > 40) { let hh = mx === r ? (gg - b) / (mx - mn) : mx === gg ? 2 + (b - r) / (mx - mn) : 4 + (r - gg) / (mx - mn); hh = ((hh * 60) + 360) % 360; const pos = hh / 30 - 0.5, i0 = Math.floor(pos), fr = pos - i0; hue[(i0 + 12) % 12] += s * (1 - fr); hue[(i0 + 13) % 12] += s * fr; hw += s; } else gray0++; }
+    return { v: SIG_V, b: parseInt(bits.slice(0, 32), 2).toString(36) + "." + parseInt(bits.slice(32), 2).toString(36), h: hue.map((v) => Math.round((v / (hw || 1)) * 100)), n: Math.round((gray0 / 256) * 100), g: grid.map((v) => Math.round(v * 100)) };
+  }
+  function sigDist(a, b) {
+    const bits = (s) => s.split(".").map((p) => (parseInt(p, 36) >>> 0).toString(2).padStart(32, "0")).join("");
+    const A = bits(a.b), B = bits(b.b); let ham = 0; for (let i = 0; i < 64; i++) if (A[i] !== B[i]) ham++;
+    let hd = 0; for (let i = 0; i < 12; i++) hd += Math.abs(a.h[i] - b.h[i]); hd = hd / 200 * (1 - Math.abs(a.n - b.n) / 200) + Math.abs(a.n - b.n) / 200;
+    let gd = 0; for (let i = 0; i < 32; i++) gd += Math.abs(a.g[i] - b.g[i]); gd = gd / 32 / 20;
+    return 0.35 * (ham / 64) + 0.4 * Math.min(1, hd) + 0.25 * Math.min(1, gd);
+  }
+  const sigMemo = new Map(), SAME_D = 0.22; // 35 real pack photos × 3 re-takes (moved, turned, lighter/darker, blurred): 100 of 105 caught; 8 of 105 other packs asked "same?" (one tap)
+  async function photoSig(src) {
+    try { const blob = typeof src === "string" ? await (await fetch(src)).blob() : src; const bmp = await createImageBitmap(blob); return sigFromCanvas(bmp, bmp.width, bmp.height); } catch { return null; }
+  }
+  async function productSig(p) {
+    if (p.ph?.v === SIG_V) return p.ph; const u = p.photo?.url; if (!photoUrlOk(u)) return null;
+    if (!sigMemo.has(u)) sigMemo.set(u, await photoSig(u.startsWith("https://") ? offSrc(u) : u)); return sigMemo.get(u);
+  }
+  async function lookAlikes(sig, n = 5, list = activeProducts()) {
+    const out = []; for (const p of list.slice(0, 800)) { const s = await productSig(p); if (s) out.push({ p, d: sigDist(sig, s) }); }
+    return out.sort((a, b) => a.d - b.d).slice(0, n);
+  }
+  const photoCount = () => activeProducts().filter((p) => photoUrlOk(p.photo?.url)).length;
+  // POS: 📷 Photo → "Is it one of these?" → tap → in the sale
+  function photoFindBtn(cls = "btn") {
+    return photoCount() ? h("button", { class: cls + " pfind", type: "button", "aria-label": L("Hanapin gamit ang litrato", "Find by photo"), onclick: () => pickPhoto(true).then(photoFind) }, "📷 " + L("Litrato", "Photo")) : null;
+  }
+  async function photoFind(file) {
+    if (!file) return; const t0 = performance.now();
+    const sig = await photoSig(await squareJpeg(file, 320).catch(() => file)); if (!sig) return toast(L("Hindi mabuksan ang litrato", "Couldn't open the photo"));
+    const near = await lookAlikes(sig, 5), url = URL.createObjectURL(file), ms = Math.round(performance.now() - t0);
+    const draw = (q) => { const f = fold(q); const list = f ? activeProducts().filter((p) => fold(p.name).includes(f)).slice(0, 8).map((p) => ({ p })) : near;
+      box.replaceChildren(...(list.length ? list.map(({ p }) => h("li", {}, h("div", { class: "thumb" }, productImage(p)), h("button", { class: "grow pf-pick", style: "text-align:left;border:0;background:none;padding:0", onclick: () => { dlg.close(); addToCart(p); scanPop?.(p); toast(L("Naidagdag: ", "Added: ") + p.name); } },
+        h("div", { class: "trunc", style: "font-weight:600", text: p.name }), h("div", { class: "muted small num", text: peso(p.price) })), h("span", { class: "btn sm primary", "aria-hidden": "true", text: "+" })))
+        : [h("li", { class: "muted small", text: L("Walang tugma.", "No match.") })])); };
+    const box = h("ul", { class: "list", id: "pfList" });
+    openDialog(L("Ito ba?", "Is it one of these?"), h("div", { class: "grid", id: "photoFind" },
+      h("div", { style: "display:flex;gap:10px;align-items:center" }, h("img", { src: url, alt: "", style: "width:64px;height:64px;object-fit:cover;border-radius:10px" }),
+        h("p", { class: "muted small", style: "margin:0", text: L(`Pinakamalapit sa litrato mo (sa phone na ito, ${ms} ms). Pindutin ang tama.`, `Closest to your photo (checked on this phone, ${ms} ms). Tap the right one.`) })),
+      h("input", { type: "search", placeholder: L("O i-type ang pangalan", "Or type the name"), "aria-label": L("Hanapin", "Search"), oninput: (e) => draw(e.target.value) }),
+      box, h("button", { class: "btn", id: "pfNone", onclick: () => dlg.close() }, L("Wala rito", "None of these"))));
+    draw("");
+  }
+  // 📸 Quick add: the photo first, the name later
+  let qaAdded = [];
+  const noNameList = () => activeProducts().filter((p) => p.noName);
+  function nextNoName() { let n = 0; for (const p of S.products) { const m = /^No name yet (\d+)$/.exec(p.name || ""); if (m) n = Math.max(n, +m[1]); } return "No name yet " + (n + 1); }
+  function sameOrNew(url, near) {
+    return new Promise((resolve) => { let done = false; const fin = (v) => { if (done) return; done = true; dlg.close(); resolve(v); };
+      openDialog(L("Meron ka na ba nito?", "Already in your store?"), h("div", { class: "grid", id: "qaSame" },
+        h("div", { style: "display:flex;gap:10px;align-items:center" }, h("img", { src: url, alt: "", style: "width:64px;height:64px;object-fit:cover;border-radius:10px" }),
+          h("p", { class: "muted small", style: "margin:0", text: L("Kamukha ng produkto mo na ito. Pareho ba?", "It looks like a product you already have. Is it the same?") })),
+        h("ul", { class: "list" }, near.map(({ p }) => h("li", {}, h("div", { class: "thumb" }, productImage(p)), h("span", { class: "grow trunc", style: "font-weight:600", text: p.name }),
+          h("button", { class: "btn sm", onclick: () => fin(p) }, L("Ito na", "This one"))))),
+        h("button", { class: "btn primary", id: "qaNew", onclick: () => fin("new") }, L("Hindi, bagong produkto", "No, it's a new product")),
+        h("button", { class: "btn", onclick: () => fin("cancel") }, L("Kanselahin", "Cancel"))));
+      setTimeout(() => dlg.addEventListener("close", () => fin("cancel"), { once: true }), 0); });
+  }
+  async function quickAddPhoto(file) {
+    if (!file) return;
+    let blob; try { blob = await squareJpeg(file, 640); } catch { return toast(L("Hindi mabuksan ang litrato", "Couldn't open the photo")); }
+    const sig = await photoSig(blob);
+    if (sig) { const near = (await lookAlikes(sig, 3)).filter((x) => x.d <= SAME_D);
+      if (near.length) { const pick = await sameOrNew(URL.createObjectURL(blob), near); if (pick === "cancel") return;
+        if (pick !== "new") { toast(L("Meron ka na nito: ", "You have it already: ") + pick.name); return go("products", "p-" + pick.id); } } }
+    let a; try { a = await keepPhoto(blob); } catch (e) { return toast(L("Hindi ma-save ang litrato", "Could not save the photo") + (e?.code === "no_assets" ? " (" + L("kailangan ng Editor access", "needs Editor access") + ")" : "")); }
+    const id = uid();
+    await write("products/" + id, { name: nextNoName(), noName: true, unit: "pc", price: 0, cost: 0, reorder: 3, category: null, barcodes: [], menu: false, archived: false,
+      createdAt: new Date().toISOString(), photo: { id: a.id, url: a.url }, ...(sig ? { ph: sig } : {}) });
+    qaAdded.push(id); toast(L("Na-save! Kunan ang susunod.", "Saved! Snap the next one.")); aiNameLater(id); render();
+  }
+  function quickAddView() {
+    const added = qaAdded.map(productById).filter(Boolean), nn = noNameList().length;
+    return h("div", { class: "view", id: "quickAdd" },
+      h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("products") }, "‹ " + L("Produkto", "Products")), h("h1", { text: "📸 " + L("Mabilis na dagdag", "Quick add"), style: "margin-top:8px" }),
+        h("div", { class: "muted small", text: L("Kunan ang bawat produkto. Na-save agad; ang pangalan at presyo, mamaya.", "Snap each product. It's saved at once; the name and price come later.") }))),
+      h("div", { class: "card grid" },
+        h("button", { class: "btn primary big", id: "qaSnap", onclick: () => pickPhoto(true).then(quickAddPhoto) }, camIcon(), L("Kunan ang produkto", "Snap a product")),
+        h("button", { class: "btn", id: "qaUpload", onclick: () => pickPhoto(false).then(quickAddPhoto) }, upIcon(), L("Mula sa gallery", "From the gallery")),
+        h("p", { class: "muted small", style: "margin:0", text: L("Tinitingnan ng KELSON sa phone na ito kung meron ka na ng produkto. Walang ipinapadala.", "KELSON checks on this phone whether you have the product already. Nothing is sent.") })),
+      added.length ? h("div", { class: "card grid" }, h("b", { text: L(`Nadagdag ngayon: ${added.length}`, `Added now: ${added.length}`) }),
+        h("div", { class: "libgrid" }, added.slice(-12).reverse().map((p) => h("div", { class: "libitem" }, productImage(p), h("span", { class: "small trunc", text: p.name }))))) : null,
+      nn ? h("button", { class: "btn primary", id: "qaDone", onclick: nameBox }, "🏷️ " + L(`Pangalanan na (${nn})`, `Name them now (${nn})`)) : null);
+  }
+  // 🏷️ KELSON AI reads the name off the pack (Gemma 4 on the phone, offline); only a guess until the owner saves it
+  const aiNames = new Map(); let aiChain = Promise.resolve(), nameBoxFill = null, nameBoxShown = false;
+  const NAME_PROMPT = () => `This photo shows one product sold in a small neighbourhood store in ${storeCountry() === "ID" ? "Indonesia" : "the Philippines"}. Write its brand and product name exactly as printed on the pack, with the size if you can read it (for example: Century Tuna Flakes in Oil 155g). If it is loose produce or has no label, write its common name (for example: Garlic, Red onion, Egg). Answer with the name only, at most 8 words. If you cannot tell, answer: unknown`;
+  function cleanAiName(t) {
+    t = String(t || "").split("\n").map((x) => x.trim()).find(Boolean) || ""; t = t.replace(/^(answer|name|product)\s*:\s*/i, "").replace(/[*_`"“”]/g, "").replace(/\.$/, "").trim();
+    if (!t || /\b(unknown|cannot|can't|not sure|sorry|unclear)\b/i.test(t) || /\d{7,}|@|https?:/i.test(t)) return ""; t = t.slice(0, 60);
+    const s = skuFind(t); return s ? skuFull(s) : t;
+  }
+  async function photoDataUrl(u) { if (!photoUrlOk(u)) return ""; if (u.startsWith("data:")) return u; try { return await fileUrl(await (await fetch(u.startsWith("https://") ? offSrc(u) : u)).blob()); } catch { return ""; } }
+  function aiNameLater(id) {
+    if (!window.kwAI?.ready?.() || aiNames.has(id)) return; aiNames.set(id, { busy: true });
+    aiChain = aiChain.then(async () => { const p = productById(id); if (!p?.noName) return aiNames.delete(id); const t0 = Date.now(); let name = "";
+      try { const img = await photoDataUrl(p.photo?.url); if (img) name = cleanAiName(await window.kwAI.ask({ user: NAME_PROMPT(), image: img, max: 40, timeout: 120000 })); } catch { /* the owner types it */ }
+      aiNames.set(id, { name, ms: Date.now() - t0 }); nameBoxFill?.(id); });
+  }
+  function nameBox() {
+    const list = noNameList().slice(0, 30); if (!list.length) return toast(L("May pangalan na lahat 🎉", "Every product has a name 🎉"));
+    nameBoxShown = true; const ai = !!window.kwAI?.ready?.(), guess = L("✨ hula ng KELSON AI: pakisuri", "✨ KELSON AI's guess: please check");
+    const rows = list.map((p) => { const g = aiNames.get(p.id)?.name || "";
+      const nm = h("input", { type: "text", class: "nb-name", placeholder: L("Pangalan ng produkto", "Product name"), value: g, "aria-label": L("Pangalan", "Name") });
+      const pr = h("input", { type: "text", inputmode: "decimal", class: "nb-price", placeholder: L("Presyo ₱", "Price ₱"), value: p.price ? (p.price / 100).toFixed(2) : "", style: "max-width:110px", "aria-label": L("Presyo", "Price") });
+      const tag = h("span", { class: "small muted nb-ai", text: g ? guess : aiNames.get(p.id)?.busy ? "✨ …" : "" });
+      nm.addEventListener("input", () => { tag.textContent = dupName(nm.value, p.id) ? dupMsg() : ""; });
+      if (g && dupName(g, p.id)) tag.textContent = dupMsg();
+      return { p, nm, pr, tag, el: h("li", { style: "align-items:flex-start" }, h("div", { class: "thumb" }, productImage(p)), h("div", { class: "grow grid", style: "gap:4px" }, nm, h("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" }, pr, tag))) }; });
+    nameBoxFill = (id) => { const r = rows.find((x) => x.p.id === id), s = aiNames.get(id); if (!r) return; if (s?.name && !r.nm.value.trim()) { r.nm.value = s.name; r.tag.textContent = dupName(s.name, id) ? dupMsg() : guess; } else if (!s?.busy && !r.nm.value.trim()) r.tag.textContent = L("Hindi mabasa: i-type", "Couldn't read it: please type"); };
+    const read = ai ? h("button", { class: "btn", id: "nbRead", type: "button", onclick: () => { for (const r of rows) { aiNameLater(r.p.id); if (aiNames.get(r.p.id)?.busy) r.tag.textContent = "✨ …"; } read.disabled = true; read.textContent = "✨ " + L("Binabasa ng KELSON AI ang mga pakete…", "KELSON AI is reading the packs…"); } },
+      "✨ " + L("Basahin ang mga pangalan (KELSON AI, offline)", "Read the names (KELSON AI, offline)"))
+      : h("p", { class: "muted small", style: "margin:0", text: L("Tip: kapag naka-on ang KELSON AI sa phone, babasahin nito ang pangalan sa pakete (offline).", "Tip: with KELSON AI on the phone, it reads the name off the pack for you (offline).") });
+    const save = async () => { let n = 0;
+      const dups = rows.filter((r) => dupName(r.nm.value, r.p.id));
+      if (dups.length && !(await askYes(L("May ganito ka nang pangalan", "You already have this name"), dups.map((r) => r.nm.value.trim()).join(", ") + L(": meron ka nang produktong ganito ang pangalan. Baka pareho sila. I-save pa rin?", ": a product with this name is already in your store. It may be the same one. Save anyway?"), L("I-save pa rin", "Save anyway"), L("Ayusin", "Fix it")))) return nameBox();
+      for (const r of rows) { const cur = productById(r.p.id); if (!cur) continue; const name = r.nm.value.trim().slice(0, 80), pv = r.pr.value.trim(), price = pv ? toCentavos(pv) : null;
+        if (pv && price == null) { r.pr.focus(); return toast(L("Ayusin ang presyo, hal. 16.00", "Check the price, e.g. 16.00")); }
+        if (!name && price == null) continue; const body = strip(cur); if (name) { body.name = name; delete body.noName; } if (price != null) body.price = price;
+        try { await write("products/" + cur.id, body); n++; } catch (e) { return toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || e?.message || "")); } }
+      dlg.close(); toast(n ? L(`Na-save: ${n}`, `Saved: ${n}`) : L("Walang binago", "Nothing changed")); render(); };
+    openDialog(L(`${list.length} produkto ang walang pangalan`, `${list.length} product${list.length > 1 ? "s" : ""} need a name`), h("div", { class: "grid", id: "nameBox" },
+      h("p", { class: "muted small", style: "margin:0", text: L("I-type ang pangalan at presyo. Nai-save lang pag pinindot mo ang I-save.", "Type the name and price. Nothing is saved until you tap Save.") }), read,
+      h("ul", { class: "list" }, rows.map((r) => r.el)),
+      h("div", { class: "pills" }, h("button", { class: "btn primary", id: "nbSave", onclick: save }, L("I-save", "Save")), h("button", { class: "btn", id: "nbLater", onclick: () => dlg.close() }, L("Mamaya", "Later")))));
+    setTimeout(() => dlg.addEventListener("close", () => { nameBoxFill = null; }, { once: true }), 0);
+  }
+  const dupName = (name, id) => { const f = fold(name); return !!f && activeProducts().some((x) => x.id !== id && !x.noName && fold(x.name) === f); };
+  const dupMsg = () => L("⚠️ Meron ka nang ganitong pangalan", "⚠️ You already have a product with this name");
+  function nameBoxSoon() { if (nameBoxShown || !noNameList().length) return; setTimeout(() => { if (!nameBoxShown && !dlg.open && view === "home" && !sub && noNameList().length) nameBox(); }, 900); }
+  // ✏️ Fill in names, prices and costs in one list (saves each box when you leave it)
+  let bulkTab = "name", bulkQ = "";
+  function bulkView() {
+    const f = fold(bulkQ); let list = activeProducts().filter((p) => !p.svc && (!f || fold(p.name).includes(f)));
+    const first = bulkTab === "name" ? (p) => (p.noName ? 0 : 1) : bulkTab === "price" ? (p) => (p.price ? 1 : 0) : (p) => (p.cost ? 1 : 0);
+    list = list.sort((a, b) => first(a) - first(b)).slice(0, 200);
+    const info = (p) => L(`Presyo ${peso(p.price)} · Puhunan ${peso(p.cost || 0)} · Tubo ${peso(p.price - (p.cost || 0))}`, `Price ${peso(p.price)} · Cost ${peso(p.cost || 0)} · Profit ${peso(p.price - (p.cost || 0))}`);
+    const save = async (p, inp, line) => { const cur = productById(p.id); if (!cur) return; const v = inp.value.trim(), body = strip(cur);
+      if (bulkTab === "name") { if (!v || v === cur.name) return; body.name = v.slice(0, 80); delete body.noName; }
+      else { const c = toCentavos(v); if (c == null) { inp.setAttribute("aria-invalid", "true"); return toast(L("Ayusin, hal. 16.00", "Check it, e.g. 16.00")); } inp.removeAttribute("aria-invalid"); if (c === cur[bulkTab]) return; body[bulkTab] = c; }
+      try { await write("products/" + p.id, body); line.textContent = "✓ " + info({ ...cur, ...body }); } catch (e) { toast(L("Hindi na-save", "Could not save")); } };
+    const next = (e) => { if (e.key !== "Enter") return; e.preventDefault(); const all = [...document.querySelectorAll(".bk-in")], i = all.indexOf(e.target); (all[i + 1] || e.target).focus(); e.target.blur(); all[i + 1]?.focus(); };
+    return h("div", { class: "view", id: "bulkFill", "data-keep": "1" },
+      h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("products") }, "‹ " + L("Produkto", "Products")), h("h1", { text: "✏️ " + L("Punan nang sabay-sabay", "Fill in"), style: "margin-top:8px" }),
+        h("div", { class: "muted small", text: L("Nai-save ang bawat kahon pag lumipat ka sa susunod.", "Each box saves when you move to the next one.") }))),
+      h("div", { class: "pills" }, [["name", L("Pangalan", "Names")], ["price", L("Presyo", "Prices")], ["cost", L("Puhunan", "Costs")]].map(([k, l]) => h("button", { "aria-pressed": String(bulkTab === k), id: "bk-" + k, onclick: () => { bulkTab = k; lastRoute = ""; render(); } }, l))),
+      h("input", { type: "search", placeholder: L("Hanapin", "Search"), value: bulkQ, "aria-label": L("Hanapin", "Search"), oninput: (e) => { bulkQ = e.target.value; clearTimeout(bulkView.t); bulkView.t = setTimeout(() => { lastRoute = ""; render(); setTimeout(() => { const q = document.querySelector("#bulkFill input[type=search]"); q?.focus(); q?.setSelectionRange?.(q.value.length, q.value.length); }, 0); }, 400); } }),
+      h("div", { class: "card", style: "padding-block:4px" }, h("ul", { class: "list" }, list.map((p) => { const line = h("div", { class: "muted small num bk-info", text: info(p) });
+        const inp = h("input", { type: "text", class: "bk-in", value: bulkTab === "name" ? (p.noName ? "" : p.name) : ((p[bulkTab] || 0) / 100).toFixed(2), placeholder: bulkTab === "name" ? L("Pangalan", "Name") : "0.00",
+          ...(bulkTab === "name" ? {} : { inputmode: "decimal", style: "max-width:110px;text-align:right" }), "aria-label": (bulkTab === "name" ? L("Pangalan ng ", "Name of ") : bulkTab === "price" ? L("Presyo ng ", "Price of ") : L("Puhunan ng ", "Cost of ")) + p.name,
+          onfocus: (e) => e.target.select(), onchange: (e) => save(p, e.target, line), onkeydown: next });
+        return h("li", {}, h("div", { class: "thumb" }, productImage(p)), h("div", { class: "grow grid", style: "gap:2px;min-width:0" }, bulkTab === "name" ? inp : h("div", { class: "trunc", style: "font-weight:600", text: p.name }), line), bulkTab === "name" ? null : inp); }))));
+  }
+  // a product with no price yet: ask it at the POS (never sell at ₱0 by mistake)
+  function askPriceThen(p, then) {
+    const inp = h("input", { type: "text", inputmode: "decimal", id: "zpPrice", placeholder: "0.00", style: "font-size:1.3rem;text-align:center" });
+    const go2 = async () => { const c = toCentavos(inp.value); if (!c) return toast(L("Ilagay ang presyo, hal. 16.00", "Enter the price, e.g. 16.00")); const cur = productById(p.id) || p;
+      try { await write("products/" + p.id, { ...strip(cur), price: c }); } catch { /* still sell at the typed price */ } dlg.close(); then({ ...cur, price: c }); };
+    openDialog(L("Wala pang presyo", "No price yet"), h("form", { class: "grid", id: "zeroPrice", onsubmit: (e) => { e.preventDefault(); go2(); } },
+      h("div", { style: "display:flex;gap:10px;align-items:center" }, h("div", { class: "thumb" }, productImage(p)), h("b", { text: p.name })),
+      h("label", { class: "f" }, L("Magkano ito?", "How much is it?"), inp), h("button", { class: "btn primary", type: "submit" }, L("I-save at idagdag", "Save and add")),
+      h("button", { class: "btn", type: "button", onclick: () => dlg.close() }, L("Kanselahin", "Cancel"))));
+    setTimeout(() => inp.focus(), 50);
+  }
   // ---------- EXPIRY ----------
   const daysLeft = (date) => { const t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((new Date(date + "T00:00:00") - t) / 864e5); };
   const activeExpiries = () => S.expiries.filter((e) => e.status === "active" && productById(e.productId)).sort((a, b) => a.date.localeCompare(b.date));

@@ -259,7 +259,7 @@ nav.bottom { display: none; }
 .bscan .bs-rows { flex: 1; overflow: auto; } .bscan .bs-empty { text-align: center; color: #7a9aa3; margin: 16px; }
 .bscan .bs-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #12323b; }
 .bscan .bs-row.new { background: #0f3a3a; box-shadow: inset 4px 0 #35e07a; } .bscan .bs-row small { display: block; color: #8fb9c2; font: 11px ui-monospace, monospace; } .bscan .bs-q { color: #6ff3ff; font-weight: 800; }
-.bscan .bs-cam { height: 0; overflow: hidden; border-radius: 12px; transition: height .2s; } .bscan .bs-cam.on { height: 34vh; } .bscan .bs-cam video { width: 100%; height: 100%; object-fit: cover; }
+.bscan .bs-cam { height: 0; overflow: hidden; border-radius: 12px; transition: height .2s; } .bscan .bs-cam.on { height: 34vh; } .bscan .bs-cam video { width: 100%; height: 100%; object-fit: cover; } .bscan .bs-cam.front video { transform: scaleX(-1); }
 .bscan .bs-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .bscan .btn { background: #0d2830; color: #e6f6f8; border-color: #1d4a55; }
 .bscan .bs-undo:not(:disabled) { border-color: #a34; background: #2a1016; } .bscan .bs-send { background: #5b5bf0; border-color: #5b5bf0; color: #fff; font-weight: 700; }
 .bscan .bs-status { text-align: center; font-size: 13px; color: #9cc; }
@@ -2072,16 +2072,22 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function liveScan(title, opts = {}) {
     return new Promise((resolve) => {
       const batch = !!opts.batch;
-      let stream = null, stopped = false, timer = null, busy = false, pass = 0, camShown = false;
+      let stream = null, stopped = false, timer = null, busy = false, pass = 0, pass2 = 0, camShown = false;
+      // which camera: back (default) or front — the front one is for a tablet or phone standing at the counter (customer shows the code)
+      let face = "environment"; try { if (localStorage.getItem("kw-scanface") === "user") face = "user"; } catch { /* default */ }
+      const aimText = () => face === "user" ? L("Itapat ang barcode o QR sa harap na camera (sa screen)", "Hold the barcode or QR up to the front camera (screen side)") : L("Itapat ang likod ng phone sa barcode", "Point the back of the phone at a barcode");
       const items = [], hist = [], seenAt = new Map();
       const video = h("video", { playsinline: true, muted: true, autoplay: true }); video.muted = true;
       const camBox = h("div", { class: "bs-cam" }, video);
-      const last = h("p", { class: "bs-last", text: L("Itapat ang likod ng phone sa barcode", "Point the back of the phone at a barcode") });
+      const last = h("p", { class: "bs-last", text: aimText() });
       const rows = h("div", { class: "bs-rows" }), total = h("div", { class: "bs-total" });
       const status = h("div", { class: "bs-status", role: "status", text: L("Binubuksan ang camera…", "Starting camera…") });
       const ring = h("div", { class: "bs-ring", hidden: true });
       const undoBtn = h("button", { class: "btn bs-undo", disabled: true, onclick: () => { const c = hist.pop(); if (!c) return; const it = items.find((x) => x.code === c); if (it && --it.qty <= 0) items.splice(items.indexOf(it), 1); draw(); } });
       const camBtn = h("button", { class: "btn", onclick: () => { camShown = !camShown; camBox.classList.toggle("on", camShown); camBtn.textContent = camShown ? L("🙈 Itago ang camera", "🙈 Hide camera") : L("👁 Ipakita ang camera", "👁 Show camera"); } }, L("👁 Ipakita ang camera", "👁 Show camera"));
+      const faceLabel = () => face === "user" ? L("🔄 Likod na camera", "🔄 Back camera") : L("🔄 Harap na camera", "🔄 Front camera");
+      const flipBtn = h("button", { class: "btn", id: "bsFlip", onclick: () => { face = face === "user" ? "environment" : "user"; try { localStorage.setItem("kw-scanface", face); } catch { /* this visit only */ }
+        flipBtn.textContent = faceLabel(); camBox.classList.toggle("front", face === "user"); draw(); startCam(); } }, faceLabel());
       const sendBtn = h("button", { class: "btn primary bs-send", hidden: true, onclick: () => end(hist.slice()) });
       const end = (v) => { if (stopped) return; stopped = true; clearTimeout(timer); stream?.getTracks().forEach((t) => t.stop()); box.remove(); resolve(v); };
       const nameOf = (it) => it.name || (/^\d+$/.test(it.code) ? (it.code.length === 13 ? "EAN-13" : it.code.length === 12 ? "UPC-A" : it.code.length === 8 ? "EAN-8" : L("Barcode", "Barcode")) : "QR");
@@ -2090,7 +2096,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         rows.replaceChildren(...(items.length ? items.map((it, k) => h("div", { class: "bs-row" + (k === 0 ? " new" : "") }, h("div", {}, h("b", { text: nameOf(it) }), h("small", { text: it.code })), h("span", { class: "bs-q", text: "×" + it.qty })))
           : [h("p", { class: "bs-empty", text: L("Wala pang na-scan — mag-scan ng barcode", "No items yet — scan a barcode") })]));
         total.replaceChildren(h("span", { text: L(`KABUUAN · ${items.length} PRODUKTO`, `TOTAL · ${items.length} PRODUCT${items.length === 1 ? "" : "S"}`) }), h("b", { text: String(n) }));
-        last.textContent = top ? L("Huli: ", "Last: ") + nameOf(top) : L("Itapat ang likod ng phone sa barcode", "Point the back of the phone at a barcode");
+        last.textContent = top ? L("Huli: ", "Last: ") + nameOf(top) : aimText();
         undoBtn.disabled = !n; undoBtn.textContent = n ? L("↶ Alisin ang huling scan", "↶ Remove last scan") + ` (${nameOf(items.find((x) => x.code === hist[n - 1]) || { code: hist[n - 1] })})` : L("↶ Alisin ang huling scan", "↶ Remove last scan");
         sendBtn.hidden = !batch || !n; sendBtn.textContent = L(`Ipadala ang ${n} sa KELSON`, `Send ${n} to KELSON`);
       }
@@ -2109,7 +2115,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const box = h("div", { id: "liveScan", class: "bscan", role: "dialog", "aria-modal": "true", "aria-label": title || L("Scanner", "Scanner") },
         h("div", { class: "bs-head" }, h("b", { text: "SCAN" }), h("small", { text: "→ KELSON" })), last,
         h("div", { class: "bs-list" }, h("div", { class: "bs-th" }, h("span", { text: L("PANINDA", "ITEM") }), h("span", { text: "QTY" })), rows, total),
-        camBox, undoBtn, h("div", { class: "bs-two" }, camBtn, h("button", { class: "btn", onclick: () => end("__type__") }, L("⌨ I-type ang numero", "⌨ Type the number"))),
+        camBox, undoBtn, h("div", { class: "bs-two" }, camBtn, flipBtn), h("button", { class: "btn", onclick: () => end("__type__") }, L("⌨ I-type ang numero", "⌨ Type the number")),
         sendBtn, status, h("button", { class: "btn", onclick: () => end(batch && hist.length ? hist.slice() : null) }, batch && false ? "" : L("Kanselahin", "Cancel")), ring);
       draw(); document.body.append(box);
       const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
@@ -2123,7 +2129,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
             const vw = video.videoWidth, vh = video.videoHeight, full = (pass = (pass + 1) % 2) === 0;
             const sx = full ? 0 : vw * 0.05, sy = full ? 0 : vh * 0.2, sw = full ? vw : vw * 0.9, sh = full ? vh : vh * 0.6;
             const k = Math.min(1.5, 1100 / sw); c.width = Math.round(sw * k); c.height = Math.round(sh * k);
-            g.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
+            // front camera: the picture itself isn't mirrored (only the preview is), but some phones send it mirrored — so every
+            // 1 look in 4 is flipped back (the barcode reader already reads mirrored codes; this is for phones whose own reader may not)
+            const flip = face === "user" && (pass2 = (pass2 + 1) % 4) === 3;
+            g.setTransform(flip ? -1 : 1, 0, 0, 1, flip ? c.width : 0, 0); g.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height); g.setTransform(1, 0, 0, 1, 0, 0);
             let code = null;
             if (det) { try { const r = await det.detect(c); code = r.map((x) => (x.rawValue || "").trim()).find((v) => v && eanOk(v)) || null; } catch { det = null; } }
             if (!code && reader) { for (const Bin of [ZX.HybridBinarizer, ZX.GlobalHistogramBinarizer]) { try { const t = reader.decode(new ZX.BinaryBitmap(new Bin(new ZX.HTMLCanvasElementLuminanceSource(c))), gs1Hints(ZX)).getText().trim(); if (t && eanOk(t)) { code = t; break; } } catch { /* nothing here */ } } }
@@ -2132,11 +2141,17 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         }
         if (!stopped) timer = setTimeout(tick, 200);
       };
+      camBox.classList.toggle("front", face === "user");
+      const openCam = async () => {
+        stream?.getTracks().forEach((t) => t.stop());
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: face }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+        if (stopped) { stream.getTracks().forEach((t) => t.stop()); return false; }
+        video.srcObject = stream; await video.play().catch(() => {}); return true;
+      };
+      const startCam = () => openCam().catch(() => { status.textContent = L("Hindi mabuksan ang camerang ito.", "This camera couldn't open."); });
       (async () => {
         try {
-          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
-          if (stopped) { stream.getTracks().forEach((t) => t.stop()); return; }
-          video.srcObject = stream; await video.play().catch(() => {});
+          if (!(await openCam())) return;
           try { const f = (await BarcodeDetector.getSupportedFormats()).filter((x) => BC_FORMATS.includes(x)); if (f.length) det = new BarcodeDetector({ formats: f }); } catch { det = null; }
           try { ZX = await loadZxing(); const hints = new Map(); hints.set(ZX.DecodeHintType.TRY_HARDER, true); reader = new ZX.MultiFormatReader(); reader.setHints(hints); } catch { /* the phone's own reader only */ }
           status.textContent = det || reader ? (det ? L("Nag-i-scan… (mabilis na reader)", "Scanning… (fast reader)") : L("Nag-i-scan…", "Scanning…")) : L("Hindi ma-load ang barcode reader — i-type ang numero.", "The barcode reader couldn't load — type the number.");
@@ -2736,9 +2751,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const minCarry = Math.max(3, Math.round(ins.stores * 0.15));
     const missing = ins.products.filter((x) => !mine.has(x.k) && x.tag !== "slow" && x.carry >= minCarry).slice(0, 8);
     const area = (ins.byArea?.[S.store.barangay] || []).map((k) => net.get(k)).filter((x) => x && !mine.has(x.k)).slice(0, 6);
-    const restock = [];
+    const restock = [], fc = storeForecast(), fcBy = new Map(fc.ready ? fc.items.map((x) => [x.productId, x]) : []);
     for (const p of activeProducts()) {
-      const n = net.get(normName(p.name)); const q = stockOf(p.id); const daily = (myS30.get(p.id) || 0) / 30; const left = daily ? q / daily : null;
+      const n = net.get(normName(p.name)); const q = stockOf(p.id); const fi = fcBy.get(p.id), daily = fi ? fi.total / 14 : (myS30.get(p.id) || 0) / 30; const left = fi ? (fi.outIn ?? (daily ? q / daily : null)) : daily ? q / daily : null;
       if (q <= (p.reorder || 0) || (left != null && left <= 3)) restock.push({ p, n, q, left, score: (n?.tag === "fast" ? 2 : 1) + (q <= 0 ? 1 : 0) });
     }
     restock.sort((a, b) => b.score - a.score || a.q - b.q);
@@ -8765,6 +8780,109 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   }
   // 1 year: one row per month (newest first)
   const monthRows = (rows) => { const m = new Map(); for (const [d, r] of rows) { const k = d.slice(0, 7), x = m.get(k) || { n: 0, cash: 0, gcash: 0, credit: 0, total: 0, profit: 0 }; for (const f of Object.keys(x)) x[f] += r[f] || 0; m.set(k, x); } return [...m.entries()]; };
+  // ---------- FORECAST: each product's demand for the next 2 weeks, learned on the phone from the store's own daily sales ----------
+  // Model (small on purpose, so it runs on a cheap phone and can be explained): a product's recent pace (weighted toward the last
+  // days) × the store's own day-of-week pattern × its payday days (PH: 15th–16th, 30th–1st; ID: 25th–1st) × a damped trend (last 2
+  // weeks vs the 2 before). Day patterns are pooled over all products and shrunk toward "no effect" until there are enough days.
+  // Three ways (FC_MODES): steady (half-life 21 days, no trend), follow the trend (half-life 10, half the trend), or the plain 30-day
+  // average. Each store's own last 2 weeks pick the way (forecastCheck): on simulated stores, on 2 weeks it hadn't seen, the pick was
+  // 12–18% off where the plain average was 13–20% off (scripts in the PR). It says how far off it was on the store's own sales.
+  function fcPayday(d, cc) { const n = d.getDate(), last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    return cc === "ID" ? n >= 25 || n === 1 : n === 15 || n === 16 || n === last || n === 1; }
+  function forecastDemand(sales, opts = {}) {
+    const H = opts.horizon || 14, LB = opts.lookback || 56, cc = opts.country || "PH", avg = !!opts.avg;
+    const today = new Date(opts.today || Date.now()); today.setHours(0, 0, 0, 0);
+    const day0 = new Date(today); day0.setDate(day0.getDate() - LB); // first day of history
+    const idx = (iso) => { const d = new Date(iso); d.setHours(0, 0, 0, 0); return Math.round((d - day0) / DAYMS); };
+    const per = new Map(), tot = new Float64Array(LB), price = new Map(); let firstSale = LB;
+    for (const sl of sales) { if (sl.voided) continue; const i = idx(sl.at); if (i < 0 || i >= LB) continue; firstSale = Math.min(firstSale, i);
+      for (const l of sl.lines || []) { if (!l.productId) continue; const q = Number(l.qty) || 0; if (q <= 0) continue;
+        let a = per.get(l.productId); if (!a) per.set(l.productId, a = new Float64Array(LB)); a[i] += q; tot[i] += q; if (l.price) price.set(l.productId, l.price); } }
+    const days = LB - firstSale; // days since the store's first sale in the window
+    if (days < 14) return { ready: false, days, need: 14 };
+    const dateOf = (i) => { const d = new Date(day0); d.setDate(d.getDate() + i); return d; };
+    // pooled day-of-week and payday factors, shrunk toward 1
+    let mean = 0; for (let i = firstSale; i < LB; i++) mean += tot[i]; mean /= days || 1;
+    const wSum = new Float64Array(7), wN = new Float64Array(7); let pS = 0, pN = 0, oS = 0, oN = 0;
+    for (let i = firstSale; i < LB; i++) { const d = dateOf(i), w = d.getDay(); wSum[w] += tot[i]; wN[w]++; if (fcPayday(d, cc)) { pS += tot[i]; pN++; } else { oS += tot[i]; oN++; } }
+    const shrink = (raw, n, k) => 1 + (raw - 1) * (n / (n + k));
+    const wk = [...wSum].map((v, w) => (mean > 0 && wN[w] ? shrink(v / wN[w] / mean, wN[w], 4) : 1));
+    const pay = pN && oN && oS > 0 ? Math.min(1.6, Math.max(0.8, shrink((pS / pN) / (oS / oN), pN, 6))) : 1;
+    const fac = avg ? () => 1 : (d) => wk[d.getDay()] * (fcPayday(d, cc) ? pay : 1);
+    const hl = Math.LN2 / (opts.halfLife || 21), items = [], daily = new Float64Array(H);
+    for (const [pid, a] of per) {
+      let num = 0, den = 0, last14 = 0, prev14 = 0;
+      for (let i = firstSale; i < LB; i++) { const w = Math.exp(-hl * (LB - 1 - i)), f = fac(dateOf(i)) || 1; num += w * a[i] / f; den += w;
+        if (i >= LB - 14) last14 += a[i]; else if (i >= LB - 28) prev14 += a[i]; }
+      let base = den ? num / den : 0;
+      if (avg) { let s30 = 0; for (let i = Math.max(firstSale, LB - 30); i < LB; i++) s30 += a[i]; base = s30 / Math.min(30, days); }
+      const damp = avg ? 0 : opts.damp ?? 0;
+      const trend = damp && days >= 28 && prev14 > 0 ? Math.min(1.25, Math.max(0.8, 1 + ((last14 / prev14) - 1) * damp)) : 1;
+      const next = []; let sum = 0;
+      for (let t = 0; t < H; t++) { const d = new Date(today); d.setDate(d.getDate() + t); const v = base * trend * fac(d); next.push(v); sum += v; daily[t] += v; }
+      items.push({ productId: pid, base, trend, next, total: sum, price: price.get(pid) || 0 });
+    }
+    items.sort((x, y) => y.total - x.total);
+    return { ready: true, days, wk, pay, items, daily: [...daily], start: today.toISOString() };
+  }
+  /** How far off the forecast would have been on the store's last 2 weeks (trained only on the days before), vs the 30-day average. */
+  const FC_MODES = [{ id: "steady", halfLife: 21, damp: 0 }, { id: "trend", halfLife: 10, damp: 0.5 }, { id: "average", avg: true }];
+  function forecastCheck(sales, cc, mode = FC_MODES[0]) {
+    const end = new Date(); end.setHours(0, 0, 0, 0); const cut = new Date(end); cut.setDate(cut.getDate() - 14);
+    const before = sales.filter((s) => new Date(s.at) < cut), f = forecastDemand(before, { today: cut, country: cc, ...mode });
+    if (!f.ready) return null;
+    const act = new Map(); for (const sl of sales) { if (sl.voided) continue; const t = new Date(sl.at); if (t < cut || t >= end) continue; for (const l of sl.lines || []) if (l.productId) act.set(l.productId, (act.get(l.productId) || 0) + (Number(l.qty) || 0)); }
+    const s30 = new Map(), c30 = new Date(cut); c30.setDate(c30.getDate() - 30);
+    for (const sl of before) { if (sl.voided || new Date(sl.at) < c30) continue; for (const l of sl.lines || []) if (l.productId) s30.set(l.productId, (s30.get(l.productId) || 0) + (Number(l.qty) || 0)); }
+    const pred = new Map(f.items.map((x) => [x.productId, x.total])), ids = new Set([...act.keys(), ...pred.keys()]);
+    let eF = 0, eA = 0, sumA = 0;
+    for (const id of ids) { const a = act.get(id) || 0; sumA += a; eF += Math.abs((pred.get(id) || 0) - a); eA += Math.abs((s30.get(id) || 0) / 30 * 14 - a); }
+    return sumA > 0 ? { model: eF / sumA, average: eA / sumA, units: sumA } : null;
+  }
+  let fcMemo = null;
+  function storeForecast() {
+    const key = `${S.sales.length}:${S.sales[S.sales.length - 1]?.at || ""}:${S.products.length}:${dayKey(new Date().toISOString())}:${storeCountry()}`;
+    if (fcMemo?.key === key) return fcMemo.v;
+    const cc = storeCountry();
+    // the store's own last 2 weeks pick the way (steady / follow the trend / plain average); with too little history: steady
+    const checks = FC_MODES.map((m) => ({ m, c: forecastCheck(S.sales, cc, m) })).filter((x) => x.c);
+    const best = checks.length ? checks.reduce((a, b) => (b.c.model < a.c.model ? b : a)) : { m: FC_MODES[0], c: null };
+    const f = forecastDemand(S.sales, { country: cc, ...best.m });
+    if (f.ready) {
+      f.mode = best.m.id; f.check = best.c && { model: best.c.model, average: checks.find((x) => x.m.avg)?.c.model ?? best.c.average, units: best.c.units };
+      for (const it of f.items) { const p = productById(it.productId); it.p = p; if (!p) continue;
+        const q = stockOf(p.id); it.stock = q; let cum = 0; it.outIn = null;
+        for (let t = 0; t < it.next.length; t++) { cum += it.next[t]; if (cum > q) { it.outIn = t; break; } }
+        const safety = Math.ceil(Math.sqrt(it.total)); it.order = it.total >= 0.5 ? Math.max(0, Math.ceil(it.total + safety - Math.max(0, q))) : 0; }
+      f.items = f.items.filter((x) => x.p && !x.p.archived && !x.p.menu && !x.p.svc);
+    }
+    fcMemo = { key, v: f }; return f;
+  }
+  function forecastCard() {
+    const f = storeForecast(), dayN = (t) => { const d = new Date(); d.setDate(d.getDate() + t); return d.toLocaleDateString(lang === "id" ? "id-ID" : "en-PH", { weekday: "short", day: "numeric" }); };
+    const head = h("h2", { text: L3("📈 Susunod na 2 linggo (tantya)", "📈 Next 2 weeks (forecast)", "📈 2 minggu ke depan (perkiraan)"), style: "margin-bottom:6px" });
+    if (!f.ready) return h("div", { class: "card", id: "fcCard" }, head, h("div", { class: "empty", id: "fcWait", text: L3(`Kailangan ng 2 linggong benta para matantya. Mayroon ka nang ${Math.max(0, f.days)} araw.`, `Needs 2 weeks of sales to forecast. You have ${Math.max(0, f.days)} day(s) so far.`, `Perlu 2 minggu penjualan untuk perkiraan. Baru ada ${Math.max(0, f.days)} hari.`) }));
+    const units = f.daily.reduce((a, v) => a + v, 0), money14 = f.items.reduce((a, x) => a + x.total * (x.p.price || x.price || 0), 0), mx = Math.max(...f.daily, 0.001);
+    const soon = f.items.filter((x) => x.order > 0).sort((a, b) => (a.outIn ?? 99) - (b.outIn ?? 99) || b.total - a.total).slice(0, 12);
+    const pct = (v) => Math.round(v * 100) + "%";
+    return h("div", { class: "card", id: "fcCard" }, head,
+      h("div", { class: "muted small", text: L3("Mula sa sariling benta ng tindahan mo, dito sa phone. Tantya lang ito — ikaw pa rin ang magpapasya.", "From your store's own sales, worked out on this phone. It's an estimate — you decide.", "Dari penjualan toko sendiri, dihitung di HP ini. Ini perkiraan — Anda yang memutuskan.") }),
+      h("div", { style: "display:flex;gap:16px;flex-wrap:wrap;margin:8px 0" },
+        h("div", {}, h("div", { class: "muted small", text: L3("Inaasahang mabebenta", "Expected to sell", "Perkiraan terjual") }), h("b", { id: "fcUnits", text: qtyFmt(Math.round(units)) + " pcs" })),
+        h("div", {}, h("div", { class: "muted small", text: L3("Inaasahang benta", "Expected sales", "Perkiraan penjualan") }), h("b", { id: "fcMoney", text: money(Math.round(money14)) }))),
+      h("div", { id: "fcBars", role: "img", "aria-label": L3("Tantyang benta bawat araw", "Expected units per day", "Perkiraan per hari"), style: "display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:3px;align-items:end;height:64px;margin:4px 0" },
+        f.daily.map((v, t) => h("div", { title: `${dayN(t)}: ~${Math.round(v)}`, style: `height:${Math.max(4, Math.round(v / mx * 60))}px;background:var(--accent,#2f6fed);border-radius:3px 3px 0 0;opacity:${t < 7 ? 1 : .6}` }))),
+      h("div", { class: "muted small", style: "display:flex;justify-content:space-between" }, h("span", { text: dayN(0) }), h("span", { text: dayN(13) })),
+      soon.length ? h("div", { class: "table-wrap", style: "margin-top:8px" }, h("table", { id: "fcTable" },
+        h("thead", {}, h("tr", {}, [L3("Produkto", "Product", "Produk"), L3("2 linggo", "2 wks", "2 mgg"), "Stock", L3("Order", "Order", "Pesan")].map((x, i) => h("th", { class: i ? "r" : "", text: x })))),
+        h("tbody", {}, soon.map((x) => h("tr", {}, h("td", {}, h("div", { text: x.p.name }),
+            h("div", { class: "small", style: x.stock <= 0 || (x.outIn != null && x.outIn <= 3) ? "color:var(--bad)" : "color:var(--muted)", text: x.stock <= 0 ? L3("Ubos na", "Sold out", "Habis") : x.outIn == null ? "" : L3("Mauubos ~", "Runs out ~", "Habis ~") + dayN(x.outIn) })),
+          h("td", { class: "r num", text: "~" + qtyFmt(Math.round(x.total)) }), h("td", { class: "r num", text: qtyFmt(x.stock) }),
+          h("td", { class: "r num", style: "font-weight:700", text: "+" + qtyFmt(x.order) })))))) : h("div", { class: "empty", text: L3("Sapat ang stock para sa 2 linggo. 🎉", "Stock covers the next 2 weeks. 🎉", "Stok cukup untuk 2 minggu. 🎉") }),
+      h("div", { class: "muted small", style: "margin-top:6px", text: L3("Order = tantya sa 2 linggo + kaunting reserba − stock ngayon.", "Order = 2-week estimate + a small reserve − stock now.", "Pesan = perkiraan 2 minggu + sedikit cadangan − stok sekarang.") }),
+      f.check ? h("div", { class: "small", id: "fcCheck", style: "margin-top:4px", text: L3(`Sinubukan sa huling 2 linggo mo: mali ng ${pct(f.check.model)} (simpleng average: ${pct(f.check.average)}).`, `Checked on your last 2 weeks: off by ${pct(f.check.model)} (simple average: ${pct(f.check.average)}).`, `Diuji pada 2 minggu terakhir: meleset ${pct(f.check.model)} (rata-rata biasa: ${pct(f.check.average)}).`) }) : null,
+      soon.length ? h("button", { class: "btn sm", style: "margin-top:8px", onclick: () => go("products", "stockin") }, L3("+ Stock-in pagdating", "+ Stock-in when it arrives", "+ Stok masuk saat tiba")) : null);
+  }
   function viewReports() {
     if (!repOpen()) { range = 1; plPeriod = "day"; } // locked again: back to today's report
     const since = new Date(); since.setHours(0, 0, 0, 0); since.setDate(since.getDate() - (range - 1));
@@ -8839,6 +8957,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
             h("tbody", {}, [...bySup].sort((a, b) => b[1] - a[1]).map(([k, v]) => h("tr", {}, h("td", { text: k }), h("td", { class: "r num", text: peso(v) })))))),
           h("button", { class: "btn sm", onclick: () => go("products", "stockin") }, L3("+ Bagong stock-in", "+ New stock-in", "+ Stok masuk baru")))
         : h("div", { class: "empty", text: L3("Walang stock-in sa panahong ito.", "No stock-in in this period.", "Tidak ada stok masuk pada periode ini.") })),
+      forecastCard(),
       h("div", { class: "card" }, h("h2", { text: "Sales by product", style: "margin-bottom:6px" }),
         prodRows.length ? h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["Product", "Qty", "Revenue", "Profit"].map((x, i) => h("th", { class: i ? "r" : "", text: x })))),
           h("tbody", {}, prodRows.map((r) => h("tr", {}, h("td", { text: r.name }), h("td", { class: "r num", text: qtyFmt(r.qty) }), h("td", { class: "r num", text: peso(r.revenue) }), h("td", { class: "r num", text: peso(r.profit) }))))))

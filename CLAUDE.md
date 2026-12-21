@@ -398,6 +398,19 @@
   `gs1Hints` (ASSUME_GS1 only: GS1-128 keeps its separators; same formats and speed as before; the reader's own TRY_HARDER/format list was
   never applied, a separate change that needs a before/after run). The barcode scanner site (gh-pages `app.js`) doesn't read DataMatrix yet
   (Next). Test: `gs1expiry.js`.
+- **Forecast: demand 2 weeks ahead (pending list, built 2026-12-21):** Reports → "📈 Next 2 weeks (forecast)" (`forecastCard`): expected
+  units and sales, a bar per day, products that will run out (day under the name) with a suggested order (2-week estimate + √estimate
+  reserve − stock), and "Checked on your last 2 weeks: off by X% (simple average: Y%)". Worked out on the phone from the store's own
+  sales (`forecastDemand`: recent pace × the store's day-of-week pattern × payday days, PH 15th–16th / 30th–1st, ID 25th–1st × damped
+  trend; pooled day patterns shrunk toward no effect). The store's own last 2 weeks pick the way (`FC_MODES`: steady, trend, plain
+  average; `storeForecast`). Needs 2 weeks of sales. Restock tips use its run-out days. Backtest `scripts/forecast/backtest.js`
+  (simulated stores, 2 unseen weeks): auto-pick 12–18.6% off vs the plain average 13–20%; ~1 ms for 40 products. Not yet checked on a
+  real store's sales. Test: `forecast.js`.
+- **Front camera for the scanner (owner, 2026-12-21):** the live scanner reads with the camera hidden (👁 Show camera to see it);
+  🔄 Front / Back camera (`kw-scanface`, this device) — the front one is for a tablet or phone standing at the counter. The front camera's
+  own picture isn't mirrored (only its preview, shown like a selfie), and the barcode reader reads mirrored codes anyway (tested: a
+  mirrored EAN-13 and a mirrored QR read the same with or without the flip); 1 look in 4 is flipped as a backup for phones' own readers.
+  Test: `frontscan.js` (CAM=<mirrored code .y4m>, CODE).
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

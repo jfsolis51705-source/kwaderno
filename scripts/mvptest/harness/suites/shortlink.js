@@ -15,7 +15,7 @@ const { chromium } = require('playwright');
     const ref = db.doc('stores/merchant1/store/profile'); const p = (await ref.get()).data() || {}; await ref.set({ ...p, bizType: 'coffee' }); });
   await m.goto('http://localhost:8765/merchant-test.html#home-shop'); await m.waitForSelector('#shopMake');
   await m.evaluate(() => { window.__pub = []; window.__kwHub = { status: () => ({ signedIn: true }), shopPublish: async (slug, cat) => { if (slug === 'kape-ni-ana') { const e = new Error('taken'); e.code = 'taken'; throw e; } window.__pub.push({ slug, cat }); return slug; } }; });
-  await m.fill('#shop-wa', '639171234567'); await m.click('#shopMake'); await m.waitForSelector('#shopLink');
+  await m.fill('#shop-wa', '639171234567'); await m.check('#shopTerms').then(() => m.click('#shopMake')); await m.waitForSelector('#shopLink');
   const url = await m.inputValue('#shopLink'); const pub = await m.evaluate(() => window.__pub);
   check('short link: <shop address>/<store-name>, no long code', /:8765\/kape-ni-ana-2$/.test(url) && !url.includes('#'), url);
   check('a name already taken by another store gets -2', pub.length === 1 && pub[0].slug === 'kape-ni-ana-2', JSON.stringify(pub).slice(0, 200));
@@ -30,7 +30,7 @@ const { chromium } = require('playwright');
   // signed out on the phone: no message box, the store's own key saves the list and the short link stays the same
   await m.evaluate(() => { window.__kwHub.status = () => ({ signedIn: false }); });
   let keyed = null; await ctx.route('https://njzuhthfvlaapzgzosbu.supabase.co/rest/v1/rpc/kw_shop_publish_key', (r) => { const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' }; if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors }); keyed = r.request().postDataJSON(); r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(keyed.p_slug) }); });
-  await m.evaluate(() => { document.querySelector('#shopLink').value = ''; }); await m.click('#shopMake'); await m.waitForFunction(() => /:8765\/[a-z0-9-]+$/.test(document.querySelector('#shopLink')?.value || ''), null, { timeout: 8000 }).catch(() => {});
+  await m.evaluate(() => { document.querySelector('#shopLink').value = ''; }); await m.check('#shopTerms').then(() => m.click('#shopMake')); await m.waitForFunction(() => /:8765\/[a-z0-9-]+$/.test(document.querySelector('#shopLink')?.value || ''), null, { timeout: 8000 }).catch(() => {});
   check('signed out: still the short link, saved with the store key', /:8765\/kape-ni-ana-2$/.test(await m.inputValue('#shopLink')) && keyed && keyed.p_slug === 'kape-ni-ana-2' && /^[a-f0-9]{64}$/.test(keyed.p_key), JSON.stringify(keyed || {}).slice(0, 120));
   check('no "why the link is long" box, no Sign in', await m.locator('#shopLongNote, #shopSignIn').count() === 0);
   await ctx.unroute('https://njzuhthfvlaapzgzosbu.supabase.co/rest/v1/rpc/kw_shop_publish_key');
@@ -44,23 +44,23 @@ const { chromium } = require('playwright');
   check('the shop page shows the store and its products', /Kape ni Ana/i.test(txt) && txt.includes('Iced Latte'), txt.slice(0, 200));
   // without a bridge (claude.ai preview) the long link stays, with a note
   const p2 = await ctx.newPage();
-  await p2.goto('http://localhost:8765/merchant-test.html#home-shop'); await p2.waitForSelector('#shopMake'); await p2.fill('#shop-wa', '639171234567'); await p2.click('#shopMake'); await p2.waitForSelector('#shopLink');
+  await p2.goto('http://localhost:8765/merchant-test.html#home-shop'); await p2.waitForSelector('#shopMake'); await p2.fill('#shop-wa', '639171234567'); await p2.check('#shopTerms').then(() => p2.click('#shopMake')); await p2.waitForSelector('#shopLink');
   // MVP (no phone app): the short link comes straight away, saved with the store's own key; nothing to sign in
   const cors2 = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' }; const keys = []; let firstTry = true;
   await p2.route('https://njzuhthfvlaapzgzosbu.supabase.co/**', (r) => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors2 }); const j = r.request().postDataJSON(); keys.push(j);
     if (firstTry) { firstTry = false; return r.fulfill({ status: 400, headers: cors2, contentType: 'application/json', body: JSON.stringify({ message: 'taken' }) }); }
     r.fulfill({ status: 200, headers: cors2, contentType: 'application/json', body: JSON.stringify(j.p_slug) }); });
-  await p2.click('#shopMake'); await p2.waitForFunction(() => /:8765\/[a-z0-9-]+-2$/.test(document.querySelector('#shopLink')?.value || ''), null, { timeout: 8000 }).catch(() => {});
+  await p2.check('#shopTerms').then(() => p2.click('#shopMake')); await p2.waitForFunction(() => /:8765\/[a-z0-9-]+-2$/.test(document.querySelector('#shopLink')?.value || ''), null, { timeout: 8000 }).catch(() => {});
   const u2 = await p2.inputValue('#shopLink');
   check('MVP: short link right away (a name in use gets -2)', /:8765\/[a-z0-9-]+-2$/.test(u2) && keys.length === 2 && keys[1].p_key === keys[0].p_key, u2);
   check('MVP: no message box and no Sign in', await p2.locator('#shopLongNote, #shopSignIn').count() === 0);
-  await p2.click('#shopMake'); await p2.waitForTimeout(800);
+  await p2.check('#shopTerms').then(() => p2.click('#shopMake')); await p2.waitForTimeout(800);
   check('MVP: making it again keeps the same link and key', (await p2.inputValue('#shopLink')) === u2 && keys.length === 3 && keys[2].p_slug === keys[1].p_slug && keys[2].p_key === keys[1].p_key, JSON.stringify(keys.map((k) => k.p_slug)));
   // claude.ai blocks the MVP from KELSON online: a small KELSON page opens, saves the list with the store key and closes; the MVP shows the short link
   const p3 = await ctx.newPage(); await p3.goto('http://localhost:8765/merchant-test.html#home-shop'); await p3.waitForSelector('#shopMake');
   await p3.route('https://njzuhthfvlaapzgzosbu.supabase.co/**', (r) => r.abort()); await p3.fill('#shop-wa', '639171234567');
   await ctx.route('**/save/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: 'ok' }));
-  const [savePop] = await Promise.all([ctx.waitForEvent('page', { timeout: 8000 }).catch(() => null), p3.click('#shopMake')]); await p3.waitForSelector('#shopLink');
+  const [savePop] = await Promise.all([ctx.waitForEvent('page', { timeout: 8000 }).catch(() => null), p3.check('#shopTerms').then(() => p3.click('#shopMake'))]); await p3.waitForSelector('#shopLink');
   const u3 = await p3.inputValue('#shopLink'), su = savePop ? savePop.url() : '';
   check('blocked: the MVP still shows the short link', /:8765\/[a-z0-9-]+$/.test(u3), u3);
   check('blocked: the KELSON save page opens with the store key, name and list (after #, never sent)', /\/save\/#k=[a-f0-9]{64}&s=[a-z0-9-]+&d=z/.test(su) && su.includes('&s=' + u3.split('/').pop() + '&'), su.slice(0, 120));

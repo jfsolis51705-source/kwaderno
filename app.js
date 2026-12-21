@@ -125,7 +125,9 @@
   }
 
   // ---------- decoders ----------
-  let detector = null, reader = null;
+  // careful = the reader's try-harder mode with the format list, used on the front camera only (owner, 2026-12-21: the front camera
+  // is a different camera: fewer pixels, fixed focus, darker). decode(img, hints) replaces the reader's hints, so it is passed per read.
+  let detector = null, reader = null, careHints = null, frontCam = false, careNow = false;
   async function setupDecoders() {
     if ("BarcodeDetector" in window && !window.__noNativeDetector) {
       try { const sup = await window.BarcodeDetector.getSupportedFormats(); const f = WANT.filter((x) => sup.includes(x)); if (f.length) detector = new window.BarcodeDetector({ formats: f }); } catch { detector = null; }
@@ -134,7 +136,7 @@
       const B = ZX.BarcodeFormat, h = new Map();
       h.set(ZX.DecodeHintType.POSSIBLE_FORMATS, [B.QR_CODE, B.EAN_13, B.EAN_8, B.UPC_A, B.UPC_E, B.CODE_128, B.CODE_39, B.CODE_93, B.ITF, B.CODABAR, B.DATA_MATRIX, B.PDF_417, B.AZTEC]);
       h.set(ZX.DecodeHintType.TRY_HARDER, true);
-      reader = new ZX.MultiFormatReader(); reader.setHints(h);
+      reader = new ZX.MultiFormatReader(); reader.setHints(h); careHints = h;
     }
   }
   const work = document.createElement("canvas"), wg = work.getContext("2d", { willReadFrequently: true });
@@ -147,7 +149,7 @@
     wg.drawImage(v, sx, sy, sw, sh, 0, 0, W, H);
     for (const Bin of [ZX.HybridBinarizer, ZX.GlobalHistogramBinarizer]) {
       try {
-        const r = reader.decode(new ZX.BinaryBitmap(new Bin(new ZX.HTMLCanvasElementLuminanceSource(work))));
+        const r = reader.decode(new ZX.BinaryBitmap(new Bin(new ZX.HTMLCanvasElementLuminanceSource(work))), careNow ? careHints : undefined);
         const pts = (r.getResultPoints() || []).filter(Boolean).map((p) => {
           let x = p.getX(), y = p.getY();
           if (turn) { const cx = x, cy = y; x = cy; y = H - cx; }
@@ -198,7 +200,7 @@
     wg.drawImage(v, sx, sy, sw, sh, 0, 0, W, H);
     for (const Bin of [ZX.HybridBinarizer, ZX.GlobalHistogramBinarizer]) {
       try {
-        const r = reader.decode(new ZX.BinaryBitmap(new Bin(new ZX.HTMLCanvasElementLuminanceSource(work))));
+        const r = reader.decode(new ZX.BinaryBitmap(new Bin(new ZX.HTMLCanvasElementLuminanceSource(work))), careNow ? careHints : undefined);
         const pts = (r.getResultPoints() || []).filter(Boolean).map((p) => { let x = p.getX(), y = p.getY(); if (turn) { const cx = x; x = y; y = H - cx; } return { x: x / k + sx, y: y / k + sy }; });
         return { text: r.getText(), format: ZX.BarcodeFormat[r.getBarcodeFormat()], points: pts };
       } catch { /* not here */ } finally { try { reader.reset(); } catch { /* ignore */ } }
@@ -245,6 +247,7 @@
       catch (e) { if (id && /Overconstrained|NotFound|NotReadable/i.test(String(e?.name || e))) { store.set(CAM_KEY, ""); stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }); } else throw e; }
       video.srcObject = stream; video.muted = true; video.setAttribute("playsinline", ""); await video.play().catch(() => {});
       track = stream.getVideoTracks()[0];
+      try { frontCam = (track.getSettings?.().facingMode === "user") || /front|user|facetime|selfie/i.test(track.label || ""); } catch { frontCam = false; }
       caps = (track.getCapabilities && track.getCapabilities()) || {};
       // close-up barcodes need the lens to keep refocusing
       if ((caps.focusMode || []).includes("continuous")) { try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch { /* ignore */ } }
@@ -305,7 +308,7 @@
             // while a code is in view, keep looking the way that found it (so "gone" really means gone); otherwise rotate
             const tracking = lastPhase >= 0 && Date.now() - last.at < 2000, t = tracking && tick++ % 4 !== 3 ? lastPhase : tick++ % 5;
             // scan window most of the time; the window turned sideways, the whole picture, and "find the stripes and zoom in" in between
-            let r = null;
+            let r = null; careNow = frontCam && (t === 1 || t === 4); // front camera: 2 careful looks in 5
             if (t === 4) { for (const c of locateBarcodes(v).slice(0, 2)) { r = zxSpot(v, c); if (r) break; } }
             else r = t === 3 ? zxRegion(v, 0, 0, v.videoWidth, v.videoHeight, false) : t === 2 ? zxRegion(v, w.x, w.y, w.w, w.h, true) : zxRegion(v, w.x, w.y, w.w, w.h, false);
             if (r && goodCode(r.text, r.format)) { hit = r; lastPhase = t; }

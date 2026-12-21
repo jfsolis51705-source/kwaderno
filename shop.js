@@ -124,7 +124,9 @@
   }
   async function start() {
     // short link (owner, 2026-12-21): shop?<store-name> with no # reads the store's list from KELSON online (public read, nothing sent about the visitor)
-    const slug = decodeURIComponent(location.search.slice(1).split("&")[0] || "").toLowerCase();
+    // …/nena-store (Cloudflare or GitHub serve this page as 404.html for a name that isn't a file) or …/shop?nena-store
+    const seg = decodeURIComponent(location.pathname.split("/").filter(Boolean).pop() || "");
+    const slug = (decodeURIComponent(location.search.slice(1).split("&")[0] || "") || (/\.html?$/i.test(seg) || seg === "shop" ? "" : seg)).toLowerCase();
     try { if (location.hash.length < 3 && /^[a-z0-9][a-z0-9-]{1,39}$/.test(slug)) D = await live(slug); else D = await decode(location.hash); }
     catch { $("#sname").textContent = "Online shop"; $("#main").replaceChildren(h("p", { class: "empty err", text: T.en.bad + " · " + T.tl.bad })); return; }
     lang = T[D.lg] ? D.lg : "en"; t = T[lang]; document.documentElement.lang = lang; if (lang === "ur") document.documentElement.dir = "rtl";

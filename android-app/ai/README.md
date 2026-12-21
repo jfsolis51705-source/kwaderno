@@ -16,8 +16,9 @@ What uses it (each falls back to the usual path when it is missing):
 1. Scanner: Receipt Scan, Bills Scan and Text Scan read the photo; the owner checks it before anything is saved.
 2. Shelf check: names the products it can see, with rough counts, shown for the owner to check (not saved).
 3. Chat helper: answers only when KELSON's own brain isn't sure, from how-to notes; it never gets the store's records.
-4. Live talk (chat): hears the owner's spoken question (the projector file has an audio part too) and writes it down; KELSON's own
-   brain answers and the helper speaks. The recording is a temp file, deleted after the read. Measured on the computer: ≈1.5–2 s per question.
+4. Live talk (chat, "basic" engine): hears the owner's spoken question (the projector file has an audio part too) and writes it down, then
+   writes the spoken answer with one playbook. The recording is a temp file, deleted after the read. The faster engine is
+   `android-app/talk/` (LiteRT-LM, its own model file, an optional second download): see "Live talk" in CLAUDE.md.
 5. Mobius JARVIS: answers from JARVIS's notes when the page runs inside the app.
 
 Measured on a 4-core x86 computer (not a phone): photo read ≈ 10.6 s, model load ≈ 2–4 s, chat answer ≈ 1–5 s.

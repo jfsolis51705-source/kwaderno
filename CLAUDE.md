@@ -248,10 +248,29 @@
   "Please answer" / "I need an answer" / "sagutin mo" (`zNeedAnswer`) answers the last real question again with a sorry (`ctx.lastUserQ`);
   a sentence cut off at the end ("I don't have a") asks for the rest; "how do we grow sales?", "business tips" get real tips (the 100
   questions' n=73); money worries, "ang saya naman" and "okay, thank you" get a person's reply. Test: `smoothtalk.js`.
-- **Live talk and Super Admin Talk removed (owner, 2026-12-21: "remove all live chat … remove the code because it is a bug"):** the
-  chat's 🎙 Live talk screen and the terminal's 🎙 Talk voice assistant were deleted, code and tests (`livetalk`, `liveconvo`,
-  `liveread`, `realvoice`, `talktest`, `ostest`). Typed chat, the helper's spoken answers and alerts stay. Do not bring them back
-  from git history; a new voice chat would start from a fresh design.
+- **Old Live talk and Super Admin Talk removed (owner, 2026-12-21: "remove all live chat … because it is a bug"):** code and tests
+  (`livetalk`, `liveconvo`, `liveread`, `realvoice`, `talktest`, `ostest`) are gone; do not bring them back from git history.
+- **🎙 Live talk, new design (owner's request, 2026-12-22: "like Jarvis", on/off, listens and talks until told to stop, Tagalog and English):**
+  chat → 🎙 Live talk (`#zTalkBtn`; only where KELSON AI can hear, so the phone app). All on the phone, no voice kept or sent. Loop:
+  `scripts/offline-edition/live-ear.js` (Silero VAD 6.2.0 in plain JavaScript, `vendor/`, int8 253 KB, ~0.8 ms per 32 ms on a computer) finds
+  where the owner starts and stops → Gemma 4 writes the words + tone (`LIVE.HEAR`) → stop words (`LIVE.command`: "stop listening", "bye",
+  "paalam", "patayin" end it; "teka", "sandali", "listen", "stop" over its voice only hush it; "stop" while it is quiet ends it) → price math
+  (`LIVE.price`, 15–25% markup) or KELSON's own records (`talk(q)`, `ctx.src` "numbers") → else Gemma 4 with **one** playbook picked by keywords
+  (`LIVE.BOOKS`/`LANES`: SALES, MARKETING, CREDIT, ACCOUNTING, FINANCE, BUSINESS) → `LIVE.cutter` speaks each finished phrase while the rest is
+  still being written. The hidden `[TONE:…]` tag is never said. Talking over it stops the voice and the writing at once; its own voice in the
+  microphone, a cough or a knock doesn't (it goes on). Voice speed only, no pitch bending: excited 1.07×, stressed 0.9×. Tone = Gemma's tag, happy or
+  heavy words, and a voice louder and higher than this person's own in this talk (never saved). Off by itself after 2 quiet minutes, on closing the
+  chat or leaving the app. A sentence with a number that isn't in the records, the question or the note is never said (`LIVE.numbersOk`).
+  **Measured choices, change only with a new before/after run:** two steps (words, then answer) beat answering from the sound; temperature
+  0.4, because 1.0 made up prices; a list of hint words made hearing worse; the instruction goes **before** the sound (after it, English was misheard or translated; the
+  basic engine puts the sound first, so `ai-bridge.js` sends the instruction as the system text); 0.77 s kept from before the first word.
+  On a 4-core computer: the words after ~2.3 s, the first spoken phrase ~5–6 s after the owner stops, its voice cut off ~0.2 s after the owner starts talking over it; phone speed not measured.
+  Tagalog is still misheard often (about 1 word in 3 on 22 recordings of people reading news sentences), so prices and records never depend on the model.
+  **Two engines, one door (`kwAI.talk` in `ai-bridge.js`):** "basic" = KELSON AI's own files (any installed app that can hear); "fast" =
+  `android-app/src/com/kelson/store/KelsonTalk.java` + `TalkEngine.java`: LiteRT-LM 0.21.0 (Apache-2.0; `android-app/talk/get.sh`, pinned, SHA-256)
+  with `gemma-4-E2B-it.litertlm` (2.48 GB, optional download in Settings → KELSON AI, thinking off, GPU first then CPU, the draft head (MTP) on the GPU only, a `busy` marker after a crash). It needs a
+  new APK; building it needs JDK 25 and R8 9.6.3 (`build.sh` gets R8). Not run on a real phone yet.
+  Tests: `talklive.js`, `scripts/livetalk/eartest.js <folder of recordings>`, `android-app/talk/TalkTest.java`.
 - **Instant answers from the internet (owner's decision, 2026-12-15):** when the chat isn't sure, it looks the question up at once
   (Wikipedia's free search, no key; only the question's words, names, numbers and links taken out, nothing about the store; Google
   needs a paid key, so it isn't used). KELSON AI on the phone (Gemma 4) writes the answer from what was found; without it the chat gives

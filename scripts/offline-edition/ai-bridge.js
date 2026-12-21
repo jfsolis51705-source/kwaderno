@@ -22,11 +22,41 @@
     on: (f) => { subs.add(f); return () => subs.delete(f); },
     /** Live talk: this app can hand KELSON AI a voice recording (a short WAV) to write down; older apps can't */
     hears: () => { try { return !!N.hears?.(); } catch { return false; } },
+    /** ends one answer now (Live talk: the owner started talking) */
+    stop: (id) => { const j = jobs.get(id); if (!j) return; jobs.delete(id); clearTimeout(j.t); try { N.stop(id); } catch { /* gone */ } j.rej(new Error("stopped")); },
     /** {system, user, image (data: URL or ""), audio (data:audio/wav URL, Live talk), max, onText, onLoading, timeout} → the answer text */
-    ask: ({ system = "", user = "", image = "", audio = "", max = 512, onText, onLoading, timeout = 180000 } = {}) => new Promise((res, rej) => {
+    ask: ({ system = "", user = "", image = "", audio = "", max = 512, onText, onLoading, timeout = 180000, onId } = {}) => new Promise((res, rej) => {
       const id = "a" + (++seq), r = N.generate(id, audio || image || "", system, user, max);
-      if (r !== "queued") return rej(new Error(r));
+      if (r !== "queued") return rej(new Error(r)); onId?.(id);
       jobs.set(id, { res, rej, onText, onLoading, t: setTimeout(() => { if (jobs.delete(id)) { N.stop(id); rej(new Error("slow")); } }, timeout) });
     }),
+  };
+})();
+
+/* Live talk's fast engine (Android app with KelsonTalk; the same open model on Google's LiteRT-LM). One door for the chat's Live talk:
+   the fast engine when its files are on the phone, else KELSON AI's own files (slower). Nothing leaves the phone either way. */
+(() => {
+  const A = window.kwAI, F = window.KelsonTalk; if (!A) return;
+  const jobs = new Map(), subs = new Set(); let seq = 0;
+  const fst = () => { try { return F ? JSON.parse(F.status() || "{}") : {}; } catch { return {}; } };
+  window.__kwTalkEv = (type, id, data) => { const j = id && jobs.get(id);
+    if (!j) { for (const f of subs) { try { f(type, data); } catch { /* page */ } } return; }
+    if (type === "partial") { try { j.onText?.(data); } catch { /* page */ } }
+    else if (type === "loading") { try { j.onLoading?.(); } catch { /* page */ } }
+    else if (type === "done" || type === "error") { jobs.delete(id); clearTimeout(j.t); type === "done" ? j.res(String(data || "").trim()) : j.rej(new Error(data || "error")); } };
+  A.talk = {
+    /** "fast" | "basic" | "" (KELSON AI's files are not on this phone, or this app is too old to listen) */
+    engine: () => (fst().state === "ready" ? "fast" : A.ready() && A.hears() ? "basic" : ""),
+    fast: fst, getFast: (allowData) => { try { return F.download(!!allowData); } catch { return "not-capable"; } }, cancelFast: () => F?.cancel?.(), removeFast: () => F?.remove?.(), retryFast: () => F?.retry?.(),
+    on: (f) => { subs.add(f); return () => subs.delete(f); },
+    warm: (system, temp) => { if (fst().state === "ready") try { F.warm(system, temp); } catch { /* it starts with the first turn */ } },
+    release: () => { try { F?.release?.(); } catch { /* old app */ } },
+    /** one turn → {done: Promise<text>, stop()}; onText gets the whole answer so far */
+    turn({ system = "", user = "", audio = "", max = 110, temp = 0, onText, onLoading, timeout = 90000 } = {}) {
+      if (fst().state !== "ready") { if (audio) { system += "\n" + user; user = ""; } /* this engine puts the sound first; Gemma 4 hears much better with the instruction before it */ let id = ""; const done = A.ask({ system, user, audio, max, onText, onLoading, timeout, onId: (x) => { id = x; } }); return { done, stop: () => A.stop(id) }; }
+      const id = "t" + (++seq);
+      const done = new Promise((res, rej) => { const r = F.generate(id, audio, system, user, max, temp); if (r !== "queued") return rej(new Error(r));
+        jobs.set(id, { res, rej, onText, onLoading, t: setTimeout(() => { if (jobs.delete(id)) { F.stop(id); rej(new Error("slow")); } }, timeout) }); });
+      return { done, stop: () => { try { F.stop(id); } catch { /* gone */ } const j = jobs.get(id); if (j) { jobs.delete(id); clearTimeout(j.t); j.rej(new Error("stopped")); } } }; },
   };
 })();

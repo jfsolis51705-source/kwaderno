@@ -9,6 +9,7 @@ Open-source code and open data can be copied and kept, as long as each licence's
 | `tensorflow-tfjs-4.22.0/` | Runs the LVM neural network (Aquarius) on the phone | Apache 2.0 (Google LLC) | Keep the licence header in the file; note any changes |
 | `tesseract-5.1.1/` | Reads receipts offline in the offline edition (with `lang/eng.traineddata.gz`) | Apache 2.0 | Keep `LICENSE` beside it |
 | `zxing-0.21.3/` | Reads barcodes and QR codes | Apache 2.0 | Keep `zxing-library.LICENSE` beside it |
+| `silero-vad-6.2.0/` | Live talk: hears when a person is talking (its 16 kHz weights, packed as int8 by `scripts/livetalk/pack_vad.py`) | MIT | Keep `LICENSE` beside it |
 
 Apache 2.0 allows commercial use, changes and private copies. It is not AGPL.
 

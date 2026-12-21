@@ -1,6 +1,6 @@
 const fs = require('fs'); const SP = process.argv[2];
 const seeds = [];
-for (const b of fs.readdirSync(SP + '/data/seed').filter((f) => /^batch\d+\.json$/.test(f))) for (const w of JSON.parse(fs.readFileSync(SP + '/data/seed/' + b))) if (w.op === 'set') seeds.push([w.collection + '/' + w.doc_id, w.data || JSON.parse(fs.readFileSync(w.file_path))]);
+for (const b of fs.readdirSync(SP + '/data/seed').filter((f) => /^batch\d+\.json$/.test(f))) for (const w of JSON.parse(fs.readFileSync(SP + '/data/seed/' + b))) if (w.op === 'set') seeds.push([w.collection + '/' + w.doc_id, w.data || JSON.parse(fs.readFileSync(SP + '/data/seed/' + w.file_path.split('/').pop()))]);
 for (const f of fs.readdirSync(SP + '/data/seed').filter((f) => !/^batch/.test(f))) { const m = f.match(/^(admin|customers|store)-(.+)\.json$/); if (m) seeds.push([m[1] + '/' + m[2], JSON.parse(fs.readFileSync(SP + '/data/seed/' + f))]); }
 const hdr = fs.readFileSync(SP + '/data/photo-test.html', 'utf8').split('\n').slice(0, 8).join('\n').replace(/<\/script><script>\/\/ Minimal[\s\S]*$/, '');
 const stubPart = fs.readFileSync(SP + '/data/photo-test.html', 'utf8').match(/<script>\/\/ Minimal[\s\S]*?<\/script>/)[0];

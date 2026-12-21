@@ -181,6 +181,8 @@ public class KelsonAI {
         try (OutputStream out = new FileOutputStream(f)) { bm.compress(Bitmap.CompressFormat.JPEG, 92, out); } bm.recycle();
         return f; }
     /** free the memory (the app went to the background for long, or the phone is low on memory) */
+    /** waits until the memory is free: Live talk's engine is about to load its own model */
+    void releaseNow() { try { work.submit(new Runnable() { public void run() { if (loaded) { nUnload(); loaded = false; } } }).get(); } catch (Exception e) { /* nothing was loaded */ } }
     void release() { work.execute(new Runnable() { public void run() { if (loaded) { nUnload(); loaded = false; } } }); }
 
     void ev(String type, String id, String data) { if (web == null) return;

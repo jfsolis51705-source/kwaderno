@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
     final android.os.Handler loop = new android.os.Handler(android.os.Looper.getMainLooper());
     ValueCallback<Uri[]> pending; Uri shot; PermissionRequest permReq;
     TextToSpeech tts; volatile boolean ttsReady;
-    KelsonAI ai;
+    KelsonAI ai; KelsonTalk talk;
 
     /** The phone's own voice engine for the app's helper (Android web views have no working browser voice).
      *  Only speaks text the app gives it; nothing is recorded or sent anywhere. */
@@ -140,6 +140,7 @@ public class MainActivity extends Activity {
         initTts();
         web.addJavascriptInterface(new Speech(), "KelsonTTS"); // the page only ever comes from this app's own files (see serve)
         ai = new KelsonAI(this, web); web.addJavascriptInterface(ai, "KelsonAI"); // on-phone reader and helper (optional download)
+        talk = new KelsonTalk(this, web, ai); web.addJavascriptInterface(talk, "KelsonTalk"); // Live talk's fast engine (optional download)
         web.addJavascriptInterface(new Bubble(), "KelsonBubble"); // the helper on the phone screen
         web.addJavascriptInterface(new KelsonBio(this, web), "KelsonBio");
         web.addJavascriptInterface(new AppInfo(), "KelsonApp"); // which app this is: "demo" for KELSON Demo (com.kelson.demo), else "store" // fingerprint check for "Log in with fingerprint" (Android 9+)
@@ -240,8 +241,8 @@ public class MainActivity extends Activity {
     @Override protected void onPause() { BubbleService.setAppVisible(false); super.onPause(); }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); final String r = route(i);
         if (r != null && web != null) web.evaluateJavascript("location.hash=" + JSONObject.quote("#" + r), null); }
-    @Override protected void onDestroy() { if (tts != null) tts.shutdown(); if (ai != null) ai.release(); super.onDestroy(); }
-    @Override public void onTrimMemory(int level) { super.onTrimMemory(level); if (ai != null && (level >= TRIM_MEMORY_COMPLETE || level == TRIM_MEMORY_RUNNING_CRITICAL)) ai.release(); }
+    @Override protected void onDestroy() { if (tts != null) tts.shutdown(); if (ai != null) ai.release(); if (talk != null) talk.release(); super.onDestroy(); }
+    @Override public void onTrimMemory(int level) { super.onTrimMemory(level); if (ai != null && (level >= TRIM_MEMORY_COMPLETE || level == TRIM_MEMORY_RUNNING_CRITICAL)) { ai.release(); if (talk != null) talk.release(); } }
     @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); web.saveState(b); }
 

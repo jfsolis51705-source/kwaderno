@@ -411,11 +411,15 @@
   own picture isn't mirrored (only its preview, shown like a selfie), and the barcode reader reads mirrored codes anyway (tested: a
   mirrored EAN-13 and a mirrored QR read the same with or without the flip); 1 look in 4 is flipped as a backup for phones' own readers.
   Test: `frontscan.js` (CAM=<mirrored code .y4m>, CODE).
-- **Shop link with the store's name and a ready post (owner, 2026-12-21):** Online shop & chat makes `shop.html?<store-name>#z…`
-  (`shopSlug`; the page reads only the part after #) and a ready post to copy (`shopPostText`: 🏪 STORE NAME, the owner's own lines
-  `shop.post`, delivery, payment, hours, address, then the link; our own wording, never another shop's). No link is made without a
-  WhatsApp, SMS or Messenger, since customers order there. The link points to the public KELSON site, so it works from the phone app
-  as well as the claude.ai preview. Test: `shoptest.js`.
+- **Shop link with the store's name and a ready post (owner, 2026-12-21):** Online shop & chat makes a ready post to copy (`shopPostText`:
+  🏪 STORE NAME, the owner's own lines `shop.post`, delivery, payment, hours, address, then the link; our own wording, never another shop's).
+  No link is made without a WhatsApp, SMS or Messenger, since customers order there. **Short link (owner: "the link is too long"):** a
+  signed-in phone app keeps the shop's list online (`__kwHub.shopPublish` → `kw_shop_publish`, migration 0013; owner-only, ≤5 shops,
+  ≤400 KB; only what the customer page shows) and the link is `…/kwaderno/shop?<store-name>` (`shopSlug`; a name another store has gets
+  -2, -3…; kept in `shop.slug`). Making the link again updates the same link. `shop.js` reads `?<name>` with no # from `kw_shop_get`
+  (public read). Without the phone app (claude.ai preview) the long `shop.html?<name>#z…` link stays, with a note. **📘 Post on Facebook**
+  only (owner's choice): copies the ready post and opens Facebook's own share page with the link. Online orders into the POS
+  (`kw_shop_order`, `kw_shop_orders`) are built in the database but not in the app yet (Next). Tests: `shoptest.js`, `shortlink.js`.
 - **QR codes and the POS (owner, 2026-12-21):** Store settings → 🔳 QR codes (`qrCodesCard`) shows the recovery QR (signed-in phone
   app; the claude.ai preview says it is made in the phone app) and says staff QR cards are in the POS now (`#qrStaffWhere`). Every kind of
   store has the POS hours bar and opening (`opsOn() = true`). A staff QR card has **one** code (`KELSON-POS-…`, only its hash kept) on a

@@ -165,6 +165,12 @@ try { window.__kwDemoApp = !!(window.KelsonApp && window.KelsonApp.edition && wi
       const r = await fetch(HUB.url + "/functions/v1/kw-account", { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: JSON.stringify({ action: "recover", code: String(code).trim(), password }) });
       const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || "HTTP " + r.status), { code: j.error || r.status });
       return this.signIn(j.email, password); },
+    /** Short shop link (owner, 2026-12-21: "the link is too long"): the shop's product list is kept online under the store's name, so the
+     *  link is just site/shop?<name>. Only what the customer page shows (names, prices, units, chat contacts, hours); owner-only changes. */
+    async shopPublish(slug, catalog, open = true) { const r = await this.rest("rpc/kw_shop_publish", { method: "POST", body: JSON.stringify({ p_slug: slug, p_catalog: catalog, p_open: open }) });
+      if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.message || "HTTP " + r.status), { code: /taken|too_many|bad_slug|bad_catalog|signed_out/.exec(j.message || "")?.[0] || r.status }); }
+      return r.json(); },
+    async shopRemove(slug) { const r = await this.rest("rpc/kw_shop_remove", { method: "POST", body: JSON.stringify({ p_slug: slug }) }); if (!r.ok) throw new Error("HTTP " + r.status); },
     async claim() { const r = await this.rest("kw_owners", { method: "POST", headers: { prefer: "return=minimal" }, body: JSON.stringify({ sid: me }) });
       if (!r.ok && r.status !== 409) throw new Error("claim " + r.status); this.s.stores = [...new Set([...(this.s.stores || []), me])]; ls.set("kelson-hub-session", this.s); },
     /** Fingerprint on/off for this account on this phone (asks for the fingerprint first). */

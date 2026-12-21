@@ -208,10 +208,11 @@ a{color:var(--acc2)}
   // ---------- data ----------
   const n = (v) => (v == null ? "—" : Number(v).toLocaleString());
   async function loadAll() {
-    const [ov, areas, usage, reps, , owners, stores] = await Promise.allSettled([rpc("kw_admin_overview"), rpc("area_report"), rpc("kw_read_usage"),
+    const [ov, areas, usage, reps, , owners, stores, accts] = await Promise.allSettled([rpc("kw_admin_overview"), rpc("area_report"), rpc("kw_read_usage"),
       call("/rest/v1/kw_docs?select=path,data,updated_at&top=eq.reports&deleted=eq.false&order=updated_at.desc&limit=200"), loadMem(),
       call("/rest/v1/kw_owners?select=sid,uid,created_at&order=created_at.asc&limit=2000"),
-      call("/rest/v1/kw_docs?select=path,updated_at,name:data->>name,city:data->>city,barangay:data->>barangay,country:data->>country,biz:data->>biz,products:data->products,branches:data->branches,last:data->>lastActiveAt,sample:data->sample&top=eq.stores&deleted=eq.false&path=not.like.stores/*/*&limit=2000")]);
+      call("/rest/v1/kw_docs?select=path,updated_at,name:data->>name,city:data->>city,barangay:data->>barangay,country:data->>country,biz:data->>biz,products:data->products,branches:data->branches,last:data->>lastActiveAt,sample:data->sample&top=eq.stores&deleted=eq.false&path=not.like.stores/*/*&limit=2000"), rpc("kw_admin_accounts")]);
+    st.accts = accts.status === "fulfilled" ? accts.value || [] : null;
     if (ov.status === "rejected") throw ov.reason;
     st.ov = ov.value; st.claudeOn = st.ov.claude_on !== false;
     st.areas = areas.status === "fulfilled" ? areas.value || [] : [];
@@ -244,19 +245,51 @@ a{color:var(--acc2)}
     renderSwitch(); }
   // Accounts (owner's request, 2026-12-16: "I cannot see the accounts"): every account with a linked phone, by KELSON ID, with its
   // store's own summary (name, area, branches, products, last active). No emails or passwords: the sign-in service keeps those.
+  const KINDS = { retail: "Sari-sari", grocery: "Grocery", coffee: "Coffee shop", "food-pay": "Burger / fast food", "food-tab": "Restaurant", "food-drinks": "Milk tea", "food-bakery": "Bakery", "food-stall": "Food stall", "svc-barber": "Barber", "svc-salon": "Salon" };
+  // Accounts with their sign-up details (owner's decision, 2026-12-20): name, mobile, email, store, kind, country, area, joined, last
+  // sign-in, recovery QR, linked phones. Actions: 🔑 default password (one-time, shown once; the owner must change it) and 🗑 delete
+  // (type the email to confirm; the account and its synced store data go). Passwords are never shown: KELSON doesn't have them.
+  function renderAcctDetails(byS, ago, KIND) {
+    const q = (st.acctQ || "").toLowerCase(), list = st.accts.filter((a) => !q || [a.email, a.full_name, a.mobile, a.store_name, a.area, ...(a.stores || []).map(kwId)].join(" ").toLowerCase().includes(q));
+    const search = el("input", { id: "acctQ", placeholder: "Find by name, email, mobile, store or KELSON ID", value: st.acctQ || "", style: "width:100%;margin-bottom:8px" });
+    search.addEventListener("input", () => { st.acctQ = search.value; renderAccts(); const n = $("#acctQ"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } });
+    const rows = list.map((a) => { const sids = a.stores || [], d = byS.get(sids[sids.length - 1]) || {};
+      const btns = a.is_admin ? el("span", { class: "muted", text: "Super Admin" }) : el("span", {},
+        el("button", { class: "acctReset", "data-uid": a.uid, onclick: () => acctReset(a) }, "🔑 Default password"), " ",
+        el("button", { class: "acctDel danger", "data-uid": a.uid, onclick: () => acctDelete(a) }, "🗑 Delete"));
+      return el("tr", {}, ...[a.full_name || "—", a.email || "—", a.mobile || "—", (a.store_name || d.name || "—") + (d.sample ? " · SAMPLE" : ""), KIND[a.biz || d.biz] || a.biz || "—",
+        { PH: "Philippines", ID: "Indonesia" }[a.country || d.country] || "—", a.area || [d.barangay, d.city].filter(Boolean).join(", ") || "—",
+        sids.length ? sids.map(kwId).join(", ") : "no phone yet", String(a.created_at || "").slice(0, 10), ago(a.last_sign_in_at),
+        a.recovery_at ? "✓" : "—", a.must_change ? "default given " + String(a.reset_at || "").slice(0, 10) : ""].map((v, i) => el("td", { text: String(v), class: i > 7 ? "n" : null })), el("td", {}, btns)); });
+    $("#accts").replaceChildren(search, el("div", { style: "overflow-x:auto" }, el("table", { id: "acctTable" },
+      el("thead", {}, el("tr", {}, ["Name", "Email", "Mobile", "Store", "Kind", "Country", "Area", "KELSON ID (phones)", "Joined", "Last sign-in", "Recovery QR", "Password", ""].map((h) => el("th", { text: h })))),
+      el("tbody", {}, rows.length ? rows : [el("tr", {}, el("td", { colspan: "13", class: "muted", text: q ? "No account matches." : "No accounts yet." }))]))),
+      el("div", { class: "muted", style: "margin-top:8px", text: "Owner-only data (RA 10173 / UU PDP): use it only for account support. Passwords are never shown — KELSON doesn't have them. A default password works once: the owner must choose a new one at the next sign-in." })); }
+  async function acctAction(action, uid) { return call("/functions/v1/kw-account", { method: "POST", body: JSON.stringify({ action, uid }) }); }
+  async function acctReset(a) {
+    if (!confirm(`Give ${a.email} a one-time default password?\n\nTheir current password stops working. They must choose a new one when they sign in. Their old encrypted backup stays locked with the old password; the store on their phone is backed up again with the new one.`)) return;
+    try { const r = await acctAction("admin_reset", a.uid); log("sys", `Default password for ${a.email}: ${r.password}  — tell the owner privately (call or in person). It works once; they choose a new one at sign-in. It isn't saved anywhere.`);
+      prompt(`Default password for ${a.email} (shown once — copy it now):`, r.password); await loadAll(); }
+    catch (e) { log("err", "Default password not set: " + (e.body?.error || e.message)); } }
+  async function acctDelete(a) {
+    const typed = prompt(`Delete the account ${a.email}?\n\nThe account, its linked phones' synced data and its encrypted backup are deleted for good. Records kept on the owner's phone stay on that phone.\n\nType the email to confirm:`);
+    if (typed == null) return; if (typed.trim().toLowerCase() !== String(a.email || "").toLowerCase()) return log("err", "Not deleted: the email didn't match.");
+    try { await acctAction("admin_delete", a.uid); log("sys", `Deleted the account ${a.email}.`); await loadAll(); }
+    catch (e) { log("err", "Not deleted: " + (e.body?.error || e.message)); } }
   function renderAccts() {
     const byS = new Map((st.storeDocs || []).map((d) => [String(d.path).split("/")[1], d])), rows = [];
     const ago = (iso) => { if (!iso) return "—"; const m = (Date.now() - Date.parse(iso)) / 6e4; return m < 60 ? Math.max(1, Math.round(m)) + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; };
     const byU = new Map(); for (const o of st.owners || []) (byU.get(o.uid) || byU.set(o.uid, []).get(o.uid)).push(o);
     let i = 0; for (const [, list] of byU) { i++;
       for (const o of list) { const d = byS.get(o.sid) || {}, br = Array.isArray(d.branches) ? d.branches.length : 0;
-        const KIND = { retail: "Sari-sari", grocery: "Grocery", coffee: "Coffee shop", "food-pay": "Burger / fast food", "food-tab": "Restaurant", "food-drinks": "Milk tea", "food-bakery": "Bakery", "food-stall": "Food stall", "svc-barber": "Barber", "svc-salon": "Salon" };
+        const KIND = KINDS || { retail: "Sari-sari", grocery: "Grocery", coffee: "Coffee shop", "food-pay": "Burger / fast food", "food-tab": "Restaurant", "food-drinks": "Milk tea", "food-bakery": "Bakery", "food-stall": "Food stall", "svc-barber": "Barber", "svc-salon": "Salon" };
         const kinds = Array.isArray(d.branches) ? [...new Set(d.branches.map((b) => KIND[b.biz] || "Sari-sari"))].join(", ") : "";
         rows.push([`Account ${i} · ` + kwId(o.sid), (d.name || "(no store summary yet)") + (d.sample ? " · SAMPLE" : ""), { PH: "Philippines", ID: "Indonesia" }[d.country] || d.country || "—",
           d.biz ? KIND[d.biz] || d.biz : "—", [d.barangay, d.city].filter(Boolean).join(", ") || "—",
           br ? `${br}${kinds ? " (" + kinds + ")" : ""}` : "—", d.products == null ? "—" : n(d.products), ago(d.last || d.updated_at), String(o.created_at || "").slice(0, 10)]); } }
     const total = Number(st.ov?.accounts || 0), linked = byU.size, none = Math.max(0, total - linked);
     $("#acctCount").textContent = `${total} account${total === 1 ? "" : "s"} · ${linked} with a phone linked`;
+    if (st.accts) return renderAcctDetails(byS, ago, KINDS);
     $("#accts").replaceChildren(...(rows.length ? [table(["KELSON ID", "Store", "Country", "Kind", "Area", "Branches", "Products", "Last active", "Joined"], rows)] : [el("div", { class: "muted", text: "No phone has linked a store to an account yet." })]),
       ...(none ? [el("div", { class: "muted", style: "margin-top:8px", text: `${none} account${none === 1 ? " has" : "s have"} signed up but not linked a phone's store yet (nothing to show until they sign in on a phone).` })] : []),
       el("div", { class: "muted", style: "margin-top:8px", text: "Emails and passwords stay with the sign-in service. Find a store's chat questions by its KELSON ID (Settings → KELSON account on their phone)." })); }

@@ -5017,43 +5017,17 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     return activeProducts().filter((p) => p.price > 0 && !off.has(p.category || "Other") && (!sh.inStock || stockless || stockOf(p.id) > 0)).slice(0, 400);
   }
   const b64uOf = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
-  // MVP short link (owner, 2026-12-21: "put it also on mvp"): without the phone app, sign in to KELSON online here just for the shop list.
-  // Only the sign-in token is kept (this tab's session storage, ~1 h); never the password. Same public address and key as the phone app.
-  const MVP_HUB = { url: "https://njzuhthfvlaapzgzosbu.supabase.co", key: "sb_publishable_MQSK8Hrfm1-cY-r-ZJFvIw_jlE48Bvd" };
-  const mvpShopHub = {
-    t: (() => { try { const x = JSON.parse(sessionStorage.getItem("kw-shop-tok") || "null"); return x && x.exp > Date.now() ? x : null; } catch { return null; } })(),
-    status() { return { signedIn: !!(this.t && this.t.exp > Date.now()), email: this.t?.email || "" }; },
-    async signIn(email, password) {
-      const r = await fetch(MVP_HUB.url + "/auth/v1/token?grant_type=password", { method: "POST", headers: { apikey: MVP_HUB.key, "content-type": "application/json" }, body: JSON.stringify({ email: String(email).trim(), password }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok || !j.access_token) throw Object.assign(new Error(j.msg || j.error_description || j.message || "HTTP " + r.status), { code: j.error_code || j.error || String(r.status) });
-      this.t = { a: j.access_token, exp: Date.now() + Math.min(3600, j.expires_in || 3600) * 1000 - 60000, email: j.user?.email || "" };
-      try { sessionStorage.setItem("kw-shop-tok", JSON.stringify(this.t)); } catch { /* memory only */ } },
-    signOut() { this.t = null; try { sessionStorage.removeItem("kw-shop-tok"); } catch { /* fine */ } },
-    async shopPublish(slug, catalog, open = true) {
-      if (!this.status().signedIn) throw Object.assign(new Error("signed_out"), { code: "signed_out" });
-      let r; try { r = await fetch(MVP_HUB.url + "/rest/v1/rpc/kw_shop_publish", { method: "POST", headers: { apikey: MVP_HUB.key, authorization: "Bearer " + this.t.a, "content-type": "application/json" }, body: JSON.stringify({ p_slug: slug, p_catalog: catalog, p_open: open }) }); }
+  // Short link with no sign-in (owner, 2026-12-21: "dont show that just put short link"): the shop list is saved to KELSON online with
+  // the store's own random key (sh.pubKey, kept in the store's own data, never in code); only that key can change the link. Same public
+  // address and key as the phone app. A signed-in phone app still saves under its account.
+  const SHOP_HUB = { url: "https://njzuhthfvlaapzgzosbu.supabase.co", key: "sb_publishable_MQSK8Hrfm1-cY-r-ZJFvIw_jlE48Bvd" };
+  const keyShopHub = {
+    async shopPublish(slug, catalog, key) {
+      let r; try { r = await fetch(SHOP_HUB.url + "/rest/v1/rpc/kw_shop_publish_key", { method: "POST", headers: { apikey: SHOP_HUB.key, "content-type": "application/json" }, body: JSON.stringify({ p_slug: slug, p_catalog: catalog, p_key: key }) }); }
       catch { throw Object.assign(new Error("blocked"), { code: "blocked" }); }
-      if (r.status === 401) { this.signOut(); throw Object.assign(new Error("signed_out"), { code: "signed_out" }); }
-      if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.message || "HTTP " + r.status), { code: /taken|too_many|bad_slug|bad_catalog|signed_out/.exec(j.message || "")?.[0] || r.status }); }
+      if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.message || "HTTP " + r.status), { code: /taken|too_many|full|bad_slug|bad_catalog|bad_key/.exec(j.message || "")?.[0] || r.status }); }
       return r.json(); } };
-  function shopSignIn(after) {
-    const H = window.__kwHub; if (H?.signIn) return hubDialog("signin");
-    const email = h("input", { type: "email", id: "hubEmail", autocomplete: "email", required: true, placeholder: "name@gmail.com" });
-    const pw = h("input", { type: "password", id: "hubPw", autocomplete: "current-password", required: true, minlength: 8 });
-    const msg = h("div", { class: "small", id: "hubMsg" });
-    const go2 = h("button", { class: "btn primary big", type: "submit", id: "hubGo" }, L("Mag-sign in", "Sign in"));
-    openDialog(L("Mag-sign in sa KELSON (para sa maikling link)", "Sign in to KELSON (for the short link)"), h("form", { class: "grid", onsubmit: async (e) => {
-      e.preventDefault(); go2.disabled = true; msg.textContent = L("Sandali…", "One moment…");
-      try { await mvpShopHub.signIn(email.value, pw.value); pw.value = ""; dlg.close(); toast(L("Naka-sign in — ginagawa ang maikling link", "Signed in — making the short link")); after?.(); }
-      catch (err) { go2.disabled = false; const c = String(err?.code || "") + " " + String(err?.message || "");
-        msg.textContent = /invalid_credentials|invalid login|400/i.test(c) ? L("Mali ang email o password", "Wrong email or password")
-          : /not.confirmed/i.test(c) ? L("I-confirm muna ang email mo (tingnan ang inbox)", "Confirm your email first (check your inbox)")
-          : /fetch|network|load failed/i.test(c) ? L("Hindi maabot ang KELSON online mula rito. Gawin ang maikling link sa KELSON phone app.", "KELSON online can't be reached from here. Make the short link in the KELSON phone app.")
-          : L("Hindi nagawa: ", "Could not do it: ") + c.trim().slice(0, 60); } } },
-      h("p", { class: "small", text: L("Ang KELSON account mo (gawa sa phone app). Ang listahan ng shop lang ang ise-save online; hindi itatago ang password.", "Your KELSON account (made in the phone app). Only the shop list is saved online; the password isn't kept.") }),
-      h("label", {}, "Email", email), h("label", {}, L("Password", "Password"), pw), msg, go2));
-  }
+  const newShopKey = () => [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
   async function shopLink(sh) {
     const prods = shopProducts(sh), cats = [...new Set(prods.map((p) => p.category || "Other"))].sort();
     const photo = (p) => { const u = p.photo?.url; return typeof u === "string" && /^https:\/\//.test(u) ? u : 0; };
@@ -5066,20 +5040,16 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     try { const buf = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer(); packed = "z" + b64uOf(new Uint8Array(buf)); }
     catch { packed = "j" + b64uOf(new TextEncoder().encode(json)); }
     // short link (owner, 2026-12-21): a signed-in phone keeps the list online, so the link is just site/shop?<store-name>
-    // why: why the link stayed long, said plainly in the app (owner's phone, 2026-12-21: long link with no reason given)
-    const hub = window.__kwHub?.shopPublish ? window.__kwHub : mvpShopHub; let why = "preview";
-    if (hub?.shopPublish) {
-      if (!hub.status?.().signedIn) why = "signin";
-      else if (navigator.onLine === false) why = "offline";
-      else {
-        const base = shopSlug(body.n), tries = [sh.slug, base, ...[2, 3, 4, 5, 6, 7, 8, 9].map((i) => `${base}-${i}`.slice(0, 40))].filter((x, i, a) => x && a.indexOf(x) === i);
-        why = "error";
-        for (const slug of tries) {
-          try { await hub.shopPublish(slug, body, true); sh.slug = slug; return { url: SCANNER_URL() + "shop?" + slug, short: true, slug, products: prods.length, faqs: body.f.length }; }
-          catch (e) { why = e.code === "signed_out" ? "signin" : e.code === "too_many" ? "many" : e.code === "blocked" ? "blocked" : "error"; if (e.code !== "taken") break; } }
-      }
+    const phone = window.__kwHub?.shopPublish && window.__kwHub.status?.().signedIn ? window.__kwHub : null;
+    if (navigator.onLine !== false) {
+      const base = shopSlug(body.n), tries = [sh.slug, base, ...[2, 3, 4, 5, 6, 7, 8, 9].map((i) => `${base}-${i}`.slice(0, 40))].filter((x, i, a) => x && a.indexOf(x) === i);
+      if (!phone && !/^[a-f0-9]{64}$/.test(sh.pubKey || "")) sh.pubKey = newShopKey();
+      for (const slug of tries) {
+        try { if (phone) await phone.shopPublish(slug, body, true); else await keyShopHub.shopPublish(slug, body, sh.pubKey);
+          sh.slug = slug; return { url: SCANNER_URL() + "shop?" + slug, short: true, slug, products: prods.length, faqs: body.f.length }; }
+        catch (e) { if (e.code !== "taken") break; } }
     }
-    return { url: SCANNER_URL() + "shop.html?" + shopSlug(body.n) + "#" + packed, why, products: prods.length, faqs: body.f.length };
+    return { url: SCANNER_URL() + "shop.html?" + shopSlug(body.n) + "#" + packed, products: prods.length, faqs: body.f.length };
   }
   // the store's name, readable in the link (shop.html?nena-store#…); the page itself reads only the part after #
   const shopSlug = (n) => String(n || "store").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "store";
@@ -5137,16 +5107,6 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const cats = [...new Set(activeProducts().map((p) => p.category || "Other"))].sort(), off = new Set(sh.offCats || []);
     const linkOut = h("div", { class: "grid", id: "shopLinkOut", style: "gap:8px" });
     const drawLink = (r) => linkOut.replaceChildren(
-        // why the link is long + Sign in go first (owner, 2026-12-21: in the MVP they were below the fold)
-        r.short ? null : h("div", { class: "note small", id: "shopLongNote", "data-why": r.why || "preview" },
-            h("div", { text: ({
-              signin: L("Mahaba ang link dahil hindi ka naka-sign in sa KELSON account. Mag-sign in, tapos pindutin ulit ang Gumawa ng link para sa maikling link.", "This link is long because this phone isn't signed in to a KELSON account. Sign in, then tap Make the shop link again for the short link."),
-              offline: L("Mahaba ang link dahil walang internet. Kumonekta, tapos gawin ulit ang link.", "This link is long because there's no internet. Connect, then make the link again."),
-              many: L("Hanggang 5 shop link lang bawat account.", "One account can have up to 5 shop links."),
-              error: L("Hindi nai-save online ang shop, kaya mahaba ang link. Subukan ulit mamaya.", "The shop couldn't be saved online, so the link is long. Try again in a moment."),
-              blocked: L("Hindi maabot ang KELSON online mula rito, kaya mahaba ang link. Gawin ang maikling link sa KELSON phone app.", "KELSON online can't be reached from here, so the link is long. Make the short link in the KELSON phone app."),
-              preview: L("Mahaba ang link na ito. Para sa maikling link (gaya ng …/shop?pangalan-ng-tindahan), gawin ito sa KELSON phone app na naka-sign in.", "This link is long. For a short link (like …/shop?your-store-name), make it in the KELSON phone app, signed in.") })[r.why || "preview"] }),
-            r.why === "signin" ? h("button", { class: "btn primary", id: "shopSignIn", style: "margin-top:8px", onclick: () => shopSignIn(() => $("#shopMake")?.click()) }, L("Mag-sign in", "Sign in")) : null),
         h("div", { class: "small", text: L(`Handa na: ${r.products} produkto, ${r.faqs} sagot. Gawin ulit ang link kapag nagbago ang presyo o sagot.`, `Ready: ${r.products} products, ${r.faqs} answers. Make the link again when prices or answers change.`) }),
         h("input", { id: "shopLink", readonly: true, value: r.url, onfocus: (e) => e.target.select() }),
         h("div", { class: "small muted", text: L("Handang post (pangalan ng tindahan + link):", "Ready post (store name + link):") }),

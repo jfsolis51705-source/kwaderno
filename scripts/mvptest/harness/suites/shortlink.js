@@ -1,10 +1,10 @@
 // Short shop link (owner, 2026-12-21: "the link is too long … like shopee.ph/store"): a signed-in phone keeps the list online and the link
-// is site/shop?<store-name>; the shop page loads it from KELSON online. The claude.ai preview keeps the long link and says why.
+// is shop.kelsonstore.workers.dev/<store-name>; the shop page loads it from KELSON online. The claude.ai preview keeps the long link and says why.
 const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); const errors = []; let fails = 0;
   const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
-  await ctx.addInitScript(() => { localStorage.setItem('kw-layout', 'desktop'); localStorage.setItem('kw-autospeak', '0'); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-scanner-url', 'http://localhost:8765/'); window.__kwCloudStoreForTests = true; });
+  await ctx.addInitScript(() => { localStorage.setItem('kw-layout', 'desktop'); localStorage.setItem('kw-autospeak', '0'); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-scanner-url', 'http://localhost:8765/'); localStorage.setItem('kw-shop-url', 'http://localhost:8765/'); window.__kwCloudStoreForTests = true; });
   // a signed-in phone bridge (fake): keeps what the app publishes
   // (a signed-in phone bridge is put in after sign-up, below)
   const m = await ctx.newPage(); m.on('pageerror', (e) => errors.push('app: ' + e.message)); m.setDefaultTimeout(10000);
@@ -17,21 +17,21 @@ const { chromium } = require('playwright');
   await m.evaluate(() => { window.__pub = []; window.__kwHub = { status: () => ({ signedIn: true }), shopPublish: async (slug, cat) => { if (slug === 'kape-ni-ana') { const e = new Error('taken'); e.code = 'taken'; throw e; } window.__pub.push({ slug, cat }); return slug; } }; });
   await m.fill('#shop-wa', '639171234567'); await m.click('#shopMake'); await m.waitForSelector('#shopLink');
   const url = await m.inputValue('#shopLink'); const pub = await m.evaluate(() => window.__pub);
-  check('short link: site/shop?<store-name>, no long code', /\/shop\?kape-ni-ana-2$/.test(url) && !url.includes('#'), url);
+  check('short link: <shop address>/<store-name>, no long code', /:8765\/kape-ni-ana-2$/.test(url) && !url.includes('#'), url);
   check('a name already taken by another store gets -2', pub.length === 1 && pub[0].slug === 'kape-ni-ana-2', JSON.stringify(pub).slice(0, 200));
   check('the list sent holds the products and the chat number only', pub[0].cat.p.length === 1 && pub[0].cat.ct.wa === '639171234567');
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://localhost:8765' });
   await ctx.route('https://www.facebook.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: 'fb' }));
   const [pop] = await Promise.all([ctx.waitForEvent('page', { timeout: 5000 }).catch(() => null), m.click('#shopFb')]);
-  check('📘 Post on Facebook opens Facebook\'s share page with the short link', pop && pop.url().includes('facebook.com/sharer') && decodeURIComponent(pop.url()).includes('shop?kape-ni-ana-2'), pop && pop.url());
+  check('📘 Post on Facebook opens Facebook\'s share page with the short link', pop && pop.url().includes('facebook.com/sharer') && decodeURIComponent(pop.url()).includes(':8765/kape-ni-ana-2'), pop && pop.url());
   if (pop) await pop.close().catch(() => {});
   check('only Facebook: no other share button', await m.locator('text=Post to social media').count() === 0);
   check('the app explains the short link', await m.locator('#shopShortNote').count() === 1);
   // signed out on the phone: no message box, the store's own key saves the list and the short link stays the same
   await m.evaluate(() => { window.__kwHub.status = () => ({ signedIn: false }); });
   let keyed = null; await ctx.route('https://njzuhthfvlaapzgzosbu.supabase.co/rest/v1/rpc/kw_shop_publish_key', (r) => { const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' }; if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors }); keyed = r.request().postDataJSON(); r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(keyed.p_slug) }); });
-  await m.evaluate(() => { document.querySelector('#shopLink').value = ''; }); await m.click('#shopMake'); await m.waitForFunction(() => /\/shop\?/.test(document.querySelector('#shopLink')?.value || ''), null, { timeout: 8000 }).catch(() => {});
-  check('signed out: still the short link, saved with the store key', /\/shop\?kape-ni-ana-2$/.test(await m.inputValue('#shopLink')) && keyed && keyed.p_slug === 'kape-ni-ana-2' && /^[a-f0-9]{64}$/.test(keyed.p_key), JSON.stringify(keyed || {}).slice(0, 120));
+  await m.evaluate(() => { document.querySelector('#shopLink').value = ''; }); await m.click('#shopMake'); await m.waitForFunction(() => /:8765\/[a-z0-9-]+$/.test(document.querySelector('#shopLink')?.value || ''), null, { timeout: 8000 }).catch(() => {});
+  check('signed out: still the short link, saved with the store key', /:8765\/kape-ni-ana-2$/.test(await m.inputValue('#shopLink')) && keyed && keyed.p_slug === 'kape-ni-ana-2' && /^[a-f0-9]{64}$/.test(keyed.p_key), JSON.stringify(keyed || {}).slice(0, 120));
   check('no "why the link is long" box, no Sign in', await m.locator('#shopLongNote, #shopSignIn').count() === 0);
   await ctx.unroute('https://njzuhthfvlaapzgzosbu.supabase.co/rest/v1/rpc/kw_shop_publish_key');
   // the customer opens the short link: the page reads the list from KELSON online
@@ -50,9 +50,9 @@ const { chromium } = require('playwright');
   await p2.route('https://njzuhthfvlaapzgzosbu.supabase.co/**', (r) => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors2 }); const j = r.request().postDataJSON(); keys.push(j);
     if (firstTry) { firstTry = false; return r.fulfill({ status: 400, headers: cors2, contentType: 'application/json', body: JSON.stringify({ message: 'taken' }) }); }
     r.fulfill({ status: 200, headers: cors2, contentType: 'application/json', body: JSON.stringify(j.p_slug) }); });
-  await p2.click('#shopMake'); await p2.waitForFunction(() => /\/shop\?[a-z0-9-]+-2$/.test(document.querySelector('#shopLink')?.value || ''), null, { timeout: 8000 }).catch(() => {});
+  await p2.click('#shopMake'); await p2.waitForFunction(() => /:8765\/[a-z0-9-]+-2$/.test(document.querySelector('#shopLink')?.value || ''), null, { timeout: 8000 }).catch(() => {});
   const u2 = await p2.inputValue('#shopLink');
-  check('MVP: short link right away (a name in use gets -2)', /\/shop\?[a-z0-9-]+-2$/.test(u2) && keys.length === 2 && keys[1].p_key === keys[0].p_key, u2);
+  check('MVP: short link right away (a name in use gets -2)', /:8765\/[a-z0-9-]+-2$/.test(u2) && keys.length === 2 && keys[1].p_key === keys[0].p_key, u2);
   check('MVP: no message box and no Sign in', await p2.locator('#shopLongNote, #shopSignIn').count() === 0);
   await p2.click('#shopMake'); await p2.waitForTimeout(800);
   check('MVP: making it again keeps the same link and key', (await p2.inputValue('#shopLink')) === u2 && keys.length === 3 && keys[2].p_slug === keys[1].p_slug && keys[2].p_key === keys[1].p_key, JSON.stringify(keys.map((k) => k.p_slug)));
@@ -62,15 +62,15 @@ const { chromium } = require('playwright');
   await ctx.route('**/save/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: 'ok' }));
   const [savePop] = await Promise.all([ctx.waitForEvent('page', { timeout: 8000 }).catch(() => null), p3.click('#shopMake')]); await p3.waitForSelector('#shopLink');
   const u3 = await p3.inputValue('#shopLink'), su = savePop ? savePop.url() : '';
-  check('blocked: the MVP still shows the short link', /\/shop\?[a-z0-9-]+$/.test(u3), u3);
-  check('blocked: the KELSON save page opens with the store key, name and list (after #, never sent)', /\/save\/#k=[a-f0-9]{64}&s=[a-z0-9-]+&d=z/.test(su) && su.includes('&s=' + u3.split('?')[1] + '&'), su.slice(0, 120));
+  check('blocked: the MVP still shows the short link', /:8765\/[a-z0-9-]+$/.test(u3), u3);
+  check('blocked: the KELSON save page opens with the store key, name and list (after #, never sent)', /\/save\/#k=[a-f0-9]{64}&s=[a-z0-9-]+&d=z/.test(su) && su.includes('&s=' + u3.split('/').pop() + '&'), su.slice(0, 120));
   if (savePop) await savePop.close().catch(() => {}); await ctx.unroute('**/save/**');
   // the save page itself (served from the site): saves with the key, shows the link, clears the address
   const sp = await ctx.newPage(); let saved = null;
   await sp.route('https://njzuhthfvlaapzgzosbu.supabase.co/rest/v1/rpc/kw_shop_publish_key', (r) => { const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' }; if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors }); saved = r.request().postDataJSON(); r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(saved.p_slug) }); });
   await sp.goto(su.replace(/^https?:\/\/[^/]+\/(kwaderno\/)?/, 'http://localhost:8799/'));
   await sp.waitForFunction(() => /saved/i.test(document.querySelector('#t')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
-  check('save page: saves the list with the key under that name', saved && saved.p_slug === u3.split('?')[1] && /^[a-f0-9]{64}$/.test(saved.p_key) && Array.isArray(saved.p_catalog?.p), JSON.stringify(saved || {}).slice(0, 100));
+  check('save page: saves the list with the key under that name', saved && saved.p_slug === u3.split('/').pop() && /^[a-f0-9]{64}$/.test(saved.p_key) && Array.isArray(saved.p_catalog?.p), JSON.stringify(saved || {}).slice(0, 100));
   check('save page: the key is cleared from the address', !(await sp.evaluate(() => location.hash)).includes('k='));
   check('no page errors', !errors.length, errors.join(' | '));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0); })();

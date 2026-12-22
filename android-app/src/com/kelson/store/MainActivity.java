@@ -142,7 +142,7 @@ public class MainActivity extends Activity {
         ai = new KelsonAI(this, web); web.addJavascriptInterface(ai, "KelsonAI"); // on-phone reader and helper (optional download)
         web.addJavascriptInterface(new Bubble(), "KelsonBubble"); // the helper on the phone screen
         web.addJavascriptInterface(new KelsonBio(this, web), "KelsonBio");
-        web.addJavascriptInterface(new KelsonSTT(this, web), "KelsonSTT"); // Android's own speech to text for the chat mic and voice assistant, APK 48+
+        stt = new KelsonSTT(this, web); web.addJavascriptInterface(stt, "KelsonSTT"); // Android's own speech to text for the chat mic and voice assistant, APK 48+
         web.addJavascriptInterface(new KelsonFile(this), "KelsonFile"); // save to Downloads and print (QR cards), APK 47+
         web.addJavascriptInterface(new AppInfo(), "KelsonApp"); // which app this is: "demo" for KELSON Demo (com.kelson.demo), else "store" // fingerprint check for "Log in with fingerprint" (Android 9+)
         web.setWebViewClient(new WebViewClient() {
@@ -219,7 +219,9 @@ public class MainActivity extends Activity {
         }
         if (ok.isEmpty()) permReq.deny(); else permReq.grant(ok.toArray(new String[0])); permReq = null; }
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] g) { if (code == 7) grant(); }
+    private KelsonSTT stt;
     @Override protected void onActivityResult(int code, int res, Intent data) {
+        if (code == KelsonSTT.DIALOG) { if (stt != null) stt.onDialog(res, data); return; }
         if (code != 9 || pending == null) { super.onActivityResult(code, res, data); return; }
         Uri[] out = null;
         if (res == RESULT_OK) {

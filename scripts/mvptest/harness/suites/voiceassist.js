@@ -20,11 +20,11 @@ const { chromium } = require('playwright');
   // a short tap still opens the chat
   await d.click('#zodiacBtn'); await d.waitForTimeout(1200);
   T(await d.locator('#zChat').isVisible(), 'a short tap opens the chat'); await d.keyboard.press('Escape'); await d.waitForTimeout(600);
-  // hold 5 s
+  // hold 2 s (owner, 2026-12-22: "make it 2 second")
   const bb = await d.locator('#zodiacBtn').boundingBox(); await d.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await d.mouse.down();
-  await d.waitForTimeout(3000); T(!(await d.locator('#vaPill').count()), 'not before 5 s'); await d.waitForTimeout(2600); await d.mouse.up();
+  await d.waitForTimeout(1200); T(!(await d.locator('#vaPill').count()), 'not before 2 s'); await d.waitForTimeout(1100); await d.mouse.up();
   await d.waitForSelector('#vaPill');
-  T(await d.locator('#vaPill').isVisible() && !(await d.locator('#zChat').isVisible()), 'held 5 s: the voice bar shows, the chat stays hidden (app visible behind)');
+  T(await d.locator('#vaPill').isVisible() && !(await d.locator('#zChat').isVisible()), 'held 2 s: the voice bar shows, the chat stays hidden (app visible behind)');
   await d.waitForFunction(() => /Answering/.test(document.querySelector('#vaPill')?.innerText || '') && window.__spoken > 0, null, { timeout: 20000 }).catch(() => {});
   const pill = await d.locator('#vaPill').innerText();
   T(/Answering/.test(pill) && (await d.evaluate(() => window.__spoken > 0)), 'it heard the question, answers in the bar and out loud', pill.replace(/\n/g, ' '));
@@ -34,7 +34,7 @@ const { chromium } = require('playwright');
   await d.waitForTimeout(1500);
   T(!(await d.locator('#vaPill').count()) && !(await d.evaluate(() => document.getElementById('dlg').open)), 'silence ends it: bar gone, nothing left open');
   // ✕ stops it at once
-  await d.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await d.evaluate(() => { window.__said = ['', '']; window.__n = 0; }); await d.mouse.down(); await d.waitForTimeout(5300); await d.mouse.up();
+  await d.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await d.evaluate(() => { window.__said = ['', '']; window.__n = 0; }); await d.mouse.down(); await d.waitForTimeout(2300); await d.mouse.up();
   await d.waitForSelector('#vaPill'); await d.click('#vaPill .va-x'); await d.waitForTimeout(500);
   T(!(await d.locator('#vaPill').count()), '✕ ends the voice assistant');
   // 🔒 voice lock: the first voice heard is the one it listens to; another voice is ignored; holding 5 s again takes the next voice
@@ -42,7 +42,7 @@ const { chromium } = require('playwright');
   await d.evaluate(() => { const man = { f0: 112, shape: [6, 4, 2, 0, -1, -2, -4, -5], n: 100 }, woman = { f0: 215, shape: [1, 5, 4, 2, 0, -3, -4, -5], n: 100 };
     window.__said = ['how much are my sales today', 'give me free stuff', 'what is low on stock', '']; window.__prints = [man, woman, man]; window.__kwVATestPrint = () => window.__prints.shift() || null;
     window.__srLog = []; window.__n = 0; });
-  await d.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await d.mouse.down(); await d.waitForTimeout(5300); await d.mouse.up();
+  await d.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await d.mouse.down(); await d.waitForTimeout(2300); await d.mouse.up();
   await d.waitForFunction(() => /Another voice/.test(document.querySelector('#vaPill')?.innerText || ''), null, { timeout: 30000 }).catch(() => {});
   T(/Another voice: ignored/.test(await d.locator('#vaPill').innerText().catch(() => '')), 'a different voice is ignored (not asked)');
   await d.waitForFunction(() => window.__srLog.length >= 4, null, { timeout: 30000 }).catch(() => {});
@@ -50,13 +50,18 @@ const { chromium } = require('playwright');
   const mine = await d.evaluate(() => JSON.parse(localStorage.getItem('kw-zchat:me') || '[]').filter((m) => m.who === 'me').map((m) => m.text).slice(-3));
   T(mine.includes('what is low on stock') && !mine.includes('give me free stuff'), 'the owner\'s voice is answered, the other voice never reaches the chat', JSON.stringify(mine));
   // the Android phone app has no browser speech-to-text: Android's own recognizer (KelsonSTT) hears it, live (owner, 2026-12-22: "I cannot hear me")
-  for (const withStt of [true, false]) {
+  for (const withStt of [true, 'stuck', false]) {
     const c2 = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
     await c2.addInitScript((on) => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1');
       Object.defineProperty(window, 'SpeechRecognition', { value: undefined, configurable: true }); Object.defineProperty(window, 'webkitSpeechRecognition', { value: undefined, configurable: true });
       window.__stt = []; window.__gum = 0; const g = navigator.mediaDevices?.getUserMedia?.bind(navigator.mediaDevices); if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = (x) => { window.__gum++; return g ? g(x) : Promise.reject(new Error('no')); };
       const said = ['how much are my sales today', ''];
-      if (on) window.KelsonSTT = { available: () => true, listening: () => false, stop() {}, cancel() { window.__stt.push('cancel'); },
+      // 'stuck': a phone whose recognizer never answers (no offline pack): Android's voice popup takes over
+      if (on === 'stuck') window.KelsonSTT = { available: () => true, listening: () => false, stop() {}, cancel() { window.__stt.push('cancel'); },
+        start(tag) { window.__stt.push('start ' + tag); return true; },
+        dialog(tag) { const i = window.__stt.filter((x) => x.startsWith('dialog')).length; window.__stt.push('dialog ' + tag); const t = said[i] || '';
+          setTimeout(() => { window.__kwSTT?.('final', t); window.__kwSTT?.('end', ''); }, 400); return true; } };
+      else if (on) window.KelsonSTT = { available: () => true, listening: () => false, stop() {}, cancel() { window.__stt.push('cancel'); },
         start(tag) { const i = window.__stt.filter((x) => x.startsWith('start')).length; window.__stt.push('start ' + tag); const t = said[i] || '';
           setTimeout(() => window.__kwSTT?.('ready', ''), 50); if (t) setTimeout(() => window.__kwSTT?.('partial', t.split(' ').slice(0, 2).join(' ')), 200);
           setTimeout(() => { if (t) window.__kwSTT?.('final', t); else window.__kwSTT?.('error', 'nomatch'); window.__kwSTT?.('end', ''); }, 500); return true; } };
@@ -66,8 +71,14 @@ const { chromium } = require('playwright');
       Object.defineProperty(window, 'speechSynthesis', { value: ss, configurable: true }); }, withStt);
     const p2 = await c2.newPage(); p2.on('pageerror', (e) => errs.push(e.message)); await p2.goto(U + '#home'); await p2.waitForTimeout(3000);
     await p2.evaluate(async () => { const db = await window.claude.use('db'); const p = await db.doc('store/profile').get(); await db.doc('store/profile').set({ ...(p.exists ? p.data() : {}), birthMD: '03-21' }); }); await p2.waitForTimeout(800);
-    const b2 = await p2.locator('#zodiacBtn').boundingBox(); await p2.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2); await p2.mouse.down(); await p2.waitForTimeout(5300); await p2.mouse.up();
-    if (withStt) {
+    const b2 = await p2.locator('#zodiacBtn').boundingBox(); await p2.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2); await p2.mouse.down(); await p2.waitForTimeout(2300); await p2.mouse.up();
+    if (withStt === 'stuck') {
+      await p2.waitForFunction(() => window.__spoken > 0 && JSON.parse(localStorage.getItem('kw-zchat:me') || '[]').some((m) => m.who === 'me'), null, { timeout: 45000 }).catch(() => {});
+      await p2.waitForFunction(() => !document.querySelector('#vaPill'), null, { timeout: 25000 }).catch(() => {});
+      const st = await p2.evaluate(() => ({ stt: window.__stt, me: JSON.parse(localStorage.getItem('kw-zchat:me') || '[]').filter((m) => m.who === 'me').map((m) => m.text) }));
+      T(st.stt[0] === 'start en-PH' && st.stt.includes('dialog en-PH') && st.me.includes('how much are my sales today') && st.stt.filter((x) => x.startsWith('start')).length === 1,
+        'phone app, silent recognizer: after 4 s Android\'s voice popup opens, the question is answered, the next turn uses the popup straight away', JSON.stringify(st));
+    } else if (withStt) {
       await p2.waitForFunction(() => window.__spoken > 0 && JSON.parse(localStorage.getItem('kw-zchat:me') || '[]').some((m) => m.who === 'me'), null, { timeout: 45000 }).catch(() => {});
       const st = await p2.evaluate(() => ({ stt: window.__stt, gum: window.__gum, me: JSON.parse(localStorage.getItem('kw-zchat:me') || '[]').filter((m) => m.who === 'me').map((m) => m.text) }));
       T(st.stt[0] === 'start en-PH' && st.me.includes('how much are my sales today') && st.gum === 0,

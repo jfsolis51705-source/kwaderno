@@ -253,7 +253,7 @@
 - **📞 Live talk deleted for good (owner, 2026-12-22: "its no use permanent delete live talk"):** the rebuilt Live talk (`liveTalk`, `#zCall`,
   ＋ menu entry, `partnertalk.js`) is gone. Do not bring back either version from git history. The chat's 🎤 mic stays.
 - **🎤 Voice assistant (owner, 2026-12-22: "hold 5 second then the mic will on … it will finish talk first before another instruction so no
-  lag"; "voice will activate without chat and we can see app background"):** hold the floating helper button (or the chat's 🎤) 5 s (a red
+  lag"; "voice will activate without chat and we can see app background"):** hold the floating helper button (or the chat's 🎤) 2 s (a red
   ring fills). Held on the helper button it runs **without the chat on screen**: the chat dialog stays hidden (`#dlg.va-bg`) and a small bar
   (`#vaPill`) over the app shows what was heard and the answer, with ✕. Turn by turn (`vaListen` → `ask` → `vaWait`): the mic stays closed
   while the answer is being worked out or spoken and opens again only after the voice has finished (~1.6 s quiet); silence or ✕ ends it.
@@ -270,7 +270,11 @@
   speech-to-text, and KELSON AI hearing a recording was slow and needed the big download, so the bar sat on "Listening…". Now `KelsonSTT`
   (APK 48+, Demo 5+, Admin 5+; Android's own SpeechRecognizer, offline preferred, live words via `window.__kwSTT`) hears first in the app
   (`hearWay`: dictation → browser → native → KELSON AI); the voice lock is off with it (Android gives the mic to one listener), and with no way to
-  hear the bar closes with a message. Test: `voiceassist.js` (fake mic, voice and recognizer).
+  hear the bar closes with a message. **2-second hold** (owner, 2026-12-22: "make it 2 second"; `VA_HOLD`). **Silent recognizer** (owner: "cannot
+  hear me"): APK 50+ (Demo 7+, Admin 7+) tries the language offline → online → English (US) → the phone's default and remakes a busy recognizer;
+  the bar says "Starting the mic…" until Android is ready, then "Listening… speak now", "Hearing you…". With no "ready" in 4 s, nothing in 10 s,
+  or every way failed, Android's own voice popup opens (`KelsonSTT.dialog`) and is used for the rest of the visit (`voice.natDlg`).
+  Not checked on a real phone. Test: `voiceassist.js` (fake mic, voice and recognizer, incl. a silent one).
 - **Lag fix (owner, 2026-12-22: "all chat lagging and the app also"):** `isPhone`/`applyLayout` read the screen size on every draw, which made
   the browser lay out the whole page again each time. They now use the size kept from `resize` (`VW`/`VH`) and cached media queries.
   Measured on the test page at 4× slower CPU (a cheap phone): long work while the app opens 10.4 s → 4.2 s; the chat with 300 saved messages

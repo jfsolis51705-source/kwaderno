@@ -111,7 +111,7 @@ img, video { -webkit-user-drag: none; user-drag: none; pointer-events: auto; }
 
 .cw.miss,.cw.miss .cstress{color:#d33!important;text-decoration:underline wavy #d33}
 :root.tech{--bg:#050b14;--surface:#0a1622;--surface-2:#0f2130;--fg:#e4f6fb;--muted:#8fb3c2;--line:#1b3a4b;--accent:#19F0FF;--accent-fg:#02131c;--accent-soft:#0b2c3a;--good:#3dff9a;--warn:#ffb36b;--warn-soft:#3a2a12;--bad:#ff6b7d;--bad-soft:#3d1a20;color-scheme:dark}
-:root.tech body{background:radial-gradient(ellipse 90% 60% at 50% -10%,#0d2a3d 0%,transparent 60%),linear-gradient(#19f0ff08 1px,transparent 1px) 0 0/34px 34px,linear-gradient(90deg,#19f0ff08 1px,transparent 1px) 0 0/34px 34px,#050b14}
+:root.tech body{background:radial-gradient(ellipse 90% 60% at 50% -10%,#0d2a3d 0%,transparent 60%),#050b14} /* no grid lines (owner, 2026-12-23: "remove the grid background") */
 :root.tech header,:root.tech .topbar{background:#06101acc;border-bottom:1px solid #19f0ff33;backdrop-filter:blur(8px)}
 :root.tech .card,:root.tech .tile,:root.tech .tiles>*{border-color:#19f0ff2a;box-shadow:0 0 0 1px #19f0ff10,0 6px 18px rgba(0,0,0,.35)}
 :root.tech .btn.primary{box-shadow:0 0 14px #19f0ff66;text-shadow:none}
@@ -980,6 +980,9 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     <span class="store-name" id="storeName"></span>
     <button class="lang-toggle" id="langToggle" type="button" aria-label="Language / Wika" hidden></button><!-- language lives in Store settings → Country and language (owner, 2026-12-20) -->
     <span class="demo-pill" title="Lightweight online version for testing. The full system adds receipt AI, offline mode, roles and the admin portal.">Pilot demo</span>
+    <script>/* the real web app, POS and phone app show no "Pilot demo" badge; the Demo editions say "Demo" (owner, 2026-12-23: "it looks like mvp") */
+      (function () { var p = document.currentScript.previousElementSibling; if (!window.__KELSON_OFFLINE_EDITION || !p) return;
+        if (window.__kwDemoApp) { p.textContent = "Demo"; p.title = "KELSON Demo: a sample store, never mixed with a real one"; } else p.remove(); })();</script>
   </div>
   <div class="wrap"><nav class="tabs" aria-label="Main" id="tabs"></nav></div>
 </header>
@@ -1643,19 +1646,23 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const narrow = isPhone(); // a real phone always gets the phone layout, upright or sideways
     const choice = view === "admin" ? adminLayout : layoutChoice;
     const landPreview = !narrow && choice === "phone-land";
-    const layout = narrow || landPreview ? "phone" : choice === "phone-land" ? "phone" : choice === "tablet-land" ? "tablet" : choice, root = document.documentElement;
+    // Real desktop (owner, 2026-12-23: "thats the sample of desktop view of mvp now make it real desktop"): KELSON installed on a computer (web app,
+    // POS terminal, desktop icons; mouse, no touch screen) always opens the side-menu layout of the MVP's tablet landscape view, filling the window (no frame)
+    const realDesk = !!window.__kwOwnDevice && !narrow && !touch() && view !== "admin";
+    const layout = realDesk ? "tablet" : narrow || landPreview ? "phone" : choice === "phone-land" ? "phone" : choice === "tablet-land" ? "tablet" : choice, root = document.documentElement;
     root.dataset.layout = layout;
     const framed = layout === "phone" && !narrow && VW >= 520; // desktop preview of the phone app
     // desktop preview of a tablet, upright or sideways, inside a tablet frame (a real tablet just fills its screen)
-    const framedTab = layout === "tablet" && !touch() && VW >= 520 && view !== "admin", tabLand = choice === "tablet-land";
+    const framedTab = layout === "tablet" && !realDesk && !touch() && VW >= 520 && view !== "admin", tabLand = choice === "tablet-land";
     if (framedTab) { const W = tabLand ? 1180 : 820, H = tabLand ? 820 : 1100; root.style.setProperty("--tabk", String(Math.min(1, (VW - 32) / (W + 28), (VH - 32) / (H + 28)))); }
     root.classList.toggle("framed", framed);
     root.classList.toggle("framed-land", framed && landPreview);
     root.classList.toggle("framed-tab", framedTab);
     root.classList.toggle("framed-tab-land", framedTab && tabLand);
-    root.classList.toggle("landscape", (framed && landPreview) || (framedTab ? tabLand : !framed && layout !== "desktop" && VW > VH));
+    root.classList.toggle("landscape", realDesk || (framed && landPreview) || (framedTab ? tabLand : !framed && layout !== "desktop" && VW > VH));
+    root.classList.toggle("realdesk", realDesk);
     const t = $("#layoutToggle");
-    t.hidden = narrow || isTablet(); // the view switcher is for previewing on a computer, not for real phones and tablets
+    t.hidden = narrow || isTablet() || realDesk; // the view switcher is for previewing (claude.ai MVP), not for installed apps, phones and tablets
     const nextMode = view === "admin" ? (choice === "phone" ? "desktop" : "phone") : NEXT_LAYOUT[choice];
     const tt = `Switch to ${LAYOUT_NAME[nextMode]} view`; if (t.textContent !== tt) t.textContent = tt;
   }

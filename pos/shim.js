@@ -358,5 +358,26 @@ try { window.__kwDemoApp = window.__kwWebEdition === "demo" || !!(window.KelsonA
   window.claude = { use: async (name) => (name === "sample" ? ((await keyStore("get", AIK)) ? sample : (await srvReady()) ? srvSample : null) : caps[name] || null) };
   window.__KELSON_OFFLINE_EDITION = true;
   window.__OCR_CDN = new URL("cdn", location.href).href; // the reader's language data is kept with this edition
-  if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").then((reg) => {
+    // Web app, POS terminal and the desktop icons (owner, 2026-12-23: "demo and real app and setup exe make sure all received update every time i change
+    // something"): check the site every 20 min, on return to the window and back online; a new version is used at once when the app is idle (no sale,
+    // no open dialog, not typing, 60 s untouched), else "New version ready · Update". The Android app updates through Updater.java instead.
+    if (window.KelsonApp) return;
+    const check = () => { try { reg.update(); } catch {} };
+    setInterval(check, 20 * 60 * 1000); addEventListener("online", check);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+    let had = !!navigator.serviceWorker.controller, touched = Date.now(), ready = false;
+    ["pointerdown", "keydown", "touchstart"].forEach((t) => addEventListener(t, () => { touched = Date.now(); }, { passive: true, capture: true }));
+    const busy = () => { try { return window.__kwBusy ? window.__kwBusy() : false; } catch { return true; } };
+    const go = () => { if (!busy()) location.reload(); };
+    const bar = () => { if (document.getElementById("kwUpd")) return; const b = document.createElement("div"); b.id = "kwUpd";
+      b.style.cssText = "position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483000;background:#0e7c86;color:#fff;padding:10px 14px;border-radius:12px;font:600 14px system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.3);display:flex;gap:10px;align-items:center";
+      b.innerHTML = '<span>✨ New version of KELSON ready</span><button style="background:#fff;color:#0e7c86;border:0;border-radius:8px;padding:6px 10px;font:600 14px system-ui,sans-serif;cursor:pointer">Update</button>';
+      b.querySelector("button").onclick = () => location.reload(); document.body.appendChild(b); };
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!had) { had = true; return; }  // the first install on this device: nothing to update yet
+      ready = true; if (!busy() && (document.hidden || Date.now() - touched > (window.__kwUpdIdle || 60000))) return go(); bar(); });
+    setInterval(() => { if (ready && !busy() && Date.now() - touched > (window.__kwUpdIdle || 60000)) go(); }, 15000);
+    window.__kwCheckUpdate = check;
+  }).catch(() => {}));
 })();

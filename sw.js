@@ -1,5 +1,5 @@
 // Offline support: keep the app's own files on the device. Scans never go through here.
-const CACHE = "kwscan-v163";
+const CACHE = "kwscan-v164";
 const FILES = ["./", "index.html", "styles.css", "app.js", "manifest.webmanifest", "vendor/zxing-library-0.21.3.min.js", "app/gs1/ph.json", "app/gs1/id.json",
   "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-icon.png"];
 

@@ -548,6 +548,15 @@
   **Shared answer memory takes up to 10 answers per question** (`alts`, ✨ Fill 2–10 rewrites Answer 1); phones say one of them, never the same
   twice in a row (`kw-netalt:<id>`). **Online shop lock:** open in the MVP and the Demo app, still "Coming soon" in the real store app
   (`SHOP_SOON`). Buyer ↔ store chat per online order is Next. Tests: `supportchat.js`, `msshop.js`, `admin-terminal/supporttest.js`.
+- **🛒 Online orders + order chat (owner, 2026-12-22: "a reply, customer can communicate with the POS app"; our own look):** a live shop link
+  (short link, `D.live`) shows "✅ Place order" (`placeOrder` → `kw_shop_order`, migration 0015: returns the order id and a random token, only its
+  SHA-256 kept); the chat links stay below. The buyer gets "Order #N" with its status and a chat (`openTrack`, polled every 5 s; `kw_shop_track`,
+  `kw_shop_buyer_say`: ≤500 chars, ≤60 per order); "📦 My orders" keeps id + token in that browser only (`kw-myorders`). The store's Online shop
+  screen has **🛒 Online orders** (`#ordersCard`, `ocLoad` → `kw_shop_inbox`, every 6 s there, 30 s elsewhere, silent toast on a new order):
+  ✅ Accept / 📦 Ready / ✔ Done / ✕ Cancel (`kw_shop_status`), the chat with quick replies (`kw_shop_reply`), and 💵 Load into POS (`ocToPos`;
+  the sale gets `channel: "online"`, `shopOrder`, and paying marks the order done). The store reaches its orders signed in (owner) or with the shop's
+  own key (`sh.pubKey`). Orders and chats go after 30 days; KELSON doesn't check payments. The claude.ai preview can't reach KELSON online, so it
+  says to open the app or the web app. Test: `orderchat.js` (needs the gh-pages shop page on :8799).
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

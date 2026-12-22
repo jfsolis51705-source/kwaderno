@@ -6500,6 +6500,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       if (data?.app !== "kwaderno" || !Array.isArray(data.docs)) return toast(L("Hindi ito KWADERNO backup", "This isn't a KWADERNO backup"));
       if (!(await askYes(L("I-restore ang backup?", "Restore the backup?"), L(`${data.docs.length} record mula ${data.at?.slice(0, 10) || "?"}${data.store ? " (" + data.store + ")" : ""}. Papalitan ang parehong record sa device na ito; hindi mabubura ang iba.`, `${data.docs.length} records from ${data.at?.slice(0, 10) || "?"}${data.store ? " (" + data.store + ")" : ""}. Matching records on this device are replaced; others are kept.`), L("I-restore", "Restore")))) return;
       const incoming = data.docs.filter(([k]) => typeof k === "string" && !k.startsWith("stores/") && !SHARED_RE.test(k.replace(/^branches\/[^/]+\//, "")));
+      // a real store's backup into a phone that only holds the made-up demo store (Demo app): the demo goes first, so the real data isn't mixed
+      // with it or asked to become a branch (owner, 2026-12-22: "put MVP data to Demo app")
+      if (demoLoaded() && !incoming.some(([, v]) => v && v.demo) && !S.products.some((p) => !p.demo) && !S.branch) { try { await demoRemove(null, true, true); localStorage.setItem("kw-demoapp-auto", "1"); localStorage.setItem("kw-demoapp-v", "2"); } catch { /* restore goes on */ } }
       // this phone already has its own main store: offer to keep it as a separate branch, so the two stores don't mix
       const KEEP_ROOT = /^(branches\/|store\/(branches|branchsum|ocrlearn|penmanship)$)/;
       const mine = (await LDB.entries(S.rootBase)).map(([k, v]) => [k.slice(S.rootBase.length), v]).filter(([k]) => !KEEP_ROOT.test(k) && !SHARED_RE.test(k) && !k.startsWith("stores/"));

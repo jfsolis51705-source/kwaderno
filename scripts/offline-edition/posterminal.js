@@ -1,0 +1,40 @@
+// POS terminal web apps (owner, 2026-12-23): gh-pages pos/ (real) and pos-demo/ (Demo) open straight into the locked POS once the store is set
+// up; the normal app/ on the same site is never locked by them. Needs the gh-pages checkout (all four built) served at http://127.0.0.1:8799/.
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); let ok = 0, bad = 0; const T = (c, m, x) => { c ? ok++ : bad++; console.log((c ? 'PASS ' : 'FAIL ') + m + (c || x === undefined ? '' : ' :: ' + x)); };
+  const errs = []; const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-country-ok', '1');
+    localStorage.setItem('kelson-hub-session', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 3600e3, email: 'owner@example.com', uid: 'u1', admin: false, stores: [] })); });
+  await ctx.route(/supabase\.co/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+  const setup = async (p) => { if (await p.locator('#su-name').count()) { await p.fill('#su-name', 'Test Store'); await p.fill('#su-city', 'Quezon City').catch(() => {}); await p.check('#su-consent');
+    await p.selectOption('#bdMonth', '03').catch(() => {}); await p.selectOption('#bdDay', '21').catch(() => {}); await p.click('button[type=submit]'); await p.waitForTimeout(2500); } };
+  const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push('pos ' + e.message));
+  await p.goto('http://127.0.0.1:8799/pos/'); await p.waitForTimeout(4000); await setup(p);
+  for (let i = 0; i < 20 && (await p.evaluate(() => location.hash)) !== '#sell'; i++) await p.waitForTimeout(500);
+  T(await p.evaluate(() => location.hash) === '#sell', 'real POS terminal opens in the POS', await p.evaluate(() => location.hash));
+  T(await p.evaluate(() => localStorage.getItem('kw-poslock-term')) === '1', 'POS terminal is locked');
+  await p.evaluate(() => { location.hash = '#home'; }); await p.waitForTimeout(800);
+  T(await p.evaluate(() => location.hash) === '#sell', 'Home stays closed while locked');
+  T(await p.evaluate(() => document.documentElement.dataset.layout) === 'desktop', 'desktop layout');
+  const a = await ctx.newPage(); a.on('pageerror', (e) => errs.push('app ' + e.message));
+  await a.goto('http://127.0.0.1:8799/app/#home'); await a.waitForTimeout(4000);
+  T(await a.evaluate(() => location.hash) !== '#sell' && await a.evaluate(() => localStorage.getItem('kw-poslock')) !== '1', 'normal web app is not locked', await a.evaluate(() => location.hash));
+  T(await a.evaluate(() => /Test Store/.test(document.body.innerText)), 'same store in the normal web app (one store, two windows)');
+  await p.reload(); await p.waitForTimeout(4000); T(await p.evaluate(() => location.hash) === '#sell', 'POS terminal opens in the POS again after a reload');
+  const m = await (await ctx.request.get('http://127.0.0.1:8799/pos/manifest.webmanifest')).json(); T(m.name === 'KELSON POS', 'installs as "KELSON POS"');
+  // demo POS terminal
+  const ctx2 = await b.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctx2.addInitScript(() => { localStorage.setItem('demo:kw-lang', 'en'); localStorage.setItem('demo:kw-welcome-seen', '1'); localStorage.setItem('demo:kw-country-ok', '1');
+    localStorage.setItem('demo:kelson-hub-session', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 3600e3, email: 'owner@example.com', uid: 'u1', admin: false, stores: [] })); });
+  await ctx2.route(/supabase\.co/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+  const d = await ctx2.newPage(); d.on('pageerror', (e) => errs.push('demo ' + e.message)); const sent = []; d.on('request', (r) => { if (/supabase\.co/.test(r.url()) && r.method() !== 'GET') sent.push(r.url()); });
+  await d.goto('http://127.0.0.1:8799/pos-demo/'); await d.waitForTimeout(4000);
+  T(await d.evaluate(() => window.__kwDemoApp === true && window.__kwPosTerm === true), 'demo POS terminal runs as the Demo edition');
+  await setup(d);
+  await d.waitForFunction(() => /Demo|demo/.test(document.body.innerText) && location.hash === '#sell', null, { timeout: 90000 }).catch(() => {});
+  T(await d.evaluate(() => location.hash) === '#sell', 'demo POS terminal opens in the POS', await d.evaluate(() => location.hash));
+  await d.waitForTimeout(6000);
+  T(await d.evaluate(() => document.querySelectorAll('.pcard, .prod, [data-pid]').length) > 10 || /Coke|Lucky|Kopiko|Bear Brand/i.test(await d.locator('body').innerText()), 'demo store products in the POS');
+  const mm = await (await ctx2.request.get('http://127.0.0.1:8799/pos-demo/manifest.webmanifest')).json(); T(mm.name === 'KELSON Demo POS', 'installs as "KELSON Demo POS"');
+  T(errs.length === 0, 'no page errors', errs.slice(0, 3).join(' | '));
+  console.log(bad ? bad + ' FAILED' : 'ALL PASS', ok + '/' + (ok + bad)); await b.close(); })();

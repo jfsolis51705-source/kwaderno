@@ -4214,6 +4214,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // Text Scan: any page (printed or handwritten) → its text, to check and copy. Nothing is saved.
   const ts = { stage: "start", full: "", fullBy: "", preview: "", err: "", errDetail: "", aiFail: "" };
   setTimeout(() => { try { autoGetPhoneAI(); } catch { /* tried again on the Scanner screen */ } }, 5000);
+  setTimeout(() => { try { if (shopOf().slug && !SHOP_SOON()) { ocLoad(); ocTick(); } } catch { /* the shop screen starts it */ } }, 9000); // 🛒 online orders, also off the shop screen
   const FULL_PROMPT = `The photo shows a page of text: printed or handwritten, in English, Filipino (Tagalog), Bahasa Indonesia or a mix.
 Transcribe all the text on the page, from top to bottom, as one block of plain text.
 - Ignore what is not on the page: screens, hands, table, background.
@@ -5354,6 +5355,93 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       h("label", { style: "display:flex;gap:8px;align-items:center;font-weight:600" }, h("input", { type: "checkbox", id: "shopTerms", checked: !!sh.terms, onchange: (e) => { sh.terms = shopDraft.terms = e.target.checked ? new Date().toISOString() : ""; } }),
         L("Nabasa ko at sang-ayon ako sa mga tuntunin", "I read and agree to these terms")));
   }
+  // 🛒 Online orders + order chat (owner, 2026-12-22: "a reply, customer can communicate with the POS app"). A live shop link takes the
+  // order itself (kw_shop_order); each order has a private chat between the buyer and the store (migration 0015). The store reaches
+  // its orders signed in (phone app) or with the shop's own key (sh.pubKey). Nothing about the buyer is kept on KELSON online past
+  // 30 days; the chat is text only. Polled every 6 s on the shop screen, every 30 s elsewhere, never with the shop on hold.
+  const OC_ST = () => ({ new: L3("Bago", "New", "Baru"), seen: L3("Tinanggap", "Accepted", "Diterima"), ready: L3("Handa na", "Ready", "Siap"), done: L3("Tapos", "Done", "Selesai"), cancelled: L3("Kinansela", "Cancelled", "Dibatalkan") });
+  const ocState = { list: [], err: "", at: 0, busy: false };
+  async function ocCall(fn, body) {
+    const sh = shopOf(), key = /^[a-f0-9]{64}$/.test(sh.pubKey || "") ? sh.pubKey : null;
+    const phone = window.__kwHub?.rest && window.__kwHub.status?.().signedIn ? window.__kwHub : null;
+    const b = JSON.stringify({ ...body, p_key: key }); let r;
+    try { r = phone ? await phone.rest("rpc/" + fn, { method: "POST", body: b }) : await fetch(SHOP_HUB.url + "/rest/v1/rpc/" + fn, { method: "POST", headers: { apikey: SHOP_HUB.key, "content-type": "application/json" }, body: b, cache: "no-store" }); }
+    catch { throw Object.assign(new Error("blocked"), { code: "blocked" }); }
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.message || "HTTP " + r.status), { code: r.status }); }
+    const t = await r.text(); return t ? JSON.parse(t) : null;
+  }
+  const ocSeen = () => { try { return JSON.parse(localStorage.getItem("kw-oc-seen") || "{}") || {}; } catch { return {}; } };
+  const ocMark = (o) => { const m = ocSeen(); m[o.id] = (o.msgs || []).length + ":" + o.status; try { localStorage.setItem("kw-oc-seen", JSON.stringify(m)); } catch { /* fine */ } };
+  const ocNew = (o) => { const v = ocSeen()[o.id]; if (!v) return true; const n = +v.split(":")[0] || 0; return (o.msgs || []).slice(n).some((m) => m.by === "buyer"); };
+  async function ocLoad() {
+    if (ocState.busy || SHOP_SOON() || !shopOf().slug) return; ocState.busy = true;
+    try { const before = new Set(ocState.list.map((o) => o.id)); const list = await ocCall("kw_shop_inbox", {}); ocState.list = Array.isArray(list) ? list : []; ocState.err = ""; ocState.at = Date.now();
+      const fresh = ocState.list.filter((o) => before.size && !before.has(o.id));
+      if (fresh.length) toast("🛒 " + L3(`Bagong online order #${fresh[0].no}`, `New online order #${fresh[0].no}`, `Pesanan online baru #${fresh[0].no}`)); // silent: no sound by itself (owner, 2026-12-20)
+    } catch (e) { ocState.err = e.code === "blocked" ? L3("Hindi maabot ang KELSON online mula rito. Buksan ang KELSON app o ang web app para makita ang mga order.", "KELSON online can't be reached from here. Open the KELSON app or the web app to see orders.", "KELSON online tidak bisa dijangkau dari sini. Buka aplikasi KELSON atau web app untuk melihat pesanan.") : L3("Hindi nakuha ang mga order. Susubukan ulit.", "Couldn't get the orders. Trying again.", "Gagal memuat pesanan. Mencoba lagi."); }
+    finally { ocState.busy = false; }
+    ocDraw();
+  }
+  let ocTimer = 0;
+  function ocTick() { clearTimeout(ocTimer); const onShop = !!document.getElementById("ordersCard"); ocTimer = setTimeout(() => { if (!document.hidden) ocLoad(); ocTick(); }, onShop ? 6000 : 30000); }
+  function ocDraw() {
+    const card = document.getElementById("ordersCard"); if (card) card.replaceChildren(...ocCardKids());
+    const box = document.getElementById("ocStoreMsgs"); if (box) { const o = ocState.list.find((x) => x.id === box.dataset.id); if (o) ocMsgs(box, o); }
+    const hb = document.getElementById("ocBadge"); if (hb) { const n = ocState.list.filter((o) => o.status === "new" || ocNew(o)).length; hb.textContent = n ? String(n) : ""; hb.hidden = !n; }
+  }
+  function ocCardKids() {
+    const open = ocState.list.filter((o) => !/done|cancelled/.test(o.status)), old = ocState.list.filter((o) => /done|cancelled/.test(o.status)).slice(0, 10);
+    const row = (o) => h("button", { class: "btn", style: "display:flex;justify-content:space-between;gap:8px;width:100%;text-align:start", "data-oc": o.id, onclick: () => ocOpen(o.id) },
+      h("span", {}, h("b", { text: `#${o.no} ` }), (o.name || L3("Customer", "Customer", "Pelanggan")) + " · " + money(o.total)),
+      h("span", { class: "small" }, (ocNew(o) ? "💬 " : "") + (OC_ST()[o.status] || o.status)));
+    return [h("h2", { text: "🛒 " + L3("Mga online order", "Online orders", "Pesanan online") + (open.length ? ` (${open.length})` : "") }),
+      ocState.err ? h("div", { class: "small muted", id: "ocErr", text: ocState.err }) : null,
+      !shopOf().slug ? h("div", { class: "small muted", id: "ocNoLink", text: L3("Gumawa muna ng shop link sa ibaba. Dito lalabas ang mga order, may chat sa customer.", "Make your shop link below first. Orders show here, with a chat to the customer.", "Buat link toko di bawah dulu. Pesanan muncul di sini, dengan chat ke pelanggan.") }) :
+      !ocState.err && !ocState.list.length ? h("div", { class: "small muted", text: ocState.at ? L3("Wala pang order. Lalabas dito ang order mula sa shop link, may chat sa customer.", "No orders yet. Orders from your shop link show here, with a chat to the customer.", "Belum ada pesanan. Pesanan dari link toko muncul di sini, dengan chat ke pelanggan.") : L3("Kinukuha…", "Loading…", "Memuat…") }) : null,
+      ...open.map(row), old.length ? h("details", {}, h("summary", { class: "small", text: L3("Tapos at kinansela", "Done and cancelled", "Selesai dan dibatalkan") }), h("div", { class: "grid", style: "gap:6px;margin-top:6px" }, ...old.map(row))) : null].filter(Boolean);
+  }
+  function ocMsgs(box, o) {
+    const n = (o.msgs || []).length; if (box.dataset.n === String(n)) return; box.dataset.n = String(n);
+    box.replaceChildren(...(n ? o.msgs.map((m) => h("div", { class: "zmsg " + (m.by === "store" ? "zme" : "zfrom"), style: "margin:4px 0" }, h("div", { class: "small muted", text: m.by === "store" ? L3("Ikaw", "You", "Anda") : (o.name || L3("Customer", "Customer", "Pelanggan")) }), m.t))
+      : [h("div", { class: "small muted", text: L3("Wala pang mensahe.", "No messages yet.", "Belum ada pesan.") })]));
+    box.scrollTop = box.scrollHeight; if (dlg.open) ocMark(o);
+  }
+  function ocOpen(id) {
+    const o = ocState.list.find((x) => x.id === id); if (!o) return; ocMark(o);
+    const err = h("div", { class: "small err" });
+    const setSt = async (st) => { try { await ocCall("kw_shop_status", { p_id: o.id, p_status: st }); o.status = st; toast("✓ " + OC_ST()[st]); await ocLoad(); ocOpen(o.id); } catch { err.textContent = L3("Hindi nabago. Subukan ulit.", "Couldn't change it. Try again.", "Gagal mengubah. Coba lagi."); } };
+    const box = h("div", { id: "ocStoreMsgs", "data-id": o.id, style: "max-height:36vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px" });
+    const input = h("textarea", { id: "ocReply", rows: 2, maxlength: 500, placeholder: L3("Sagot sa customer…", "Reply to the customer…", "Balas pelanggan…") });
+    const send = async (txt) => { const v = String(txt ?? input.value).trim(); if (!v) return; input.value = "";
+      try { await ocCall("kw_shop_reply", { p_id: o.id, p_text: v }); await ocLoad(); } catch { input.value = v; err.textContent = L3("Hindi naipadala. Subukan ulit.", "Couldn't send. Try again.", "Gagal mengirim. Coba lagi."); } };
+    const quick = [L3("Salamat! Tinanggap na namin ang order mo.", "Thank you! We got your order.", "Terima kasih! Pesanan Anda sudah kami terima."), L3("Handa na ang order mo.", "Your order is ready.", "Pesanan Anda sudah siap."), L3("Papunta na ang order mo.", "Your order is on the way.", "Pesanan Anda sedang diantar."), L3("Pasensya, ubos na ang isa sa order mo.", "Sorry, one item in your order ran out.", "Maaf, salah satu barang pesanan Anda habis.")];
+    openDialog(`🛒 Order #${o.no}`, h("div", { class: "grid", style: "gap:10px" },
+      h("div", { class: "small" }, h("b", { text: (o.name || L3("Customer", "Customer", "Pelanggan")) + " · " + (OC_ST()[o.status] || o.status) }),
+        ...(o.items || []).map((x) => h("div", { style: "display:flex;justify-content:space-between" }, h("span", { text: `${x[1]} × ${x[0]}` }), h("b", { text: money(x[1] * x[2]) }))),
+        h("div", { style: "display:flex;justify-content:space-between;margin-top:4px" }, h("b", { text: "Total" }), h("b", { text: money(o.total) })),
+        h("div", { class: "muted", text: [o.how === "delivery" ? "🛵 " + L3("Delivery", "Delivery", "Antar") + (o.addr ? ": " + o.addr : "") : "🏪 " + L3("Pickup", "Pickup", "Ambil"), o.phone ? "📞 " + o.phone : "", o.note || ""].filter(Boolean).join(" · ") })),
+      h("div", { class: "toolbar", style: "flex-wrap:wrap;gap:6px" },
+        o.status === "new" ? h("button", { class: "btn primary", id: "ocAccept", onclick: () => setSt("seen") }, "✅ " + L3("Tanggapin", "Accept", "Terima")) : null,
+        /new|seen/.test(o.status) ? h("button", { class: "btn", id: "ocReady", onclick: () => setSt("ready") }, "📦 " + OC_ST().ready) : null,
+        !/done|cancelled/.test(o.status) ? h("button", { class: "btn", id: "ocLoadPos", onclick: () => ocToPos(o) }, "💵 " + L3("Ilagay sa POS at singilin", "Load into POS and charge", "Masukkan ke POS dan tagih")) : null,
+        !/done|cancelled/.test(o.status) ? h("button", { class: "btn", id: "ocDone", onclick: () => setSt("done") }, "✔ " + OC_ST().done) : null,
+        !/done|cancelled/.test(o.status) ? h("button", { class: "btn danger", id: "ocCancel", onclick: async () => { if (await askYes(L3("Kanselahin ang order?", "Cancel this order?", "Batalkan pesanan?"), L3("Makikita ng customer na kinansela.", "The customer will see it was cancelled.", "Pelanggan akan melihat pesanan dibatalkan."), L3("Kanselahin", "Cancel it", "Batalkan"), L3("Huwag", "Keep it", "Jangan"))) setSt("cancelled"); } }, "✕ " + L3("Kanselahin", "Cancel", "Batalkan")) : null),
+      h("b", { class: "small", text: "💬 " + L3("Chat sa customer", "Chat with the customer", "Chat dengan pelanggan") }), box,
+      h("div", { class: "toolbar", style: "flex-wrap:wrap;gap:6px" }, ...quick.map((q) => h("button", { class: "btn sm", onclick: () => send(q) }, q))),
+      input, h("button", { class: "btn primary", id: "ocSend", onclick: () => send() }, L3("Ipadala", "Send", "Kirim")), err,
+      h("div", { class: "small muted", text: L3("Hindi sinusuri ng KELSON ang bayad. Tingnan muna bago ibigay ang order.", "KELSON doesn't check payments. Check it yourself before handing over the order.", "KELSON tidak memeriksa pembayaran. Periksa sendiri sebelum menyerahkan pesanan.") })));
+    ocMsgs(box, o);
+  }
+  async function ocToPos(o) {
+    if (cart.lines.length && !(await askYes(L("Palitan ang benta ngayon?", "Replace the sale on screen?"), L("May laman ang benta ngayon.", "The current sale has items in it."), L("Palitan", "Replace"), L("Huwag", "Keep it")))) return;
+    const byName = (n) => activeProducts().find((p) => p.name === n) || activeProducts().find((p) => p.name.toLowerCase() === String(n).toLowerCase());
+    const lines = [], miss = [];
+    for (const [n, q, price] of o.items || []) { const p = byName(n); if (p) lines.push(p.price === price ? { productId: p.id, qty: String(q) } : { productId: "custom-" + uid(), qty: String(q), custom: { name: p.name, price, of: p.id, cost: p.cost || 0 } }); else miss.push(n); }
+    Object.assign(cart, { lines, online: true, shopOrder: o.id, shopOrderNo: o.no });
+    if (dlg.open) dlg.close(); go("sell");
+    toast(L3(`Order #${o.no}: singilin na`, `Order #${o.no} loaded: take the payment`, `Pesanan #${o.no}: tagih sekarang`) + (miss.length ? " (" + L3("wala na", "not found", "tidak ada") + ": " + miss.join(", ") + ")" : ""));
+    render();
+  }
   function viewShop() {
     loadShopAi(); const sh = { ...shopOf(), ...shopDraft }, C = storeCfg();
     const field = (k, label, ph, type) => { const el = h(type === "area" ? "textarea" : "input", { id: "shop-" + k, placeholder: ph || "", rows: type === "area" ? 2 : null, maxlength: 300, oninput: (e) => { sh[k] = shopDraft[k] = e.target.value.trim(); } }); el.value = sh[k] || ""; return h("label", { class: "f" }, label, el); };
@@ -5441,6 +5529,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const newQ = h("input", { id: "faqQ", placeholder: L("Tanong", "Question"), maxlength: 200 }), newA = h("textarea", { id: "faqA", rows: 2, placeholder: L("Sagot", "Answer"), maxlength: 800 });
     return h("div", { class: "view", "data-keep": "1" }, // a sync does not redraw this page while the owner types
       h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: L("Online shop at chat ng customer", "Online shop & customer chat"), style: "margin-top:8px" }))),
+      (setTimeout(() => { ocLoad(); ocTick(); }, 0), h("div", { class: "card grid", id: "ordersCard", style: "gap:6px" }, ...ocCardKids())),
       h("div", { class: "banner small" }, L("Gumawa ng link ng shop na puwedeng i-post sa social media. Makikita ng customer ang produkto at presyo, makaka-order sa chat, at masasagot ang tanong nila agad ng 3 engine sa phone nila. Kapag hindi sigurado, ipapasa sa iyo. Walang AI sa cloud; walang listahan ng customer na itinatago ang KELSON.",
         "Make a shop link you can post on social media. Customers see your products and prices, order by chat, and get their questions answered right away by 3 engines on their own phone. When the engines are not sure, the question comes to you. No cloud AI; KELSON keeps no list of your customers.")),
       h("div", { class: "card grid", id: "shopCard" }, h("h2", { text: L("1 · Detalye ng shop", "1 · Shop details") }),
@@ -8347,7 +8436,7 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
       at: new Date().toISOString(), by: S.me || null, method: cart.method, subtotal: c.subtotal, discount: c.disc, discountInfo: c.disc ? c.discInfo : null, total: c.total,
       orderNo: storeCfg().food ? S.sales.filter((x) => dayKey(x.at) === todayKey()).length + 1 : null, orderType: storeCfg().dine ? cart.orderType || "dine" : null, kioskNo: cart.kioskNo || null, tabLabel: cart.tabId ? cart.tabLabel : null,
       tendered: cart.method === "cash" ? c.tendered ?? c.total : null, ref: cart.method === "gcash" ? cart.ref.trim() || null : null,
-      ...(cart.method === "gcash" && cart.online ? { channel: "online" } : {}), ...(cart.via ? { via: cart.via } : {}),
+      ...(cart.shopOrder ? { channel: "online", shopOrder: cart.shopOrder } : cart.method === "gcash" && cart.online ? { channel: "online" } : {}), ...(cart.via ? { via: cart.via } : {}),
       customerId: cart.method === "credit" ? cart.customerId : null, ...(custLvl() ? { priceLevel: custLvl() } : {}), voided: false, ...incentOf(c), ...(opsOn() ? { cashier: opsState().cashier || null, shift: opsState().shift || shiftNow() } : {}),
       lines: c.lines.map((l) => ({ productId: l.custom ? l.custom.of || null : l.productId, name: l.p.name, qty: l.q, price: l.p.price, cost: l.p.cost || 0, ...(l.custom ? (l.custom.of ? { opt: true } : { custom: true }) : {}) })),
     };
@@ -8362,7 +8451,8 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
         lines: cook.map((l) => ({ n: l.name, q: l.qty })), call: storeCfg().callBy === "name" ? callName(cart.callName) || null : null }); window.__kwHub?.soon?.(200); } catch { /* the sale is saved; the kitchen copy is extra */ } }
       if (cart.kioskId) { const ko = S.kioskOrders.find((o) => o.id === cart.kioskId); await storeDb("kiosk").doc(S.base + "kiosk/" + cart.kioskId).set({ ...(ko || {}), id: undefined, status: "paid", call: null, saleId: id, paidAt: new Date().toISOString() }).catch(() => {}); window.__kwHub?.soon?.(200); }
       if (cart.tabId) await ref("tabs/" + cart.tabId).update({ status: "closed", saleId: id, closedAt: new Date().toISOString() }).catch(() => {});
-      Object.assign(cart, { lines: [], via: "", priceCust: "", tendered: "", ref: "", online: false, discount: "", customerId: "", method: "cash", disc: { type: "none" }, tabId: "", tabLabel: "", kioskId: "", kioskNo: "", callName: "", workerId: "" });
+      if (cart.shopOrder) { const id = cart.shopOrder; ocCall("kw_shop_status", { p_id: id, p_status: "done" }).then(ocLoad, () => {}); } // paid at the POS = the online order is done
+      Object.assign(cart, { lines: [], via: "", priceCust: "", tendered: "", ref: "", online: false, shopOrder: "", shopOrderNo: "", discount: "", customerId: "", method: "cash", disc: { type: "none" }, tabId: "", tabLabel: "", kioskId: "", kioskNo: "", callName: "", workerId: "" });
       if (dlg.open) dlg.close();
       showReceipt({ id, ...sale }, c.change);
     } catch (e) { toast("Could not save the sale: " + (e?.message || e?.code || "try again")); }

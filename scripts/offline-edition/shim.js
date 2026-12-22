@@ -7,7 +7,7 @@
    KELSON cannot read them; only that account can restore them onto a new phone. */
 window.__kwOwnDevice = true;
 // the KELSON Demo app (com.kelson.demo, owner's request 2026-12-20) fills itself with the demo store; the real app never does
-try { window.__kwDemoApp = !!(window.KelsonApp && window.KelsonApp.edition && window.KelsonApp.edition() === "demo"); } catch (e) { window.__kwDemoApp = false; } // this copy runs on the store owner's own phone (the app's copy protection is for shared online views only)
+try { window.__kwDemoApp = window.__kwWebEdition === "demo" || !!(window.KelsonApp && window.KelsonApp.edition && window.KelsonApp.edition() === "demo"); } catch (e) { window.__kwDemoApp = false; } // the Demo APK, or the Demo web app (demo/, edition-demo.js) // this copy runs on the store owner's own phone (the app's copy protection is for shared online views only)
 /* KELSON voice on the Android app: the phone's own voice engine (KelsonTTS, from the app) stands in for the browser
    voice, which Android web views don't have. Same calls as the browser's, so every helper voice works unchanged. */
 (() => {

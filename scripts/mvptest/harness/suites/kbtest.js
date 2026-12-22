@@ -1,7 +1,7 @@
 const { chromium } = require('playwright'); const SP = process.argv[2];
 (async () => { const b = await chromium.launch(); const errors = []; let fails = 0;
   const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 240)}`); if (!c) fails++; };
-  const d = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(); d.on('pageerror', (e) => errors.push(e.message)); d.setDefaultTimeout(5000);
+  const ctx0 = await b.newContext({ viewport: { width: 390, height: 844 } }); await ctx0.addInitScript(() => { try { if (!localStorage.getItem('kw-lang')) localStorage.setItem('kw-lang', 'tl'); } catch {} }); /* English is the default now (2026-12-22): these cases are Tagalog */ const d = await ctx0.newPage(); d.on('pageerror', (e) => errors.push(e.message)); d.setDefaultTimeout(5000);
   await d.goto('http://localhost:8765/phone-test.html#home'); await d.waitForSelector('#aiQ');
   await d.evaluate(async () => { const db = await window.claude.use('db'); await db.doc('customers/vc-rosa').set({ name: 'Aling Rosa' }); });
   const ask = async (q) => { await d.fill('#aiQ', q); await d.press('#aiQ', 'Enter'); await d.waitForTimeout(120); const t = await d.locator('.banner h3').first().textContent(); const body = await d.locator('.banner').first().textContent(); return { t, body }; };

@@ -6925,8 +6925,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const add = (d) => { qIn.value = String(Math.round(((Number(qIn.value) || 0) + d) * 1000) / 1000); upd(); };
     const set = (v) => { qIn.value = String(v); upd(); };
     const lvls = PRICE_LV().filter(([k]) => !k || p.lv?.[k] > 0);
-    const lvBox = h("div", { class: "methods", role: "radiogroup", id: "ldLevel", style: "grid-template-columns:repeat(2,1fr)" }, lvls.map(([k, n]) => h("button", { type: "button", role: "radio", "aria-checked": String((line.lvl || "") === k),
-      onclick: (e) => { line.lvl = k || undefined; lvBox.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b === e.currentTarget))); upd(); } }, `${n} · ${peso(k ? p.lv[k] : p.price)}`)));
+    const lvBox = h("div", { class: "methods", role: "radiogroup", id: "ldLevel", style: "grid-template-columns:repeat(2,1fr)" }, lvls.map(([k, n]) => h("button", { type: "button", role: "radio", "aria-checked": String((line.lvl ?? custLvl() ?? "") === k),
+      onclick: (e) => { line.lvl = k; lvBox.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b === e.currentTarget))); upd(); } }, `${n} · ${peso(k ? p.lv[k] : p.price)}`)));
     openDialog(p.name, h("div", { class: "grid", style: "gap:10px" },
       h("div", { class: "small", text: L("Dami", "Quantity") + (p.unit ? ` (${p.unit})` : "") }), qIn,
       h("div", { class: "row", style: "gap:6px;flex-wrap:wrap" }, [["¼", 0.25], ["½", 0.5], ["¾", 0.75]].map(([t, v]) => h("button", { class: "btn", type: "button", onclick: () => set(v) }, t)),
@@ -6950,9 +6950,13 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const t = (Array.isArray(p.tiers) ? p.tiers : []).filter((x) => q >= x.min).pop(); if (t && t.price < price) { price = t.price; why = L(`Bultuhan ${qtyFmt(t.min)}+`, `Bulk ${qtyFmt(t.min)}+`); }
     return { price, why };
   }
+  // Customer pricing (owner, 2026-12-22): a regular customer can have a price level (customer.level = w/m/v). Picked at checkout
+  // (cart.priceCust, or the credit customer), every line without its own level uses it; ⋯ on a line can still change that line.
+  const custLvl = () => { const c = cart.priceCust && S.customers.find((x) => x.id === cart.priceCust); return c && ["w", "m", "v"].includes(c.level) ? c.level : undefined; };
+  const lvName = (k) => (PRICE_LV().find((x) => x[0] === (k || "")) || [0, ""])[1];
   function cartCalc() {
     const lines = cart.lines.map((l) => ({ ...l, p: l.custom ? { id: l.productId, name: l.custom.name, price: l.custom.price, cost: l.custom.cost || 0, custom: true } : productById(l.productId), q: Number(l.qty) || 0 })).filter((l) => l.p)
-      .map((l) => { if (l.custom || !(l.p.tiers?.length || l.p.lv || l.lvl)) return l; const e = effPrice(l.p, l.q, l.lvl); return e.price === l.p.price ? l : { ...l, p: { ...l.p, price: e.price, list: l.p.price, why: e.why } }; });
+      .map((l) => { const lvl = l.lvl ?? custLvl(); if (l.custom || !(l.p.tiers?.length || l.p.lv)) return l; const e = effPrice(l.p, l.q, lvl); return e.price === l.p.price ? l : { ...l, p: { ...l.p, price: e.price, list: l.p.price, why: e.why } }; });
     const subtotal = lines.reduce((a, l) => a + Math.round(l.q * l.p.price), 0);
     const dc = discountCalc(lines, subtotal), disc = dc.amount;
     const total = Math.max(0, subtotal - disc);
@@ -7493,6 +7497,11 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         h("div", { class: "upsell-row" }, more.map((p) => h("button", { class: "upsell-it", "aria-label": L(`Idagdag ang ${p.name}`, `Add ${p.name}`), onclick: () => addToCart(p) },
           h("span", { class: "uimg" }, productImage(p)), h("span", { class: "un trunc", text: p.name }), h("span", { class: "up num" }, peso(p.price), h("b", { text: " ⊕" })))))));
       box.append(discountBox(c));
+      { const lvC = [...S.customers].filter((x) => ["w", "m", "v"].includes(x.level)).sort((a, b) => a.name.localeCompare(b.name));
+        if (lvC.length) box.append(h("label", { class: "f", id: "priceCustBox" }, "👤 " + L("Presyo para sa suki", "Customer price"),
+          h("select", { id: "priceCust", onchange: (e) => { cart.priceCust = e.target.value; render(); } },
+            h("option", { value: "", text: L("Karaniwang presyo", "Regular price") }),
+            lvC.map((x) => h("option", { value: x.id, selected: cart.priceCust === x.id, text: `${x.name} · ${lvName(x.level)}` }))))); }
       box.append(h("div", { class: "total" }, h("span", { class: "muted", text: "Total" }), h("span", { class: "v num", text: peso(c.total) })));
       box.append(h("div", { class: "methods", role: "radiogroup", "aria-label": "Payment method" }, [["cash", "Cash"], ["gcash", "E-wallet"], ["credit", "Credit"]].map(([m, label]) =>
         h("button", { role: "radio", "aria-checked": String(cart.method === m), onclick: () => { cart.method = m; render(); } }, label))));
@@ -7507,7 +7516,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           h("div", { class: "muted small", text: PAY_NOTE() })));
       } else {
         const custs = [...S.customers].sort((a, b) => a.name.localeCompare(b.name));
-        box.append(h("label", { class: "f" }, "Customer", h("select", { id: "cust", onchange: (e) => { cart.customerId = e.target.value; render(); } },
+        box.append(h("label", { class: "f" }, "Customer", h("select", { id: "cust", onchange: (e) => { cart.customerId = e.target.value; const cc = S.customers.find((x) => x.id === cart.customerId); if (cc?.level) cart.priceCust = cc.id; render(); } },
           h("option", { value: "", text: custs.length ? "Choose customer…" : "No customers yet" }), custs.map((x) => h("option", { value: x.id, selected: cart.customerId === x.id, text: `${x.name} — owes ${peso(D.balance.get(x.id) || 0)}` })))));
         box.append(h("button", { class: "btn sm", onclick: () => customerForm((id) => { cart.customerId = id; render(); }) }, "+ New customer"));
         const cust = S.customers.find((x) => x.id === cart.customerId);
@@ -7914,7 +7923,7 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
       orderNo: storeCfg().food ? S.sales.filter((x) => dayKey(x.at) === todayKey()).length + 1 : null, orderType: storeCfg().dine ? cart.orderType || "dine" : null, kioskNo: cart.kioskNo || null, tabLabel: cart.tabId ? cart.tabLabel : null,
       tendered: cart.method === "cash" ? c.tendered ?? c.total : null, ref: cart.method === "gcash" ? cart.ref.trim() || null : null,
       ...(cart.method === "gcash" && cart.online ? { channel: "online" } : {}),
-      customerId: cart.method === "credit" ? cart.customerId : null, voided: false, ...incentOf(c), ...(opsOn() ? { cashier: opsState().cashier || null, shift: opsState().shift || shiftNow() } : {}),
+      customerId: cart.method === "credit" ? cart.customerId : null, ...(custLvl() ? { priceLevel: custLvl() } : {}), voided: false, ...incentOf(c), ...(opsOn() ? { cashier: opsState().cashier || null, shift: opsState().shift || shiftNow() } : {}),
       lines: c.lines.map((l) => ({ productId: l.custom ? l.custom.of || null : l.productId, name: l.p.name, qty: l.q, price: l.p.price, cost: l.p.cost || 0, ...(l.custom ? (l.custom.of ? { opt: true } : { custom: true }) : {}) })),
     };
     charging = true;
@@ -7928,7 +7937,7 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
         lines: cook.map((l) => ({ n: l.name, q: l.qty })), call: storeCfg().callBy === "name" ? callName(cart.callName) || null : null }); window.__kwHub?.soon?.(200); } catch { /* the sale is saved; the kitchen copy is extra */ } }
       if (cart.kioskId) { const ko = S.kioskOrders.find((o) => o.id === cart.kioskId); await storeDb("kiosk").doc(S.base + "kiosk/" + cart.kioskId).set({ ...(ko || {}), id: undefined, status: "paid", call: null, saleId: id, paidAt: new Date().toISOString() }).catch(() => {}); window.__kwHub?.soon?.(200); }
       if (cart.tabId) await ref("tabs/" + cart.tabId).update({ status: "closed", saleId: id, closedAt: new Date().toISOString() }).catch(() => {});
-      Object.assign(cart, { lines: [], tendered: "", ref: "", online: false, discount: "", customerId: "", method: "cash", disc: { type: "none" }, tabId: "", tabLabel: "", kioskId: "", kioskNo: "", callName: "", workerId: "" });
+      Object.assign(cart, { lines: [], priceCust: "", tendered: "", ref: "", online: false, discount: "", customerId: "", method: "cash", disc: { type: "none" }, tabId: "", tabLabel: "", kioskId: "", kioskNo: "", callName: "", workerId: "" });
       if (dlg.open) dlg.close();
       showReceipt({ id, ...sale }, c.change);
     } catch (e) { toast("Could not save the sale: " + (e?.message || e?.code || "try again")); }
@@ -9137,16 +9146,17 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const name = h("input", { type: "text", id: "cfName", placeholder: "Name" });
     const phone = h("input", { type: "tel", id: "cfPhone", placeholder: "09171234567 (optional)" });
     const limit = h("input", { type: "text", inputmode: "decimal", id: "cfLimit", placeholder: "No limit" });
+    const level = h("select", { id: "cfLevel" }, PRICE_LV().map(([k, n]) => h("option", { value: k, text: n })));
     const btn = h("button", { class: "btn primary big", onclick: async () => {
       if (!name.value.trim()) return toast("Enter the customer's name");
       if (phone.value.trim() && !/^(\+?63|0)9\d{9}$/.test(phone.value.trim())) return toast("Use a PH mobile number like 09171234567");
       const lim = limit.value.trim() ? toCentavos(limit.value) : null;
       if (limit.value.trim() && lim == null) return toast("Enter a valid limit");
       const id = uid(); btn.disabled = true;
-      try { await write("customers/" + id, { name: name.value.trim(), phone: phone.value.trim() || null, limit: lim, createdAt: new Date().toISOString() }); dlg.close(); toast("Customer added"); after?.(id); }
+      try { await write("customers/" + id, { name: name.value.trim(), phone: phone.value.trim() || null, limit: lim, ...(level.value ? { level: level.value } : {}), createdAt: new Date().toISOString() }); dlg.close(); toast("Customer added"); after?.(id); }
       catch (e) { btn.disabled = false; toast("Could not save: " + (e?.code || "try again")); }
     } }, "Add customer");
-    openDialog("New customer", h("div", { class: "grid" }, h("label", { class: "f" }, "Name", name), h("label", { class: "f" }, "Mobile", phone), h("label", { class: "f" }, "Credit limit ₱ (optional)", limit), btn));
+    openDialog("New customer", h("div", { class: "grid" }, h("label", { class: "f" }, "Name", name), h("label", { class: "f" }, "Mobile", phone), h("label", { class: "f" }, "Credit limit ₱ (optional)", limit), h("label", { class: "f" }, "💲 " + L("Presyo niya", "Their price"), level), btn));
   }
   function viewUtang() {
     if (sub && sub.startsWith("c-")) { const c = S.customers.find((x) => x.id === sub.slice(2)); if (c) return customerDetail(c); }
@@ -9172,6 +9182,11 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("utang") }, "‹ Customers"), h("h1", { text: c.name, style: "margin-top:8px" }), h("div", { class: "muted small", text: [c.phone, c.limit ? "Limit " + peso(c.limit) : null].filter(Boolean).join(" · ") || "" })),
         h("div", { class: "pills" }, bal > 0 ? h("button", { class: "btn primary", onclick: () => paymentDialog(c, bal) }, "Record payment") : null, bal > 0 ? h("button", { class: "btn", onclick: () => remindDialog(c, bal) }, svgIcon(IC.sms), "Remind") : null)),
       h("div", { class: "card kpi" }, h("div", { class: "label", text: "Credit balance" }), h("div", { class: "value num", style: bal > 0 ? "color:var(--bad)" : null, text: peso(bal) })),
+      h("div", { class: "card", id: "cdLevelCard" }, h("label", { class: "f" }, "💲 " + L("Presyo niya sa POS", "Their price in the POS"),
+        h("select", { id: "cdLevel", onchange: async (e) => { const { id, bal: _b, ...rest } = c; const body = { ...rest }; if (e.target.value) body.level = e.target.value; else delete body.level;
+          try { await write("customers/" + c.id, body); toast(L("Na-save", "Saved")); } catch (er) { toast("Could not save: " + (er?.code || "try again")); } } },
+          PRICE_LV().map(([k, n]) => h("option", { value: k, selected: (c.level || "") === k, text: n })))),
+        h("div", { class: "muted small", text: L("Sa checkout, piliin siya sa “Presyo para sa suki”: ang mga produktong may presyong ito ay gagamit nito.", "At checkout, pick them under “Customer price”: products that have this price use it.") })),
       h("div", { class: "card" }, h("h2", { text: "Credit history", style: "margin-bottom:6px" }),
         rows.length ? h("ul", { class: "list" }, rows.map((r) => h("li", {},
           h("div", { class: "grow" }, h("div", { style: "font-weight:600", text: r.label }), h("div", { class: "muted small trunc", text: `${when(r.at)}${r.note ? " · " + r.note : ""}` })),
@@ -9397,6 +9412,30 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       f.check ? h("div", { class: "small", id: "fcCheck", style: "margin-top:4px", text: L3(`Sinubukan sa huling 2 linggo mo: mali ng ${pct(f.check.model)} (simpleng average: ${pct(f.check.average)}).`, `Checked on your last 2 weeks: off by ${pct(f.check.model)} (simple average: ${pct(f.check.average)}).`, `Diuji pada 2 minggu terakhir: meleset ${pct(f.check.model)} (rata-rata biasa: ${pct(f.check.average)}).`) }) : null,
       soon.length ? h("button", { class: "btn sm", style: "margin-top:8px", onclick: () => go("products", "stockin") }, L3("+ Stock-in pagdating", "+ Stock-in when it arrives", "+ Stok masuk saat tiba")) : null);
   }
+  // Top products (owner's videos, 2026-12-22; our own design): top 5 by units, money or profit for the chosen period, plus
+  // goods with stock that didn't sell at all in it (money sitting on the shelf).
+  let topBy = "qty";
+  function topCard(byProduct, since) {
+    const rows = [...byProduct.entries()].filter(([k]) => !String(k).startsWith("custom:")).map(([id, x]) => ({ id, ...x }));
+    const card = h("div", { class: "card", id: "topCard" });
+    const draw = () => {
+      const key = topBy === "money" ? "revenue" : topBy === "profit" ? "profit" : "qty";
+      const top = [...rows].sort((a, b) => b[key] - a[key]).slice(0, 5), max = Math.max(1, ...top.map((r) => r[key]));
+      const sold = new Set(rows.map((r) => r.id));
+      const idle = S.products.filter((p) => !p.archived && !p.menu && !p.svc && !sold.has(p.id) && stockOf(p.id) > 0 && (!p.createdAt || p.createdAt < since));
+      const tied = idle.reduce((a, p) => a + Math.round(stockOf(p.id) * (p.cost || 0)), 0);
+      card.replaceChildren(h("h2", { text: "🏆 " + L3("Nangungunang produkto", "Top products", "Produk teratas"), style: "margin-bottom:6px" }),
+        h("div", { class: "pills", role: "tablist" }, [["qty", L3("Pinakamarami", "Most sold", "Terlaris")], ["money", L3("Pinakamalaking benta", "Most money", "Uang terbanyak")], ["profit", L3("Pinakamalaking tubo", "Most profit", "Untung terbanyak")]].map(([k, n]) =>
+          h("button", { id: "top-" + k, role: "tab", "aria-selected": String(topBy === k), class: topBy === k ? "on" : "", onclick: () => { topBy = k; draw(); } }, n))),
+        top.length ? h("ol", { id: "topList", style: "margin:8px 0 0;padding:0;list-style:none;display:grid;gap:6px" }, top.map((r, i) => h("li", {},
+          h("div", { style: "display:flex;justify-content:space-between;gap:8px" }, h("span", { class: "trunc", text: `${i + 1}. ${r.name}` }), h("b", { class: "num", text: key === "qty" ? qtyFmt(r.qty) + " pcs" : peso(r[key]) })),
+          h("div", { style: `height:6px;border-radius:3px;background:var(--accent);opacity:${i ? 0.55 : 1};width:${Math.max(4, Math.round(100 * r[key] / max))}%` }))))
+          : h("div", { class: "empty", text: "No sales in this period." }),
+        idle.length ? h("div", { class: "note", id: "topIdle", style: "margin-top:10px" }, h("b", { text: L3(`${idle.length} produktong may stock pero walang benta`, `${idle.length} product(s) with stock but no sales`, `${idle.length} produk ada stok tapi tidak terjual`) }),
+          h("div", { class: "small", text: (tied ? L3(`Puhunang nakatengga: ${peso(tied)}. `, `Money sitting on the shelf: ${peso(tied)}. `, `Modal yang diam: ${peso(tied)}. `) : "") + L3("Subukang ilagay sa harap, i-bundle, o huwag munang mag-restock: ", "Try them at the front, in a bundle, or hold the restock: ", "Coba taruh di depan, dibundel, atau tunda restok: ") + idle.slice(0, 5).map((p) => p.name).join(", ") + (idle.length > 5 ? "…" : "") })) : null);
+    };
+    draw(); return card;
+  }
   function viewReports() {
     if (!repOpen()) { range = 1; plPeriod = "day"; } // locked again: back to today's report
     const since = new Date(); since.setHours(0, 0, 0, 0); since.setDate(since.getDate() - (range - 1));
@@ -9472,6 +9511,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
           h("button", { class: "btn sm", onclick: () => go("products", "stockin") }, L3("+ Bagong stock-in", "+ New stock-in", "+ Stok masuk baru")))
         : h("div", { class: "empty", text: L3("Walang stock-in sa panahong ito.", "No stock-in in this period.", "Tidak ada stok masuk pada periode ini.") })),
       busyHoursCard(sales),
+      topCard(byProduct, since.toISOString()),
       forecastCard(),
       h("div", { class: "card" }, h("h2", { text: "Sales by product", style: "margin-bottom:6px" }),
         prodRows.length ? h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["Product", "Qty", "Revenue", "Profit"].map((x, i) => h("th", { class: i ? "r" : "", text: x })))),

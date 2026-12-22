@@ -190,8 +190,8 @@
   dishes taken off, its goods untouched). Product drawings (`foodEmoji`) show for any product with no photo, in every store. Test: `sarisari.js`.
 - **Language by country, in Settings (owner, 2026-12-20):** no language switch at the top (`#langToggle` hidden). The first screen
   (`viewAccountFirst`) asks the country (`#afCountry`), then only its languages (`LANGS_OF`: Philippines = English + Tagalog,
-  Indonesia = English + Bahasa Indonesia); Store settings → Country and language shows the same. Picking a country switches to one
-  of its languages. A new phone first shows only "Choose your country" (`#countryFirst`, `kw-country-ok`); the next screen shows the chosen
+  Indonesia = English + Bahasa Indonesia); Store settings → Country and language shows the same. English is the default for now (owner, 2026-12-22: "Just make it English for now"); picking a country keeps English
+  unless the person chooses one of its languages. A new phone first shows only "Choose your country" (`#countryFirst`, `kw-country-ok`); the next screen shows the chosen
   country with "Change country" (no second country choice). Tests: `langcountry.js`, `scripts/offline-edition/phonesignup.js`.
 - **✏️ Edit store, Dine-in option, 1-year report (owner, 2026-12-16):** Branches → ✏️ Edit store on every row (main too; it opens that
   store first, PIN asked) sets its name and kind (`storeEditDialog`, `STORE_KINDS`): coffee shop / fast food get their ready menu, Dine-in/Takeout

@@ -469,6 +469,14 @@
   in one list, each box saves when you leave it, profit shows at once, Enter goes to the next box, nameless and ₱0 items first.
   **No ₱0 by mistake:** adding a goods product with no price at the POS asks "How much is it?" (`askPriceThen`) and saves it. Bundle
   prices ("2 for ₱3") and sizes of one product are Next. Test: `photoadd.js`.
+- **Bulk prices, price levels, quick quantity, stock tiles, busiest hours (owner's videos, 2026-12-22: "get idea … our POS is the best"; ideas
+  only, our own look and words):** a product may have **bulk prices** (`p.tiers = [{min, price}]`, typed "10+ 17.50, 50+ 16", `tierParse`/`tierFormat`)
+  and **Wholesale / Member / VIP prices** (`p.lv = {w, m, v}`) in the product form (💲 details, `#pf-prices`). In the POS, ⋯ on a sale line
+  (`lineDialog`) sets the quantity (¼ ½ ¾ for loose goods by the kilo, +1 +5 +10 +20, or typed) and that line's price level (`cart line .lvl`, only the
+  levels the product has); `effPrice` uses the lowest of the regular, level and bulk price, `cartCalc` applies it, and the sale keeps the price
+  used (the line shows "Bulk 10+" / "Wholesale"). Products shows **All / In stock / Low / Out** tiles (`#stockTiles`) and sorts A–Z, Fast moving
+  (last 14 days) or Stock low → high (`productSort`). Reports → **🕐 Busiest hours** (`busyHoursCard`): sales by hour with the busiest and
+  quietest hour and a plain tip. Test: `pricetier.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

@@ -1336,7 +1336,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   const S = { db: null, me: null, owner: false, base: "", stores: [], visual: [], library: [], insights: null, directory: [], msl: { items: [] }, profileLoaded: false, hasProfile: false, pilot: null, expiries: [], expenses: [], questions: [], tabs: [], staff: [], attendance: [], porders: [], rules: null, branchDoc: {}, branchDocLoaded: false, branches: [], branchSum: {}, branch: "", rootBase: "", kbDb: [], ocrDict: { entries: [] }, ocrLearn: { pairs: [] }, kbMeta: { dismissed: [] }, ready: false, error: null, products: [], moves: [], sales: [], customers: [], payments: [], store: { name: "My sari-sari store" } };
   const cart = { lines: [], method: "cash", tendered: "", ref: "", discount: "", customerId: "", disc: { type: "none" }, tabId: "", tabLabel: "" };
   let lastRoute = "", formPhoto = null; // formPhoto: photo chosen in the product form, saved with the form
-  let view = "home", sub = null, productFilter = "all", search = "", sellCat = "all", hideMoney = false, histFilter = "all";
+  let view = "home", sub = null, productFilter = "all", productSort = "name", search = "", sellCat = "all", hideMoney = false, histFilter = "all";
   try { hideMoney = localStorage.getItem("kw-hide-money") === "1"; } catch { /* private mode */ }
   const VIEWS = [
     ["home", "Home", "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"],
@@ -6914,8 +6914,45 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     else cart.lines.push({ productId: p.id, qty: "1" });
     render();
   }
+  // ⋯ on a sale line: quick quantity (¼ ½ ¾ for loose goods by the kilo, 1 5 10 20, or type it) and the price level for this line
+  function lineDialog(pid) {
+    const line = cart.lines.find((x) => x.productId === pid), p = productById(pid); if (!line || !p) return;
+    const back = dlg.open && !!document.getElementById("mcart"); // opened from the order summary: go back to it after Done
+    const qIn = h("input", { type: "text", inputmode: "decimal", id: "ldQty", value: line.qty, style: "font-size:1.3rem;text-align:center" });
+    const show = h("div", { class: "small muted", id: "ldShow", role: "status" });
+    const upd = () => { const q = Number(qIn.value) || 0, e = effPrice(p, q, line.lvl); show.textContent = `${qtyFmt(q)} × ${peso(e.price)}${e.why ? " (" + e.why + ")" : ""} = ${peso(Math.round(q * e.price))}`; };
+    qIn.addEventListener("input", upd);
+    const add = (d) => { qIn.value = String(Math.round(((Number(qIn.value) || 0) + d) * 1000) / 1000); upd(); };
+    const set = (v) => { qIn.value = String(v); upd(); };
+    const lvls = PRICE_LV().filter(([k]) => !k || p.lv?.[k] > 0);
+    const lvBox = h("div", { class: "methods", role: "radiogroup", id: "ldLevel", style: "grid-template-columns:repeat(2,1fr)" }, lvls.map(([k, n]) => h("button", { type: "button", role: "radio", "aria-checked": String((line.lvl || "") === k),
+      onclick: (e) => { line.lvl = k || undefined; lvBox.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b === e.currentTarget))); upd(); } }, `${n} · ${peso(k ? p.lv[k] : p.price)}`)));
+    openDialog(p.name, h("div", { class: "grid", style: "gap:10px" },
+      h("div", { class: "small", text: L("Dami", "Quantity") + (p.unit ? ` (${p.unit})` : "") }), qIn,
+      h("div", { class: "row", style: "gap:6px;flex-wrap:wrap" }, [["¼", 0.25], ["½", 0.5], ["¾", 0.75]].map(([t, v]) => h("button", { class: "btn", type: "button", onclick: () => set(v) }, t)),
+        [1, 5, 10, 20].map((v) => h("button", { class: "btn", type: "button", onclick: () => add(v) }, "+" + v)), h("button", { class: "btn ghost", type: "button", onclick: () => set(0) }, L("Burahin", "Clear"))),
+      p.tiers?.length ? h("div", { class: "small muted", text: L("Bultuhan: ", "Bulk prices: ") + tierFormat(p.tiers) }) : null,
+      lvls.length > 1 ? h("div", { class: "small", text: L("Presyo para sa customer na ito", "Price for this customer") }) : null, lvls.length > 1 ? lvBox : null,
+      show,
+      h("button", { class: "btn primary big", id: "ldOk", onclick: () => { const q = Number(qIn.value) || 0; if (q <= 0) cart.lines = cart.lines.filter((x) => x.productId !== pid); else line.qty = String(q); dlg.close(); render(); if (back && cart.lines.length && goCheckout) goCheckout(); } }, L("Ayos", "Done"))));
+    upd();
+  }
+  // Bulk prices and price levels (owner, 2026-12-22: ideas from a video, our own design): a product may have bulk prices
+  // (p.tiers = [{min, price}], "10+ ₱17.50": buy 10 or more, each costs less) and price levels (p.lv = {w, m, v}: Wholesale, Member, VIP).
+  // The cashier picks a level per line (cart line .lvl); the lowest of the level price and the bulk price wins. The sale keeps the price used.
+  const PRICE_LV = () => [["", L("Tingi (regular)", "Retail (regular)")], ["w", L("Pakyawan", "Wholesale")], ["m", L("Miyembro", "Member")], ["v", "VIP"]];
+  function tierParse(t) { return String(t || "").split(/[,\n;]+/).map((x) => x.trim().match(/^(\d+(?:\.\d+)?)\s*\+?\s*(?:pcs?|x|=|@|:|-)?\s*₱?\s*(\d+(?:\.\d{1,2})?)$/i)).filter(Boolean)
+    .map((m) => ({ min: Number(m[1]), price: Math.round(Number(m[2]) * 100) })).filter((x) => x.min > 1 && x.price > 0).sort((a, b) => a.min - b.min).slice(0, 6); }
+  const tierFormat = (t) => (Array.isArray(t) ? t.map((x) => `${qtyFmt(x.min)}+ ${(x.price / 100).toFixed(2)}`).join(", ") : "");
+  function effPrice(p, q, lvl) {
+    let price = p.price, why = "";
+    const lv = lvl && p.lv?.[lvl] > 0 ? p.lv[lvl] : 0; if (lv && lv < price) { price = lv; why = (PRICE_LV().find((x) => x[0] === lvl) || [0, ""])[1]; }
+    const t = (Array.isArray(p.tiers) ? p.tiers : []).filter((x) => q >= x.min).pop(); if (t && t.price < price) { price = t.price; why = L(`Bultuhan ${qtyFmt(t.min)}+`, `Bulk ${qtyFmt(t.min)}+`); }
+    return { price, why };
+  }
   function cartCalc() {
-    const lines = cart.lines.map((l) => ({ ...l, p: l.custom ? { id: l.productId, name: l.custom.name, price: l.custom.price, cost: l.custom.cost || 0, custom: true } : productById(l.productId), q: Number(l.qty) || 0 })).filter((l) => l.p);
+    const lines = cart.lines.map((l) => ({ ...l, p: l.custom ? { id: l.productId, name: l.custom.name, price: l.custom.price, cost: l.custom.cost || 0, custom: true } : productById(l.productId), q: Number(l.qty) || 0 })).filter((l) => l.p)
+      .map((l) => { if (l.custom || !(l.p.tiers?.length || l.p.lv || l.lvl)) return l; const e = effPrice(l.p, l.q, l.lvl); return e.price === l.p.price ? l : { ...l, p: { ...l.p, price: e.price, list: l.p.price, why: e.why } }; });
     const subtotal = lines.reduce((a, l) => a + Math.round(l.q * l.p.price), 0);
     const dc = discountCalc(lines, subtotal), disc = dc.amount;
     const total = Math.max(0, subtotal - disc);
@@ -7444,11 +7481,12 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         h("input", { type: "text", id: "posCallName", maxlength: 20, autocomplete: "off", value: cart.callName || "", placeholder: L("hal. Ana", "e.g. Ana"), oninput: (e) => { cart.callName = e.target.value; } })));
       if (!c.lines.length) { box.append(h("div", { class: "empty", text: "Tap products to add them here." })); return box; }
       box.append(h("ul", { class: "list" }, c.lines.map((l) => h("li", {},
-        h("div", { class: "grow" }, h("div", { class: "trunc", style: "font-weight:600", text: l.p.name }), l.custom ? h("div", { class: "small muted", text: `${peso(l.p.price)} · not tracked in stock` }) : (l.p.menu || l.p.svc) ? h("div", { class: "small muted", text: `${peso(l.p.price)} · ${l.p.svc ? L("serbisyo", "service") : L("luto kapag may order", "made to order")}` }) : h("div", { class: "small " + (l.q > stockOf(l.productId) ? "" : "muted"), style: l.q > stockOf(l.productId) ? "color:var(--bad)" : null, text: `${peso(l.p.price)} · ${qtyFmt(stockOf(l.productId))} left` })),
+        h("div", { class: "grow" }, h("div", { class: "trunc", style: "font-weight:600", text: l.p.name }), l.custom ? h("div", { class: "small muted", text: `${peso(l.p.price)} · not tracked in stock` }) : (l.p.menu || l.p.svc) ? h("div", { class: "small muted", text: `${peso(l.p.price)} · ${l.p.svc ? L("serbisyo", "service") : L("luto kapag may order", "made to order")}` }) : h("div", { class: "small " + (l.q > stockOf(l.productId) ? "" : "muted"), style: l.q > stockOf(l.productId) ? "color:var(--bad)" : null, text: `${peso(l.p.price)}${l.p.why ? " · " + l.p.why : ""} · ${qtyFmt(stockOf(l.productId))} left` })),
         h("div", { class: "qty" },
           h("button", { "aria-label": "Less", onclick: () => { const n = (Number(l.qty) || 0) - 1; if (n <= 0) cart.lines = cart.lines.filter((x) => x.productId !== l.productId); else cart.lines.find((x) => x.productId === l.productId).qty = String(n); render(); } }, "−"),
           h("input", { type: "text", inputmode: "decimal", value: l.qty, "aria-label": "Quantity", id: "q-" + l.productId, oninput: (e) => { cart.lines.find((x) => x.productId === l.productId).qty = e.target.value; render(); } }),
           h("button", { "aria-label": "More", onclick: () => { cart.lines.find((x) => x.productId === l.productId).qty = String((Number(l.qty) || 0) + 1); render(); } }, "+")),
+        l.custom ? null : h("button", { class: "btn sm ghost", "aria-label": L("Dami at presyo", "Quantity and price"), id: "lp-" + l.productId, style: "padding:4px 8px", onclick: () => lineDialog(l.productId) }, "⋯"),
         h("span", { class: "num", style: "width:76px;text-align:right;font-weight:600", text: peso(Math.round(l.q * l.p.price)) })))));
       const more = best.filter((p) => !cart.lines.some((l) => l.productId === p.id) && (p.menu || stockOf(p.id) > 0)).slice(0, 3);
       if (more.length) box.append(h("div", { class: "upsell" }, h("div", { class: "small", style: "font-weight:700", text: L("May idadagdag pa?", "Anything else?") }),
@@ -7958,6 +7996,11 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
     let list = activeProducts().filter((p) => !f || p.name.toLowerCase().includes(f) || (p.category || "").toLowerCase().includes(f) || (p.barcodes || []).includes(search.trim()));
     if (productFilter === "low") list = list.filter((p) => stockOf(p.id) <= (p.reorder || 0));
     if (productFilter === "out") list = list.filter((p) => stockOf(p.id) <= 0);
+    if (productFilter === "low") list = list.filter((p) => stockOf(p.id) > 0);
+    if (productFilter === "ok") list = list.filter((p) => stockOf(p.id) > (p.reorder || 0));
+    if (productSort === "stock") list = [...list].sort((a, b) => stockOf(a.id) - stockOf(b.id));
+    if (productSort === "fast") { const since = Date.now() - 14 * 864e5, sold = new Map(); for (const x of S.sales) { if (x.voided || new Date(x.at) < since) continue; for (const l of x.lines || []) if (l.productId) sold.set(l.productId, (sold.get(l.productId) || 0) + (Number(l.qty) || 0)); }
+      list = [...list].sort((a, b) => (sold.get(b.id) || 0) - (sold.get(a.id) || 0)); }
     return h("div", { class: "view" },
       h("div", { class: "head" }, h("h1", { text: "Products & stock" }), h("div", { class: "pills" },
         scanButton("btn", [camIcon(), tx("Scan")], (code) => { const hit = byBarcode(code); if (hit) go("products", "p-" + hit.id); else unknownBarcode(code, (np) => go("products", "p-" + np.id)); }, L("I-scan ang barcode o QR code", "Scan a barcode or QR code")),
@@ -7971,7 +8014,12 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
         h("button", { class: "btn primary", onclick: () => go("products", "new") }, "+ Add product"))),
       noNameList().length ? h("button", { class: "banner", id: "nbOpen", style: "text-align:left;width:100%", onclick: nameBox }, "🏷️ " + L(`${noNameList().length} produkto ang walang pangalan. Pangalanan na ›`, `${noNameList().length} product${noNameList().length > 1 ? "s" : ""} need a name. Name them ›`)) : null,
       h("input", { type: "search", id: "prodSearch", placeholder: "Search name, category or barcode", value: search, "aria-label": "Search products", oninput: (e) => { search = e.target.value; render(); } }),
-      h("div", { class: "pills" }, [["all", "All"], ["low", "Low stock"], ["out", "Out of stock"]].map(([k, l]) => h("button", { "aria-pressed": String(productFilter === k), onclick: () => { productFilter = k; render(); } }, l))),
+      (() => { const all = activeProducts().filter((p) => !p.menu && !p.svc), outN = all.filter((p) => stockOf(p.id) <= 0).length, lowN = all.filter((p) => stockOf(p.id) > 0 && stockOf(p.id) <= (p.reorder || 0)).length;
+        const tile = (k, n, label, cls) => h("button", { class: "card kpi " + cls, id: "stTile-" + k, "aria-pressed": String(productFilter === k), style: "text-align:left;cursor:pointer" + (productFilter === k ? ";outline:2px solid var(--accent)" : ""), onclick: () => { productFilter = k; render(); } },
+          h("div", { class: "value num", text: String(n) }), h("div", { class: "label", text: label }));
+        return h("div", { class: "grid kpis", id: "stockTiles", style: "grid-template-columns:repeat(4,minmax(0,1fr));gap:8px" }, tile("all", all.length, L("Lahat", "All"), ""), tile("ok", all.length - outN - lowN, L("May stock", "In stock"), "ok"),
+          tile("low", lowN, L("Paubos", "Low"), "warn"), tile("out", outN, L("Ubos", "Out"), "bad")); })(),
+      h("div", { class: "pills" }, [["name", L("A–Z", "A–Z")], ["fast", L("Pinakamabenta", "Fast moving")], ["stock", L("Kaunting stock muna", "Stock low → high")]].map(([k, l]) => h("button", { "aria-pressed": String(productSort === k), id: "pSort-" + k, onclick: () => { productSort = k; render(); } }, l))),
       list.length ? h("div", { class: "card", style: "padding-block:4px" }, h("ul", { class: "list" }, list.map((p) => h("li", {},
         h("div", { class: "thumb" }, productImage(p)),
         h("button", { class: "grow", style: "text-align:left;border:0;background:none;padding:0", onclick: () => go("products", "p-" + p.id) }, h("div", { class: "trunc", style: "font-weight:600", text: p.name }), h("div", { class: "muted small trunc", text: [p.category, (p.barcodes || [])[0]].filter(Boolean).join(" · ") || "—" })),
@@ -8029,6 +8077,8 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
       const id = p?.id || uid();
       const body = { name, unit: $("#pf-unit").value.trim() || "pc", price, cost, reorder: Math.max(0, reorder), category: $("#pf-cat").value.trim() || null, barcodes: code ? [code] : [], menu: !!$("#pf-menu")?.checked, archived: p?.archived || false, createdAt: p?.createdAt || new Date().toISOString(), ...(p?.svc ? { svc: true } : {}) };
       if (document.getElementById("pf-opts")) { const o = optParse($("#pf-opts").value); if (o.length) body.opts = o; } else if (p?.opts) body.opts = p.opts;
+      if (document.getElementById("pf-tiers")) { const t = tierParse($("#pf-tiers").value); if (t.length) body.tiers = t; const lv = {}; for (const k of ["w", "m", "v"]) { const c = toCentavos($("#pf-lv-" + k).value || ""); if (c > 0) lv[k] = c; } if (Object.keys(lv).length) body.lv = lv; }
+      else { if (p?.tiers) body.tiers = p.tiers; if (p?.lv) body.lv = p.lv; }
       const oldPhoto = p ? productById(p.id)?.photo : null;
       if (oldPhoto && !formPhoto?.remove) body.photo = oldPhoto;
       const chosen = formPhoto;
@@ -8051,6 +8101,11 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
         p ? null : qtyField(newToStockIn ? L("Ilan ang dumating? (hal. 10 pcs)", "How many came in? (e.g. 10 pcs)") : L("Ilan ang meron ka ngayon? (hal. 10 pcs)", "How many do you have now? (e.g. 10 pcs)"), newToStockIn ? String(stockNewQty || 1) : "0"),
         i("pf-price", "Selling price (₱)", (v.price / 100).toFixed(2), { inputmode: "decimal" }),
         i("pf-cost", "Cost / puhunan (₱)", (v.cost / 100).toFixed(2), { inputmode: "decimal" }),
+        v.menu || v.svc ? null : h("details", { id: "pf-prices", style: "grid-column:1/-1", ...(v.tiers?.length || v.lv ? { open: true } : {}) }, h("summary", { text: L("💲 Bultuhan at presyo para sa pakyawan, miyembro, VIP (opsyonal)", "💲 Bulk prices and Wholesale / Member / VIP prices (optional)") }),
+          h("label", { class: "f" }, L("Bultuhan: dami+ presyo bawat isa", "Bulk: quantity+ price each"), h("input", { type: "text", id: "pf-tiers", value: tierFormat(v.tiers), placeholder: "10+ 17.50, 50+ 16.00" })),
+          h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" }, [["w", L("Pakyawan", "Wholesale")], ["m", L("Miyembro", "Member")], ["v", "VIP"]].map(([k, n]) => h("label", { class: "f", style: "flex:1;min-width:90px" }, n + " (₱)",
+            h("input", { type: "text", inputmode: "decimal", id: "pf-lv-" + k, value: v.lv?.[k] ? (v.lv[k] / 100).toFixed(2) : "", placeholder: "—" })))),
+          h("div", { class: "muted small", text: L("Sa POS, pindutin ang ⋯ sa item para piliin ang presyo. Ang mas mababang presyo ang gagamitin.", "In the POS, tap ⋯ on an item to choose the price. The lower price is used.") })),
         i("pf-reorder", "Low-stock alert at", v.reorder, { inputmode: "decimal" }),
         storeCfg().food || v.menu ? h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "pf-menu", checked: p ? !!p.menu : storeCfg().food }),
           L("🍳 Menu item: luto kapag may order (walang bilang ng stock)", "🍳 Menu item: made to order (no stock count)")) : null,
@@ -9299,6 +9354,24 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     }
     fcMemo = { key, v: f }; return f;
   }
+  // 🕐 Busiest hours (owner, 2026-12-22: idea from a video, our own design): sales by hour of the day in the chosen period, with a plain tip
+  function busyHoursCard(sales) {
+    const byH = Array.from({ length: 24 }, () => ({ n: 0, amt: 0 }));
+    for (const x of sales) { const d = new Date(x.at); if (isNaN(d)) continue; const b = byH[d.getHours()]; b.n++; b.amt += Number(x.total) || 0; }
+    const used = byH.map((b, i) => ({ ...b, i })).filter((b) => b.n), head = h("h2", { text: L3("🕐 Pinakamataong oras", "🕐 Busiest hours", "🕐 Jam paling ramai"), style: "margin-bottom:6px" });
+    if (used.length < 2) return h("div", { class: "card", id: "busyCard" }, head, h("div", { class: "empty", text: L3("Kailangan pa ng mas maraming benta.", "Needs more sales first.", "Perlu lebih banyak penjualan dulu.") }));
+    const lo = Math.min(...used.map((b) => b.i)), hi = Math.max(...used.map((b) => b.i)), mx = Math.max(...used.map((b) => b.n));
+    const hr = (i) => { const a = i % 12 || 12; return a + (i < 12 ? "am" : "pm"); };
+    const top = [...used].sort((a, b) => b.n - a.n || b.amt - a.amt)[0], quiet = [...used].filter((b) => b.i !== top.i).sort((a, b) => a.n - b.n)[0];
+    const bars = h("div", { id: "busyBars", style: "display:flex;align-items:flex-end;gap:3px;height:110px;margin:6px 0" }, Array.from({ length: hi - lo + 1 }, (_, k) => { const b = byH[lo + k];
+      return h("div", { title: `${hr(lo + k)}: ${b.n} · ${peso(b.amt)}`, style: "flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0" },
+        h("div", { style: `width:100%;border-radius:4px 4px 0 0;background:${lo + k === top.i ? "var(--accent)" : "var(--line, #8884)"};height:${Math.max(2, Math.round((b.n / mx) * 90))}px` }),
+        h("span", { class: "small muted", style: "font-size:.62rem", text: (hi - lo > 10 && k % 2) ? "" : hr(lo + k) })); }));
+    return h("div", { class: "card", id: "busyCard" }, head, bars,
+      h("div", { class: "small", id: "busyTip", text: L3(`Pinakamarami: ${hr(top.i)}–${hr((top.i + 1) % 24)} (${top.n} benta). Siguraduhing puno ang paninda at may barya bago ang oras na ito.`,
+        `Busiest: ${hr(top.i)}–${hr((top.i + 1) % 24)} (${top.n} sales). Have stock on the shelf and change ready before then.`, `Paling ramai: ${hr(top.i)}–${hr((top.i + 1) % 24)} (${top.n} penjualan). Siapkan stok dan uang kembalian sebelum jam itu.`) }),
+      quiet ? h("div", { class: "small muted", text: L3(`Pinakatahimik: ${hr(quiet.i)}. Magandang oras para mag-ayos ng stock.`, `Quietest: ${hr(quiet.i)}. A good time to restock and tidy up.`, `Paling sepi: ${hr(quiet.i)}. Waktu yang baik untuk menata stok.`) }) : null);
+  }
   function forecastCard() {
     const f = storeForecast(), dayN = (t) => { const d = new Date(); d.setDate(d.getDate() + t); return d.toLocaleDateString(lang === "id" ? "id-ID" : "en-PH", { weekday: "short", day: "numeric" }); };
     const head = h("h2", { text: L3("📈 Susunod na 2 linggo (tantya)", "📈 Next 2 weeks (forecast)", "📈 2 minggu ke depan (perkiraan)"), style: "margin-bottom:6px" });
@@ -9398,6 +9471,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
             h("tbody", {}, [...bySup].sort((a, b) => b[1] - a[1]).map(([k, v]) => h("tr", {}, h("td", { text: k }), h("td", { class: "r num", text: peso(v) })))))),
           h("button", { class: "btn sm", onclick: () => go("products", "stockin") }, L3("+ Bagong stock-in", "+ New stock-in", "+ Stok masuk baru")))
         : h("div", { class: "empty", text: L3("Walang stock-in sa panahong ito.", "No stock-in in this period.", "Tidak ada stok masuk pada periode ini.") })),
+      busyHoursCard(sales),
       forecastCard(),
       h("div", { class: "card" }, h("h2", { text: "Sales by product", style: "margin-bottom:6px" }),
         prodRows.length ? h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["Product", "Qty", "Revenue", "Profit"].map((x, i) => h("th", { class: i ? "r" : "", text: x })))),

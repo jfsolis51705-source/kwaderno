@@ -33,6 +33,11 @@ const { chromium } = require('playwright');
   if (await p.locator('#lock input').count()) { await p.locator('#lock input').first().fill('2580'); await p.keyboard.press('Enter'); await p.waitForTimeout(800); }
   const pins = await p.locator('#demoPins').innerText().catch(() => '');
   T(['2580', '1357', '2468', '3579', '4680'].every((x) => pins.includes(x)) && await p.locator('#demoReload').isVisible(), '…Settings → Demo store has every PIN and Update demo', pins);
+  // QR codes in the Demo app (owner, 2026-12-22): the owner QR works for real (offline); the account recovery QR is a marked DEMO sample
+  await p.waitForSelector('#qrCodesCard');
+  T(await p.locator('#qrPinBtn').count() === 1 && await p.locator('#qrRecDemo').count() === 1, 'demo app: Settings → QR codes has the owner QR and the recovery QR (demo)');
+  await p.click('#qrRecDemo'); await p.waitForSelector('#qrOnceCode');
+  T(/^KELSON-DEMO-/.test(await p.locator('#qrOnceCode').innerText()) && /DEMO only/.test(await p.locator('#qrOnceBox').innerText()), '…the demo recovery QR is marked DEMO and nothing is saved'); await p.keyboard.press('Escape');
     // the Demo app and the real app never mix (owner, 2026-12-22): a real store's backup is refused in the Demo app; the demo stays
   { const now = new Date().toISOString(), bk = { app: 'kwaderno', v: 1, at: now, store: 'Test Real Store', docs: [
       ['store/profile', { name: 'Test Real Store', bizType: 'retail', createdAt: now }], ['products/r1', { name: 'Real Soap', price: 4000, cost: 3000, unit: 'pc', barcodes: [], archived: false, createdAt: now }],

@@ -18,7 +18,8 @@ const { chromium } = require('playwright');
   if (await d.locator('#demoOwnerPin').count()) { await d.fill('#demoOwnerPin', '2580'); await d.fill('#demoOwnerPin2', '2580'); }
   await d.click('#demoGo'); await d.waitForFunction(() => !document.getElementById('dlg').open, null, { timeout: 60000 }); await d.waitForTimeout(1500);
   await d.goto(U + '#home'); await d.waitForTimeout(1200);
-  const pick = async () => { await d.click('#brandMenu'); await d.click('#menuStores'); await d.waitForSelector('#storePick'); };
+  // each switch is a new log-in now (owner, 2026-12-22: one store per log-in), so the list is opened as right after a log-in
+  const pick = async () => { await d.evaluate(() => localStorage.removeItem('kw-store-in')); await d.click('#brandMenu'); await d.click('#menuStores'); await d.waitForSelector('#storePick'); };
   await pick(); await d.locator('#storePick [data-store="bdemo3"]').click(); await d.waitForTimeout(700);
   T(await d.evaluate(() => window.__uv.made === 1 && window.__uv.uv === 'required'), 'first time: the phone sets up its own check (Face ID / fingerprint / passcode, user verification required)');
   T(/Barber/.test(await d.locator('#storeName').innerText()) && !(await d.locator('#lockPin').count()), '…passed: the barber shop opens without its PIN');

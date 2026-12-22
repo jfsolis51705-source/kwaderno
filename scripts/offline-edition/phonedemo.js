@@ -33,7 +33,7 @@ const { chromium } = require('playwright');
   if (await p.locator('#lock input').count()) { await p.locator('#lock input').first().fill('2580'); await p.keyboard.press('Enter'); await p.waitForTimeout(800); }
   const pins = await p.locator('#demoPins').innerText().catch(() => '');
   T(['2580', '1357', '2468', '3579', '4680'].every((x) => pins.includes(x)) && await p.locator('#demoReload').isVisible(), '…Settings → Demo store has every PIN and Update demo', pins);
-    // a real store's backup (e.g. from the claude.ai MVP) restored into the Demo app: the demo goes, the real stores come in, nothing asked to become a branch
+    // the Demo app and the real app never mix (owner, 2026-12-22): a real store's backup is refused in the Demo app; the demo stays
   { const now = new Date().toISOString(), bk = { app: 'kwaderno', v: 1, at: now, store: 'Test Real Store', docs: [
       ['store/profile', { name: 'Test Real Store', bizType: 'retail', createdAt: now }], ['products/r1', { name: 'Real Soap', price: 4000, cost: 3000, unit: 'pc', barcodes: [], archived: false, createdAt: now }],
       ['store/branches', { list: [{ id: 'bt1', name: 'Test Coffee Branch', biz: 'food-coffee', createdAt: now, lock: null }] }], ['branches/bt1/store/profile', { name: 'Test Coffee Branch', bizType: 'food-coffee', createdAt: now }]] };
@@ -41,15 +41,13 @@ const { chromium } = require('playwright');
     await p.goto('http://localhost:8796/app/index.html#home-settings'); await p.waitForTimeout(2000);
     if (await p.locator('#lock input').count()) { await p.locator('#lock input').first().fill('2580'); await p.keyboard.press('Enter'); await p.waitForTimeout(800); }
     await p.setInputFiles('#restoreFile', '/tmp/kw-realbk.json'); await p.waitForTimeout(500);
-    await p.locator('#dlg button', { hasText: /Restore/ }).last().click(); await p.waitForTimeout(3000);
-    const asked = await p.locator('#dlg', { hasText: 'as a branch' }).isVisible().catch(() => false);
+    const toastTxt = await p.locator('.toast, #toast').last().innerText().catch(() => ''); await p.waitForTimeout(1500);
     const st = await p.evaluate(() => new Promise((res) => { const r = indexedDB.open('kwaderno-store', 1); r.onsuccess = () => { const out = []; const c = r.result.transaction('docs').objectStore('docs').openCursor();
       c.onsuccess = () => { const x = c.result; if (x) { out.push([x.key, x.value]); x.continue(); } else res(out); }; }; }));
     const prods = st.filter(([k]) => /(^|\/)products\/[^/]+$/.test(k) && !/branches\//.test(k)), demoLeft = st.filter(([, v]) => v && v.demo).length;
     const list = (st.find(([k]) => /store\/branches$/.test(k) && !/branches\/[^/]+\/store/.test(k)) || [, {}])[1].list || [];
-    T(!asked && prods.length === 1 && /Real Soap/.test(JSON.stringify(prods)) && demoLeft === 0 && list.length === 1 && list[0].name === 'Test Coffee Branch',
-      'demo app: a real store backup replaces the demo (no branch question, demo gone, real product and branch in)', JSON.stringify({ asked, prods: prods.length, demoLeft, list: list.map((x) => x.name) })); }
-T(!errs.length, 'no page errors (demo app)', errs.join(' | '));
+    T(!prods.some(([, v]) => /Real Soap/.test(v.name)) && demoLeft > 50 && !list.some((x) => x.name === 'Test Coffee Branch') && /real store/.test(toastTxt), 'demo app: a real store backup is refused, the demo stays', JSON.stringify({ toastTxt, prods: prods.length, demoLeft, list: list.map((x) => x.name) })); }
+  T(!errs.length, 'no page errors (demo app)', errs.join(' | '));
   const r = await run(false); await r.p.waitForTimeout(5000);
   T(!(await r.p.evaluate(() => localStorage.getItem('kw-demoapp-auto'))), 'the real app never loads the demo by itself');
   console.log(fails ? 'FAILED' : 'ALL PASSED'); await b.close(); process.exit(fails ? 1 : 0); })();

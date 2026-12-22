@@ -538,6 +538,16 @@
   canvas at print size (1011 × 638 px = 85.6 × 54 mm at 300 dpi; the QR from qrcode-generator's modules, checked to scan); `cardSaveJpg` saves it to
   the Gallery, Pictures/KELSON (`KelsonFile.saveBase64`, APK 49+, Demo 6+, Admin 6+) or downloads the .jpg in a browser; APK 47–48 asks to update.
   Print still prints the ID-size page. Tests: `pinrecqr.js`, `scripts/offline-edition/phoneaccount.js`.
+- **💬 Talk to KELSON support + ⭐ saved replies + 10 answers (owner, 2026-12-22):** chat ＋ → "Talk to KELSON support" (`supStart`, signed-in
+  phones; `kw-sup-on`, a bar with End and a privacy note): messages go to `reports/<uid>` as `kind: "support"` (`zScrub`: names, emails,
+  links, long numbers out; never to the helper), the reply shows as "💬 KELSON support: …". Super Admin terminal → **💬 Support chats**: one
+  thread per account (device label + KELSON ID), ✨ Gemma 4 drafts from the thread and the saved replies (`SUP_SYS`: never asks for
+  passwords/PINs, names no AI), a reply answers every waiting message (`replyOn`); optional "Gemma 4 replies by itself" after 2 minutes
+  (`kw-admin-supauto`, off by default, Gemma 4 on this computer only, fresh messages left alone). **⭐ Saved replies (FAQ)** (`admin/replies`,
+  Super Admin only): add / Edit / Remove, ✨ Gemma 4 draft, 8 starter replies, one-tap use in a chat, "Teach all stores' chat" → `network/answers`.
+  **Shared answer memory takes up to 10 answers per question** (`alts`, ✨ Fill 2–10 rewrites Answer 1); phones say one of them, never the same
+  twice in a row (`kw-netalt:<id>`). **Online shop lock:** open in the MVP and the Demo app, still "Coming soon" in the real store app
+  (`SHOP_SOON`). Buyer ↔ store chat per online order is Next. Tests: `supportchat.js`, `msshop.js`, `admin-terminal/supporttest.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

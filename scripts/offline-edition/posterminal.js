@@ -15,7 +15,7 @@ const { chromium } = require('playwright');
   T(await p.evaluate(() => localStorage.getItem('kw-poslock-term')) === '1', 'POS terminal is locked');
   await p.evaluate(() => { location.hash = '#home'; }); await p.waitForTimeout(800);
   T(await p.evaluate(() => location.hash) === '#sell', 'Home stays closed while locked');
-  T(await p.evaluate(() => document.documentElement.dataset.layout) === 'desktop', 'desktop layout');
+  T(await p.evaluate(() => document.documentElement.dataset.layout + document.documentElement.classList.contains('realdesk')) === 'tablettrue', 'real desktop layout (side menu)');
   const a = await ctx.newPage(); a.on('pageerror', (e) => errs.push('app ' + e.message));
   await a.goto('http://127.0.0.1:8799/app/#home'); await a.waitForTimeout(4000);
   T(await a.evaluate(() => location.hash) !== '#sell' && await a.evaluate(() => localStorage.getItem('kw-poslock')) !== '1', 'normal web app is not locked', await a.evaluate(() => location.hash));

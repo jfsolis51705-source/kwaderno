@@ -46,6 +46,11 @@
   fetched fresh (`sw.js` `cache: "reload"`, never the ~10-min web cache), the site is checked every 20 min, on return and back online, and a new version
   reloads when the app is idle (`window.__kwBusy`: no sale in the cart, no open dialog, not typing, 60 s untouched), else "✨ New version of KELSON
   ready · Update". Test: `scripts/offline-edition/autoupdate.js <gh-pages>` (:8799).
+- **Real desktop (owner, 2026-12-23: "thats the sample of desktop view of mvp now make it real desktop"):** KELSON installed on a computer (web app,
+  POS terminal, desktop icons; `__kwOwnDevice`, mouse, no touch screen) always opens the MVP's tablet-landscape side-menu layout filling the window
+  (`realDesk` in `applyLayout`: layout `tablet` + `landscape` + `realdesk`, no tablet frame, no view switcher); phones and tablets are unchanged, and
+  the claude.ai MVP keeps its preview switcher. The "Pilot demo" badge is gone in installed apps (Demo editions say "Demo"); the app background has no
+  grid lines. Test: `scripts/offline-edition/realdesk.js`.
 - **KELSON desktop app for Windows (owner, 2026-12-23: "i want KELSON to be like desktop icon, desktop mode"):** `desktop-app/` (`installer.nsi`,
   `make-installer.py <out> [site]` → `KELSON-Setup.exe` + `KELSON-Demo-Setup.exe` (`-DDEMO=1`: KELSON Demo / KELSON Demo POS → `/demo/`, `/pos-demo/`, orange icons; owner 2026-12-23), NSIS, per-user, no admin) puts **KELSON** (`<site>/app/`) and **KELSON POS** (`<site>/pos/`,
   full screen) icons on the Desktop and Start menu; they open Edge (else Chrome) in app mode (`--app=`, own window, no address bar). Own teal icons

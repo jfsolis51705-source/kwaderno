@@ -28,7 +28,7 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   // what KELSON can do
   await inp.fill('what can you do?'); await p.keyboard.press('Enter'); await p.waitForTimeout(2500);
   const can = await p.evaluate(() => document.getElementById('zLog').textContent);
-  T(/Here's what KELSON can do/.test(can) && /POS/.test(can) && /Branches/.test(can) && /Kitchen/.test(can) && /Live talk/.test(can), '"what can you do?" lists what KELSON can do', can.slice(-400));
+  T(/Here's what KELSON can do/.test(can) && /POS/.test(can) && /Branches/.test(can) && /Kitchen/.test(can) && /voice assistant/.test(can), '"what can you do?" lists what KELSON can do', can.slice(-400));
   // smart answers: KELSON AI on the phone gets the app guide with a how-to question
   await inp.fill('how do I add a coffee shop branch?'); await p.keyboard.press('Enter'); await p.waitForTimeout(4000);
   const q = await p.evaluate(() => window.__asked.map((a) => a.user).join('\n---\n'));

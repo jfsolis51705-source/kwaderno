@@ -184,7 +184,7 @@
   Tagalog/Bahasa: the phone's own natural voice; while online the phone's "network"/natural voices are preferred (Android's are its
   realistic ones), on-phone ones offline. No pitch bending (it sounds robotic); emoji and symbols are never read out (`sayable`); "1-pc" / "2pcs" are said "1 piece" / "2 pieces" (piraso, buah), never "percent", and a
   call-out says "1 order of 1 piece Fried Chicken" (`sayUnits`, owner 2026-12-20).
-  Setting `kw-zvreal` ("off"). (Its test `realvoice.js` went with Live talk; no suite covers it now.)
+  Setting `kw-zvreal` ("off"). (Its test `realvoice.js` was removed with the old Live talk; no suite covers it now.)
 - **No Dine-in in a sari-sari store (owner, 2026-12-15):** 🍽️ Food menu only changes a **branch** into a food business; from the main
   sari-sari store it asks which branch. A main store that got the restaurant look that way shows "🏪 Back to sari-sari" in POS (sample
   dishes taken off, its goods untouched). Product drawings (`foodEmoji`) show for any product with no photo, in every store. Test: `sarisari.js`.
@@ -250,22 +250,27 @@
   questions' n=73); money worries, "ang saya naman" and "okay, thank you" get a person's reply. Test: `smoothtalk.js`.
 - **Live talk and Super Admin Talk removed (owner, 2026-12-21):** the old 🎙 Live talk and the terminal's 🎙 Talk were deleted, code and
   tests (`livetalk`, `liveconvo`, `liveread`, `realvoice`, `talktest`, `ostest`). Do not bring them back from git history.
-- **📞 Live talk, rebuilt fresh (owner, 2026-12-22): a business partner on a live call, Gemma 4 only, never Claude (not in the MVP either).**
-  Chat header 📞 Live (`#zCall`) or ＋ menu → 📞 Live talk (`liveTalk`, its own `<dialog>`; hidden while every voice is off). No KELSON AI yet on the phone: Live talk starts the download itself (`getAI`, Wi-Fi; on mobile data the owner may tap "Use mobile data"), shows progress, explains no-space / crashed / phone too small, and starts the call when ready. Fast Front: Gemma 4 hears the owner's voice
-  (KELSON AI on the phone, else Gemma 4 on this computer at 127.0.0.1:8080; neither → "needs KELSON AI on the phone"), thinking off,
-  instructions in the system turn before the audio (`ltSystem`), reply streamed and spoken phrase by phrase (`ltChunks`), length kept by
-  the app (`ltCap`: 2 sentences / 40 words). Every reply starts with a hidden `[TONE:URGENT|WARM|CALM]` (`ltParse`, never spoken) that
-  sets only the pace (0.9 / 1.07 / 1; no pitch), and ends with `HEARD:` (captions + routing). Router (`ltLane`): keywords → SALES /
-  MARKETING / ACCOUNTING / FINANCE / BUSINESS; only that lane's 4 rules + 1 example go in the prompt (`LT_LANES`, our own words). Voice
-  detector: light energy VAD with a room noise floor (start ~150 ms, end ~0.7 s quiet, max 15 s), 16 kHz WAV (`ltWav`); barge-in (only while it speaks; sound while it works out the answer is ignored, so a slow phone finishes; a seconds counter shows, "Waking up KELSON AI" on the first load) stops
-  the voice and the answer (`kwAI.stopAll`, `ai-bridge.js`). Smart Back (`smartBack`, `ltNeedsDeep`): strategy questions also go, in the
-  background, to Qwen on this computer (llama.cpp server at 127.0.0.1:8081, Apache-2.0), else Gemma 4 on the phone with thinking on (two
-  models don't fit in a phone), else Gemma 4 on this computer with thinking on; its follow-up (💡, 3 sentences / 50 words) is said only
-  when the line is free and dropped if a newer question came. On a phone the back pass stops when the owner speaks (one worker).
-  Recording deleted after the read; nothing kept after the call. Measured on the 4-core test computer (real Gemma 4 E2B, Piper test
-  voices): first word ~2.5–3 s after the owner stops; Qwen3 1.7B follow-up ~17 s. Not checked on a real phone; Tagalog/Bahasa voice input
-  not tested. Next: LiteRT-LM engine (new APK + a second ~2.6 GB download), Silero VAD, Qwen in the desktop kit (pinned, SHA-256).
-  Test: `partnertalk.js`.
+- **📞 Live talk deleted for good (owner, 2026-12-22: "its no use permanent delete live talk"):** the rebuilt Live talk (`liveTalk`, `#zCall`,
+  ＋ menu entry, `partnertalk.js`) is gone. Do not bring back either version from git history. The chat's 🎤 mic stays.
+- **🎤 Voice assistant (owner, 2026-12-22: "hold 5 second then the mic will on … it will finish talk first before another instruction so no
+  lag"; "voice will activate without chat and we can see app background"):** hold the floating helper button (or the chat's 🎤) 5 s (a red
+  ring fills). Held on the helper button it runs **without the chat on screen**: the chat dialog stays hidden (`#dlg.va-bg`) and a small bar
+  (`#vaPill`) over the app shows what was heard and the answer, with ✕. Turn by turn (`vaListen` → `ask` → `vaWait`): the mic stays closed
+  while the answer is being worked out or spoken and opens again only after the voice has finished (~1.6 s quiet); silence or ✕ ends it.
+  Answers are spoken for the session even if auto-speak is off. Where the page has no speech-to-text (Android app view), KELSON AI on the
+  phone hears it (`aiHear`: light voice detector, ends after ~0.9 s quiet, max 12 s, 16 kHz WAV via `kwWav`, recording dropped after the read).
+  A short tap still opens the chat (and ends a running voice assistant). **🔒 Voice lock** (owner: "the first voice it hears it will focus on
+  that voice; to restart hold 5 seconds again"): while the mic listens the phone measures the voice (`voicePrintStart`: pitch + tone over 8
+  bands, nothing recorded or kept); the first turn's voice is kept for the session and a turn with pitch more than ~19% off (`VP_F0` 0.25
+  octave) or tone more than `VP_SHAPE` 4.5 dB off on average is ignored ("Another voice: ignored"; 4 in a row ends it). Holding 5 s again
+  (helper button or 🎤) takes the next voice; the session ends = forgotten. While it runs the hidden chat isn't modal, so the app stays usable.
+  Measured on made-up voices through the real analyser (`--use-file-for-fake-audio-capture`): same voice 2/2 kept, clearly different (man /
+  woman / child / deeper man) 4/4 ignored, a similar man (pitch 7% off) is let through. Simple, not a security check. Not checked on a real
+  phone or real voices. Test: `voiceassist.js` (fake mic and voice).
+- **Lag fix (owner, 2026-12-22: "all chat lagging and the app also"):** `isPhone`/`applyLayout` read the screen size on every draw, which made
+  the browser lay out the whole page again each time. They now use the size kept from `resize` (`VW`/`VH`) and cached media queries.
+  Measured on the test page at 4× slower CPU (a cheap phone): long work while the app opens 10.4 s → 4.2 s; the chat with 300 saved messages
+  opens in ~0.2 s and a key press takes ~21 ms. Not measured on a real phone.
 - **Chat full screen, saved, paragraph box, what KELSON can do (owner, 2026-12-22):** the chat fills the screen (`#dlg:has(#zChat)`), the box is a
   growing textarea (phone keyboard Enter = new line, send with the button; computer Enter sends, Shift+Enter new line), the last 300 messages are
   kept on the phone as text only (`kw-zchat:me`, cleared by a full log out), "what can you do?" lists `KELSON_CAN`, and KELSON AI on the phone gets
@@ -342,8 +347,9 @@
   (`shim.js`). After sign-up it loads the demo store by itself once (owner PIN 2580 if none; owner, 2026-12-20: the main
   sari-sari store, no Dine-in, + 1357 Burger & Fries, 2468 Coffee Shop (both Dine-in/Takeout), 3579 Barber Shop, 4680 Salon (staff
   incentives 20% / 15%); an older Branch 1–6 demo is replaced by itself once) and Home shows the demo guide (`#demoGuide`: account, KELSON ID, stores
-  with kinds and PINs, Choose store, Change password, Log out / Sign in, Reset demo). Signed in, it syncs like any store and the Super
-  Admin sees it as SAMPLE. **Pretend log-in (owner, 2026-12-22: "fake info, show fake details, don't skip the process"):** every screen stays
+  with kinds and PINs, Choose store, Change password, Log out / Sign in, Reset demo). **Never mixed with the real store app (owner, 2026-12-22: "dont mix demo app real app"):** it sends no store
+  summary to the account, never pulls the account's online store setup (`pullOnlineSetup`), refuses a real store's backup, and its backups carry
+  `edition: "demo"`, which the real app refuses. **Pretend log-in (owner, 2026-12-22: "fake info, show fake details, don't skip the process"):** every screen stays
   (welcome, country, Create account's 4 steps, store setup), filled with made-up details (`DEMO_FAKE`); no account is made and nothing is sent. Test: `scripts/offline-edition/phonedemo.js`.
 - **Forgot password and repeat sign-up (owner's report, 2026-12-16):** "Create account" with an email that already has an account says
   so (a Super Admin email's repeat sign-up gets no email from the sign-in service: `identities: []` → `exists`). Sign in → "Forgot

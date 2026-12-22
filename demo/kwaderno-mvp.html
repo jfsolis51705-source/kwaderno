@@ -6,6 +6,27 @@
 @keyframes ltBreath{50%{transform:scale(1.07)}}@media (prefers-reduced-motion:reduce){.lt-orb{animation:none!important}}
 .lt-state{font-size:1.1rem;min-height:1.5em;max-width:30em}.lt-caps{display:grid;gap:8px;max-width:34em;width:100%}.lt-me{color:#9fb6c9;font-size:.95rem}.lt-z{font-size:1.15rem;line-height:1.45}
 .lt-ai{gap:8px;width:min(30em,100%)}.lt-bar{height:10px;border-radius:99px;background:#ffffff22;overflow:hidden}.lt-bar i{display:block;height:100%;background:#4cc9ff;transition:width .4s}.lt-note{color:#8aa3b8;max-width:30em;margin:0}.lt-end{background:#d6404a;color:#fff;border:0;border-radius:99px;padding:10px 22px}
+/* 🔴 Live sale card (our own look) */
+.lvscreen { position: fixed; inset: 0; z-index: 9000; background: #000; display: flex; align-items: center; justify-content: center; padding: 2vmin; }
+.lvs-x { position: absolute; top: 10px; right: 12px; z-index: 2; background: #0008; color: #fff; border: 0; border-radius: 50%; width: 40px; height: 40px; font-size: 18px; }
+.lvcard { position: relative; width: 100%; max-width: 1400px; aspect-ratio: 16/10; max-height: 96vh; border-radius: 3vmin; color: #fff; padding: 3vmin; display: flex; flex-direction: column; overflow: hidden; font-family: system-ui, sans-serif; }
+.lvc-top { display: flex; justify-content: space-between; align-items: center; gap: 2vmin; }
+.lvc-live { background: #ff2d55; padding: .6vmin 1.6vmin; border-radius: 1vmin; font-weight: 800; font-size: 3vmin; }
+.lvc-th { font-size: 4.6vmin; font-weight: 900; color: #ffd54a; text-shadow: 0 .4vmin 0 #0005; }
+.lvc-t { background: #000a; padding: .8vmin 1.8vmin; border-radius: 1.4vmin; font-size: 3.6vmin; font-weight: 800; }
+.lvc-main { display: flex; gap: 4vmin; margin-top: 3vmin; flex: 1; min-height: 0; }
+.lvc-ph { width: 46vmin; max-width: 42%; aspect-ratio: 1; align-self: flex-start; flex: none; border-radius: 3vmin; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 24vmin; overflow: hidden; box-shadow: 0 1vmin 3vmin #0006; }
+.lvc-ph img { width: 100%; height: 100%; object-fit: cover; }
+.lvc-info { flex: 1; min-width: 0; }
+.lvc-n { font-size: 6vmin; font-weight: 800; line-height: 1.1; }
+.lvc-sz { font-size: 3.2vmin; opacity: .85; margin-top: .6vmin; }
+.lvc-was { font-size: 4vmin; text-decoration: line-through; opacity: .7; margin-top: 2vmin; }
+.lvc-pr { font-size: 13vmin; font-weight: 900; color: #ffd54a; line-height: 1; }
+.lvc-code { display: inline-block; margin-top: 2.4vmin; background: #fff; color: #b3132f; font-size: 5.4vmin; font-weight: 900; padding: 1.2vmin 2.8vmin; border-radius: 2vmin; }
+.lvc-left { margin-top: 2vmin; font-size: 3.8vmin; font-weight: 700; }
+.lvc-next { display: flex; gap: 1.4vmin; align-items: center; flex-wrap: wrap; font-size: 2.4vmin; margin-top: 2vmin; }
+.lvc-chip { background: #0006; padding: .8vmin 1.6vmin; border-radius: 1.2vmin; }
+@media (orientation: portrait) { .lvcard { aspect-ratio: auto; height: 96vh; } .lvc-main { flex-direction: column; align-items: center; text-align: center; } .lvc-ph { width: 60vmin; max-width: none; } }
 </style></head><body>
 <script>/* tech look: dark + neon (Mobius style), the same as the phone app, always (an old saved "light" choice or the host's theme is ignored) */(()=>{const r=document.documentElement,on=()=>{if(!r.classList.contains("tech"))r.classList.add("tech");if(r.dataset.theme!=="dark")r.dataset.theme="dark";};on();try{localStorage.removeItem("kw-theme");}catch(e){}try{new MutationObserver(on).observe(r,{attributes:true,attributeFilter:["class","data-theme"]});}catch(e){}})();</script>
 <title>KELSON</title>
@@ -1417,7 +1438,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   })();
   // Tests can keep everything in the stub cloud store to check old behaviour; the app itself always uses the device.
   const deviceStore = () => !window.__kwCloudStoreForTests;
-  const SHARED_RE = /^(questions|submissions|pinreset|supplyorders|kitchen|kiosk)(\/|$)/; // kitchen: food orders shared live with this store's other devices (kitchen screen); item names and counts only // these go to KELSON on purpose (supplyorders: orders sent to the KELSON supplier — items and quantities only)
+  const SHARED_RE = /^(questions|submissions|pinreset|supplyorders|kitchen|kiosk|livecard)(\/|$)/; // kitchen: food orders shared live with this store's other devices (kitchen screen); item names and counts only // these go to KELSON on purpose (supplyorders: orders sent to the KELSON supplier — items and quantities only)
   const storeDb = (rel) => (deviceStore() && !SHARED_RE.test(rel) ? LDB : S.db);
   const col = (name) => storeDb(name).collection(S.base + name);
   const ref = (path) => storeDb(path).doc(S.base + path);
@@ -3869,6 +3890,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (sub === "branches") return viewBranches();
     if (sub === "bills") return viewBills();
     if (sub === "kitchen") return viewKitchen();
+    if (sub === "live") return viewLive();
     if (sub === "shop") return SHOP_SOON() ? h("div", { class: "view" }, h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"))),
       h("div", { class: "card", id: "shopSoonView", style: "text-align:center" }, h("h1", { text: shopSoonMsg() }), h("p", { class: "muted", text: L("Inaayos pa namin ito. Magagamit mo ito kapag handa na.", "We're still finishing it. You can use it once it's ready.") }))) : viewShop();
     const t = todayKey();
@@ -6776,15 +6798,16 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       tips: () => appTile("Smart tips", IC.tips, "var(--accent)", () => go("home", "tips"), n.tips),
       attend: () => appTile(kind === "shop" ? "Attendance" : L("Staff at attendance", "Staff & attendance"), staffIc, "var(--s3)", () => go("home", "attendance")),
       shop: () => SHOP_SOON() ? soonTile(kind === "svc" ? L("Booking at chat", "Bookings & chat") : L("Online shop at chat", "Online shop & chat"), "M4 7h16l-1.5 11a2 2 0 0 1-2 1.7H7.5a2 2 0 0 1-2-1.7L4 7zM9 7V5a3 3 0 0 1 6 0v2M8 12h8") : appTile(kind === "svc" ? L("Booking at chat", "Bookings & chat") : L("Online shop at chat", "Online shop & chat"), "M4 7h16l-1.5 11a2 2 0 0 1-2 1.7H7.5a2 2 0 0 1-2-1.7L4 7zM9 7V5a3 3 0 0 1 6 0v2M8 12h8", "var(--accent)", () => go("home", "shop"), (S.store?.shop?.inbox || []).filter((x) => x.status === "open").length),
+      live: () => appTile("🔴 Live sale", "M12 12a2 2 0 1 0 0 .1M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.6 4.6a10.5 10.5 0 0 0 0 14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8", "var(--bad)", () => go("home", "live")),
       kitchen: () => appTile(L("👨‍🍳 Kusina", "👨‍🍳 Kitchen"), "M6 3v8a3 3 0 0 0 6 0V3M9 3v18M17 3c-2 2-2 6 0 8v10", "var(--warn)", () => go("home", "kitchen")),
       menu: () => appTile(L("Menu", "Menu"), "M5 4h14v16H5zM8 8h8M8 12h8M8 16h5", "var(--s1)", () => go("products")),
       services: () => appTile(L("Mga serbisyo", "Services"), "M6 6l12 12M6 18L18 6M5 5a2 2 0 1 0 0 .1M5 19a2 2 0 1 0 0 .1", "var(--s1)", () => go("products")),
       incent: () => appTile(L("💈 Insentibo ng staff", "💈 Staff incentives"), "M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6", "var(--good)", () => (C.incent ? incentReport() : incentDialog())),
       shelf: () => (!S.owner && C.lvm ? appTile("Shelf photo", IC.photo, "var(--s2)", () => go("home", "shelf")) : null),
     };
-    const order = kind === "food" ? ["kitchen", "menu", "stockin", "low", "expiry", "history", "cash", "attend", "expenses", "bills", "orders", "scanner", "tips", "shop"]
+    const order = kind === "food" ? ["kitchen", "menu", "stockin", "low", "expiry", "history", "cash", "attend", "expenses", "bills", "orders", "scanner", "tips", "live", "shop"]
       : kind === "svc" ? ["services", "incent", "attend", "history", "cash", "stockin", "low", "expenses", "bills", "orders", "scanner", "tips", "shop", "expiry"]
-      : ["scanner", "stockin", "low", "cash", "expenses", "bills", "orders", "history", "expiry", "tips", "attend", "shop", "shelf"];
+      : ["scanner", "live", "stockin", "low", "cash", "expenses", "bills", "orders", "history", "expiry", "tips", "attend", "shop", "shelf"];
     return order.map((k) => t[k]());
   }
   function storeCfg() {
@@ -7168,6 +7191,216 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
               h("button", { class: "btn sm", onclick: () => kitchenStep(o, "served") }, L("🙌 Naibigay na", "🙌 Served"))))))
         : h("div", { class: "empty small", text: L("Walang order sa kusina", "No kitchen orders yet") }));
   }
+  // ---------- 🔴 Live sale (owner, 2026-12-22: ideas from live-selling videos, our own look and words) ----------
+  // The video goes out on the platform's own live (Facebook, TikTok, Shopee, Lazada); customers talk there, never in our chat.
+  // KELSON runs the selling: a "now selling" card (MINE code, price, real stock left), MINE orders that hold stock at once,
+  // the buyer list with a copy-ready message, and Paid ✅ = a normal sale tagged channel "live" + where (via).
+  // The session (buyer first names) stays on this device ("lives/current"); only the public card (item, price, left) is shared
+  // with the store's other devices ("livecard/now") so a tablet can show it on camera. No voice (owner: "it will lag").
+  const LIVE_VIA = () => [["facebook", "Facebook"], ["tiktok", "TikTok"], ["shopee", "Shopee"], ["lazada", "Lazada"], ["other", L3("Iba pa", "Other", "Lainnya")]];
+  const VIA_NAME = (k) => (LIVE_VIA().find((x) => x[0] === k) || [k, k === "walkin" ? L3("Sa tindahan", "Walk-in", "Di toko") : k === "online" ? L3("Online shop", "Online shop", "Toko online") : k === "live" ? "Live" : k])[1];
+  const LIVE_THEMES = { plain: ["🔴 LIVE SALE", "#1f2937", "#374151"], sale1212: ["🎄 12.12 SALE", "#7a0d1f", "#1b6b3a"], payday: ["💰 PAYDAY SALE", "#0b4f8a", "#0e7c66"], xmas: ["🎅 CHRISTMAS SALE", "#9b1023", "#14532d"], newstock: ["✨ NEW STOCK", "#5b21b6", "#be185d"] };
+  let LV, lvLoading = false, lvMsg = null, lvLang = "", lvAiLines = null, lvSel = null;
+  const lvSave = () => ref("lives/current").set(LV ? JSON.parse(JSON.stringify(LV)) : { off: true }).catch(() => {});
+  async function lvLoad() { if (lvLoading) return; lvLoading = true; try { const d = await ref("lives/current").get(); const v = d.exists ? d.data() : null; LV = v && !v.off && Array.isArray(v.items) ? v : null; } catch { LV = null; } lvLoading = false; render(); }
+  const lvHeld = (pid) => (LV?.orders || []).filter((o) => o.status === "wait" && o.pid === pid).reduce((a, o) => a + o.qty, 0);
+  const lvLeft = (pid) => Math.max(0, stockOf(pid) - lvHeld(pid));
+  const lvItem = (code) => (LV?.items || []).find((x) => x.code === Number(code));
+  const lvCur = () => LV?.items?.[LV.cur || 0] || null;
+  // "Ana 12 x2", "Ana 12 2", "Ana mine 12", "Ana x2" (= the item now on the card), "Ana"
+  function lvParse(t) {
+    const s = String(t || "").trim().replace(/\s+/g, " "); if (!s) return null;
+    let m = s.match(/^(.+?)\s+(?:mine\s*)?#?(\d{1,3})(?:\s*[x×*]\s*(\d{1,3})|\s+(\d{1,3}))?$/i);
+    if (m && !/^\d+$/.test(m[1])) return { name: m[1].replace(/\bmine$/i, "").trim(), code: Number(m[2]), qty: Number(m[3] || m[4] || 1) };
+    m = s.match(/^(.+?)(?:\s*[x×*]\s*(\d{1,3}))?$/i);
+    if (m && !/\d/.test(m[1])) return { name: m[1].trim(), code: lvCur()?.code, qty: Number(m[2] || 1) };
+    return null;
+  }
+  // pasted comments: "Ana Cruz: MINE 12 x2" or "Ana Cruz MINE 12" (one per line)
+  function lvParseComments(text) {
+    const out = [];
+    for (const line of String(text || "").split(/\n+/)) { const m = line.match(/^\s*(.+?)\s*[:\-–]?\s*\bmine\s*#?(\d{1,3})(?:\s*[x×*]\s*(\d{1,3}))?/i); if (m && m[1].trim()) out.push({ name: m[1].replace(/[:\-–]\s*$/, "").trim().slice(0, 40), code: Number(m[2]), qty: Number(m[3] || 1) }); }
+    return out;
+  }
+  function lvAdd(o, quiet) {
+    const it = lvItem(o.code); if (!it) { lvMsg = ["bad", L3(`Walang MINE ${o.code}`, `No MINE ${o.code} in this live`, `Tidak ada MINE ${o.code}`)]; return false; }
+    const p = productById(it.pid); if (!p) return false;
+    const qty = Math.max(1, Math.min(99, Math.round(o.qty || 1))), left = lvLeft(it.pid);
+    if (left < qty) { lvMsg = ["bad", `⛔ MINE ${it.code} ${p.name}: ` + (left ? L3(`${left} na lang`, `only ${left} left`, `sisa ${left}`) : L3("ubos na", "sold out", "habis"))]; return false; }
+    const name = String(o.name || "").replace(/[<>]/g, "").trim().slice(0, 40) || L3("Mamimili", "Buyer", "Pembeli");
+    LV.orders.push({ id: uid(), name, via: o.via || LV.via, pid: it.pid, code: it.code, qty, price: it.price, at: new Date().toISOString(), status: "wait" });
+    if (!quiet) lvMsg = ["ok", `✅ ${name}: ${qty} × ${p.name} ${L3("nakareserba", "held", "ditahan")} · ${lvLeft(it.pid)} ${L3("natitira", "left", "sisa")}`];
+    return true;
+  }
+  const lvBuyers = () => { const m = new Map(); for (const o of LV?.orders || []) { if (o.status === "cancel") continue; const k = o.name.toLowerCase() + "|" + o.via; if (!m.has(k)) m.set(k, { name: o.name, via: o.via, orders: [] }); m.get(k).orders.push(o); } return [...m.values()]; };
+  function lvMsgFor(b) {
+    const w = b.orders.filter((o) => o.status === "wait"), tot = w.reduce((a, o) => a + o.qty * o.price, 0);
+    return [L3(`Hi ${b.name}! Salamat sa order mo sa live ng ${S.store.name || "aming tindahan"}:`, `Hi ${b.name}! Thank you for your order from the ${S.store.name || "store"} live:`, `Halo ${b.name}! Terima kasih atas pesanan Anda di live ${S.store.name || "toko kami"}:`),
+      ...w.map((o) => `• ${o.qty} × ${productById(o.pid)?.name || "?"} ${peso(o.qty * o.price)}`),
+      L3(`Kabuuan: ${peso(tot)}`, `Total: ${peso(tot)}`, `Total: ${peso(tot)}`),
+      L3("Sumagot dito para sa bayad at delivery.", "Reply here for payment and delivery.", "Balas di sini untuk pembayaran dan pengiriman."),
+      L3("Order slip · Hindi opisyal na resibo", "Order slip · Not an official receipt", "Slip pesanan · Bukan struk resmi")].join("\n");
+  }
+  async function lvPaid(b, method) {
+    const w = b.orders.filter((o) => o.status === "wait"); if (!w.length) return;
+    const lines = w.map((o) => { const p = productById(o.pid) || {}; return { productId: o.pid, name: p.name || "?", qty: o.qty, price: o.price, cost: p.cost || 0 }; });
+    const total = lines.reduce((a, l) => a + l.qty * l.price, 0), id = uid();
+    const sale = { at: new Date().toISOString(), by: S.me || null, method, subtotal: total, discount: 0, discountInfo: null, total, tendered: method === "cash" ? total : null, ref: null, customerId: null, voided: false, channel: "live", via: b.via, lines };
+    try { await write("sales/" + id, sale); } catch (e) { return toast(L3("Hindi na-save ang benta", "Could not save the sale", "Penjualan tidak tersimpan") + ": " + (e?.message || "")); }
+    for (const o of w) { o.status = "paid"; o.saleId = id; }
+    await lvSave(); toast(`✅ ${b.name}: ${peso(total)} ` + L3("bayad na", "paid", "lunas")); render();
+  }
+  // the public card: the same on this device's Card screen and on the store's other devices
+  function lvCardData() {
+    const it = lvCur(), p = it && productById(it.pid); if (!p) return null;
+    return { n: p.name, sz: p.size || "", pr: it.price, was: it.price < p.price ? p.price : 0, code: it.code, left: lvLeft(it.pid), th: LV.theme || "plain", ends: LV.endsAt || null,
+      nx: LV.items.slice((LV.cur || 0) + 1, (LV.cur || 0) + 4).map((x) => [x.code, productById(x.pid)?.name || "?"]), ph: p.photo && String(p.photo).length < 150000 ? p.photo : null, at: Date.now() };
+  }
+  let lvPubT = 0;
+  function lvPublish() { clearTimeout(lvPubT); lvPubT = setTimeout(() => { try { storeDb("livecard").doc(S.base + "livecard/now").set(LV ? { ...lvCardData(), on: true } : { on: false }).catch(() => {}); window.__kwHub?.soon?.(200); } catch { /* the card on this device still works */ } }, 300); }
+  function lvCardEl(d) {
+    const th = LIVE_THEMES[d?.th] || LIVE_THEMES.plain;
+    if (!d) return h("div", { class: "lvcard", style: `background:linear-gradient(135deg,${th[1]},${th[2]})` }, h("div", { class: "lvc-n", text: L3("Walang live ngayon", "No live right now", "Tidak ada live") }));
+    const sec = d.ends ? Math.max(0, Math.round((new Date(d.ends) - Date.now()) / 1000)) : null;
+    return h("div", { class: "lvcard", id: "lvCard", style: `background:linear-gradient(135deg,${th[1]},${th[2]})` },
+      h("div", { class: "lvc-top" }, h("span", { class: "lvc-live", text: "● LIVE" }), h("span", { class: "lvc-th", text: th[0] }), sec != null ? h("span", { class: "lvc-t num", id: "lvTimer", text: `⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}` }) : h("span")),
+      h("div", { class: "lvc-main" }, h("div", { class: "lvc-ph" }, d.ph ? h("img", { src: d.ph, alt: "" }) : h("span", { text: foodEmoji({ name: d.n }) || "🛍️" })),
+        h("div", { class: "lvc-info" }, h("div", { class: "lvc-n", text: d.n }), d.sz ? h("div", { class: "lvc-sz", text: d.sz }) : null,
+          d.was ? h("div", { class: "lvc-was num", text: peso(d.was) }) : null, h("div", { class: "lvc-pr num", text: peso(d.pr) }),
+          h("div", { class: "lvc-code", text: `${L3("I-type", "Type", "Ketik")}: MINE ${d.code}` }),
+          h("div", { class: "lvc-left", text: d.left ? (d.left <= 10 ? L3(`${d.left} na lang!`, `Only ${d.left} left!`, `Tinggal ${d.left}!`) : L3(`${d.left} pa`, `${d.left} left`, `Sisa ${d.left}`)) : L3("UBOS NA", "SOLD OUT", "HABIS") }))),
+      d.nx?.length ? h("div", { class: "lvc-next" }, h("span", { text: L3("Susunod:", "Next:", "Berikut:") }), ...d.nx.map(([c, n]) => h("span", { class: "lvc-chip", text: `MINE ${c} · ${n}` }))) : null);
+  }
+  let lvCardSub = null;
+  function lvCardScreen(remote) {
+    document.getElementById("lvScreen")?.remove();
+    const wrap = h("div", { id: "lvScreen", class: "lvscreen", role: "dialog", "aria-label": "Live card" });
+    const close = h("button", { class: "lvs-x", "aria-label": L3("Isara", "Close", "Tutup"), onclick: () => { try { lvCardSub?.(); } catch { /* ignore */ } lvCardSub = null; clearInterval(tick); wrap.remove(); if (document.fullscreenElement) document.exitFullscreen?.().catch?.(() => {}); } }, "✕");
+    let last = remote ? null : lvCardData();
+    const draw = () => wrap.replaceChildren(close, lvCardEl(last && last.on !== false ? last : null));
+    draw();
+    const tick = setInterval(() => { if (!remote) last = lvCardData(); else if (last?.ends) { /* timer moves */ } draw(); }, 1000);
+    if (remote) { try { lvCardSub = storeDb("livecard").doc(S.base + "livecard/now").onSnapshot((d) => { last = d.exists ? d.data() : null; draw(); }, () => {}); } catch { /* none */ } }
+    document.body.append(wrap); try { wrap.requestFullscreen?.().catch?.(() => {}); } catch { /* ignore */ }
+  }
+  // selling lines from the real price, stock and bundle (templates; KELSON AI on the phone can write new ones)
+  function lvLines(lg) {
+    const it = lvCur(), p = it && productById(it.pid); if (!p) return [];
+    const left = lvLeft(p.id), was = it.price < p.price ? p.price : 0, b = (p.bundles || [])[0], pr = peso(it.price), n = p.name;
+    const T = { tl: [was ? `Mga ka-suki, ${pr} na lang 'tong ${n}, dati ${peso(was)}!` : `Mga ka-suki, ${n} — ${pr} lang!`, left ? `${left} na lang natitira! I-type ang MINE ${it.code} bago maubos!` : `Ubos na ang ${n}! Abangan ang susunod.`, b ? `${b.n} piraso, ${peso(b.price)} lang! Comment MINE ${it.code} x${b.n}.` : `Pang-araw-araw, sulit na sulit. MINE ${it.code}!`],
+      en: [was ? `Friends, ${n} is only ${pr} today, down from ${peso(was)}!` : `Friends, ${n} — just ${pr}!`, left ? `Only ${left} left! Type MINE ${it.code} before it's gone!` : `${n} is sold out! Stay for the next one.`, b ? `Get ${b.n} for only ${peso(b.price)}! Comment MINE ${it.code} x${b.n}.` : `Great for every day. MINE ${it.code}!`],
+      id: [was ? `Kak, ${n} hari ini cuma ${pr}, dari ${peso(was)}!` : `Kak, ${n} cuma ${pr}!`, left ? `Tinggal ${left}! Ketik MINE ${it.code} sebelum habis!` : `${n} habis! Tunggu barang berikutnya.`, b ? `${b.n} buah cuma ${peso(b.price)}! Komen MINE ${it.code} x${b.n}.` : `Cocok untuk sehari-hari. MINE ${it.code}!`] };
+    return T[lg] || T.en;
+  }
+  const LV_COMMENTS_PROMPT = (codes) => `This is a screenshot of comments from a live-selling video. Find each comment that orders an item with a code like "MINE 12", "mine 12 x2" or "M12". Only these codes exist: ${codes}. Return JSON only: [{"name":"the commenter's name as shown","code":12,"qty":1}]. Ignore every other comment. Return [] if none.`;
+  async function lvReadComments() {
+    const file = await pickPhoto(false); if (!file) return;
+    toast(L3("Binabasa ng KELSON AI…", "KELSON AI is reading…", "KELSON AI sedang membaca…"));
+    let arr = null; try { arr = listIn(await window.kwAI.ask({ user: LV_COMMENTS_PROMPT(LV.items.map((x) => x.code).join(", ")), image: await fileUrl(file), max: 500, timeout: 180000 })); } catch { arr = null; }
+    const found = (arr || []).map((x) => ({ name: String(x?.name || "").trim().slice(0, 40), code: Number(x?.code), qty: Math.max(1, Math.min(99, Number(x?.qty) || 1)) })).filter((x) => x.name && lvItem(x.code));
+    lvConfirm(found, L3("Mula sa screenshot", "From the screenshot", "Dari tangkapan layar"));
+  }
+  function lvPasteComments() {
+    const ta = h("textarea", { id: "lvPaste", rows: 7, placeholder: "Ana Cruz: MINE 12 x2\nJun: mine 13", style: "width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;font:inherit;background:var(--surface)" });
+    openDialog(L3("I-paste ang mga comment", "Paste comments", "Tempel komentar"), h("div", { class: "grid", style: "gap:8px" },
+      h("p", { class: "muted small", style: "margin:0", text: L3("Kopyahin ang mga comment mula sa live at i-paste dito. Kukunin lang ang may MINE.", "Copy the comments from the live and paste them here. Only comments with MINE are taken.", "Salin komentar dari live dan tempel di sini. Hanya yang ada MINE yang diambil.") }), ta,
+      h("button", { class: "btn primary", id: "lvPasteGo", onclick: () => { const f = lvParseComments(ta.value).filter((x) => lvItem(x.code)); dlg.close(); lvConfirm(f, L3("Mula sa comments", "From the comments", "Dari komentar")); } }, L3("Hanapin ang mga order", "Find the orders", "Cari pesanan"))));
+  }
+  // nothing is added without the seller's check
+  function lvConfirm(found, title) {
+    if (!found.length) return toast(L3("Walang nakitang MINE order.", "No MINE orders found.", "Tidak ada pesanan MINE."));
+    const keep = found.map(() => true);
+    openDialog(title, h("div", { class: "grid", style: "gap:8px", id: "lvFound" },
+      h("p", { class: "muted small", style: "margin:0", text: L3("Tingnan muna. Alisin ang check sa mali.", "Check them first. Untick any that are wrong.", "Periksa dulu. Hapus centang yang salah.") }),
+      ...found.map((f, i) => h("label", { style: "display:flex;gap:10px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:10px" }, h("input", { type: "checkbox", checked: true, onchange: (e) => { keep[i] = e.target.checked; } }),
+        h("span", {}, h("b", { text: f.name }), " · " + `MINE ${f.code} × ${f.qty} · ${productById(lvItem(f.code)?.pid)?.name || ""}`))),
+      h("button", { class: "btn primary", id: "lvFoundAdd", onclick: async () => { let ok = 0, bad = 0; for (let i = 0; i < found.length; i++) if (keep[i]) (lvAdd(found[i], true) ? ok++ : bad++); dlg.close(); await lvSave(); lvPublish();
+        lvMsg = [bad ? "bad" : "ok", `✅ ${ok} ` + L3("order ang naidagdag", "orders added", "pesanan ditambah") + (bad ? ` · ⛔ ${bad} ` + L3("ubos o mali", "sold out or wrong", "habis atau salah") : "")]; render(); } }, L3("Idagdag ang may check", "Add the ticked ones", "Tambah yang dicentang"))));
+  }
+  function viewLive() {
+    if (LV === undefined) { lvLoad(); return h("div", { class: "empty", text: "…" }); }
+    const back = h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home");
+    if (!LV) return lvSetup(back);
+    const it = lvCur(), p = it && productById(it.pid), bs = lvBuyers();
+    const tot = (LV.orders || []).filter((o) => o.status !== "cancel").reduce((a, o) => a + o.qty * o.price, 0), paid = (LV.orders || []).filter((o) => o.status === "paid").reduce((a, o) => a + o.qty * o.price, 0);
+    const mins = Math.max(0, Math.round((Date.now() - new Date(LV.startedAt)) / 60000));
+    const lg = lvLang || (lang === "en" ? "en" : lang === "id" ? "id" : "tl");
+    const inp = h("input", { type: "text", id: "lvIn", autocomplete: "off", placeholder: L3("Pangalan code ×dami (Ana 12 x2)", "Name code ×qty (Ana 12 x2)", "Nama kode ×jumlah (Ana 12 x2)"), style: "font-size:18px;font-weight:700",
+      onkeydown: async (e) => { if (e.key !== "Enter") return; e.preventDefault(); const o = lvParse(inp.value); if (!o || !o.code) { lvMsg = ["bad", L3("Isulat: Ana 12 x2", "Write it like: Ana 12 x2", "Tulis seperti: Ana 12 x2")]; render(); return; }
+        if (lvAdd({ ...o, via: lvSel || LV.via })) { inp.value = ""; await lvSave(); lvPublish(); } render(); setTimeout(() => document.getElementById("lvIn")?.focus(), 0); } });
+    const go2 = async (d) => { LV.cur = Math.max(0, Math.min(LV.items.length - 1, (LV.cur || 0) + d)); LV.endsAt = null; lvAiLines = null; await lvSave(); lvPublish(); render(); };
+    const lines = lvAiLines || lvLines(lg);
+    return h("div", { class: "view", id: "liveView" },
+      h("div", { class: "head" }, h("div", {}, back, h("h1", { text: "🔴 " + L3("Live sale", "Live sale", "Live jualan") }), h("div", { class: "sub", text: `${mins} min · ${L3("Order", "Orders", "Pesanan")} ${peso(tot)} · ${L3("Bayad", "Paid", "Lunas")} ${peso(paid)}` })),
+        h("div", { class: "row", style: "gap:6px;flex-wrap:wrap" }, h("button", { class: "btn sm", id: "lvCardBtn", onclick: () => lvCardScreen(false) }, "📺 " + L3("Card screen", "Card screen", "Layar kartu")),
+          h("button", { class: "btn sm", id: "lvEnd", onclick: () => lvEnd() }, L3("Tapusin ang live", "End live", "Akhiri live")))),
+      p ? h("div", { class: "card", id: "lvNow", style: "display:flex;gap:12px;align-items:center" }, h("div", { class: "thumbw", style: "width:64px;height:64px" }, productImage(p)),
+        h("div", { style: "flex:1;min-width:0" }, h("b", { text: `MINE ${it.code} · ${p.name}` }), h("div", { class: "num", style: "color:var(--bad);font-weight:800;font-size:20px", text: peso(it.price) + (it.price < p.price ? "  " : "") }, it.price < p.price ? h("s", { class: "muted small", text: peso(p.price) }) : null),
+          h("div", { class: "small", id: "lvLeft", text: `${lvLeft(p.id)} ${L3("natitira", "left", "sisa")} · ${lvHeld(p.id)} ${L3("nakareserba", "held", "ditahan")}` })),
+        h("div", { class: "grid", style: "gap:6px" }, h("button", { class: "btn sm", onclick: () => go2(-1), disabled: !(LV.cur > 0) }, "◀"), h("button", { class: "btn sm primary", id: "lvNext", onclick: () => go2(1), disabled: (LV.cur || 0) >= LV.items.length - 1 }, L3("Susunod ▶", "Next ▶", "Berikut ▶")))) : null,
+      p ? h("div", { class: "row", style: "gap:6px;flex-wrap:wrap" }, h("span", { class: "small muted", text: "⏱ Flash:" }), ...[1, 3, 5].map((m) => h("button", { class: "btn sm", onclick: async () => { LV.endsAt = new Date(Date.now() + m * 60000).toISOString(); await lvSave(); lvPublish(); render(); } }, `${m} min`)),
+        h("button", { class: "btn sm", onclick: () => { const v = prompt(L3("Presyo sa live (₱)", "Live price (₱)", "Harga live"), (it.price / 100).toFixed(2)); const c = Math.round(parseFloat(v) * 100); if (c > 0) { it.price = c; lvSave(); lvPublish(); render(); } } }, "💲 " + L3("Presyo", "Price", "Harga"))) : null,
+      h("div", { class: "card", id: "lvLines", style: "background:#fff8e6;border:2px solid #f0c44c;color:#2b2100" }, h("div", { class: "row", style: "justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap" }, h("b", { text: "💡 " + L3("Ano ang sasabihin", "What to say", "Apa yang diucapkan") }),
+          h("div", { class: "row", style: "gap:4px" }, ...[["tl", "Tagalog"], ["en", "English"], ["id", "Bahasa"]].map(([k, n]) => h("button", { class: "btn sm" + (lg === k ? " primary" : ""), onclick: () => { lvLang = k; lvAiLines = null; render(); } }, n)))),
+        ...lines.map((t) => h("div", { class: "lvline", style: "background:#fff;border-radius:10px;padding:8px 10px;margin-top:6px", text: `"${t}"` })),
+        window.kwAI?.ready?.() ? h("button", { class: "btn sm", style: "margin-top:6px", onclick: async (e) => { e.target.disabled = true; try { const t = String(await window.kwAI.ask({ user: `Write 3 short, warm live-selling lines (max 18 words each) in ${lg === "tl" ? "Tagalog" : lg === "id" ? "Bahasa Indonesia" : "English"} for: ${p?.name}, price ${peso(it.price)}${it.price < (p?.price || 0) ? ", was " + peso(p.price) : ""}, ${lvLeft(p?.id)} left, order code MINE ${it.code}. No made-up facts. One line per row, no numbering.`, max: 160, timeout: 90000 }) || ""); const ls = t.split(/\n+/).map((x) => x.replace(/^[\s\-*•\d.)"]+|"$/g, "").trim()).filter(Boolean).slice(0, 3); if (ls.length) lvAiLines = ls; } catch { /* keep the templates */ } render(); } }, "🔄 " + L3("Bagong linya (KELSON AI)", "New lines (KELSON AI)", "Kalimat baru (KELSON AI)")) : null,
+        h("div", { class: "small", style: "color:#7a5a00;margin-top:6px", text: L3("Ideya lang ito. Hindi nagsasalita o nagpo-post ang KELSON para sa iyo.", "Only ideas to read. KELSON never speaks or posts for you.", "Hanya ide. KELSON tidak bicara atau posting untuk Anda.") })),
+      h("div", { class: "card", style: "display:grid;gap:8px" },
+        h("div", { class: "row", style: "gap:4px;flex-wrap:wrap", id: "lvVia" }, ...LIVE_VIA().map(([k, n]) => h("button", { class: "btn sm" + ((lvSel || LV.via) === k ? " primary" : ""), onclick: () => { lvSel = k; render(); } }, n))),
+        inp, lvMsg ? h("div", { id: "lvMsg", class: "note" + (lvMsg[0] === "bad" ? " err" : ""), text: lvMsg[1] }) : null,
+        h("div", { class: "row", style: "gap:6px;flex-wrap:wrap" }, h("button", { class: "btn sm", id: "lvPasteBtn", onclick: () => lvPasteComments() }, "📋 " + L3("I-paste ang comments", "Paste comments", "Tempel komentar")),
+          window.kwAI?.ready?.() ? h("button", { class: "btn sm", id: "lvShotBtn", onclick: () => lvReadComments() }, "📷 " + L3("Basahin ang screenshot", "Read a comments screenshot", "Baca tangkapan layar")) : h("span", { class: "muted small", text: L3("📷 Screenshot: kailangan ang KELSON AI sa phone", "📷 Screenshot reading needs KELSON AI on the phone", "📷 Baca tangkapan layar perlu KELSON AI di HP") }))),
+      h("div", { class: "card", id: "lvBuyers" }, h("h2", { text: `${L3("Mga mamimili", "Buyers", "Pembeli")} (${bs.length})`, style: "margin-bottom:6px" }),
+        bs.length ? h("div", { class: "grid", style: "gap:8px" }, ...bs.map((b) => { const w = b.orders.filter((o) => o.status === "wait"), due = w.reduce((a, o) => a + o.qty * o.price, 0), all = b.orders.reduce((a, o) => a + o.qty * o.price, 0);
+          return h("div", { class: "lvbuyer", style: "border:1px solid var(--line);border-radius:12px;padding:10px" },
+            h("div", { class: "row", style: "justify-content:space-between;gap:8px" }, h("b", { text: `${b.name} · ${VIA_NAME(b.via)}` }), h("b", { class: "num", text: peso(all) })),
+            h("div", { class: "small", text: b.orders.map((o) => `${productById(o.pid)?.name || "?"} ×${o.qty}${o.status === "paid" ? " ✅" : ""}`).join(", ") }),
+            w.length ? h("div", { class: "row", style: "gap:6px;flex-wrap:wrap;margin-top:6px" },
+              h("button", { class: "btn sm", onclick: async () => { const t = lvMsgFor(b); try { await navigator.clipboard.writeText(t); toast(L3("Nakopya. I-paste sa chat niya.", "Copied. Paste it in their chat.", "Disalin. Tempel di chat-nya.")); } catch { openDialog("📋", h("textarea", { rows: 8, style: "width:100%" }, t)); } } }, "📋 " + L3("Mensahe", "Message", "Pesan")),
+              h("button", { class: "btn sm primary", "data-paid": b.name, onclick: () => openDialog(`${b.name} · ${peso(due)}`, h("div", { class: "grid", style: "gap:8px" }, h("button", { class: "btn primary", id: "lvPayCash", onclick: () => { dlg.close(); lvPaid(b, "cash"); } }, "💵 Cash"), h("button", { class: "btn primary", id: "lvPayE", onclick: () => { dlg.close(); lvPaid(b, "gcash"); } }, "📱 E-wallet / QR / bank"), h("p", { class: "muted small", text: PAY_NOTE() }))) }, `Paid ✅ ${peso(due)}`),
+              h("button", { class: "btn sm", onclick: async () => { if (!(await askYes(L3("Kanselahin?", "Cancel?", "Batalkan?"), L3("Ibabalik ang stock na nakareserba.", "The held stock goes back.", "Stok yang ditahan kembali."), L3("Kanselahin", "Cancel order", "Batalkan"), L3("Huwag", "Keep", "Jangan")))) return; for (const o of w) o.status = "cancel"; await lvSave(); lvPublish(); render(); } }, "✕")) : h("div", { class: "small", style: "color:var(--good);font-weight:600", text: "✅ " + L3("Bayad na lahat", "All paid", "Lunas semua") }));
+        })) : h("div", { class: "empty", text: L3("Wala pang order. I-type ang unang MINE.", "No orders yet. Type the first MINE.", "Belum ada pesanan. Ketik MINE pertama.") })));
+  }
+  async function lvEnd() {
+    const wait = (LV.orders || []).filter((o) => o.status === "wait");
+    const msg = wait.length ? L3(`${new Set(wait.map((o) => o.name)).size} mamimili ang hindi pa bayad. Mananatiling nakareserba hanggang i-cancel mo.`, `${new Set(wait.map((o) => o.name)).size} buyers haven't paid. Their stock stays held until you cancel.`, `${new Set(wait.map((o) => o.name)).size} pembeli belum bayar. Stok tetap ditahan sampai Anda batalkan.`) : L3("Lahat bayad na.", "Everyone has paid.", "Semua sudah bayar.");
+    if (wait.length) return askYes(L3("Tapusin ang live?", "End the live?", "Akhiri live?"), msg + " " + L3("Ituloy sa listahan ng mamimili hanggang matapos.", "Keep the buyer list until they're done.", "Lanjutkan daftar pembeli sampai selesai."), "OK", L3("Bumalik", "Back", "Kembali")).then(() => {});
+    if (!(await askYes(L3("Tapusin ang live?", "End the live?", "Akhiri live?"), msg, L3("Tapusin", "End live", "Akhiri"), L3("Bumalik", "Back", "Kembali")))) return;
+    await ref("lives/" + (LV.id || uid())).set({ ...JSON.parse(JSON.stringify(LV)), endedAt: new Date().toISOString(), orders: LV.orders.map((o) => ({ ...o, name: undefined })) }).catch(() => {}); // the record keeps no buyer names
+    LV = null; await lvSave(); lvPublish(); render();
+  }
+  let lvPick = new Set(), lvTheme = "plain", lvVia = "facebook", lvQ = "";
+  function lvSetup(back) {
+    const prods = activeProducts().filter((p) => !p.svc && !p.menu && (!lvQ || p.name.toLowerCase().includes(lvQ.toLowerCase()))).sort((a, b) => (D.sold.get(b.id) || 0) - (D.sold.get(a.id) || 0)).slice(0, 120);
+    return h("div", { class: "view", id: "liveSetup" },
+      h("div", { class: "head" }, h("div", {}, back, h("h1", { text: "🔴 " + L3("Live sale", "Live sale", "Live jualan") }),
+        h("div", { class: "sub", text: L3("Mag-live sa Facebook, TikTok, Shopee o Lazada. Dito ang order, stock at bayad.", "Go live on Facebook, TikTok, Shopee or Lazada. Orders, stock and payment stay here.", "Live di Facebook, TikTok, Shopee atau Lazada. Pesanan, stok dan bayar di sini.") }))),
+      h("div", { class: "card", style: "display:grid;gap:8px" },
+        h("label", { class: "f" }, L3("Saan ka magla-live?", "Where are you going live?", "Live di mana?"), h("select", { id: "lvViaSel", onchange: (e) => { lvVia = e.target.value; } }, LIVE_VIA().map(([k, n]) => h("option", { value: k, selected: lvVia === k }, n)))),
+        h("label", { class: "f" }, L3("Tema ng card", "Card theme", "Tema kartu"), h("select", { id: "lvThemeSel", onchange: (e) => { lvTheme = e.target.value; } }, Object.entries(LIVE_THEMES).map(([k, v]) => h("option", { value: k, selected: lvTheme === k }, v[0]))))),
+      h("div", { class: "card" }, h("h2", { text: L3("Piliin ang ibebenta (sunod-sunod)", "Pick what to sell (in order)", "Pilih yang dijual (berurutan)"), style: "margin-bottom:6px" }),
+        h("input", { type: "search", placeholder: L3("Hanapin", "Search", "Cari"), value: lvQ, oninput: (e) => { lvQ = e.target.value; lastRoute = ""; render(); setTimeout(() => { const x = document.querySelector("#liveSetup input[type=search]"); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }, 0); } }),
+        h("div", { class: "grid", style: "gap:4px;margin-top:8px", id: "lvPickList" }, ...prods.map((p) => { const q = stockOf(p.id), on = lvPick.has(p.id);
+          return h("label", { style: "display:flex;gap:10px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line)" }, h("input", { type: "checkbox", checked: on, disabled: q <= 0 && !on, "data-pid": p.id, onchange: (e) => { e.target.checked ? lvPick.add(p.id) : lvPick.delete(p.id); const b = document.getElementById("lvStart"); if (b) b.textContent = lvStartTxt(); } }),
+            h("span", { style: "flex:1;min-width:0", class: "trunc", text: p.name }), h("span", { class: "small muted num", text: `${peso(p.price)} · ${q <= 0 ? L3("ubos", "out", "habis") : qtyFmt(q)}` })); }))),
+      h("button", { class: "btn primary big", id: "lvStart", onclick: async () => { const ids = [...lvPick].filter((id) => productById(id)); if (!ids.length) return toast(L3("Pumili muna ng produkto.", "Pick products first.", "Pilih produk dulu."));
+        LV = { id: uid(), startedAt: new Date().toISOString(), via: lvVia, theme: lvTheme, cur: 0, endsAt: null, orders: [], items: ids.map((id, i) => ({ pid: id, code: i + 1, price: productById(id).price })) };
+        lvPick = new Set(); lvMsg = null; lvSel = null; await lvSave(); lvPublish(); render(); } }, lvStartTxt()),
+      h("div", { class: "card" }, h("h2", { text: "📺 " + L3("Tablet sa harap ng camera?", "A tablet in front of the camera?", "Tablet di depan kamera?"), style: "margin-bottom:6px" }),
+        h("p", { class: "muted small", text: L3("Sa tablet na naka-sign in sa parehong tindahan, buksan ito para ipakita ang card ng live mula sa phone mo.", "On a tablet signed in to the same store, open this to show the live card from your phone.", "Di tablet yang masuk ke toko yang sama, buka ini untuk menampilkan kartu live dari HP Anda.") }),
+        h("button", { class: "btn", id: "lvRemote", onclick: () => lvCardScreen(true) }, "📺 " + L3("Ipakita ang card dito", "Show the card here", "Tampilkan kartu di sini"))));
+  }
+  const lvStartTxt = () => `🔴 ${L3("Simulan ang live", "Start the live", "Mulai live")}${lvPick.size ? ` (${lvPick.size})` : ""}`;
+  // Reports: sales by channel (walk-in, live, online shop, and where: Facebook, TikTok, Shopee, Lazada)
+  function channelCard(sales) {
+    const m = new Map(); for (const s of sales) { const k = s.channel === "live" ? "live:" + (s.via || "other") : s.via ? "pos:" + s.via : s.channel === "online" ? "online" : "walkin"; m.set(k, (m.get(k) || 0) + s.total); }
+    if (m.size < 2 && m.has("walkin")) return null;
+    const rows = [...m].sort((a, b) => b[1] - a[1]), tot = rows.reduce((a, r) => a + r[1], 0) || 1;
+    const nm = (k) => k.startsWith("live:") ? "🔴 Live · " + VIA_NAME(k.slice(5)) : k.startsWith("pos:") ? VIA_NAME(k.slice(4)) : VIA_NAME(k);
+    return h("div", { class: "card", id: "chanCard" }, h("h2", { text: "📣 " + L3("Benta ayon sa channel", "Sales by channel", "Penjualan per saluran"), style: "margin-bottom:6px" }),
+      h("div", { class: "grid", style: "gap:6px" }, ...rows.map(([k, v]) => h("div", {}, h("div", { class: "row", style: "justify-content:space-between" }, h("span", { text: nm(k) }), h("b", { class: "num", text: peso(v) })),
+        h("div", { style: `height:6px;border-radius:3px;background:var(--accent);width:${Math.max(3, Math.round(100 * v / tot))}%` })))));
+  }
   function viewKitchen() {
     watchKitchen();
     const mins = (o) => Math.max(0, Math.round((Date.now() - Date.parse(o.at)) / 60000));
@@ -7528,6 +7761,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       box.append(h("div", { class: "total" }, h("span", { class: "muted", text: "Total" }), h("span", { class: "v num", text: peso(c.total) })));
       box.append(h("div", { class: "methods", role: "radiogroup", "aria-label": "Payment method" }, [["cash", "Cash"], ["gcash", "E-wallet"], ["credit", "Credit"]].map(([m, label]) =>
         h("button", { role: "radio", "aria-checked": String(cart.method === m), onclick: () => { cart.method = m; render(); } }, label))));
+      box.append(h("label", { class: "f", id: "viaBox" }, "📣 " + L3("Saan galing ang order?", "Where is this order from?", "Pesanan dari mana?"), h("select", { id: "viaSel", onchange: (e) => { cart.via = e.target.value; } }, [["", L3("Sa tindahan", "Walk-in", "Di toko")], ...LIVE_VIA()].map(([k, n]) => h("option", { value: k, selected: (cart.via || "") === k }, n)))));
       if (cart.method === "cash") {
         box.append(h("label", { class: "f" }, "Cash received (optional)", h("input", { type: "text", inputmode: "decimal", id: "tend", value: cart.tendered, placeholder: (c.total / 100).toFixed(2), oninput: (e) => { cart.tendered = e.target.value; render(); } })));
         box.append(h("div", { class: "pills" }, [2000, 5000, 10000, 20000, 50000, 100000].filter((v) => v >= c.total).slice(0, 4).map((v) => h("button", { onclick: () => { cart.tendered = (v / 100).toFixed(2); render(); } }, peso(v)))));
@@ -7963,7 +8197,7 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
       at: new Date().toISOString(), by: S.me || null, method: cart.method, subtotal: c.subtotal, discount: c.disc, discountInfo: c.disc ? c.discInfo : null, total: c.total,
       orderNo: storeCfg().food ? S.sales.filter((x) => dayKey(x.at) === todayKey()).length + 1 : null, orderType: storeCfg().dine ? cart.orderType || "dine" : null, kioskNo: cart.kioskNo || null, tabLabel: cart.tabId ? cart.tabLabel : null,
       tendered: cart.method === "cash" ? c.tendered ?? c.total : null, ref: cart.method === "gcash" ? cart.ref.trim() || null : null,
-      ...(cart.method === "gcash" && cart.online ? { channel: "online" } : {}),
+      ...(cart.method === "gcash" && cart.online ? { channel: "online" } : {}), ...(cart.via ? { via: cart.via } : {}),
       customerId: cart.method === "credit" ? cart.customerId : null, ...(custLvl() ? { priceLevel: custLvl() } : {}), voided: false, ...incentOf(c), ...(opsOn() ? { cashier: opsState().cashier || null, shift: opsState().shift || shiftNow() } : {}),
       lines: c.lines.map((l) => ({ productId: l.custom ? l.custom.of || null : l.productId, name: l.p.name, qty: l.q, price: l.p.price, cost: l.p.cost || 0, ...(l.custom ? (l.custom.of ? { opt: true } : { custom: true }) : {}) })),
     };
@@ -7978,7 +8212,7 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
         lines: cook.map((l) => ({ n: l.name, q: l.qty })), call: storeCfg().callBy === "name" ? callName(cart.callName) || null : null }); window.__kwHub?.soon?.(200); } catch { /* the sale is saved; the kitchen copy is extra */ } }
       if (cart.kioskId) { const ko = S.kioskOrders.find((o) => o.id === cart.kioskId); await storeDb("kiosk").doc(S.base + "kiosk/" + cart.kioskId).set({ ...(ko || {}), id: undefined, status: "paid", call: null, saleId: id, paidAt: new Date().toISOString() }).catch(() => {}); window.__kwHub?.soon?.(200); }
       if (cart.tabId) await ref("tabs/" + cart.tabId).update({ status: "closed", saleId: id, closedAt: new Date().toISOString() }).catch(() => {});
-      Object.assign(cart, { lines: [], priceCust: "", tendered: "", ref: "", online: false, discount: "", customerId: "", method: "cash", disc: { type: "none" }, tabId: "", tabLabel: "", kioskId: "", kioskNo: "", callName: "", workerId: "" });
+      Object.assign(cart, { lines: [], via: "", priceCust: "", tendered: "", ref: "", online: false, discount: "", customerId: "", method: "cash", disc: { type: "none" }, tabId: "", tabLabel: "", kioskId: "", kioskNo: "", callName: "", workerId: "" });
       if (dlg.open) dlg.close();
       showReceipt({ id, ...sale }, c.change);
     } catch (e) { toast("Could not save the sale: " + (e?.message || e?.code || "try again")); }
@@ -9578,6 +9812,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
           h("button", { class: "btn sm", onclick: () => go("products", "stockin") }, L3("+ Bagong stock-in", "+ New stock-in", "+ Stok masuk baru")))
         : h("div", { class: "empty", text: L3("Walang stock-in sa panahong ito.", "No stock-in in this period.", "Tidak ada stok masuk pada periode ini.") })),
       busyHoursCard(sales),
+      channelCard(sales),
       topCard(byProduct, since.toISOString()),
       forecastCard(),
       h("div", { class: "card" }, h("h2", { text: "Sales by product", style: "margin-bottom:6px" }),

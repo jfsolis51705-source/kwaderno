@@ -490,6 +490,19 @@
   (`tapP`, `#sizePick`); each size stays its own product (price, stock, barcode), so scans, stock and reports are unchanged; search
   shows every size. **Supplier order from the forecast:** Reports → forecast → "📋 Make a supplier order" (`orderMsgDialog`): a ready,
   editable message (amounts, unit, estimated cost) to Copy, Share or SMS; nothing is sent by itself. Tests: `pricetier.js`, `forecast.js`. Test: `pricetier.js`.
+- **🔴 Live sale, no voice (owner, 2026-12-22: ideas from live-selling videos, our own look and words; "No voice it will lag"):** Home →
+  🔴 Live sale (`viewLive`, `home/live`). The video goes out on the platform's own live (Facebook / TikTok / Shopee / Lazada); customers talk
+  there, never in our chat. Pick products in order (MINE 1..N), where, and a card theme (`LIVE_THEMES`: Plain, 12.12, Payday, Christmas, New
+  stock). Typing "Ana 12 x2" / "Ana 12 2" / "Ana x2" (= the item on the card) (`lvParse`) holds stock at once: left = stock − waiting orders
+  (`lvLeft`), more than is left is refused. 📋 Paste comments (`lvParseComments`, only "MINE" lines) and 📷 a comments screenshot (KELSON AI on
+  the phone, `LV_COMMENTS_PROMPT`) give a list to tick first (`lvConfirm`); nothing is added unchecked. Buyers list: 📋 copy-ready message
+  ("Order slip · Not an official receipt"), Paid ✅ (cash or e-wallet) = a normal sale with `channel: "live"`, `via`, ✕ cancel frees the stock.
+  💡 What to say: lines from the real price, stock and bundle (Tagalog / English / Bahasa; KELSON AI writes new ones), only to read: KELSON never
+  speaks or posts. Flash timer 1/3/5 min, live price. 📺 Card screen (full screen: price, MINE code, real stock left, next items); the public card
+  (no buyer names) goes to the shared path `livecard/now` so a tablet signed in to the same store shows it ("Show the card here"). The session
+  (`lives/current`) stays on this device; an ended live keeps no buyer names. POS checkout asks "Where is this order from?" (`cart.via`).
+  Reports → 📣 Sales by channel (`channelCard`). Next: stream from the app (APK + stream key, kept on the device only), backgrounds/scenes,
+  reading comments automatically. Not checked on a real phone. Test: `livesale.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

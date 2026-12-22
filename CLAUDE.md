@@ -617,7 +617,8 @@
 - **Super Admin is not in the store app (owner's decision, 2026-12-15):** it is for the developers and the company owner. No floating
   Super Admin button in the store app, and no "🏪 My store" button inside the Super Admin screens either; the Android phone app never opens
   `#admin` and shows no Super Admin card in Settings. Open it on a computer: the Super Admin terminal (gh-pages `/admin/` → "🛡 Super
-  Admin screens") or the app's `#admin-desktop`.
+  Admin screens") or the app's `#admin-desktop`. The terminal's header also has "🛡 Super Admin (claude.ai)" (`#mvpAdminBtn`, owner 2026-12-23): the claude.ai
+  KELSON app's `#admin` screens, signed in with the Super Admin's claude.ai account.
 - **📷 Shelf Scan (owner's request, 2026-12-15): the scanner's priority; Text Scan (notebooks) is last, "still being improved".**
   Scanner → Shelf Scan (first tile, `viewShelfScan`, `home/shelfscan`). **Taught on a real shelf (2026-12-15):** asked for a numbered
   product list on big parts, Gemma 4 E2B copied the list (1, 2, 3… in order, 1 facing each) and its answers were cut off, so that way is not

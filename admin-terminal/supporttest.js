@@ -72,5 +72,6 @@ const URL0 = process.argv[2]; let ok = 0, bad = 0; const t = (n, c, x) => { c ? 
   t("no page errors", !errs.length, errs.join(" / "));
   const pm = await b.newPage({ viewport: { width: 390, height: 844 } }); await pm.goto(URL0);
   t("phone width: no sideways scroll", await pm.evaluate(() => document.documentElement.scrollWidth <= 390));
+  t("header links the claude.ai Super Admin screens", await p.locator("#mvpAdminBtn").isVisible() && (await p.locator("#mvpAdminBtn").getAttribute("href")) === "https://claude.ai/artifact/8JVsaCApj6gs8P2kSzpASY#admin");
   console.log(`\n${ok} pass, ${bad} fail`); await b.close(); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(2); });

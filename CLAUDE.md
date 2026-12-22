@@ -39,6 +39,11 @@
   `window.__kwPosTerm`: once the store is set up, every visit starts in the locked POS (hold 🔒 unlocks for that visit). Their lock is `kw-poslock-term`
   (`PLK`), so `app/` and `demo/` on the same site are never locked; the store data are shared with them. The real POS signs in to the same KELSON account
   (Super Admin → Accounts); the demo POS sends nothing. Test: `scripts/offline-edition/posterminal.js`.
+- **KELSON desktop app for Windows (owner, 2026-12-23: "i want KELSON to be like desktop icon, desktop mode"):** `desktop-app/` (`installer.nsi`,
+  `make-installer.py <out> [site]` → `KELSON-Setup.exe`, NSIS, per-user, no admin) puts **KELSON** (`<site>/app/`) and **KELSON POS** (`<site>/pos/`,
+  full screen) icons on the Desktop and Start menu; they open Edge (else Chrome) in app mode (`--app=`, own window, no address bar). Own teal icons
+  (`kelson-app.ico`, `kelson-pos.ico`). Published at gh-pages `desktop/KELSON-Setup.exe`, linked from `/get/`. Unsigned (SmartScreen: More info → Run
+  anyway). Built and checked inside (7z) but not yet run on a real Windows PC (wine crashes in the build container).
 - **KELSON Super Admin app** (owner's request, 2026-12-15): a second Android app, `com.kelson.admin` ("KELSON Super Admin"), from the
   same shell (`android-app/src`) with `android-app/admin/` (manifest without the helper bubble, `strings.xml` = where it updates from).
   Its screens are the Super Admin terminal plus the phone bridges (`admin-terminal/build-app.py <gh-pages>` → `admin-app/`, own

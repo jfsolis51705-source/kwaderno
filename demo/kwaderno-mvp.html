@@ -1626,7 +1626,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   const isTablet = () => touch() && !isPhone() && !touchMonitor();
   // a touch-screen monitor or laptop: it also has a mouse/trackpad, or its screen is far bigger than any tablet
   const touchMonitor = () => MQ_FINE.matches || Math.min(screen.width, screen.height) >= 1080;
-  try { const saved = localStorage.getItem("kw-layout"); layoutChoice = LAYOUTS.includes(saved) ? saved : isTablet() ? "tablet" : "phone"; } catch { layoutChoice = isTablet() ? "tablet" : "phone"; }
+  // a computer (mouse, no touch-only screen, wide window) starts in the desktop layout (owner, 2026-12-23: the web app on Cloudflare opened in
+  // the phone preview on a desktop); phones and tablets keep theirs, and a layout the person picked is kept
+  const firstLayout = () => isTablet() ? "tablet" : !touch() && MQ_FINE.matches && VW >= 1024 ? "desktop" : "phone";
+  try { const saved = localStorage.getItem("kw-layout"); layoutChoice = LAYOUTS.includes(saved) ? saved : firstLayout(); } catch { layoutChoice = firstLayout(); }
   function setLayout(l) { layoutChoice = LAYOUTS.includes(l) ? l : "phone"; try { localStorage.setItem("kw-layout", layoutChoice); } catch { /* ignore */ } }
   // The Super Admin keeps its own phone/desktop choice (default desktop), separate from the store app's.
   let adminLayout = "desktop";
@@ -5237,7 +5240,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   }
   // the store's name, readable in the link (shop.html?nena-store#…); the page itself reads only the part after #
   const shopSlug0 = (n) => String(n || "store").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "store";
-  const SHOP_TAKEN = /^(admin|admin-apk|admin-app|ai|apk|app|classic|demo-apk|faq|icons|index|learn|license|manifest|meaning|photos|readme|reset|robots|save|shop|sim|styles|sw|vendor|wrangler|kelson-meaning|404)$/;
+  const SHOP_TAKEN = /^(admin|admin-apk|admin-app|ai|apk|app|classic|demo|demo-apk|faq|get|icons|index|learn|license|manifest|meaning|photos|readme|reset|robots|save|shop|sim|styles|sw|vendor|wrangler|kelson-meaning|404)$/;
   const shopSlug = (n) => { const b = shopSlug0(n); return SHOP_TAKEN.test(b) ? b + "-store" : b; };
   // a ready post for Facebook / Messenger groups: store name first, the owner's own lines, then the shop link
   // Delivery choices and payments on the shop page (owner, 2026-12-21: "choose logistic", "QRPh payments", "bank account details").
@@ -6183,7 +6186,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       const v = d.exists ? d.data() : null;
       if (!v || v.used || v.exp < Date.now() || v.hash !== (await sha256("reset:" + inp.value))) { noteFail(); msg.textContent = L("Mali o expired ang code.", "Wrong or expired code."); return; }
       await saveBranchDoc({ ownerLock: undefined, mainLock: undefined, list: S.branches.map((x) => { const y = { ...x }; delete y.lock; return y; }) });
-      try { for (const k of Object.keys(localStorage)) if (k.startsWith("kw-bio:")) localStorage.removeItem(k); } catch { /* ignore */ }
+      try { for (const k of Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))) if (k && k.startsWith("kw-bio:")) localStorage.removeItem(k); } catch { /* ignore */ }
       await S.db.doc(S.rootBase + "pinreset/code").set({ ...v, used: true, usedAt: new Date().toISOString() }).catch(() => {});
       clearFails(); if (dlg.open) dlg.close(); document.getElementById("lock")?.remove(); toast(L("Na-reset ang mga PIN. Mag-set ng bago sa Branch → Seguridad.", "PINs cleared. Set new ones in Branch → Security.")); after?.(); render();
     };
@@ -11887,7 +11890,7 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
       const c = code.value.trim().toUpperCase(); if (!PINREC_RE.test(c)) return (msg.textContent = L3("I-scan o i-type ang PIN recovery QR", "Scan or type the PIN recovery QR", "Pindai atau ketik QR pemulihan PIN"));
       if (!(await pinRecOk(c))) { noteFail(); return (msg.textContent = L3("Hindi kilala o nagamit na ang QR na ito", "This QR is unknown or was already used", "QR ini tidak dikenal atau sudah dipakai")); }
       await saveBranchDoc({ pinRec: undefined, ownerLock: undefined, mainLock: undefined, list: S.branches.map((x) => { const y = { ...x }; delete y.lock; return y; }) });
-      try { for (const k of Object.keys(localStorage)) if (k.startsWith("kw-bio:")) localStorage.removeItem(k); } catch { /* ignore */ }
+      try { for (const k of Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))) if (k && k.startsWith("kw-bio:")) localStorage.removeItem(k); } catch { /* ignore */ }
       clearFails(); if (dlg.open) dlg.close(); document.getElementById("lock")?.remove();
       toast(L3("Na-unlock. Mag-set ng bagong owner PIN at bagong PIN recovery QR.", "Unlocked. Set a new owner PIN and make a new PIN recovery QR.", "Terbuka. Buat PIN pemilik baru dan QR pemulihan PIN baru."));
       after?.(); render(); setTimeout(() => pinForm("owner", keyName("owner")), 400); };

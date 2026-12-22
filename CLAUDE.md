@@ -28,6 +28,12 @@
   Admin), version and size from each `latest.json`, a `?v=<code>` address per version, SHA-256, and first-install steps. `sw.js` never
   handles APK, installer or `latest.json`/`update.json` requests (only `/apk/` was skipped before, so the Demo and Super Admin APKs went
   through the offline cache). Share `https://shop.kelsonstore.workers.dev/get/` (Cloudflare updates after a `main` push) or the github.io `/get/`.
+- **Two web apps (owner, 2026-12-23: "i want real and 1 for demo"; "make sure webapp and app apk the same and link to super admin"):** gh-pages
+  `app/` = the real KELSON web app, `demo/` = KELSON Demo web app, both from the same `build.py` as the APKs' screens (`build.py <gh>/demo <ai> <seed> demo`
+  adds `edition-demo.js`: Demo edition, every localStorage key and IndexedDB name prefixed `demo`, own offline cache `kelson-demo-*`, installs as
+  "KELSON Demo"). Real web accounts use the same KELSON sign-in, so they show in the Super Admin's Accounts like phone accounts. A computer (mouse, no
+  touch-only screen, window ≥1024 px) opens in the desktop layout; a picked layout is kept. Links: `https://shop.kelsonstore.workers.dev/app/` and `/demo/`.
+  Test: `scripts/offline-edition/webeditions.js`.
 - **KELSON Super Admin app** (owner's request, 2026-12-15): a second Android app, `com.kelson.admin` ("KELSON Super Admin"), from the
   same shell (`android-app/src`) with `android-app/admin/` (manifest without the helper bubble, `strings.xml` = where it updates from).
   Its screens are the Super Admin terminal plus the phone bridges (`admin-terminal/build-app.py <gh-pages>` → `admin-app/`, own

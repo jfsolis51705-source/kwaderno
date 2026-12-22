@@ -346,8 +346,9 @@
   `demo-apk/`, own version codes 1, 2, …). It shows the same `app/` screens; `KelsonApp.edition()` = "demo" sets `window.__kwDemoApp`
   (`shim.js`). After sign-up it loads the demo store by itself once (owner PIN 2580 if none; owner, 2026-12-20: the main
   sari-sari store, no Dine-in, + 1357 Burger & Fries, 2468 Coffee Shop (both Dine-in/Takeout), 3579 Barber Shop, 4680 Salon (staff
-  incentives 20% / 15%); an older Branch 1–6 demo is replaced by itself once) and Home shows the demo guide (`#demoGuide`: account, KELSON ID, stores
-  with kinds and PINs, Choose store, Change password, Log out / Sign in, Reset demo). **Never mixed with the real store app (owner, 2026-12-22: "dont mix demo app real app"):** it sends no store
+  incentives 20% / 15%); an older Branch 1–6 demo is replaced by itself once) and Home has no demo card
+  (removed, owner 2026-12-22): the account, Choose store, Change password and Log out are in the KELSON menu, the demo PINs (`#demoPins`)
+  and Update demo in Settings → Demo store. **Never mixed with the real store app (owner, 2026-12-22: "dont mix demo app real app"):** it sends no store
   summary to the account, never pulls the account's online store setup (`pullOnlineSetup`), refuses a real store's backup, and its backups carry
   `edition: "demo"`, which the real app refuses. **Pretend log-in (owner, 2026-12-22: "fake info, show fake details, don't skip the process"):** every screen stays
   (welcome, country, Create account's 4 steps, store setup), filled with made-up details (`DEMO_FAKE`); no account is made and nothing is sent. Test: `scripts/offline-edition/phonedemo.js`.

@@ -39,8 +39,15 @@
   `window.__kwPosTerm`: once the store is set up, every visit starts in the locked POS (hold 🔒 unlocks for that visit). Their lock is `kw-poslock-term`
   (`PLK`), so `app/` and `demo/` on the same site are never locked; the store data are shared with them. The real POS signs in to the same KELSON account
   (Super Admin → Accounts); the demo POS sends nothing. Test: `scripts/offline-edition/posterminal.js`.
+- **Every edition gets every change (owner, 2026-12-23: "demo and real app and setup exe make sure all received update every time i change something"):**
+  after any app change run `sh scripts/offline-edition/publish_all.sh <gh-pages> <ai> [seed]`: it rebuilds `app/`, `demo/`, `pos/`, `pos-demo/`, `admin/` +
+  `admin-app/` together and raises the site cache; then push gh-pages and main (Cloudflare). The APKs read `update.json`; the desktop icons open the
+  web editions, so the setup .exe never needs reinstalling. Web editions update by themselves (`shim.js`, not inside the Android app): new files are
+  fetched fresh (`sw.js` `cache: "reload"`, never the ~10-min web cache), the site is checked every 20 min, on return and back online, and a new version
+  reloads when the app is idle (`window.__kwBusy`: no sale in the cart, no open dialog, not typing, 60 s untouched), else "✨ New version of KELSON
+  ready · Update". Test: `scripts/offline-edition/autoupdate.js <gh-pages>` (:8799).
 - **KELSON desktop app for Windows (owner, 2026-12-23: "i want KELSON to be like desktop icon, desktop mode"):** `desktop-app/` (`installer.nsi`,
-  `make-installer.py <out> [site]` → `KELSON-Setup.exe`, NSIS, per-user, no admin) puts **KELSON** (`<site>/app/`) and **KELSON POS** (`<site>/pos/`,
+  `make-installer.py <out> [site]` → `KELSON-Setup.exe` + `KELSON-Demo-Setup.exe` (`-DDEMO=1`: KELSON Demo / KELSON Demo POS → `/demo/`, `/pos-demo/`, orange icons; owner 2026-12-23), NSIS, per-user, no admin) puts **KELSON** (`<site>/app/`) and **KELSON POS** (`<site>/pos/`,
   full screen) icons on the Desktop and Start menu; they open Edge (else Chrome) in app mode (`--app=`, own window, no address bar). Own teal icons
   (`kelson-app.ico`, `kelson-pos.ico`). Published at gh-pages `desktop/KELSON-Setup.exe`, linked from `/get/`. Unsigned (SmartScreen: More info → Run
   anyway). Built and checked inside (7z) but not yet run on a real Windows PC (wine crashes in the build container).

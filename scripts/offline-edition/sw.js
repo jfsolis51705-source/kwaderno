@@ -1,7 +1,8 @@
 // KELSON offline edition: keep every file the app needs on the phone, so it opens with no signal.
 const CACHE = "kelson-app-__VERSION__";
 const FILES = __FILES__;
-self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
+// install: every file fresh from the site (cache: "reload"), never the browser's web cache, so a new version never keeps old files
+self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith("kelson-app-") && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (e) => {
   const req = e.request; if (req.method !== "GET") return;

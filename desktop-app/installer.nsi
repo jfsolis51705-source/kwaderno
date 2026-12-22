@@ -13,12 +13,30 @@ RequestExecutionLevel user
 !ifndef SITE
   !define SITE "https://shop.kelsonstore.workers.dev"
 !endif
-!define NAME "KELSON"
-!define UKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\KELSONDesktop"
+!ifdef DEMO
+  ; KELSON Demo (owner, 2026-12-23: "where is the demo KELSON-Setup.exe"): the Demo web app and Demo POS, amber icons, never mixed with the real store
+  !define NAME "KELSON Demo"
+  !define POSNAME "KELSON Demo POS"
+  !define APPURL "${SITE}/demo/"
+  !define POSURL "${SITE}/pos-demo/"
+  !define ICO "kelson-demo"
+  !define PICO "kelson-demo-pos"
+  !define DIRN "demo"
+  !define UKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\KELSONDemoDesktop"
+!else
+  !define NAME "KELSON"
+  !define POSNAME "KELSON POS"
+  !define APPURL "${APPURL}"
+  !define POSURL "${POSURL}"
+  !define ICO "kelson-app"
+  !define PICO "kelson-pos"
+  !define DIRN "desktop"
+  !define UKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\KELSONDesktop"
+!endif
 
 Name "${NAME}"
 OutFile "${OUT}"
-InstallDir "$LOCALAPPDATA\KELSON\desktop"
+InstallDir "$LOCALAPPDATA\KELSON\${DIRN}"
 BrandingText "KELSON"
 VIProductVersion "${VER}.0"
 VIAddVersionKey "ProductName" "${NAME}"
@@ -28,15 +46,15 @@ VIAddVersionKey "ProductVersion" "${VER}"
 VIAddVersionKey "CompanyName" "KELSON"
 VIAddVersionKey "LegalCopyright" "KELSON"
 
-!define MUI_ICON "${SRC}\kelson-app.ico"
-!define MUI_UNICON "${SRC}\kelson-app.ico"
+!define MUI_ICON "${SRC}\${ICO}.ico"
+!define MUI_UNICON "${SRC}\${ICO}.ico"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TITLE "KELSON for your computer"
-!define MUI_WELCOMEPAGE_TEXT "This puts two icons on your Desktop and in the Start menu, for your Windows account only:$\r$\n$\r$\n  KELSON: your store (Home, POS, Stock, Credit, Reports).$\r$\n  KELSON POS: the counter screen, locked to the POS.$\r$\n$\r$\nThey open KELSON in its own window, like a program. After the first open it works without internet."
-!define MUI_FINISHPAGE_TITLE "KELSON is installed"
-!define MUI_FINISHPAGE_TEXT "KELSON and KELSON POS icons are on your Desktop and in the Start menu.$\r$\n$\r$\nSign in once with your KELSON account; both icons use the same store."
+!define MUI_WELCOMEPAGE_TITLE "${NAME} for your computer"
+!define MUI_WELCOMEPAGE_TEXT "This puts two icons on your Desktop and in the Start menu, for your Windows account only:$\r$\n$\r$\n  ${NAME}: the store (Home, POS, Stock, Credit, Reports).$\r$\n  ${POSNAME}: the counter screen, locked to the POS.$\r$\n$\r$\nThey open KELSON in its own window, like a program. After the first open it works without internet."
+!define MUI_FINISHPAGE_TITLE "${NAME} is installed"
+!define MUI_FINISHPAGE_TEXT "${NAME} and ${POSNAME} icons are on your Desktop and in the Start menu.$\r$\n$\r$\nSign in once with your KELSON account; both icons use the same store."
 !define MUI_FINISHPAGE_RUN
-!define MUI_FINISHPAGE_RUN_TEXT "Open KELSON now"
+!define MUI_FINISHPAGE_RUN_TEXT "Open ${NAME} now"
 !define MUI_FINISHPAGE_RUN_FUNCTION OpenNow
 
 !insertmacro MUI_PAGE_WELCOME
@@ -67,26 +85,26 @@ Function FindBrowser
 FunctionEnd
 
 Function OpenNow
-  Exec '"$BROWSER" --app=${SITE}/app/'
+  Exec '"$BROWSER" --app=${APPURL}'
 FunctionEnd
 
 Section "Install"
   Call FindBrowser
   SetOutPath "$INSTDIR"
-  File "${SRC}\kelson-app.ico"
-  File "${SRC}\kelson-pos.ico"
+  File "${SRC}\${ICO}.ico"
+  File "${SRC}\${PICO}.ico"
   File "${SRC}\README.txt"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  CreateShortcut "$DESKTOP\KELSON.lnk" "$BROWSER" "--app=${SITE}/app/" "$INSTDIR\kelson-app.ico" 0 SW_SHOWMAXIMIZED "" "KELSON: your store"
-  CreateShortcut "$DESKTOP\KELSON POS.lnk" "$BROWSER" "--app=${SITE}/pos/ --start-fullscreen" "$INSTDIR\kelson-pos.ico" 0 SW_SHOWMAXIMIZED "" "KELSON POS: the counter screen, locked to the POS"
+  CreateShortcut "$DESKTOP\${NAME}.lnk" "$BROWSER" "--app=${APPURL}" "$INSTDIR\${ICO}.ico" 0 SW_SHOWMAXIMIZED "" "${NAME}"
+  CreateShortcut "$DESKTOP\${POSNAME}.lnk" "$BROWSER" "--app=${POSURL} --start-fullscreen" "$INSTDIR\${PICO}.ico" 0 SW_SHOWMAXIMIZED "" "${POSNAME}"
   CreateDirectory "$SMPROGRAMS\KELSON"
-  CreateShortcut "$SMPROGRAMS\KELSON\KELSON.lnk" "$BROWSER" "--app=${SITE}/app/" "$INSTDIR\kelson-app.ico" 0 SW_SHOWMAXIMIZED "" "KELSON: your store"
-  CreateShortcut "$SMPROGRAMS\KELSON\KELSON POS.lnk" "$BROWSER" "--app=${SITE}/pos/ --start-fullscreen" "$INSTDIR\kelson-pos.ico" 0 SW_SHOWMAXIMIZED "" "KELSON POS"
-  CreateShortcut "$SMPROGRAMS\KELSON\Uninstall KELSON.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\kelson-app.ico"
-  WriteRegStr HKCU "${UKEY}" "DisplayName" "KELSON (desktop app)"
+  CreateShortcut "$SMPROGRAMS\KELSON\${NAME}.lnk" "$BROWSER" "--app=${APPURL}" "$INSTDIR\${ICO}.ico" 0 SW_SHOWMAXIMIZED "" "${NAME}"
+  CreateShortcut "$SMPROGRAMS\KELSON\${POSNAME}.lnk" "$BROWSER" "--app=${POSURL} --start-fullscreen" "$INSTDIR\${PICO}.ico" 0 SW_SHOWMAXIMIZED "" "${POSNAME}"
+  CreateShortcut "$SMPROGRAMS\KELSON\Uninstall ${NAME}.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\${ICO}.ico"
+  WriteRegStr HKCU "${UKEY}" "DisplayName" "${NAME} (desktop app)"
   WriteRegStr HKCU "${UKEY}" "DisplayVersion" "${VER}"
   WriteRegStr HKCU "${UKEY}" "Publisher" "KELSON"
-  WriteRegStr HKCU "${UKEY}" "DisplayIcon" "$INSTDIR\kelson-app.ico"
+  WriteRegStr HKCU "${UKEY}" "DisplayIcon" "$INSTDIR\${ICO}.ico"
   WriteRegStr HKCU "${UKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${UKEY}" "NoModify" 1
@@ -96,11 +114,11 @@ SectionEnd
 
 Section "Uninstall"
   ; removes the icons only; the store's records stay in the browser on this computer (and in the KELSON account when signed in)
-  Delete "$DESKTOP\KELSON.lnk"
-  Delete "$DESKTOP\KELSON POS.lnk"
-  Delete "$SMPROGRAMS\KELSON\KELSON.lnk"
-  Delete "$SMPROGRAMS\KELSON\KELSON POS.lnk"
-  Delete "$SMPROGRAMS\KELSON\Uninstall KELSON.lnk"
+  Delete "$DESKTOP\${NAME}.lnk"
+  Delete "$DESKTOP\${POSNAME}.lnk"
+  Delete "$SMPROGRAMS\KELSON\${NAME}.lnk"
+  Delete "$SMPROGRAMS\KELSON\${POSNAME}.lnk"
+  Delete "$SMPROGRAMS\KELSON\Uninstall ${NAME}.lnk"
   RMDir "$SMPROGRAMS\KELSON"
   DeleteRegKey HKCU "${UKEY}"
   RMDir /r "$INSTDIR"

@@ -441,7 +441,7 @@
   -2, -3…; kept in `shop.slug`). Making the link again updates the same link. `shop.js` reads `?<name>` with no # from `kw_shop_get`
   (public read). Without the phone app (claude.ai preview) the long `shop.html?<name>#z…` link stays, with a note. **No sign-in needed, no message box (owner, 2026-12-21: "dont show that just put short link"):** without a signed-in phone app (the MVP too), the list is saved with the store's own random key (`sh.pubKey`, 64 hex, kept in the store's own data; `keyShopHub` → `kw_shop_publish_key`, migration 0014: only the same key changes that link; 3 new shops per address per day, 5 per key, 3000 keyed shops in all; a signed-in save never takes over a keyed link). If KELSON online can't be reached (claude.ai blocks the MVP's own connection) the MVP opens gh-pages `/save/` (source `scripts/offline-edition/shopsave.html`) for a moment with the key, name and list after `#` (never sent to a server; the page clears the address), which saves it and closes itself; the short link shows. A blocked pop-up shows the long link. **A refused sign-in ends (owner's phone, 2026-12-21):** when the sign-in service refuses the phone's renewal (4xx), `shim.js` marks the session `dead` (`status().signedIn` false, `ended` true), stops asking (it was retried every 2 s) and shows Sign in; store data stay. Test: `scripts/offline-edition/phoneended.js`. **📘 Post on Facebook**
   only (owner's choice): copies the ready post and opens Facebook's own share page with the link. Online orders into the POS
-  (`kw_shop_order`, `kw_shop_orders`) are built in the database but not in the app yet (Next). Tests: `shoptest.js`, `shortlink.js`.
+  and the buyer ↔ store order chat: see 🛒 Online orders + order chat (migration 0015). Tests: `shoptest.js`, `shortlink.js`.
   **Shortest form, …/<store-name> (owner, 2026-12-21):** gh-pages `404.html` is the shop page, so a store name that isn't a file opens its
   shop (`shop.js` reads the last path part). **Cloudflare** (project `kwaderno`, Workers Builds from `main`): root `wrangler.jsonc` clones
   gh-pages into `.cf-site` at build time and serves it (`not_found_handling: 404-page`); a gh-pages change reaches Cloudflare on the next
@@ -551,7 +551,7 @@
   Super Admin only): add / Edit / Remove, ✨ Gemma 4 draft, 8 starter replies, one-tap use in a chat, "Teach all stores' chat" → `network/answers`.
   **Shared answer memory takes up to 10 answers per question** (`alts`, ✨ Fill 2–10 rewrites Answer 1); phones say one of them, never the same
   twice in a row (`kw-netalt:<id>`). **Online shop lock:** open in the MVP and the Demo app, still "Coming soon" in the real store app
-  (`SHOP_SOON`). Buyer ↔ store chat per online order is Next. Tests: `supportchat.js`, `msshop.js`, `admin-terminal/supporttest.js`.
+  (`SHOP_SOON`). Buyer ↔ store chat per online order: see 🛒 Online orders below. Tests: `supportchat.js`, `msshop.js`, `admin-terminal/supporttest.js`.
 - **🛒 Online orders + order chat (owner, 2026-12-22: "a reply, customer can communicate with the POS app"; our own look):** a live shop link
   (short link, `D.live`) shows "✅ Place order" (`placeOrder` → `kw_shop_order`, migration 0015: returns the order id and a random token, only its
   SHA-256 kept); the chat links stay below. The buyer gets "Order #N" with its status and a chat (`openTrack`, polled every 5 s; `kw_shop_track`,

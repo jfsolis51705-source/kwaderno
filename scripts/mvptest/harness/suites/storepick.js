@@ -27,14 +27,17 @@ const { chromium } = require('playwright');
   T(/Cafe Latte|Americano/.test(pos) && !/Tuna Mechado/.test(pos), 'Coffee Shop opens as the coffee shop with its coffee menu', pos.slice(0, 200));
   T(await d.locator('.ordertype').count() > 0, 'coffee shop POS has Dine-in / Takeout');
   await d.screenshot({ path: S + '/storepick-coffee.png' });
-  // the KELSON menu at the top also switches stores: to the barber shop
+  // once logged in to a store, "Which store?" lists only that store until Log out (owner, 2026-12-22)
   await d.click('#posHome'); await d.waitForTimeout(300); await d.click('#brandMenu'); await d.click('#menuStores'); await d.waitForSelector('#storePick');
+  T((await d.locator('#storePick [data-store]').count()) === 1 && (await d.locator('#storePick [data-store="bdemo2"]').count()) === 1 && (await d.locator('#storeInOut').count()) === 1, 'logged in: the KELSON menu\'s "Which store?" shows only this store, with "Log out to switch store"');
+  const relogin = async () => { await d.evaluate(() => { localStorage.removeItem('kw-store-in'); localStorage.setItem('kw-pick-store', '1'); }); await d.goto(U + '#home'); await d.reload(); await d.waitForSelector('#storePick', { timeout: 20000 }); };
+  await relogin(); T((await d.locator('#storePick [data-store]').count()) === 5, 'after log out and log in again: every store is listed again');
   await d.locator('#storePick [data-store="bdemo3"]').click(); await d.waitForTimeout(600); await unlock('3579'); await d.waitForTimeout(800);
   await d.goto(U + '#sell'); await d.waitForTimeout(1500); await unlock('3579'); await d.waitForSelector('.tile');
   const pos1 = await d.locator('body').innerText();
   T(!/Cafe Latte/.test(pos1) && !(await d.locator('.ordertype').count()), 'Barber Shop opens with its services (no coffee menu, no Dine-in)', pos1.slice(0, 200));
   // Kitchen: this device shows only the kitchen screen (locked) and gets the POS's orders
-  await d.click('#posHome'); await d.waitForTimeout(300); await d.click('#brandMenu'); await d.click('#menuStores'); await d.waitForSelector('#storePick');
+  await relogin();
   await d.locator('#storePick [data-store="bdemo1"]').click(); await d.waitForSelector('#openAs'); await d.locator('#openAs-kitchen').click(); await d.waitForTimeout(600); await unlock('1357'); await d.waitForTimeout(1200);
   T(await d.locator('.view.kitchen').count() === 1 && /Locked/.test(await d.locator('#kitLock').innerText().catch(() => '')) && !(await d.locator('#kitExit').count()), 'Kitchen opens the kitchen screen only (locked)', d.url());
   await d.evaluate(() => { location.hash = '#sell'; }); await d.waitForTimeout(500);

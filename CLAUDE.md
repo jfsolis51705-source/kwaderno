@@ -510,6 +510,16 @@
   (`lives/current`) stays on this device; an ended live keeps no buyer names. POS checkout asks "Where is this order from?" (`cart.via`).
   Reports → 📣 Sales by channel (`channelCard`). Next: stream from the app (APK + stream key, kept on the device only), backgrounds/scenes,
   reading comments automatically. Not checked on a real phone. Test: `livesale.js`.
+- **🔑 Owner QR + one store per log-in (owner, 2026-12-22: "put it all in MVP, real app APK, demo app APK"; "it can also use to log in to
+  other branches"; "once log in this will only show unless you logout … the next log in need password or qrcode"; "if only one store 1 store
+  will show"):** Store settings → 🔳 QR codes → 🔑 owner QR (`pinRecMake`, `KELSON-PIN-` + 24 chars; after the owner PIN, or the phone's lock
+  when there is no PIN; only `sha256("pinrec:"+code)` kept in `store/branches.pinRec`; shown once to print / save / screenshot, `qrShowOnce`).
+  It works offline in the MVP, the store app and the Demo app: every PIN screen (`pinPad`) gets "Scan the owner QR" (opens any store or branch,
+  like the owner PIN, reusable); the MVP's Sign in takes it (and staff QR cards); Forgot PIN? → "Use my PIN recovery QR" (`pinRecUse`) clears the
+  PINs and fingerprints on this device (never sales or stock), uses the QR up and asks for a new owner PIN. "Which store?" lists every store only
+  right after log-in; once one is opened (`kw-store-in`) it lists only that store with "Log out to switch store" until Log out. The account
+  recovery QR (forgotten password) stays in the store app; the Demo app shows a marked DEMO sample (`demoRecoveryQr`, nothing saved).
+  Not checked with a real camera. Tests: `pinrecqr.js`, `storepick.js`, `scripts/offline-edition/phonedemo.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

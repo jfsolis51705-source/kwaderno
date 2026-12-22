@@ -1749,7 +1749,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           const fp = !!st.bio?.on;
           if (!(await askYes(L("Mag-log out?", "Log out?"), fp ? L("Sa susunod, mag-log in gamit ang fingerprint mo. Mananatili sa phone ang records mo.", "Next time, log in with your fingerprint. Your records stay on this phone.")
             : L("Mananatili sa phone ang records mo. Hihinto ang sync at backup hanggang mag-sign in ulit.", "Your records stay on this phone. Sync and backup stop until you sign in again."), L("Log out", "Log out"), L("Huwag", "Cancel")))) return;
-          if (fp) await H.bioLock(); else await H.signOut(); location.reload(); } }, L("🚪 Log out", "🚪 Log out")) : null,
+          try { localStorage.removeItem("kw-store-in"); } catch { /* fine */ } if (fp) await H.bioLock(); else await H.signOut(); location.reload(); } }, L("🚪 Log out", "🚪 Log out")) : null,
         H && !signed ? bioBtn("menuBio") : null,
         H && signed && st.bio?.avail ? h("button", { class: "btn", id: "menuBioSet", onclick: async () => { const ok = await H.bioSet(!st.bio.on); document.getElementById("dlg")?.close();
           toast(ok ? (st.bio.on ? L("Fingerprint log-in: off", "Fingerprint log-in: off") : L("Fingerprint log-in: on", "Fingerprint log-in: on")) : L("Hindi nakumpirma ang fingerprint", "Fingerprint not confirmed")); } },
@@ -1770,6 +1770,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function setOutPrev(v) { outPrev = !!v; outStep = 0; try { localStorage.setItem("kw-outprev", outPrev ? "1" : "0"); } catch { /* this visit */ } lastRoute = ""; if (dlg.open) dlg.close(); if (!outPrev) toast(L("Naka-sign in ulit", "Signed in again")); render(); }
   // a complete log out (owner, 2026-12-20): unlocked PINs, the POS / kitchen lock and the opened POS end; nothing is deleted
   function endSession() {
+    try { localStorage.removeItem("kw-store-in"); } catch { /* fine */ }
     try { zChat.length = 0; localStorage.removeItem("kw-zchat:me"); } catch { /* fine */ } // a complete log out: the next person doesn't see the chat
     try { sessionStorage.removeItem(UNL()); } catch { /* fine */ }
     posLock = false; kitLock = false; try { localStorage.setItem("kw-poslock", "0"); localStorage.setItem("kw-kitlock", "0"); } catch { /* fine */ }
@@ -1784,11 +1785,17 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const go1 = async () => { const w = waitSecs(); if (w) { msg.textContent = L(`Maghintay ng ${w} segundo.`, `Wait ${w} seconds.`); return; }
       const who = await approverByPw(inp.value.trim()); inp.value = "";
       if (!who) { noteFail(); const w2 = waitSecs(); msg.textContent = w2 ? L(`Maraming mali. Maghintay ng ${w2} segundo.`, `Too many tries. Wait ${w2} seconds.`) : L("Mali ang PIN o password.", "Wrong PIN or password."); return; }
-      clearFails(); setOutPrev(false); toast(L("Naka-sign in: ", "Signed in: ") + who.name); };
+      clearFails(); signedInNow(who); };
+    const signedInNow = (who) => { if (dlg.open) dlg.close(); setOutPrev(false); toast(L("Naka-sign in: ", "Signed in: ") + who.name); try { localStorage.setItem("kw-pick-store", "1"); } catch { /* fine */ } setTimeout(() => pickAfterLogin(), 300); };
     inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go1(); } });
     openDialog(L("Mag-sign in", "Sign in"), h("div", { class: "grid", id: "outSignBox", style: "gap:10px" },
       h("p", { class: "muted small", style: "margin:0", text: L("Ilagay ang owner PIN, o ang password ng manager o supervisor.", "Enter the owner PIN, or a manager's or supervisor's password.") }),
-      inp, msg, h("button", { class: "btn primary", id: "outPinGo", onclick: go1 }, L("Mag-sign in", "Sign in"))));
+      inp, msg, h("button", { class: "btn primary", id: "outPinGo", onclick: go1 }, L("Mag-sign in", "Sign in")),
+      (S.branchDoc?.pinRec || opsCfg().mgr || opsPeople().some((p) => p.qf)) ? scanButton("btn", ["📷 ", L3("Mag-sign in gamit ang QR", "Sign in with a QR", "Masuk dengan QR")], async (c) => { if (!c) return;
+        if (await pinRecOk(c)) { markUnlocked("owner"); clearFails(); return signedInNow({ name: L("May-ari", "Owner") }); }
+        const by = await approverByQr(c); if (by) { clearFails(); return signedInNow(by); }
+        noteFail(); outSignIn(L3("Hindi kilala ang QR na ito", "That QR isn't on the list", "QR ini tidak dikenal")); }, L3("Mag-sign in gamit ang QR", "Sign in with a QR", "Masuk dengan QR")) : null,
+      h("button", { class: "btn ghost sm", id: "outForgot", onclick: () => { dlg.close(); setTimeout(() => forgotPin(() => setOutPrev(false)), 60); } }, L("Nakalimutan ang PIN?", "Forgot PIN?"))));
     setTimeout(() => inp.focus(), 50);
   }
   function viewSignedOut() {
@@ -5777,16 +5784,25 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const BR_BIZ = { retail: "🏪 Sari-sari", grocery: "🛒 Grocery", "food-pay": "🍔 Fast food", "food-tab": "🍽️ Canteen", coffee: "☕ Coffee shop", "food-drinks": "🧋 Milk tea", "food-bakery": "🥐 Bakery", "food-stall": "🍢 Food stall", "svc-barber": "💈 Barber shop", "svc-salon": "💇 Salon", service: "🧰 Service" };
   /** "Which store?" — the main store and every branch, each with its name and kind; tapping one opens it (with its PIN if locked),
    *  so a coffee shop branch opens with its coffee menu, POS and order set-up, a sari-sari branch as a sari-sari store. */
+  // One store per log-in (owner, 2026-12-22: "once log in this will only show unless you logout"; "the next log in need password or
+  // qrcode"; "if only one store 1 store will show"): "Which store?" lists every store right after log-in; once one is opened it lists only that
+  // store (kw-store-in) until Log out. Log in again (owner PIN, a manager's or supervisor's password, the owner QR or a staff QR card) to open another.
+  const STORE_IN = "kw-store-in";
+  const storeIn = () => { try { const v = localStorage.getItem(STORE_IN); return v === null ? null : v; } catch { return null; } };
+  const setStoreIn = (id) => { try { if (id === null) localStorage.removeItem(STORE_IN); else localStorage.setItem(STORE_IN, id || ""); } catch { /* this visit */ } };
   function storePicker() {
     if (!S.branch && S.store?.bizType) { try { localStorage.setItem("kw-mainbiz", S.store.bizType); } catch { /* fine */ } }
     let mainBiz = "retail"; try { mainBiz = (!S.branch && S.store?.bizType) || localStorage.getItem("kw-mainbiz") || "retail"; } catch { /* fine */ }
-    const rows = [["", (!S.branch && S.store?.name) || branchName(""), mainBiz, L("Pangunahing tindahan", "Main store")], ...(S.branches || []).map((b) => [b.id, b.name, b.biz || "retail", L("Branch", "Branch")])];
+    const inNow = storeIn(), all = [["", (!S.branch && S.store?.name) || branchName(""), mainBiz, L("Pangunahing tindahan", "Main store")], ...(S.branches || []).map((b) => [b.id, b.name, b.biz || "retail", L("Branch", "Branch")])];
+    const rows = inNow === null ? all : all.filter(([id]) => id === inNow).concat(all.some(([id]) => id === inNow) ? [] : all.filter(([id]) => id === (S.branch || "")));
     openDialog(L("Aling tindahan?", "Which store?"), h("div", { class: "grid", id: "storePick", style: "gap:8px" },
       h("p", { class: "small muted", style: "margin:0", text: L("Piliin ang bubuksan. May sariling paninda, POS at benta ang bawat isa.", "Choose the one to open. Each has its own products, POS and sales.") }),
       ...rows.map(([id, name, biz, kind]) => h("button", { class: "btn" + ((S.branch || "") === id ? " primary" : ""), "data-store": id || "main", style: "justify-content:space-between;text-align:left;min-height:56px",
-        onclick: async () => { if (!(await storeGate(id))) return; dlg.close(); setTimeout(() => isFoodKind(biz) ? openAsPicker(id, name) : (S.branch || "") === id ? go("home") : switchBranch(id), 60); } },
+        onclick: async () => { if (!(await storeGate(id))) return; setStoreIn(id); dlg.close(); setTimeout(() => isFoodKind(biz) ? openAsPicker(id, name) : (S.branch || "") === id ? go("home") : switchBranch(id), 60); } },
         h("span", {}, h("b", { text: name }), h("span", { class: "small", style: "display:block;opacity:.85", text: (BR_BIZ[biz] || BR_BIZ.retail) + " · " + kind })),
-        lockOf(lockKey(id)) && !isUnlocked(lockKey(id)) ? h("span", { "aria-label": "PIN", text: "🔒" }) : null))));
+        lockOf(lockKey(id)) && !isUnlocked(lockKey(id)) ? h("span", { "aria-label": "PIN", text: "🔒" }) : null)),
+      inNow !== null && all.length > 1 ? h("p", { class: "small muted", id: "storeInNote", style: "margin:4px 0 0", text: "🔒 " + L3("Naka-log in ka sa tindahang ito. Para magbukas ng iba: Log out, saka mag-log in ulit gamit ang password o QR.", "You're logged in to this store. To open another: Log out, then log in again with a password or QR.", "Anda masuk ke toko ini. Untuk membuka yang lain: Keluar, lalu masuk lagi dengan sandi atau QR.") }) : null,
+      inNow !== null && all.length > 1 ? h("button", { class: "btn", id: "storeInOut", onclick: () => { dlg.close(); setTimeout(() => { document.getElementById("brandMenu")?.click(); setTimeout(() => document.getElementById("menuLogout")?.click(), 150); }, 60); } }, "🚪 " + L3("Mag-log out para lumipat", "Log out to switch store", "Keluar untuk pindah toko")) : null));
   }
   // a food or drink store opens as the POS or as the Kitchen (owner, 2026-12-20): the Kitchen device shows only the kitchen screen
   // (locked, see kitLockBtn); both are signed in to the same store, so each order and each Start / Done / Served syncs between them
@@ -5805,9 +5821,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       big("kitchen", "👨‍🍳", L("Kusina", "Kitchen"), L("Screen ng kusina lang: mga order mula sa POS, Simulan → Tapos → Naibigay.", "Kitchen screen only: orders from the POS, Start → Done → Served."))));
   }
   // after logging in (password or fingerprint): ask which store to open, when there are branches
-  setTimeout(function pickAfterLogin(n = 0) { let want = false; try { want = localStorage.getItem("kw-pick-store") === "1"; } catch { /* fine */ } if (!want) return;
+  setTimeout(pickAfterLogin, 1200);
+  function pickAfterLogin(n = 0) { let want = false; try { want = localStorage.getItem("kw-pick-store") === "1"; } catch { /* fine */ } if (!want) return;
     if (!S.ready || !S.branchDocLoaded || dlg.open) { if (n < 40) setTimeout(() => pickAfterLogin(n + 1), 400); return; }
-    try { localStorage.removeItem("kw-pick-store"); } catch { /* fine */ } if ((S.branches || []).length) storePicker(); else if (isFoodKind(S.store?.bizType)) openAsPicker("", S.store?.name || branchName("")); }, 1200);
+    try { localStorage.removeItem("kw-pick-store"); } catch { /* fine */ } setStoreIn(null); if ((S.branches || []).length) storePicker(); else if (isFoodKind(S.store?.bizType)) openAsPicker("", S.store?.name || branchName("")); }
   function branchForm(preBiz) {
     // only the main store creates branches (owner's rule, 2026-12-16)
     if (S.branch) return toast(L("Sa pangunahing tindahan lang puwedeng gumawa ng branch", "Only the main store can create a branch"));
@@ -6006,7 +6023,13 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const bio = h("button", { class: "btn big", hidden: true, onclick: async () => { msg.textContent = ""; try { const k = await bioUnlock(keys); if (k) { clearFails(); markUnlocked(k); onOk(k); } } catch (e) { msg.textContent = bioErr(e); } } }, "👆 " + L("Fingerprint", "Fingerprint"));
     if (keys.some((k) => lockOf(k) && bioId(k))) bioAvailable().then((ok) => { bio.hidden = !ok; });
     setTimeout(() => inp.focus(), 60);
-    return h("div", { class: "grid" }, inp, h("button", { class: "btn primary big", onclick: go_ }, L("Buksan", "Unlock")), bio, msg);
+    // 🔑 the owner's QR key opens any store or branch, like the owner PIN (owner, 2026-12-22: "it can also use to log in to other branches")
+    const qr = S.branchDoc?.pinRec ? scanButton("btn big", ["🔑 ", L3("I-scan ang owner QR", "Scan the owner QR", "Pindai QR pemilik")], async (c) => { if (!c) return;
+        const w = waitSecs(); if (w) { msg.textContent = L(`Maghintay ng ${w} segundo.`, `Wait ${w} seconds.`); return; }
+        if (!(await pinRecOk(c))) { noteFail(); msg.textContent = L3("Hindi ito ang owner QR ng tindahang ito.", "That isn't this store's owner QR.", "Ini bukan QR pemilik toko ini."); return; }
+        clearFails(); markUnlocked("owner"); for (const k of keys) markUnlocked(k); onOk(keys[0]); }, L3("I-scan ang owner QR", "Scan the owner QR", "Pindai QR pemilik")) : null;
+    if (qr) qr.id = "pinPadQr";
+    return h("div", { class: "grid" }, inp, h("button", { class: "btn primary big", onclick: go_ }, L("Buksan", "Unlock")), bio, qr, msg);
   }
   function askUnlock(keys, title, onOk) {
     keys = keys.filter((k) => lockOf(k));
@@ -6043,7 +6066,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     };
     openDialog(L("Nakalimutan ang PIN", "Forgot PIN"), h("div", { class: "grid" },
       h("p", { style: "margin:0", text: L("Tumawag sa KELSON para sa 6-digit na reset code. Buburahin nito ang lahat ng PIN at fingerprint sa device na ito; hindi mabubura ang benta at stock.", "Call KELSON for a 6-digit reset code. It clears every PIN and fingerprint on this device; sales and stock are kept.") }),
-      inp, h("button", { class: "btn primary big", onclick: go_ }, L("I-reset ang PIN", "Reset PIN")), msg));
+      inp, h("button", { class: "btn primary big", onclick: go_ }, L("I-reset ang PIN", "Reset PIN")), msg,
+      h("button", { class: "btn big", id: "forgotPinQr", onclick: () => { dlg.close(); setTimeout(() => pinRecUse(after), 60); } }, "🔑 " + L3("Gamitin ang PIN recovery QR (walang internet)", "Use my PIN recovery QR (no internet)", "Pakai QR pemulihan PIN (tanpa internet)"))));
     setTimeout(() => inp.focus(), 60);
   }
   function pinForm(key, name) {
@@ -11458,14 +11482,18 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
   // every QR code in one place in Settings (owner, 2026-12-21: "I cannot see the QR code in the settings")
   function qrCodesCard() {
     const H = window.__kwHub, st = H?.status?.();
-    const rec = !H ? h("div", { class: "muted small", id: "qrRecNote", text: L3("Recovery QR: ginagawa sa KELSON phone app pagka-sign in (Settings → KELSON account). Ang preview na ito ay naka-sign in sa ibang account, kaya walang KELSON password na mababawi rito.",
+    const pinQr = h("div", { class: "grid", style: "gap:6px" }, h("div", { class: "small", text: L3("Owner QR: pang-log in sa lahat ng branch (parang owner PIN) at pambukas kapag nakalimutan ang PIN. Walang internet.", "Owner QR: logs in to every store and branch (like the owner PIN), and unlocks a forgotten PIN. No internet needed.", "QR pemilik: masuk ke semua toko dan cabang (seperti PIN pemilik), dan membuka PIN yang lupa. Tanpa internet.") }),
+      h("button", { class: "btn", id: "qrPinBtn", onclick: pinRecMake }, "🔑 " + (S.branchDoc?.pinRec ? L3("Bagong PIN recovery QR", "New PIN recovery QR", "QR pemulihan PIN baru") : L3("Gumawa ng PIN recovery QR", "Make my PIN recovery QR", "Buat QR pemulihan PIN"))),
+      S.branchDoc?.pinRec ? h("div", { class: "muted small", id: "qrPinAt", text: "✅ " + L3("May PIN recovery QR mula ", "PIN recovery QR made ", "QR pemulihan PIN dibuat ") + String(S.branchDoc.pinRec.at || "").slice(0, 10) }) : null);
+    const rec = window.__kwDemoApp ? h("button", { class: "btn", id: "qrRecDemo", onclick: demoRecoveryQr }, "🔐 " + L3("Tingnan ang recovery QR (demo)", "See the recovery QR (demo)", "Lihat QR pemulihan (demo)"))
+      : !H ? h("div", { class: "muted small", id: "qrRecNote", text: L3("Recovery QR: ginagawa sa KELSON phone app pagka-sign in (Settings → KELSON account). Ang preview na ito ay naka-sign in sa ibang account, kaya walang KELSON password na mababawi rito.",
         "Recovery QR: made in the KELSON phone app after you sign in (Settings → KELSON account). This preview is signed in with another account, so it has no KELSON password to recover.",
         "QR pemulihan: dibuat di aplikasi HP KELSON setelah masuk (Pengaturan → Akun KELSON). Pratinjau ini masuk dengan akun lain, jadi tidak ada sandi KELSON untuk dipulihkan.") })
       : st?.signedIn ? h("button", { class: "btn", id: "qrRecBtn", onclick: recoveryQrDialog }, "🔐 " + (st.recoveryAt ? L3("Bagong recovery QR", "New recovery QR", "QR pemulihan baru") : L3("Gumawa ng recovery QR", "Make my recovery QR", "Buat QR pemulihan")))
       : h("button", { class: "btn", id: "qrRecSignIn", onclick: () => hubDialog("signin") }, "🔐 " + L3("Mag-sign in para gumawa ng recovery QR", "Sign in to make a recovery QR", "Masuk untuk membuat QR pemulihan"));
     return h("div", { class: "card grid", id: "qrCodesCard" }, h("h2", { text: "🔳 " + L3("Mga QR code", "QR codes", "Kode QR") }),
       h("div", { class: "small muted", id: "qrStaffWhere", text: L3("QR card ng manager o supervisor: nasa POS na ito → 🔐 bar sa itaas → Sino ang magbubukas ng POS.", "Manager or supervisor QR cards are in the POS now: POS → the 🔐 bar at the top → Who opens the POS.", "Kartu QR manajer atau supervisor ada di POS: POS → bilah 🔐 di atas → Siapa yang membuka POS.") }),
-      h("div", { class: "small", text: L3("Recovery QR: para sa nakalimutang password, walang email.", "Recovery QR: for a forgotten password, no email needed.", "QR pemulihan: untuk sandi yang lupa, tanpa email.") }), rec);
+      pinQr, h("div", { class: "small", text: L3("Recovery QR: para sa nakalimutang password ng account, walang email.", "Recovery QR: for a forgotten account password, no email needed.", "QR pemulihan: untuk sandi akun yang lupa, tanpa email.") }), rec);
   }
   function accountCard() {
     const H = window.__kwHub; if (!H) return null;
@@ -11608,6 +11636,68 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
           h("button", { class: "btn", onclick: async () => { try { await navigator.clipboard.writeText(code); toast(L("Nakopya", "Copied")); } catch { toast(code); } } }, L3("Kopyahin ang code", "Copy the code", "Salin kode"))),
         h("p", { class: "muted small", style: "margin:0", text: L3("Gumagana ito isang beses. Pagkatapos gamitin, gumawa ng bago sa Settings.", "It works once. After using it, make a new one in Settings.", "Berlaku sekali. Setelah dipakai, buat yang baru di Pengaturan.") })));
     });
+  }
+  // 🔑 PIN recovery QR (owner, 2026-12-22: "put it all in MVP, real app APK, demo app APK"): unlocks a forgotten owner PIN with no internet
+  // and no call to KELSON. Made after the owner PIN (or, with no PIN yet, the phone's lock); only its SHA-256 is kept in the store's own
+  // data (store/branches → pinRec); shown once to print, save or screenshot; works once (clears every PIN and fingerprint on this device,
+  // like the reset code; sales and stock stay); a new one replaces the old. Works the same in the MVP, the store app and the Demo app.
+  const PINREC_RE = /^KELSON-PIN-[A-Z2-9]{24}$/;
+  async function pinRecOk(c) { c = String(c || "").trim().toUpperCase(); const v = S.branchDoc?.pinRec; return !!(v && PINREC_RE.test(c) && v.hash === (await sha256("pinrec:" + c))); }
+  function qrShowOnce(title, code, lines, printTitle) {
+    const svg = qrSvg(code), box = h("div", { class: "qrOnceImg", style: "background:#fff;border-radius:12px;padding:10px;max-width:260px;margin:0 auto" }); box.innerHTML = svg;
+    const print = () => { const w = window.open("", "_blank"); if (!w) return toast(L("Payagan ang pop-up para mag-print", "Allow pop-ups to print"));
+      w.document.write(`<!doctype html><meta charset=utf-8><title>${htmlEsc(printTitle)}</title><body style="font-family:sans-serif;text-align:center;padding:24px"><h2>${htmlEsc(printTitle)}</h2><div style="width:260px;margin:0 auto">${svg}</div><p style="font-family:monospace;font-size:12px;word-break:break-all">${htmlEsc(code)}</p><p>${htmlEsc(lines.print)}</p>`);
+      w.document.close(); w.focus(); w.print(); };
+    const save = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([`<!doctype html><meta charset=utf-8><title>${htmlEsc(printTitle)}</title><body style="font-family:sans-serif;text-align:center;padding:24px"><h2>${htmlEsc(printTitle)}</h2><div style="width:260px;margin:0 auto">${svg}</div><p style="font-family:monospace;font-size:12px;word-break:break-all">${htmlEsc(code)}</p><p>${htmlEsc(lines.print)}</p>`], { type: "text/html" })); a.download = printTitle.replace(/\W+/g, "-") + ".html"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+    openDialog(title, h("div", { class: "grid", id: "qrOnceBox", style: "gap:10px" }, h("div", { class: "note", style: "margin:0", text: lines.top }), box,
+      h("code", { id: "qrOnceCode", style: "font-size:.75rem;word-break:break-all;text-align:center", text: code }),
+      h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
+        window.__kwOwnDevice ? h("div", { class: "note", style: "margin:0", text: "📸 " + L3("Mag-screenshot ngayon at itago sa ligtas na lugar.", "Take a screenshot now and keep it somewhere safe.", "Tangkap layar sekarang dan simpan di tempat aman.") })
+          : h("button", { class: "btn primary", id: "qrOncePrint", onclick: print }, "🖨 Print"),
+        window.__kwOwnDevice ? null : h("button", { class: "btn", id: "qrOnceSave", onclick: save }, "💾 " + L3("I-save", "Save", "Simpan")),
+        h("button", { class: "btn", onclick: async () => { try { await navigator.clipboard.writeText(code); toast(L("Nakopya", "Copied")); } catch { toast(code); } } }, L3("Kopyahin ang code", "Copy the code", "Salin kode"))),
+      h("p", { class: "muted small", style: "margin:0", text: lines.bottom })));
+  }
+  async function pinRecMake() {
+    const go = async () => {
+      if (S.branchDoc?.pinRec && !(await askYes(L3("Gumawa ng bagong PIN recovery QR?", "Make a new PIN recovery QR?", "Buat QR pemulihan PIN baru?"), L3("Hindi na gagana ang luma.", "The old one stops working.", "Yang lama tidak berlaku lagi."), L3("Gumawa", "Make it", "Buat"), L("Huwag", "Cancel")))) return;
+      const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", r = crypto.getRandomValues(new Uint8Array(24)); const code = "KELSON-PIN-" + Array.from(r, (x) => A[x % 32]).join("");
+      try { await saveBranchDoc({ pinRec: { hash: await sha256("pinrec:" + code), at: new Date().toISOString() } }); } catch (e) { return toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || "")); }
+      qrShowOnce(L3("🔑 PIN recovery QR mo", "🔑 Your PIN recovery QR", "🔑 QR pemulihan PIN Anda"), code, {
+        top: L3("Isang beses lang ito ipapakita. Itago na parang susi. I-scan ito sa PIN screen para buksan ang kahit anong branch. Kapag nakalimutan ang owner PIN: Nakalimutan ang PIN? → Gamitin ang PIN recovery QR. Walang internet.", "Shown only this once. Keep it private, like a key. Scan it on any PIN screen to open any store or branch. If you forget the owner PIN: Forgot PIN? → Use my PIN recovery QR. No internet needed.", "Hanya ditampilkan sekali ini. Simpan seperti kunci. Jika lupa PIN pemilik: Lupa PIN? → Pakai QR pemulihan PIN. Tanpa internet."),
+        bottom: L3("Gumagana ito isang beses: binubura nito ang mga PIN at fingerprint sa device na ito (hindi ang benta at stock). Pagkatapos, gumawa ng bago.", "Opening branches with it works every time. Using it for a forgotten PIN clears the PINs and fingerprints on this device (never sales or stock) and uses it up: then make a new one.", "Berlaku sekali: menghapus PIN dan sidik jari di perangkat ini (bukan penjualan atau stok). Lalu buat yang baru."),
+        print: "Keep it private, like a key. Scan it on a PIN screen to open any store or branch. Forgot the PIN? Forgot PIN? → Use my PIN recovery QR (then make a new one)." }, "KELSON PIN recovery QR");
+      render(); };
+    if (!lockOf("owner")) { const ok = await phoneCheck(); if (ok === false) return toast(L3("Hindi nakumpirma", "Not confirmed", "Tidak terkonfirmasi")); return go(); }
+    openDialog(L3("🔑 PIN recovery QR", "🔑 PIN recovery QR", "🔑 QR pemulihan PIN"), h("div", { class: "grid" },
+      h("p", { class: "muted small", style: "margin:0", text: L3("Ilagay muna ang owner PIN.", "Enter the owner PIN first.", "Masukkan PIN pemilik dulu.") }),
+      pinPad(["owner"], () => { dlg.close(); setTimeout(go, 80); })));
+  }
+  function pinRecUse(after) {
+    const code = h("input", { id: "pinRecCode", autocomplete: "off", placeholder: "KELSON-PIN-…", style: "font-family:monospace" });
+    const msg = h("div", { class: "small", role: "alert", id: "pinRecMsg", style: "min-height:1.2em;color:var(--bad)" });
+    const go = async () => { const w = waitSecs(); if (w) return (msg.textContent = L(`Maghintay ng ${w} segundo.`, `Wait ${w} seconds.`));
+      const c = code.value.trim().toUpperCase(); if (!PINREC_RE.test(c)) return (msg.textContent = L3("I-scan o i-type ang PIN recovery QR", "Scan or type the PIN recovery QR", "Pindai atau ketik QR pemulihan PIN"));
+      if (!(await pinRecOk(c))) { noteFail(); return (msg.textContent = L3("Hindi kilala o nagamit na ang QR na ito", "This QR is unknown or was already used", "QR ini tidak dikenal atau sudah dipakai")); }
+      await saveBranchDoc({ pinRec: undefined, ownerLock: undefined, mainLock: undefined, list: S.branches.map((x) => { const y = { ...x }; delete y.lock; return y; }) });
+      try { for (const k of Object.keys(localStorage)) if (k.startsWith("kw-bio:")) localStorage.removeItem(k); } catch { /* ignore */ }
+      clearFails(); if (dlg.open) dlg.close(); document.getElementById("lock")?.remove();
+      toast(L3("Na-unlock. Mag-set ng bagong owner PIN at bagong PIN recovery QR.", "Unlocked. Set a new owner PIN and make a new PIN recovery QR.", "Terbuka. Buat PIN pemilik baru dan QR pemulihan PIN baru."));
+      after?.(); render(); setTimeout(() => pinForm("owner", keyName("owner")), 400); };
+    openDialog(L3("🔑 Gamitin ang PIN recovery QR", "🔑 Use my PIN recovery QR", "🔑 Pakai QR pemulihan PIN"), h("div", { class: "grid", id: "pinRecBox" },
+      scanButton("btn big", ["📷 ", L3("I-scan ang PIN recovery QR", "Scan the PIN recovery QR", "Pindai QR pemulihan PIN")], (c) => { if (c) { code.value = String(c).trim(); msg.textContent = ""; go(); } }, L3("I-scan ang PIN recovery QR", "Scan the PIN recovery QR", "Pindai QR pemulihan PIN")),
+      h("label", { class: "f" }, L3("o i-type ang code", "or type the code", "atau ketik kodenya"), code), msg,
+      h("button", { class: "btn primary big", id: "pinRecGo", onclick: go }, L3("I-unlock", "Unlock", "Buka")),
+      h("p", { class: "muted small", style: "margin:0", text: L3("Walang internet na kailangan. Binubura nito ang mga PIN at fingerprint sa device na ito; hindi ang benta at stock.", "No internet needed. It clears the PINs and fingerprints on this device; sales and stock stay.", "Tanpa internet. Menghapus PIN dan sidik jari di perangkat ini; penjualan dan stok tetap.") })));
+    setTimeout(() => code.focus(), 60);
+  }
+  // Demo app: the account recovery QR is pretend too (no account is made): a sample QR marked DEMO, nothing saved or sent
+  function demoRecoveryQr() {
+    const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", r = crypto.getRandomValues(new Uint8Array(20));
+    qrShowOnce(L3("🔐 Recovery QR (demo)", "🔐 Recovery QR (demo)", "🔐 QR pemulihan (demo)"), "KELSON-DEMO-" + Array.from(r, (x) => A[x % 32]).join(""), {
+      top: L3("DEMO lang ito: walang totoong account, walang na-save o naipadala. Sa KELSON store app, ganito ang recovery QR para sa nakalimutang password.", "DEMO only: there is no real account and nothing is saved or sent. In the KELSON store app, this is how the recovery QR for a forgotten password looks.", "Hanya DEMO: tidak ada akun asli, tidak ada yang disimpan atau dikirim. Di aplikasi toko KELSON, beginilah QR pemulihan untuk sandi yang lupa."),
+      bottom: L3("Sa totoong app: Sign in → Nakalimutan ang password? → Gamitin ang recovery QR.", "In the real app: Sign in → Forgot password? → Use my recovery QR.", "Di aplikasi asli: Masuk → Lupa sandi? → Pakai QR pemulihan."),
+      print: "DEMO only. Not a real account." }, "KELSON recovery QR (demo)");
   }
   // Forgot password → scan (or type) the recovery QR → new password: KELSON sets it and this phone signs in
   function recoverQrDialog() {

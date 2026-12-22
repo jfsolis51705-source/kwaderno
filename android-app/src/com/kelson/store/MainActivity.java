@@ -142,6 +142,7 @@ public class MainActivity extends Activity {
         ai = new KelsonAI(this, web); web.addJavascriptInterface(ai, "KelsonAI"); // on-phone reader and helper (optional download)
         web.addJavascriptInterface(new Bubble(), "KelsonBubble"); // the helper on the phone screen
         web.addJavascriptInterface(new KelsonBio(this, web), "KelsonBio");
+        web.addJavascriptInterface(new KelsonSTT(this, web), "KelsonSTT"); // Android's own speech to text for the chat mic and voice assistant, APK 48+
         web.addJavascriptInterface(new KelsonFile(this), "KelsonFile"); // save to Downloads and print (QR cards), APK 47+
         web.addJavascriptInterface(new AppInfo(), "KelsonApp"); // which app this is: "demo" for KELSON Demo (com.kelson.demo), else "store" // fingerprint check for "Log in with fingerprint" (Android 9+)
         web.setWebViewClient(new WebViewClient() {

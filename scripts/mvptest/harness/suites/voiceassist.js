@@ -49,6 +49,37 @@ const { chromium } = require('playwright');
   await d.waitForTimeout(1500);
   const mine = await d.evaluate(() => JSON.parse(localStorage.getItem('kw-zchat:me') || '[]').filter((m) => m.who === 'me').map((m) => m.text).slice(-3));
   T(mine.includes('what is low on stock') && !mine.includes('give me free stuff'), 'the owner\'s voice is answered, the other voice never reaches the chat', JSON.stringify(mine));
+  // the Android phone app has no browser speech-to-text: Android's own recognizer (KelsonSTT) hears it, live (owner, 2026-12-22: "I cannot hear me")
+  for (const withStt of [true, false]) {
+    const c2 = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    await c2.addInitScript((on) => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1');
+      Object.defineProperty(window, 'SpeechRecognition', { value: undefined, configurable: true }); Object.defineProperty(window, 'webkitSpeechRecognition', { value: undefined, configurable: true });
+      window.__stt = []; window.__gum = 0; const g = navigator.mediaDevices?.getUserMedia?.bind(navigator.mediaDevices); if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = (x) => { window.__gum++; return g ? g(x) : Promise.reject(new Error('no')); };
+      const said = ['how much are my sales today', ''];
+      if (on) window.KelsonSTT = { available: () => true, listening: () => false, stop() {}, cancel() { window.__stt.push('cancel'); },
+        start(tag) { const i = window.__stt.filter((x) => x.startsWith('start')).length; window.__stt.push('start ' + tag); const t = said[i] || '';
+          setTimeout(() => window.__kwSTT?.('ready', ''), 50); if (t) setTimeout(() => window.__kwSTT?.('partial', t.split(' ').slice(0, 2).join(' ')), 200);
+          setTimeout(() => { if (t) window.__kwSTT?.('final', t); else window.__kwSTT?.('error', 'nomatch'); window.__kwSTT?.('end', ''); }, 500); return true; } };
+      const ss = { speaking: false, pending: false, getVoices: () => [{ name: 'English', lang: 'en-US', localService: true, default: true }], cancel() { this.speaking = false; },
+        speak(u) { this.speaking = true; window.__spoken = (window.__spoken || 0) + 1; setTimeout(() => { this.speaking = false; u.onend?.(); try { u.dispatchEvent(new Event('end')); } catch {} }, 150); },
+        addEventListener() {}, removeEventListener() {}, pause() {}, resume() {} };
+      Object.defineProperty(window, 'speechSynthesis', { value: ss, configurable: true }); }, withStt);
+    const p2 = await c2.newPage(); p2.on('pageerror', (e) => errs.push(e.message)); await p2.goto(U + '#home'); await p2.waitForTimeout(3000);
+    await p2.evaluate(async () => { const db = await window.claude.use('db'); const p = await db.doc('store/profile').get(); await db.doc('store/profile').set({ ...(p.exists ? p.data() : {}), birthMD: '03-21' }); }); await p2.waitForTimeout(800);
+    const b2 = await p2.locator('#zodiacBtn').boundingBox(); await p2.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2); await p2.mouse.down(); await p2.waitForTimeout(5300); await p2.mouse.up();
+    if (withStt) {
+      await p2.waitForFunction(() => window.__spoken > 0 && JSON.parse(localStorage.getItem('kw-zchat:me') || '[]').some((m) => m.who === 'me'), null, { timeout: 45000 }).catch(() => {});
+      const st = await p2.evaluate(() => ({ stt: window.__stt, gum: window.__gum, me: JSON.parse(localStorage.getItem('kw-zchat:me') || '[]').filter((m) => m.who === 'me').map((m) => m.text) }));
+      T(st.stt[0] === 'start en-PH' && st.me.includes('how much are my sales today') && st.gum === 0,
+        'phone app: Android\'s recognizer hears the question (en-PH), it is answered out loud, no second mic is opened', JSON.stringify(st));
+      await p2.waitForFunction(() => !document.querySelector('#vaPill'), null, { timeout: 20000 }).catch(() => {});
+      T(!(await p2.locator('#vaPill').count()), 'silence on the next turn ends the voice assistant');
+    } else {
+      await p2.waitForTimeout(1500);
+      T(!(await p2.locator('#vaPill').count()), 'no way to hear: the voice bar closes with a message instead of staying on "Listening…"');
+    }
+    await c2.close();
+  }
   T(!errs.length, 'no page errors', errs.join(' / '));
   await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();

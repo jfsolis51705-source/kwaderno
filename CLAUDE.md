@@ -266,7 +266,11 @@
   (helper button or 🎤) takes the next voice; the session ends = forgotten. While it runs the hidden chat isn't modal, so the app stays usable.
   Measured on made-up voices through the real analyser (`--use-file-for-fake-audio-capture`): same voice 2/2 kept, clearly different (man /
   woman / child / deeper man) 4/4 ignored, a similar man (pitch 7% off) is let through. Simple, not a security check. Not checked on a real
-  phone or real voices. Test: `voiceassist.js` (fake mic and voice).
+  phone or real voices. **Phone app hearing (owner, 2026-12-22: "hold 5 second not working", "I cannot hear me"):** the Android app view has no
+  speech-to-text, and KELSON AI hearing a recording was slow and needed the big download, so the bar sat on "Listening…". Now `KelsonSTT`
+  (APK 48+, Demo 5+, Admin 5+; Android's own SpeechRecognizer, offline preferred, live words via `window.__kwSTT`) hears first in the app
+  (`hearWay`: dictation → browser → native → KELSON AI); the voice lock is off with it (Android gives the mic to one listener), and with no way to
+  hear the bar closes with a message. Test: `voiceassist.js` (fake mic, voice and recognizer).
 - **Lag fix (owner, 2026-12-22: "all chat lagging and the app also"):** `isPhone`/`applyLayout` read the screen size on every draw, which made
   the browser lay out the whole page again each time. They now use the size kept from `resize` (`VW`/`VH`) and cached media queries.
   Measured on the test page at 4× slower CPU (a cheap phone): long work while the app opens 10.4 s → 4.2 s; the chat with 300 saved messages

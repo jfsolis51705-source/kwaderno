@@ -343,7 +343,8 @@
   sari-sari store, no Dine-in, + 1357 Burger & Fries, 2468 Coffee Shop (both Dine-in/Takeout), 3579 Barber Shop, 4680 Salon (staff
   incentives 20% / 15%); an older Branch 1–6 demo is replaced by itself once) and Home shows the demo guide (`#demoGuide`: account, KELSON ID, stores
   with kinds and PINs, Choose store, Change password, Log out / Sign in, Reset demo). Signed in, it syncs like any store and the Super
-  Admin sees it as SAMPLE. Test: `scripts/offline-edition/phonedemo.js`.
+  Admin sees it as SAMPLE. **Pretend log-in (owner, 2026-12-22: "fake info, show fake details, don't skip the process"):** every screen stays
+  (welcome, country, Create account's 4 steps, store setup), filled with made-up details (`DEMO_FAKE`); no account is made and nothing is sent. Test: `scripts/offline-edition/phonedemo.js`.
 - **Forgot password and repeat sign-up (owner's report, 2026-12-16):** "Create account" with an email that already has an account says
   so (a Super Admin email's repeat sign-up gets no email from the sign-in service: `identities: []` → `exists`). Sign in → "Forgot
   password?" (`H.recover`) asks the sign-in service for a reset email whose link opens gh-pages `/reset/` (source

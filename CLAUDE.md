@@ -476,7 +476,12 @@
   levels the product has); `effPrice` uses the lowest of the regular, level and bulk price, `cartCalc` applies it, and the sale keeps the price
   used (the line shows "Bulk 10+" / "Wholesale"). Products shows **All / In stock / Low / Out** tiles (`#stockTiles`) and sorts A–Z, Fast moving
   (last 14 days) or Stock low → high (`productSort`). Reports → **🕐 Busiest hours** (`busyHoursCard`): sales by hour with the busiest and
-  quietest hour and a plain tip. Test: `pricetier.js`.
+  quietest hour and a plain tip. **Customer price** (owner, 2026-12-22: "build all … don't destroy ours"): a customer may have a price level
+  (`customer.level` w/m/v; set in + New customer and on the customer's page, `#cdLevel`); checkout's "👤 Customer price" (`#priceCust`,
+  `cart.priceCust`; picking a credit customer with a level sets it too) makes every line without its own level use it (`custLvl()`);
+  ⋯ can still change one line (Retail there is kept as `lvl: ""`); the lowest price still wins and the sale keeps `priceLevel`.
+  Reports → **🏆 Top products** (`topCard`): top 5 by units / money / profit for the period, and goods with stock but no sales in it
+  with the money sitting on the shelf. Test: `pricetier.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

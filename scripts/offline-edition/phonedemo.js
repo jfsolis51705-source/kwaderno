@@ -10,7 +10,9 @@ const { chromium } = require('playwright');
       localStorage.setItem('kelson-hub-session', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 3600e3, email: 'owner@example.com', uid: 'u1', admin: false, stores: [] })); }, demo);
     await ctx.route(/supabase\.co/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
     const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message)); await p.goto('http://localhost:8796/app/index.html'); await p.waitForTimeout(4000);
-    if (await p.locator('#su-name').count()) { await p.fill('#su-name', "Nena's Sari-sari Store (demo)"); await p.fill('#su-brgy', 'Bagong Pag-asa').catch(() => {}); await p.fill('#su-city', 'Quezon City').catch(() => {});
+    if (await p.locator('#su-name').count()) { const pre = await p.evaluate(() => [document.querySelector('#su-name').value, document.querySelector('#su-city')?.value, document.querySelector('#su-consent')?.checked]);
+      T(demo ? pre[0] === 'Demo Sari-sari Store' && pre[1] === 'Quezon City' && pre[2] === true : pre[0] === '', (demo ? 'demo app' : 'real app') + ': store set-up ' + (demo ? 'filled with made-up details' : 'starts empty'), JSON.stringify(pre));
+      await p.fill('#su-name', "Nena's Sari-sari Store (demo)"); await p.fill('#su-brgy', 'Bagong Pag-asa').catch(() => {}); await p.fill('#su-city', 'Quezon City').catch(() => {});
       await p.check('#su-consent'); await p.selectOption('#bdMonth', '03').catch(() => {}); await p.selectOption('#bdDay', '21').catch(() => {}); await p.click('button[type=submit]'); await p.waitForTimeout(1500); }
     return { p, ctx, errs };
   };

@@ -11372,7 +11372,8 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
   function signupFlow() {
     const H = window.__kwHub; if (!H) return;
     document.getElementById("kwSignup")?.remove();
-    const d = { name: "", mobile: "", email: "", pw: "", store: "", biz: "retail", area: "", agree: false }; let step = 0;
+    const demo = !!window.__kwDemoApp, d = demo ? { name: DEMO_FAKE.name, mobile: DEMO_FAKE.mobile, email: DEMO_FAKE.email, pw: DEMO_FAKE.pw, store: DEMO_FAKE.store, biz: DEMO_FAKE.biz, area: DEMO_FAKE.area, agree: true }
+      : { name: "", mobile: "", email: "", pw: "", store: "", biz: "retail", area: "", agree: false }; let step = 0;
     const steps = [L3("Ikaw", "You", "Anda"), L3("Tindahan", "Store", "Toko"), L3("Account", "Account", "Akun"), L3("Seguridad", "Security", "Keamanan")];
     const bar = h("div", { class: "kw-steps" }), body = h("div", { class: "kw-body" }), msg = h("div", { class: "kw-msg", role: "alert", id: "suMsg" });
     const back = h("button", { class: "btn ghost", type: "button", id: "suBack" }), next = h("button", { class: "btn primary big", type: "button", id: "suNext" });
@@ -11422,6 +11423,9 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
         if ((d.pw || "").length < 8) return say(L("Ang password ay dapat 8 letra o higit pa", "The password needs at least 8 characters"));
         if (!d.agree) return say(L("Kailangan ang pahintulot sa Abiso sa Privacy", "Please agree to the Privacy Notice to continue"));
         next.disabled = true; say(L("Sandali…", "One moment…"));
+        if (demo) { await new Promise((ok) => setTimeout(ok, 700)); next.disabled = false; /* demo: a pretend account, nothing is sent */
+          try { localStorage.setItem("kw-su-prefill", JSON.stringify({ store: d.store.trim(), biz: d.biz, area: d.area.trim(), brgy: DEMO_FAKE.brgy, demo: true })); localStorage.setItem("kw-acct-later", String(Date.now() + 3650 * 86400000)); } catch { /* fine */ }
+          step = 3; return draw(); }
         try { const r = await H.signUp(em, d.pw, { name: d.name.trim(), mobile: d.mobile.trim(), store: d.store.trim(), biz: d.biz, country: storeCountry(), area: d.area.trim() });
           next.disabled = false; if (r?.confirm) return say(L("Tingnan ang email mo at i-confirm, saka mag-sign in.", "Check your email and confirm it, then sign in."));
           try { localStorage.setItem("kw-su-prefill", JSON.stringify({ store: d.store.trim(), biz: d.biz, area: d.area.trim() })); localStorage.removeItem("kw-acct-later"); } catch { /* fine */ }
@@ -11430,6 +11434,7 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
           return say(/exists/.test(c) ? L("May account na ang email na ito — mag-sign in", "This email already has an account — sign in instead") : /password/.test(c) ? L("Ang password ay dapat 8 letra o higit pa", "The password needs at least 8 characters")
             : /^email$/.test(c) ? L("Tingnan ang email — mukhang mali", "Check the email — it looks wrong") : /too_many|429/.test(c) ? L("Masyadong maraming bagong account — subukan mamaya", "Too many new accounts — try again later")
             : /fetch|network|load failed/i.test(String(err?.message)) ? L("Kailangan ng internet para gumawa ng account", "Creating an account needs internet") : L("Hindi nagawa: ", "Could not do it: ") + c.slice(0, 50)); } }
+      if (step === 3 && demo) { close(); toast("Demo account ready (made-up details)"); render(); return; }
       if (step === 3) { close(); toast(L("Naka-sign in — nagsi-sync na", "Signed in — syncing now")); setTimeout(() => location.reload(), 300); }
     };
     const scr = techScreen("kwSignup", [h("div", { class: "kw-top" }, h("b", { class: "kw-brand", text: "KELSON" }), h("span", { class: "kw-sub", text: L3("Libre · walang OTP", "Free · no OTP", "Gratis · tanpa OTP") })), bar,
@@ -11500,6 +11505,9 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
       h("button", { class: "btn", type: "button", onclick: () => { dlg.close(); mode === "signin" ? signupFlow() : hubDialog("signin"); } }, mode === "signup" ? L("May account na ako — mag-sign in", "I have an account — sign in") : L("Wala pa akong account — gumawa", "No account yet — create one"))));
   }
   // ---------- account first (downloadable app only) ----------
+  // KELSON Demo app (owner, 2026-12-22: "Fake the log in for demo, fake info, show fake details, don't skip the process"): every screen stays
+  // (welcome, country, Create account's 4 steps, store setup), filled with made-up details; the account is not made (nothing is sent).
+  const DEMO_FAKE = { name: "Juan Dela Cruz", mobile: "0917 000 0000", email: "demo.owner@kelson.demo", pw: "DemoPass2026!", store: "Demo Sari-sari Store", biz: "retail", area: "Quezon City", brgy: "Barangay Demo" };
   function acctLater() { try { return Date.now() - (+localStorage.getItem("kw-acct-later") || 0) < 86400000; } catch { return false; } }
   function viewAccountFirst() {
     const off = navigator.onLine === false;
@@ -11528,7 +11536,9 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
         h("p", { class: "muted small", style: "margin:0", text: L3("Puwede ring gumawa ng account kahit kailan sa Store settings → KELSON account. Puwede ring palitan ang wika sa Store settings.", "You can also create one any time in Store settings → KELSON account. Language can be changed in Store settings too.", "Anda juga bisa membuat akun kapan saja di Pengaturan toko → Akun KELSON. Bahasa juga bisa diganti di Pengaturan toko.") })));
   }
   function viewSetup() { const v = viewSetup0();
-    try { const p = JSON.parse(localStorage.getItem("kw-su-prefill") || "null"); if (p) { if (p.store) v.querySelector("#su-name").value = p.store; if (p.biz && v.querySelector("#su-biz")) v.querySelector("#su-biz").value = p.biz; } } catch { /* fine */ }
+    try { const p = JSON.parse(localStorage.getItem("kw-su-prefill") || "null"); if (p) { if (p.store) v.querySelector("#su-name").value = p.store; if (p.biz && v.querySelector("#su-biz")) v.querySelector("#su-biz").value = p.biz;
+      if (p.demo) { const set = (q, x) => { const e = v.querySelector(q); if (e && x) e.value = x; }; set("#su-city", p.area); set("#su-brgy", p.brgy); const c = v.querySelector("#su-consent"); if (c) c.checked = true;
+        const bm = v.querySelector("#bdMonth"), bd = v.querySelector("#bdDay"); if (bm) { bm.value = "03"; bm.dispatchEvent(new Event("change")); } if (bd) { bd.value = "21"; bd.dispatchEvent(new Event("change")); } } } } catch { /* fine */ }
     return v; }
   function viewSetup0() {
     const suBirthday = birthdayPicker(); let suVoice = "auto";

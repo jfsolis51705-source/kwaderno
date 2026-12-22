@@ -530,7 +530,10 @@
   size and showed as an empty white box in the phone app. 💾 Save / 🖨 Print (`cardSave`/`cardPrint`): in the phone app through
   `KelsonFile` (APK 47+, Demo 4+, Admin 4+; `KelsonFile.java`: `save` writes the ID-size print page to Downloads, `print` opens Android's
   print screen at ID size, where "Save as PDF" works too; nothing is sent); in a browser, a file download and the print window. Older
-  apps show the screenshot note. Tests: `pinrecqr.js`, `scripts/offline-edition/phoneaccount.js`.
+  apps show the screenshot note. **💾 Save as photo (JPEG)** (owner, 2026-12-22: "make it jpeg photo file"): `cardJpeg` draws the same card on a
+  canvas at print size (1011 × 638 px = 85.6 × 54 mm at 300 dpi; the QR from qrcode-generator's modules, checked to scan); `cardSaveJpg` saves it to
+  the Gallery, Pictures/KELSON (`KelsonFile.saveBase64`, APK 49+, Demo 6+, Admin 6+) or downloads the .jpg in a browser; APK 47–48 asks to update.
+  Print still prints the ID-size page. Tests: `pinrecqr.js`, `scripts/offline-edition/phoneaccount.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

@@ -1591,7 +1591,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // 🔒 a kitchen device locked to the kitchen screen (kw-kitlock; see kitLockBtn)
   let kitLock = (() => { try { return localStorage.getItem("kw-kitlock") === "1"; } catch { return false; } })();
   // 🔒 a POS device locked to the POS (kw-poslock, owner 2026-12-20; see posLockBtn): Home, menus and other screens stay closed
-  let posLock = (() => { try { return localStorage.getItem("kw-poslock") === "1"; } catch { return false; } })();
+  // the POS terminal web apps (gh-pages pos/, pos-demo/; owner 2026-12-23) keep their own lock, so the normal app on the same site never gets locked
+  const PLK = window.__kwPosTerm ? "kw-poslock-term" : "kw-poslock";
+  let posLock = (() => { try { return localStorage.getItem(PLK) === "1"; } catch { return false; } })();
   function go(v, s = null) { if (posLock && !kitLock && v !== "sell") { v = "sell"; s = null; try { toast(L("Naka-lock sa POS. I-hold ang 🔒 para buksan.", "Locked to the POS. Hold 🔒 to unlock.")); } catch { /* starting up */ } }
     if (kitLock && !(v === "home" && s === "kitchen")) { v = "home"; s = "kitchen"; try { toast(L("Naka-lock sa kusina. I-hold ang 🔒 para buksan.", "Locked to the kitchen. Hold 🔒 to unlock.")); } catch { /* starting up */ } } formPhoto = null; view = v; sub = s; location.hash = s ? `${v}-${s}` : v; render(); window.scrollTo(0, 0); document.getElementById("screen")?.scrollTo(0, 0); }
   var pendingScan = null; // codes from a #scan-… link, handled once the products are loaded
@@ -1776,7 +1778,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     try { localStorage.removeItem("kw-store-in"); } catch { /* fine */ }
     try { zChat.length = 0; localStorage.removeItem("kw-zchat:me"); } catch { /* fine */ } // a complete log out: the next person doesn't see the chat
     try { sessionStorage.removeItem(UNL()); } catch { /* fine */ }
-    posLock = false; kitLock = false; try { localStorage.setItem("kw-poslock", "0"); localStorage.setItem("kw-kitlock", "0"); } catch { /* fine */ }
+    posLock = false; kitLock = false; try { localStorage.setItem(PLK, "0"); localStorage.setItem("kw-kitlock", "0"); } catch { /* fine */ }
     try { if (opsOn() && opsState().posOpen) setOps({ posOpen: false }); } catch { /* fine */ }
     view = "home"; sub = null; try { history.replaceState(null, "", "#home"); } catch { /* fine */ }
   }
@@ -7293,13 +7295,13 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && kitFull && !kitLock && view === "home" && sub === "kitchen") { kitFull = false; try { localStorage.setItem("kw-kitfull", "0"); } catch { /* fine */ } render(); } });
   addEventListener("keydown", (e) => { if (e.key === "Escape" && kitFull && !kitLock && view === "home" && sub === "kitchen" && !dlg.open) setKitFull(false); });
   // 🔒 Lock screen (owner, 2026-12-20): a kitchen phone or tablet stays on the kitchen screen; staff hold 🔒 1.5 s (owner PIN if set) to unlock
-  const setKitLock = (v) => { kitLock = !!v; try { localStorage.setItem("kw-kitlock", kitLock ? "1" : "0"); } catch { /* holds for this visit */ } if (kitLock) { kitFull = true; try { localStorage.setItem("kw-kitfull", "1"); } catch { /* fine */ } if (posLock) { posLock = false; try { localStorage.setItem("kw-poslock", "0"); } catch { /* fine */ } } } render(); };
+  const setKitLock = (v) => { kitLock = !!v; try { localStorage.setItem("kw-kitlock", kitLock ? "1" : "0"); } catch { /* holds for this visit */ } if (kitLock) { kitFull = true; try { localStorage.setItem("kw-kitfull", "1"); } catch { /* fine */ } if (posLock) { posLock = false; try { localStorage.setItem(PLK, "0"); } catch { /* fine */ } } } render(); };
   function kitUnlock() {
     const out = () => { setKitLock(false); toast(L("Bukas na ang screen", "Screen unlocked")); };
     if (lockOf("owner")) return askUnlock(["owner"], L("Owner PIN para buksan ang screen", "Owner PIN to unlock the screen"), out);
     askYes(L("Buksan ang screen?", "Unlock the screen?"), L("Para sa staff lang. Magagamit ulit ang buong app sa device na ito.", "Staff only. The whole app can be used on this device again."), L("Buksan", "Unlock"), L("Huwag", "Stay locked")).then((y) => { if (y) out(); });
   }
-  const setPosLock = (v) => { posLock = !!v; try { localStorage.setItem("kw-poslock", posLock ? "1" : "0"); } catch { /* holds for this visit */ } if (posLock && kitLock) setKitLock(false); render(); };
+  const setPosLock = (v) => { posLock = !!v; try { localStorage.setItem(PLK, posLock ? "1" : "0"); } catch { /* holds for this visit */ } if (posLock && kitLock) setKitLock(false); render(); };
   function posUnlock() {
     const out = (by) => { setPosLock(false); toast(L("Bukas na ang screen", "Screen unlocked") + (by && by.name ? " · " + byText(by) : "")); };
     if (hasApprovers()) return managerApprove(L("Buksan ang POS lock", "Unlock the POS"), L("Ang manager, supervisor o may-ari ang magbubukas: password o QR card.", "A manager, supervisor or owner unlocks it: password or QR card."), out);
@@ -8110,12 +8112,16 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const _render = render;
   // re-render the mobile cart dialog together with the page
   // and keep focus/caret in the field being typed in across live re-renders
+  let posTermOn = false;
   render = function () {
     const active = document.activeElement?.id, selStart = document.activeElement?.selectionStart;
     _render();
     if (dlg.open && view === "sell") mobileRefresh();
     // POS full screen: with the dock hidden (upright) or "Full screen" (sideways), the top bar and bottom menu step aside
     try { document.documentElement.dataset.biz = storeCfg().biz; } catch { /* no store yet */ }
+    // POS terminal: once the store is open on this device, every visit starts in the locked POS (hold 🔒 to unlock for this visit)
+    if (window.__kwPosTerm && !posTermOn && !kitLock && S.ready && S.profileLoaded && S.hasProfile && !(window.__kwHub && !S.owner && !window.__kwHub.status().signedIn && !acctLater())) {
+      posTermOn = true; posLock = true; try { localStorage.setItem(PLK, "1"); } catch { /* holds for this visit */ } }
     if (posLock && !kitLock && S.ready && view !== "sell") { view = "sell"; sub = null; try { history.replaceState(null, "", "#sell"); } catch { /* fine */ } _render(); }
     if (kitLock && S.ready && !(view === "home" && sub === "kitchen")) { view = "home"; sub = "kitchen"; kitFull = true; try { history.replaceState(null, "", "#home-kitchen"); } catch { /* fine */ } _render(); }
     const kFull = view === "home" && sub === "kitchen" && kitFull; kitBack(kFull);
@@ -8271,7 +8277,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       h("div", { class: "card", style: "max-width:440px;margin:56px auto 0;padding:18px;display:grid;gap:12px" },
         h("h1", { style: "margin:0", text: "🔐 " + L("Buksan ang POS", "Open the POS") }),
         h("p", { class: "muted", style: "margin:0", text: st.status === "closed" ? L("Isinara ang tindahan. Ang manager, supervisor o may-ari ang magbubukas ulit ng POS.", "The store was closed. A manager, supervisor or owner opens the POS again.") : L("Ang manager, supervisor o may-ari ang magbubukas ng POS: password o QR card.", "A manager, supervisor or owner opens the POS: password or QR card.") }),
-        approveBox("", (by) => { setOps({ posOpen: true, posBy: byText(by), posAt: new Date().toISOString(), ...(opsState().status === "closed" ? { status: "none", ovUntil: 0 } : {}) }); posLock = true; try { localStorage.setItem("kw-poslock", "1"); } catch { /* holds for this visit */ }
+        approveBox("", (by) => { setOps({ posOpen: true, posBy: byText(by), posAt: new Date().toISOString(), ...(opsState().status === "closed" ? { status: "none", ovUntil: 0 } : {}) }); posLock = true; try { localStorage.setItem(PLK, "1"); } catch { /* holds for this visit */ }
           toast(L("Bukas na ang POS · ", "POS opened · ") + byText(by)); render(); })));
   }
   function opsBlocked(why, after) {

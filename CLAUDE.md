@@ -34,6 +34,11 @@
   "KELSON Demo"). Real web accounts use the same KELSON sign-in, so they show in the Super Admin's Accounts like phone accounts. A computer (mouse, no
   touch-only screen, window ≥1024 px) opens in the desktop layout; a picked layout is kept. Links: `https://shop.kelsonstore.workers.dev/app/` and `/demo/`.
   Test: `scripts/offline-edition/webeditions.js`.
+- **POS terminals (owner, 2026-12-23: "1 POS terminal Real, 1 POS terminal Real demo just like mvp, also linked to super admin"):** gh-pages `pos/`
+  (`build.py … pos`, "KELSON POS") and `pos-demo/` (`build.py … pos-demo`, "KELSON Demo POS", Demo edition, shares `demo/`'s storage) = the same app with
+  `window.__kwPosTerm`: once the store is set up, every visit starts in the locked POS (hold 🔒 unlocks for that visit). Their lock is `kw-poslock-term`
+  (`PLK`), so `app/` and `demo/` on the same site are never locked; the store data are shared with them. The real POS signs in to the same KELSON account
+  (Super Admin → Accounts); the demo POS sends nothing. Test: `scripts/offline-edition/posterminal.js`.
 - **KELSON Super Admin app** (owner's request, 2026-12-15): a second Android app, `com.kelson.admin` ("KELSON Super Admin"), from the
   same shell (`android-app/src`) with `android-app/admin/` (manifest without the helper bubble, `strings.xml` = where it updates from).
   Its screens are the Super Admin terminal plus the phone bridges (`admin-terminal/build-app.py <gh-pages>` → `admin-app/`, own

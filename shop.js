@@ -13,6 +13,15 @@
     id: { msOrder: "Pesan lewat Messenger", msCopied: "📋 Pesanan disalin. Tempel di chat.", terms: "Ketentuan: KELSON hanya membuat halaman toko ini. Pesanan, pembayaran dan pengiriman adalah urusan Anda dan toko. KELSON tidak menerima, menyimpan atau memeriksa pembayaran, dan tidak bertanggung jawab atas penipuan, pesanan yang tidak dibayar atau tidak dikirim. Bayar hanya ke toko yang Anda percaya, dan laporkan toko palsu ke aparat setempat atau polisi.", hiBack: "Halo! Ada yang bisa kami bantu?", tyBack: "Sama-sama! Ada lagi?", humanTxt: "Baik, tekan di bawah untuk bicara langsung dengan pemilik:", search: "Cari produk", all: "Semua", add: "Tambah", order: "Kirim pesanan", items: "barang", ask: "💬 Tanya kami", chatTitle: "Tanya kami", chatHi: "Halo! Tanya soal jam buka, alamat, pengiriman, pembayaran, atau harga barang. Kalau saya belum yakin, pertanyaan Anda saya teruskan ke pemilik.", type: "Ketik pertanyaan Anda", send: "Kirim", notSure: "Saya belum yakin soal itu. Tekan di bawah untuk bertanya langsung ke pemilik — mereka akan membalas.", noProduct: "Barang itu tidak ada di daftar kami. Tekan di bawah untuk tanya pemilik apakah ada.", askOwner: "Tanya pemilik", copy: "Salin pesan", copied: "Tersalin", yourOrder: "Pesanan Anda", name: "Nama Anda (opsional)", how: "Ambil sendiri atau diantar", pickup: "Ambil sendiri", delivery: "Diantar", addr: "Alamat pengiriman", note: "Catatan (opsional)", sendVia: "Kirim pesanan ke toko:", total: "Total", empty: "Tidak ada produk.", bad: "Link toko ini tidak lengkap. Minta link baru ke toko.", hours: "Jam buka", where: "Alamat", deliver: "Pengiriman", pay: "Pembayaran", made: "Dibuat dengan", priceNote: "Harga ditentukan toko dan bisa berubah. Toko akan mengonfirmasi pesanan lewat chat.", yes: "Ya, ada", orderQ: "Pesanan dari toko online Anda", qFrom: "Pertanyaan dari toko online Anda", tryAsk: "Contoh pertanyaan:", cartEmpty: "Tambahkan produk dulu.", noContact: "Toko ini belum menambahkan nomor chat.", sms: "SMS", call: "Telepon", privacy: "Pesanan dan pertanyaan Anda hanya dikirim ke toko ini. Halaman ini tidak menyimpan apa pun." , shipQ: "Cara pengambilan", fee: "Ongkir", feeAsk: "ongkir dari kurir", payQ: "Cara bayar", cash: "Tunai", bank: "Transfer bank", payNote: "Toko sendiri yang memeriksa pembayaran Anda. Pesanan baru pasti setelah toko membalas.", payPending: "Pembayaran: akan diperiksa toko", slip: "Slip pesanan · Bukan struk resmi", qrHelp: "Pindai dengan aplikasi QR mana pun, lalu kirim tangkapan layar di chat.", bankHelp: "Kirim tangkapan layar transfer di chat.", saveQr: "Simpan QR", acct: "Nama rekening", acctNo: "No. rekening", payWith: "Pembayaran", shipBy: "Diambil lewat", grand: "Total dengan ongkir" },
     ur: { msOrder: "Order on Messenger", msCopied: "📋 Order copied. Paste it in the chat.", terms: "Terms: KELSON only makes this shop page. Orders, payments and deliveries are between you and the store. KELSON doesn't take, hold or check payments, and isn't liable for any scam, fraud, unpaid or undelivered order.", hiBack: "السلام علیکم! ہم آپ کی کیا مدد کر سکتے ہیں؟", tyBack: "کوئی بات نہیں! اور کچھ؟", humanTxt: "ضرور — مالک سے براہِ راست بات کرنے کے لیے نیچے دبائیں:", search: "مصنوعات تلاش کریں", all: "سب", add: "شامل کریں", order: "آرڈر بھیجیں", items: "اشیاء", ask: "💬 پوچھیں", chatTitle: "ہم سے پوچھیں", chatHi: "سلام! اوقات، پتہ، ڈیلیوری، ادائیگی یا کسی چیز کی قیمت کے بارے میں پوچھیں۔ اگر مجھے یقین نہ ہو تو آپ کا سوال مالک تک پہنچا دوں گا۔", type: "اپنا سوال لکھیں", send: "بھیجیں", notSure: "اس بارے میں مجھے یقین نہیں۔ نیچے دبا کر براہِ راست مالک سے پوچھیں — وہ جواب دیں گے۔", noProduct: "یہ چیز ہماری فہرست میں نہیں ملی۔ نیچے دبا کر مالک سے پوچھیں۔", askOwner: "مالک سے پوچھیں", copy: "پیغام کاپی کریں", copied: "کاپی ہو گیا", yourOrder: "آپ کا آرڈر", name: "آپ کا نام (اختیاری)", how: "خود لیں یا ڈیلیوری", pickup: "خود لیں", delivery: "ڈیلیوری", addr: "ڈیلیوری کا پتہ", note: "نوٹ (اختیاری)", sendVia: "اپنا آرڈر دکان کو بھیجیں:", total: "کل", empty: "کچھ نہیں ملا۔", bad: "اس دکان کا لنک نامکمل ہے۔ دکان سے نیا لنک مانگیں۔", hours: "اوقات", where: "پتہ", deliver: "ڈیلیوری", pay: "ادائیگی", made: "بنایا گیا", priceNote: "قیمتیں دکان طے کرتی ہے اور بدل سکتی ہیں۔ دکان چیٹ پر آپ کے آرڈر کی تصدیق کرے گی۔", yes: "جی ہاں، دستیاب ہے", orderQ: "آپ کی آن لائن دکان سے آرڈر", qFrom: "آپ کی آن لائن دکان سے سوال", tryAsk: "مثال کے طور پر پوچھیں:", cartEmpty: "پہلے چیزیں شامل کریں۔", noContact: "اس دکان نے ابھی چیٹ نمبر نہیں دیا۔", sms: "SMS", call: "کال", privacy: "آپ کا آرڈر اور سوال صرف اسی دکان کو جاتے ہیں۔ یہ صفحہ کچھ محفوظ نہیں کرتا۔" , shipQ: "How to get it", fee: "Fee", feeAsk: "fee from the courier", payQ: "How to pay", cash: "Cash", bank: "Bank transfer", payNote: "The store checks your payment itself. Your order is confirmed only when the store replies.", payPending: "Payment: to be checked by the store", slip: "Order slip · Not an official receipt", qrHelp: "Scan with any QR app, then send the screenshot in the chat.", bankHelp: "Send the screenshot of your transfer in the chat.", saveQr: "Save QR", acct: "Account name", acctNo: "Account no.", payWith: "Payment", shipBy: "Get it by", grand: "Total with fee" },
   };
+  // order chat (owner, 2026-12-22): a live shop takes the order itself and gives the buyer a private chat with the store
+  const OC = {
+    en: { place: "✅ Place order", placing: "Sending…", placed: "Order sent!", orNot: "Or send it by chat instead:", mine: "📦 My orders", track: "Order", st: { new: "Sent: waiting for the store", seen: "Accepted by the store", ready: "Ready: for pickup or on the way", done: "Done", cancelled: "Cancelled by the store" },
+      chat: "Chat with the store", say: "Message the store…", send: "Send", none: "No messages yet. Ask the store anything about this order.", you: "You", store: "Store", fail: "Couldn't send. Check your internet and try again.", busy: "Too many orders right now. Try again in a while.", noShop: "This shop isn't taking orders right now.", keep: "Keep this page: your order and chat are saved in this browser.", noOrders: "No orders yet in this browser." },
+    tl: { place: "✅ I-order na", placing: "Ipinapadala…", placed: "Naipadala ang order!", orNot: "O ipadala sa chat:", mine: "📦 Mga order ko", track: "Order", st: { new: "Naipadala: hinihintay ang tindahan", seen: "Tinanggap ng tindahan", ready: "Handa na: kunin o paparating na", done: "Tapos na", cancelled: "Kinansela ng tindahan" },
+      chat: "Kausapin ang tindahan", say: "Mensahe sa tindahan…", send: "Ipadala", none: "Wala pang mensahe. Itanong sa tindahan ang tungkol sa order.", you: "Ikaw", store: "Tindahan", fail: "Hindi naipadala. Tingnan ang internet at subukan ulit.", busy: "Maraming order ngayon. Subukan ulit mamaya.", noShop: "Hindi tumatanggap ng order ang shop ngayon.", keep: "Nasa browser na ito ang order at chat mo.", noOrders: "Wala pang order sa browser na ito." },
+    id: { place: "✅ Pesan sekarang", placing: "Mengirim…", placed: "Pesanan terkirim!", orNot: "Atau kirim lewat chat:", mine: "📦 Pesanan saya", track: "Pesanan", st: { new: "Terkirim: menunggu toko", seen: "Diterima toko", ready: "Siap: ambil atau sedang diantar", done: "Selesai", cancelled: "Dibatalkan toko" },
+      chat: "Chat dengan toko", say: "Pesan untuk toko…", send: "Kirim", none: "Belum ada pesan. Tanyakan apa saja soal pesanan ini.", you: "Anda", store: "Toko", fail: "Gagal mengirim. Cek internet lalu coba lagi.", busy: "Terlalu banyak pesanan. Coba lagi nanti.", noShop: "Toko ini sedang tidak menerima pesanan.", keep: "Pesanan dan chat Anda tersimpan di browser ini.", noOrders: "Belum ada pesanan di browser ini." } };
+  let oc = OC.en;
   let lang = "en", t = T.en, D = null; const cart = new Map(); let cat = -1, query = "";
   const b64u = (s) => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
   async function decode(hash) {
@@ -102,7 +111,8 @@
         : p.bk ? [h("div", { class: "p small" }, ...[[t.bank, p.bk.b], [t.acct, p.bk.a], [t.acctNo, p.bk.n]].filter(([, v]) => v).map(([k, v]) => h("div", { class: "line" }, h("span", { text: k }), h("b", { text: v }))),
           h("button", { type: "button", onclick: async (e) => { try { await navigator.clipboard.writeText(p.bk.n); e.target.textContent = t.copied; } catch { /* ignore */ } } }, t.copy + " " + t.acctNo)), h("div", { class: "muted small", text: t.bankHelp })] : []));
       if (p && p.k !== "cash") payOut.prepend(h("div", { class: "muted small", id: "payNote", text: "⚠️ " + t.payNote })); };
-    const redraw = () => out.replaceChildren(h("div", { class: "small", text: t.sendVia }), contactLinks(orderText(form)));
+    const placeBtn = D.live ? h("button", { type: "button", class: "primary", id: "placeOrder", style: "width:100%;padding:13px;font-weight:700;font-size:1.05rem", onclick: () => placeOrder(form, placeBtn) }, oc.place) : null;
+    const redraw = () => out.replaceChildren(...(placeBtn ? [placeBtn, h("div", { class: "small muted", style: "margin-top:8px", text: oc.orNot })] : [h("div", { class: "small", text: t.sendVia })]), contactLinks(orderText(form)));
     const P = products();
     const body = h("div", { class: "grid", style: "gap:10px;grid-template-columns:1fr" },
       h("div", {}, [...cart].map(([i, q]) => h("div", { class: "line small" }, h("span", { text: `${q} × ${P[i]?.n || ""}` }), h("b", { text: money((P[i]?.p || 0) * q) }))), h("div", { class: "line", style: "margin-top:6px" }, h("b", { text: t.total }), h("b", { text: money(cartTotal().tot) }))),
@@ -116,6 +126,49 @@
     const addr = h("input", { placeholder: t.addr, maxlength: 200, hidden: S.length ? /pickup|tindahan|ambil/i.test(S[0].n) : true, oninput: (e) => { form.addr = e.target.value.trim(); redraw(); } });
     body.insertBefore(addr, body.children[3]); payBox();
     redraw(); openDlg(t.yourOrder, body);
+  }
+  const myOrders = () => { try { const a = JSON.parse(localStorage.getItem("kw-myorders") || "[]"); return Array.isArray(a) ? a.filter((o) => o && /^[0-9a-f-]{36}$/.test(o.id) && /^[0-9a-f]{48}$/.test(o.tok)) : []; } catch { return []; } };
+  const saveMine = (a) => { try { localStorage.setItem("kw-myorders", JSON.stringify(a.slice(-20))); } catch { /* private window: the order still went through */ } };
+  const rpc = async (fn, body) => { const r = await fetch(HUB.url + "/rest/v1/rpc/" + fn, { method: "POST", headers: { apikey: HUB.key, "content-type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.message || "HTTP " + r.status), { code: /too_many|busy|no_shop|slow_down|no_order/.exec(j.message || "")?.[0] || r.status }); }
+    const txt = await r.text(); return txt ? JSON.parse(txt) : null; };
+  async function placeOrder(form, btn) {
+    const P = products(), items = [...cart].map(([i, q]) => [P[i]?.n, q]).filter((x) => x[0]);
+    const sh = form.ship, how = sh ? (/pickup|tindahan|ambil/i.test(sh.n) ? "pickup" : "delivery") : form.how;
+    const note = [sh ? `${t.shipBy}: ${sh.n}${sh.f ? " (+" + money(sh.f) + ")" : ""}` : "", form.pay ? `${t.payWith}: ${form.pay.l}` : "", form.note].filter(Boolean).join(" · ").slice(0, 300);
+    btn.disabled = true; btn.textContent = oc.placing;
+    try { const r = await rpc("kw_shop_order", { p_slug: D.live, p_order: { items, name: form.name, how, addr: form.addr, note } });
+      saveMine([...myOrders(), { s: D.live, n: str(D.n, 80), id: r.id, tok: r.tok, no: r.no, at: Date.now() }]);
+      cart.clear(); drawCart(); drawList(); drawMine(); openTrack(r.id); }
+    catch (e) { btn.disabled = false; btn.textContent = oc.place; btn.after(h("div", { class: "small err", text: e.code === "too_many" || e.code === "busy" ? oc.busy : e.code === "no_shop" ? oc.noShop : oc.fail })); }
+  }
+  let trackTimer = 0;
+  function openTrack(id) {
+    const o = myOrders().find((x) => x.id === id); if (!o) return;
+    const head = h("div"), msgs = h("div", { class: "msgs", id: "ocMsgs", "aria-live": "polite", style: "max-height:42vh" }), err = h("div", { class: "small err" });
+    let seen = -1;
+    const draw = (d) => { const st = oc.st[d.status] || d.status;
+      head.replaceChildren(h("div", { class: "p", id: "ocStatus", style: "font-weight:700" }, `${oc.track} #${d.no} · ${st}`),
+        h("div", { class: "small", style: "margin:6px 0" }, ...(d.items || []).map((x) => h("div", { class: "line" }, h("span", { text: `${x[1]} × ${str(x[0], 120)}` }), h("b", { text: money(x[1] * x[2]) }))),
+          h("div", { class: "line" }, h("b", { text: t.total }), h("b", { text: money(d.total) }))));
+      if ((d.msgs || []).length === seen) return; seen = (d.msgs || []).length;
+      msgs.replaceChildren(...(seen ? d.msgs.map((m) => h("div", { class: "m " + (m.by === "buyer" ? "me" : "bot") }, h("div", { class: "small muted", text: m.by === "buyer" ? oc.you : oc.store }), str(m.t, 500))) : [h("div", { class: "muted small", text: oc.none })]));
+      msgs.scrollTop = msgs.scrollHeight; };
+    const load = async () => { try { const d = await rpc("kw_shop_track", { p_id: o.id, p_tok: o.tok }); if (d) { err.textContent = ""; draw(d); } } catch { err.textContent = oc.fail; } };
+    const input = h("input", { placeholder: oc.say, maxlength: 500, id: "ocIn", "aria-label": oc.say, enterkeyhint: "send" });
+    const send = async () => { const v = input.value.trim(); if (!v) return; input.value = ""; try { await rpc("kw_shop_buyer_say", { p_id: o.id, p_tok: o.tok, p_text: v }); await load(); } catch { input.value = v; err.textContent = oc.fail; } };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send(); } });
+    openDlg(`${oc.track} #${o.no}`, h("div", { class: "grid", style: "gap:10px;grid-template-columns:1fr" }, head, h("b", { class: "small", text: oc.chat }), msgs,
+      h("div", { class: "row" }, input, h("button", { type: "button", class: "primary", id: "ocSend", onclick: send }, oc.send)), err, h("div", { class: "muted small", text: oc.keep })));
+    clearInterval(trackTimer); load(); trackTimer = setInterval(() => { if (!$("#dlg").open || !document.getElementById("ocMsgs")) { clearInterval(trackTimer); return; } if (!document.hidden) load(); }, 5000);
+  }
+  function drawMine() {
+    let b = document.getElementById("mineBtn"); const list = D && D.live ? myOrders().filter((o) => o.s === D.live) : [];
+    if (!list.length) { if (b) b.remove(); return; }
+    if (!b) { b = h("button", { type: "button", id: "mineBtn", class: "fab", style: "bottom:auto;top:12px;inset-inline-end:12px" }); document.body.append(b);
+      b.addEventListener("click", () => { const l = myOrders().filter((o) => o.s === D.live).reverse();
+        openDlg(oc.mine, h("div", { class: "grid", style: "gap:8px;grid-template-columns:1fr" }, ...(l.length ? l.map((o) => h("button", { type: "button", onclick: () => openTrack(o.id) }, `${oc.track} #${o.no} · ${new Date(o.at).toLocaleString(D.loc || "en-PH")}`)) : [h("div", { class: "muted", text: oc.noOrders })]))); }); }
+    b.textContent = `${oc.mine} (${list.length})`;
   }
   function faqs() { return (Array.isArray(D.f) ? D.f : []).map((f) => ({ q: str(f.q, 200), a: str(f.a, 800), alt: Array.isArray(f.alt) ? f.alt.map((x) => str(x, 200)) : [], topic: str(f.topic, 20), intent: str(f.intent, 20) || undefined })).filter((f) => f.q && f.a); }
   // KELSON meaning model: a small neural network that runs on this phone (about 1 MB, loaded once when the chat opens)
@@ -158,7 +211,7 @@
     try { if (location.hash.length < 3 && /^[a-z0-9][a-z0-9-]{1,39}$/.test(slug)) D = await live(slug); else D = await decode(location.hash); }
     catch { $("#sname").textContent = "Online shop"; $("#main").replaceChildren(h("p", { class: "empty err", text: T.en.bad + " · " + T.tl.bad })); return; }
     lang = T[D.lg] ? D.lg : "en"; t = T[lang]; document.documentElement.lang = lang; if (lang === "ur") document.documentElement.dir = "rtl";
-    cart.clear(); render();
+    oc = OC[lang] || OC.en; cart.clear(); render(); drawMine();
   }
   window.addEventListener("hashchange", start);
   start();

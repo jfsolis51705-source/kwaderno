@@ -16,10 +16,10 @@ const { chromium } = require('playwright');
   // the card: a real QR size (not an empty box), Owner card look, Save and Print go to the phone app's bridge when it has one
   const qb = await d.locator('#qrOnceCard .kid-qr svg').boundingBox();
   T(qb && qb.width > 80 && qb.height > 80 && /OWNER KEY/.test(await d.locator('#qrOnceCard').innerText()), 'owner QR is drawn on the tech ID card at a real size', JSON.stringify(qb));
-  await d.evaluate(() => { window.__fileCalls = []; window.KelsonFile = { save: (n, m, t) => { window.__fileCalls.push(['save', n, m, t.length, /@page\{size:85.6mm 54mm/.test(t)]); return 'Downloads'; }, print: (ti, t, c) => { window.__fileCalls.push(['print', ti, c, /kid-qr/.test(t)]); return true; } }; });
+  await d.evaluate(() => { window.__fileCalls = []; window.KelsonFile = { save: () => 'Downloads', saveBase64: (n, m, b) => { window.__fileCalls.push(['save', n, m, b.length, b.startsWith('/9j/')]); window.__jpg = b; return 'Pictures/KELSON'; }, print: (ti, t, c) => { window.__fileCalls.push(['print', ti, c, /kid-qr/.test(t)]); return true; } }; });
   await d.locator('#qrOnceSave').click(); await d.locator('#qrOncePrint').click(); await d.waitForTimeout(300);
   const fc = await d.evaluate(() => window.__fileCalls);
-  T(fc.length === 2 && fc[0][0] === 'save' && /^KELSON-.*\.html$/.test(fc[0][1]) && fc[0][4] === true && fc[1][0] === 'print' && fc[1][2] === true && fc[1][3] === true, 'Save → Downloads (ID-size print page), Print → the phone\'s print screen at ID size', JSON.stringify(fc));
+  T(fc.length === 2 && fc[0][0] === 'save' && /^KELSON-.*\.jpg$/.test(fc[0][1]) && fc[0][2] === 'image/jpeg' && fc[0][3] > 20000 && fc[0][4] === true && fc[1][0] === 'print' && fc[1][2] === true && fc[1][3] === true, 'Save → a JPEG photo of the card in the Gallery, Print → the phone\'s print screen at ID size', JSON.stringify(fc));
   await d.evaluate(() => { delete window.KelsonFile; });
   const kept = await d.evaluate(() => JSON.stringify(window.__kwState?.branchDoc || {}));
   await d.keyboard.press('Escape'); await d.waitForTimeout(500);

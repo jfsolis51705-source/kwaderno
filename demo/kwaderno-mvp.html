@@ -8227,12 +8227,53 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
     const w = window.open("", "_blank"); if (!w) return toast(L("Naharang ang pag-print — i-save ang file at i-print iyon", "Printing was blocked — save the file and print that"));
     w.document.write(html.replace("</body>", "<script>setTimeout(()=>print(),300)<\/script></body>")); w.document.close();
   }
-  function cardSave(e, file, html) {
-    const f = kwFile(); if (f) { e.preventDefault(); let at = ""; try { at = f.save(file, "text/html", html); } catch { /* old app */ }
-      toast(at ? L3("Na-save sa Downloads: ", "Saved in Downloads: ", "Tersimpan di Unduhan: ") + file + L3(". Buksan at i-print.", ". Open it and print.", ". Buka lalu cetak.") : L("Hindi na-save", "Couldn't save")); return; }
-    e.currentTarget.download = file; e.currentTarget.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-  }
   const cardCanOut = () => !window.__kwOwnDevice || !!kwFile();
+  // 💾 the card as a JPEG photo (owner, 2026-12-22: "make it jpeg photo file"): drawn on the phone at print size, 300 dpi
+  // (85.6 × 54 mm = 1011 × 638 px), the same look as the card on screen; nothing is sent
+  function cardJpeg(p, code, o = {}) {
+    const W = 1011, H = 638, M = W / 85.6, mm = (v) => v * M, c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d");
+    const FONT = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif', MONO = "ui-monospace,Menlo,Consolas,monospace", LIME = "#c8f23a";
+    const sp = (v) => { try { x.letterSpacing = v ? v + "px" : "0px"; } catch { /* older phones: no spacing */ } };
+    const rr = (X, Y, w, h, r) => { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); };
+    x.fillStyle = "#fff"; x.fillRect(0, 0, W, H); rr(0, 0, W, H, mm(3.2)); x.save(); x.clip();
+    let g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#061417"); g.addColorStop(0.55, "#0b2f33"); g.addColorStop(1, "#0b3b3a"); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    g = x.createRadialGradient(W, 0, 0, W, 0, mm(60)); g.addColorStop(0, "rgba(200,242,58,.16)"); g.addColorStop(0.7, "rgba(200,242,58,0)"); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.fillStyle = "rgba(255,255,255,.045)"; for (let v = 0; v < W; v += mm(4)) x.fillRect(v, 0, mm(0.2), H); for (let v = 0; v < H; v += mm(4)) x.fillRect(0, v, W, mm(0.2));
+    // circuit traces along the bottom (viewBox 200 × 60 over the last 18 mm)
+    x.save(); x.translate(0, H - mm(18)); x.scale(W / 200, mm(18) / 60); x.strokeStyle = "rgba(200,242,58,.45)"; x.lineWidth = 0.6;
+    for (const d of [[[0, 50], [40, 50], [48, 42], [78, 42], [84, 48], [124, 48]], [[0, 56], [70, 56], [76, 50], [126, 50], [134, 58], [200, 58]], [[120, 42], [140, 42], [146, 36], [200, 36]]]) { x.beginPath(); d.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.stroke(); }
+    x.fillStyle = "rgba(200,242,58,.7)"; for (const [a, b] of [[124, 48], [146, 36], [48, 42]]) { x.beginPath(); x.ellipse(a, b, 1.4, 1.4 * (W / 200) / (mm(18) / 60), 0, 0, 7); x.fill(); } x.restore();
+    // top bar
+    x.fillStyle = "rgba(200,242,58,.55)"; x.fillRect(0, mm(10), W, mm(0.3));
+    x.save(); x.shadowColor = LIME; x.shadowBlur = mm(2); x.fillStyle = LIME; x.beginPath(); x.arc(mm(5), mm(5), mm(1), 0, 7); x.fill(); x.restore();
+    x.textBaseline = "middle"; x.font = `700 ${mm(3.3)}px ${FONT}`; sp(mm(0.4)); x.fillStyle = "#e6f6f8"; x.fillText("KELSON ", mm(7.4), mm(5.2));
+    const kw = x.measureText("KELSON ").width; x.fillStyle = LIME; const brand = String(o.brand || "POS"); x.fillText(brand, mm(7.4) + kw, mm(5.2)); const left = mm(7.4) + kw + x.measureText(brand).width + mm(3);
+    let sn = String(S.store?.name || "KELSON"); x.font = `400 ${mm(sn.length <= 18 ? 2.8 : sn.length <= 30 ? 2.4 : 2.1)}px ${MONO}`; sp(0); x.fillStyle = "#9fd8d4"; x.textAlign = "right";
+    while (sn.length > 1 && x.measureText(sn).width > W - mm(4) - left) sn = sn.slice(0, -2) + "…"; x.fillText(sn, W - mm(4), mm(5.2)); x.textAlign = "left";
+    // the QR box on the right
+    const bx = W - mm(3) - mm(35), bs = mm(35), by = mm(10) + mm(2.5) + (H - mm(10) - mm(5.5) - bs) / 2;
+    x.save(); x.shadowColor = "rgba(200,242,58,.45)"; x.shadowBlur = mm(3); x.fillStyle = "#fff"; rr(bx, by, bs, bs, mm(2)); x.fill(); x.restore(); x.strokeStyle = LIME; x.lineWidth = mm(0.3); rr(bx, by, bs, bs, mm(2)); x.stroke();
+    try { const q = qrcode(0, "M"); q.addData(code); q.make(); const n = q.getModuleCount(), cell = mm(32) / (n + 6), q0x = bx + mm(1.5) + 3 * cell, q0y = by + mm(1.5) + 3 * cell; x.fillStyle = "#000";
+      for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) x.fillRect(Math.floor(q0x + k * cell), Math.floor(q0y + r * cell), Math.ceil(cell) + 0.5, Math.ceil(cell) + 0.5); } catch { /* no QR */ }
+    // the words on the left, centred in the body
+    const tw = bx - mm(2) - mm(4), wrap = (t, max, lines) => { const out = []; let cur = ""; for (const w of String(t).split(/\s+/)) { const tr = cur ? cur + " " + w : w; if (x.measureText(tr).width > max && cur) { out.push(cur); cur = w; } else cur = tr; } if (cur) out.push(cur); if (out.length > lines) { out.length = lines; out[lines - 1] += "…"; } return out; };
+    x.font = `800 ${mm(5)}px ${FONT}`; sp(0); const nameL = wrap(p.name, tw, 2); x.font = `400 ${mm(2.4)}px ${FONT}`; const noteL = wrap(o.note || L("Pambukas ng POS. Huwag ipahiram.", "Opens the POS. Do not lend."), tw, 3);
+    const tagH = mm(3.6), blockH = tagH + mm(2) + nameL.length * mm(5.5) + mm(1) + mm(3.6) + mm(2.5) + noteL.length * mm(3); let y = mm(10) + (H - mm(10) - blockH) / 2;
+    const tag = String(o.tag || "ACCESS CARD"); x.font = `700 ${mm(2.3)}px ${MONO}`; sp(mm(0.5)); const tgw = x.measureText(tag).width + mm(2.4);
+    x.strokeStyle = "rgba(200,242,58,.6)"; x.lineWidth = mm(0.25); rr(mm(4), y, tgw, tagH, mm(1)); x.stroke(); x.fillStyle = LIME; x.fillText(tag, mm(5.2), y + tagH / 2 + 1); y += tagH + mm(2);
+    x.font = `800 ${mm(5)}px ${FONT}`; sp(0); x.fillStyle = "#fff"; for (const ln of nameL) { x.fillText(ln, mm(4), y + mm(2.75)); y += mm(5.5); } y += mm(1);
+    x.font = `700 ${mm(3)}px ${MONO}`; sp(mm(0.4)); x.fillStyle = LIME; x.fillText(String(o.role || ROLES()[p.role] || p.role || "").toUpperCase(), mm(4), y + mm(1.8)); y += mm(3.6) + mm(2.5);
+    x.font = `400 ${mm(2.4)}px ${FONT}`; sp(0); x.fillStyle = "#9fb8b5"; for (const ln of noteL) { x.fillText(ln, mm(4), y + mm(1.5)); y += mm(3); }
+    x.restore(); return c.toDataURL("image/jpeg", 0.95);
+  }
+  function cardSaveJpg(e, file, p, code, o) {
+    let url = ""; try { url = cardJpeg(p, code, o); } catch { url = ""; } if (!url) { e.preventDefault(); return toast(L("Hindi magawa ang larawan", "Couldn't make the photo")); }
+    const f = kwFile(); if (f) { e.preventDefault(); let at = "";
+      if (typeof f.saveBase64 === "function") { try { at = f.saveBase64(file, "image/jpeg", url.split(",")[1]); } catch { /* fine */ } }
+      else return toast(L3("I-update ang KELSON app para ma-save bilang larawan.", "Update the KELSON app to save it as a photo.", "Perbarui aplikasi KELSON untuk menyimpannya sebagai foto."));
+      return toast(at ? "📷 " + L3("Na-save sa Gallery (", "Saved in your Gallery (", "Tersimpan di Galeri (") + at + "): " + file : L("Hindi na-save", "Couldn't save")); }
+    e.currentTarget.download = file; e.currentTarget.href = url;
+  }
   // the card is 85.6 mm (~324 px) wide: shrink it to fit a narrow phone dialog
   function kidFit(prev) { const fit = () => { const w = prev.clientWidth; if (w) prev.style.setProperty("--kidz", String(Math.min(1, (w - 2) / 324))); else if (fit.n++ < 20) setTimeout(fit, 50); }; fit.n = 0; setTimeout(fit, 0); }
   function qrCardBox(p, code) {
@@ -8246,7 +8287,7 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
       h("button", { class: "btn primary", type: "button", id: "qrOk", onclick: (e) => { e.currentTarget.nextElementSibling.hidden = false; e.currentTarget.previousElementSibling.remove(); e.currentTarget.remove(); } }, "✅ " + L("Tama, ipakita ang Print", "Looks right, show Print")),
       h("div", { class: "row", id: "qrActions", hidden: true, style: "gap:8px;flex-wrap:wrap" },
         h("button", { class: "btn", type: "button", id: "qrPrint", onclick: () => cardPrint(`${p.name} · QR card`, idCardPage(p, code)) }, "🖨 " + L("I-print (ID size)", "Print (ID size)")),
-        h("a", { class: "btn", id: "qrSave", download: `KELSON-QR-card-${safe}.html`, href: "#", onclick: (e) => cardSave(e, `KELSON-QR-card-${safe}.html`, idCardPage(p, code)) }, "💾 " + L("I-save ang card (file)", "Save the card (file)"))),
+        h("a", { class: "btn", id: "qrSave", download: `KELSON-QR-card-${safe}.jpg`, href: "#", onclick: (e) => cardSaveJpg(e, `KELSON-QR-card-${safe}.jpg`, p, code) }, "💾 " + L3("I-save bilang larawan (JPEG)", "Save as photo (JPEG)", "Simpan sebagai foto (JPEG)"))),
       h("p", { class: "small", style: "margin:0", text: L("ID size: 85.6 × 54 mm. Ipinapakita lang ngayon; ang bagong card ay papalit sa luma. Mababasa ng harap o likod na camera.", "ID size: 85.6 × 54 mm. Shown only now; a new card replaces the old one. The front or the back camera can read it.") }));
   }
   function opsHoursDialog() {
@@ -11686,7 +11727,7 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
       cardCanOut() ? null : h("div", { class: "note", id: "qrOnceShot", style: "margin:0", text: "📸 " + L3("Mag-screenshot ngayon at itago sa ligtas na lugar. (I-update ang app para ma-save at ma-print.)", "Take a screenshot of the card now and keep it somewhere safe. (Update the app to save and print it.)", "Tangkap layar kartu ini sekarang dan simpan di tempat aman. (Perbarui aplikasi untuk menyimpan dan mencetak.)") }),
       h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
         cardCanOut() ? h("button", { class: "btn primary", id: "qrOncePrint", onclick: () => cardPrint(printTitle, page()) }, "🖨 " + L("I-print (ID size)", "Print (ID size)")) : null,
-        cardCanOut() ? h("a", { class: "btn", id: "qrOnceSave", download: `KELSON-${safe}.html`, href: "#", onclick: (e) => cardSave(e, `KELSON-${safe}.html`, page()) }, "💾 " + L3("I-save ang card", "Save the card", "Simpan kartu")) : null,
+        cardCanOut() ? h("a", { class: "btn", id: "qrOnceSave", download: `${safe}.jpg`, href: "#", onclick: (e) => cardSaveJpg(e, `${safe}.jpg`, who, code, o) }, "💾 " + L3("I-save bilang larawan (JPEG)", "Save as photo (JPEG)", "Simpan sebagai foto (JPEG)")) : null,
         h("button", { class: "btn", onclick: async () => { try { await navigator.clipboard.writeText(code); toast(L("Nakopya", "Copied")); } catch { toast(code); } } }, L3("Kopyahin ang code", "Copy the code", "Salin kode"))),
       h("p", { class: "muted small", style: "margin:0", text: lines.bottom })));
   }

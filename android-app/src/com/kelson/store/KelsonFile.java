@@ -31,28 +31,40 @@ public class KelsonFile {
         return n.isEmpty() ? "KELSON-file.html" : (n.length() > 80 ? n.substring(0, 80) : n);
     }
 
+    /** Writes a picture (base64, e.g. the QR card as JPEG) into the Gallery, Pictures/KELSON (APK 49+). Returns the folder, or "" if it failed. */
+    @JavascriptInterface public String saveBase64(String name, String mime, String b64) {
+        if (b64 == null || b64.length() > 8_000_000) return "";
+        String type = mime == null || mime.isEmpty() ? "image/jpeg" : mime;
+        if (!type.startsWith("image/")) return "";
+        try { return write(clean(name), type, android.util.Base64.decode(b64, android.util.Base64.DEFAULT), Environment.DIRECTORY_PICTURES + "/KELSON"); } catch (Exception e) { return ""; }
+    }
+
     /** Writes text (HTML or plain) into Downloads. Returns the folder it went to, or "" if it failed. */
     @JavascriptInterface public String save(String name, String mime, String text) {
         if (text == null || text.length() > 2_000_000) return "";
         String file = clean(name), type = mime == null || mime.isEmpty() ? "text/html" : mime;
-        byte[] data = text.getBytes(StandardCharsets.UTF_8);
-        try {
+        try { return write(file, type, text.getBytes(StandardCharsets.UTF_8), Environment.DIRECTORY_DOWNLOADS); } catch (Exception e) { return ""; }
+    }
+
+    private String write(String file, String type, byte[] data, String folder) throws Exception {
+        {
             if (Build.VERSION.SDK_INT >= 29) {
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.MediaColumns.DISPLAY_NAME, file);
                 v.put(MediaStore.MediaColumns.MIME_TYPE, type);
-                v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
-                Uri u = act.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                boolean pic = type.startsWith("image/");
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, folder);
+                Uri u = act.getContentResolver().insert(pic ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI : MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
                 if (u == null) return "";
                 try (OutputStream o = act.getContentResolver().openOutputStream(u)) { if (o == null) return ""; o.write(data); }
-                return "Downloads";
+                return folder;
             }
-            File dir = act.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            File dir = act.getExternalFilesDir(type.startsWith("image/") ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DOWNLOADS);
             if (dir == null) return "";
             dir.mkdirs();
             try (FileOutputStream o = new FileOutputStream(new File(dir, file))) { o.write(data); }
             return dir.getAbsolutePath();
-        } catch (Exception e) { return ""; }
+        }
     }
 
     /** Opens Android's print screen for a full HTML page. card=true picks ID-card size (85.6 × 54 mm). */

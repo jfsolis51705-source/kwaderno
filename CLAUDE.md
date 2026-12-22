@@ -485,7 +485,11 @@
   whole bundles at the bundle price, biggest first, the rest at the regular price (`bundleTotal` inside `effPrice`; the line keeps the price per
   piece). **Below-cost warning** (`belowCost`): saving a product whose regular, level, bulk or bundle price is under its cost asks "Below your
   cost" (Save anyway / Fix it). Level names are our own (owner, 2026-12-22: "not identical"): Regular, Wholesale, **Suki price**, **Special
-  price** (keys w/m/v unchanged). Test: `pricetier.js`.
+  price** (keys w/m/v unchanged). **Sizes of one product** (owner, 2026-12-22): Products → ✏️ → "📏 Other sizes" sets a group (`p.grp`, e.g. Shampoo) and a size
+  (`p.size`, Sachet / 170 ml); POS shows a group of 2+ as one photo ("Shampoo · 2 sizes", `sizeGroup`) and a tap asks "Which size?"
+  (`tapP`, `#sizePick`); each size stays its own product (price, stock, barcode), so scans, stock and reports are unchanged; search
+  shows every size. **Supplier order from the forecast:** Reports → forecast → "📋 Make a supplier order" (`orderMsgDialog`): a ready,
+  editable message (amounts, unit, estimated cost) to Copy, Share or SMS; nothing is sent by itself. Tests: `pricetier.js`, `forecast.js`. Test: `pricetier.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

@@ -7632,19 +7632,37 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           kiosk ? h("div", { class: "kiosk" }, railEl(), productsEl()) : productsEl()),
         tabDrawer ? null : h("div", { class: "cart desktop pos-side" }, h("div", { class: "card" }, h("h2", { text: "Current sale", style: "margin-bottom:10px" }), checkout()), storeCfg().food ? kitchenBox() : null)),
       c.lines.length ? h("button", { class: "mobile-cart", onclick: () => openDialog("Current sale", checkoutDialog()) }, h("span", { text: `${c.lines.length} item(s)` }), h("span", { class: "num", text: `${peso(c.total)} ›` })) : null);
+    // Sizes of one product (owner, 2026-12-22): products with the same "group" (p.grp, e.g. "Shampoo") and their own size (p.size: Sachet,
+    // 170 ml…) show as one photo while browsing; a tap asks "Which size?". Each size stays its own product (own price, stock, barcode),
+    // so stock, scans and reports work as before. Searching shows every size.
+    function sizeGroup(list, on) {
+      if (!on) return list; const by = new Map(); for (const p of list) if (p.grp && !p.menu && !p.svc) { const k = p.grp.trim().toLowerCase(); by.set(k, [...(by.get(k) || []), p]); }
+      const done = new Set(), out = [];
+      for (const p of list) {
+        const k = p.grp && !p.menu && !p.svc ? p.grp.trim().toLowerCase() : null, g = k ? by.get(k) : null;
+        if (!g || g.length < 2) { out.push(p); continue; } if (done.has(k)) continue; done.add(k);
+        const ms = [...g].sort((a, b) => a.price - b.price), first = ms.find((x) => x.photo) || ms[0];
+        out.push({ ...first, id: first.id, name: `${g[0].grp.trim()} · ${ms.length} ${L3("sukat", "sizes", "ukuran")}`, price: ms[0].price, __sizes: ms, __q: ms.reduce((a, x) => a + Math.max(0, stockOf(x.id)), 0) });
+      }
+      return out;
+    }
+    function tapP(p) { if (!p.__sizes) return addToCart(p);
+      openDialog(L3("Aling sukat?", "Which size?", "Ukuran mana?"), h("div", { class: "grid", id: "sizePick", style: "gap:8px" }, p.__sizes.map((x) => { const q = stockOf(x.id);
+        return h("button", { class: "btn big", style: "display:flex;justify-content:space-between;gap:10px;text-align:left", disabled: q <= 0, onclick: () => { dlg.close(); addToCart(x); } },
+          h("span", {}, h("b", { text: x.size || x.name }), h("span", { class: "muted small", text: "  " + (q <= 0 ? L3("Ubos", "Out", "Habis") : `Stock ${qtyFmt(q)}`) })), h("span", { class: "num", text: peso(x.price) })); }))); }
     function productsEl() { return !prods.length ? h("div", { class: "empty" }, "No products yet. ", h("button", { class: "btn sm", onclick: () => go("products", "new") }, "Add your first product"))
-          : sellViewMode === "list" ? h("ul", { class: "plist", role: "list" }, shown.map((p) => {
-            const inCart = cart.lines.find((l) => l.productId === p.id), q = stockOf(p.id), st = q <= 0 ? "out" : q <= (p.reorder || 0) ? "low" : "";
+          : sellViewMode === "list" ? h("ul", { class: "plist", role: "list" }, sizeGroup(shown, !f).map((p) => {
+            const inCart = cart.lines.find((l) => l.productId === p.id), q = (p.__sizes ? p.__q : stockOf(p.id)), st = q <= 0 ? "out" : q <= (p.reorder || 0) ? "low" : "";
             return h("li", { class: inCart ? "in" : "" },
-              h("button", { class: "thumbw", style: "border:0;padding:0;background:none", "aria-label": `Add ${p.name}`, onclick: () => addToCart(p) }, productImage(p)),
-              h("button", { style: "all:unset;cursor:pointer;min-width:0", onclick: () => addToCart(p) }, h("div", { class: "nm trunc", text: p.name }), h("div", { class: "sub num" }, h("span", { class: st ? "stockb " + st : "", style: st ? "position:static" : "", text: q <= 0 ? "Out" : `Stock ${qtyFmt(q)}` }), " · ", h("b", { style: "color:var(--accent)", text: peso(p.price) }))),
+              h("button", { class: "thumbw", style: "border:0;padding:0;background:none", "aria-label": `Add ${p.name}`, onclick: () => tapP(p) }, productImage(p)),
+              h("button", { style: "all:unset;cursor:pointer;min-width:0", onclick: () => tapP(p) }, h("div", { class: "nm trunc", text: p.name }), h("div", { class: "sub num" }, h("span", { class: st ? "stockb " + st : "", style: st ? "position:static" : "", text: q <= 0 ? "Out" : `Stock ${qtyFmt(q)}` }), " · ", h("b", { style: "color:var(--accent)", text: peso(p.price) }))),
               inCart ? h("button", { class: "btn sm", "aria-label": `One less ${p.name}`, onclick: () => minusOne(p) }, "−") : h("span"),
-              h("button", { class: "btn sm" + (inCart ? " primary" : ""), "aria-label": `Add ${p.name}`, onclick: () => addToCart(p) }, inCart ? inCart.qty : "+"));
+              h("button", { class: "btn sm" + (inCart ? " primary" : ""), "aria-label": `Add ${p.name}`, onclick: () => tapP(p) }, inCart ? inCart.qty : "+"));
           }))
-          : h("div", { class: "tiles", role: "list" }, shown.map((p) => {
-            const inCart = cart.lines.find((l) => l.productId === p.id); const q = stockOf(p.id);
+          : h("div", { class: "tiles", role: "list" }, sizeGroup(shown, !f).map((p) => {
+            const inCart = cart.lines.find((l) => l.productId === p.id); const q = (p.__sizes ? p.__q : stockOf(p.id));
             const st = p.menu ? "menu" : q <= 0 ? "out" : q <= (p.reorder || 0) ? "low" : "";
-            return h("div", { style: "position:relative", role: "listitem" }, h("button", { class: "tile" + (inCart ? " in" : "") + (q <= 0 && !p.menu ? " oos" : ""), style: "width:100%;height:100%", "aria-label": `${p.name}, ${peso(p.price)}, ${q <= 0 ? "out of stock" : qtyFmt(q) + " in stock"}${inCart ? `, ${inCart.qty} in sale` : ""}`, onclick: () => addToCart(p) },
+            return h("div", { style: "position:relative", role: "listitem" }, h("button", { class: "tile" + (inCart ? " in" : "") + (q <= 0 && !p.menu ? " oos" : ""), style: "width:100%;height:100%", "aria-label": `${p.name}, ${peso(p.price)}, ${q <= 0 ? "out of stock" : qtyFmt(q) + " in stock"}${inCart ? `, ${inCart.qty} in sale` : ""}`, onclick: () => tapP(p) },
               h("span", { class: "pwrap" }, productImage(p),
                 h("span", { class: "stockb num " + st, text: p.svc ? L("✂️ Serbisyo", "✂️ Service") : p.menu ? L("🍳 Luto", "🍳 Made to order") : q <= 0 ? "Out" : `Stock ${qtyFmt(q)}` })),
               h("span", { class: "body" },
@@ -8111,6 +8129,7 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
       if (document.getElementById("pf-opts")) { const o = optParse($("#pf-opts").value); if (o.length) body.opts = o; } else if (p?.opts) body.opts = p.opts;
       if (document.getElementById("pf-tiers")) { const t = tierParse($("#pf-tiers").value); if (t.length) body.tiers = t; const lv = {}; for (const k of ["w", "m", "v"]) { const c = toCentavos($("#pf-lv-" + k).value || ""); if (c > 0) lv[k] = c; } if (Object.keys(lv).length) body.lv = lv; }
       else { if (p?.tiers) body.tiers = p.tiers; if (p?.lv) body.lv = p.lv; }
+      if (document.getElementById("pf-grp")) { const g = $("#pf-grp").value.trim().slice(0, 40), z = $("#pf-size").value.trim().slice(0, 24); if (g) { body.grp = g; if (z) body.size = z; } } else { if (p?.grp) body.grp = p.grp; if (p?.size) body.size = p.size; }
       if (document.getElementById("pf-bundle")) { const bb = bundleParse($("#pf-bundle").value); if (bb.length) body.bundles = bb; else if ($("#pf-bundle").value.trim()) return toast(L("Isulat ang bundle na ganito: 3 for 10", "Write bundles like: 3 for 10")); } else if (p?.bundles) body.bundles = p.bundles;
       { const lose = belowCost(body); if (lose.length && !(await askYes(L("Mas mababa sa puhunan", "Below your cost"), L(`Puhunan ${peso(body.cost)}. Malulugi ka sa: `, `Cost is ${peso(body.cost)}. You lose money on: `) + lose.join(", ") + ".", L("I-save pa rin", "Save anyway"), L("Ayusin", "Fix it")))) return; }
       const oldPhoto = p ? productById(p.id)?.photo : null;
@@ -8141,6 +8160,12 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
           h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" }, PRICE_LV().slice(1).map(([k, n]) => h("label", { class: "f", style: "flex:1;min-width:90px" }, n + " (₱)",
             h("input", { type: "text", inputmode: "decimal", id: "pf-lv-" + k, value: v.lv?.[k] ? (v.lv[k] / 100).toFixed(2) : "", placeholder: "—" })))),
           h("div", { class: "muted small", text: L("Sa POS, pindutin ang ⋯ sa item para piliin ang presyo. Ang mas mababang presyo ang gagamitin.", "In the POS, tap ⋯ on an item to choose the price. The lower price is used.") })),
+        v.menu || v.svc ? null : h("details", { id: "pf-sizes", style: "grid-column:1/-1", ...(v.grp ? { open: true } : {}) }, h("summary", { text: L3("📏 Ibang sukat ng parehong produkto (opsyonal)", "📏 Other sizes of the same product (optional)", "📏 Ukuran lain dari produk yang sama (opsional)") }),
+          h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
+            h("label", { class: "f", style: "flex:2;min-width:140px" }, L3("Pangalan ng grupo", "Group name", "Nama grup"), h("input", { type: "text", id: "pf-grp", value: v.grp || "", placeholder: L3("hal. Shampoo", "e.g. Shampoo", "mis. Sampo"), list: "pf-grp-list" })),
+            h("label", { class: "f", style: "flex:1;min-width:100px" }, L3("Sukat", "Size", "Ukuran"), h("input", { type: "text", id: "pf-size", value: v.size || "", placeholder: L3("Sachet, 170 ml", "Sachet, 170 ml", "Sachet, 170 ml") }))),
+          h("datalist", { id: "pf-grp-list" }, [...new Set(S.products.filter((x) => x.grp && !x.archived).map((x) => x.grp.trim()))].map((g) => h("option", { value: g }))),
+          h("div", { class: "muted small", text: L3("Ang mga produktong may parehong grupo ay iisang larawan sa POS; tatanungin ang sukat. Sariling presyo, stock at barcode ang bawat sukat.", "Products with the same group show as one photo in the POS, which asks for the size. Each size keeps its own price, stock and barcode.", "Produk dengan grup yang sama tampil sebagai satu foto di kasir, lalu ditanya ukurannya. Tiap ukuran punya harga, stok dan barcode sendiri.") })),
         i("pf-reorder", "Low-stock alert at", v.reorder, { inputmode: "decimal" }),
         storeCfg().food || v.menu ? h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "pf-menu", checked: p ? !!p.menu : storeCfg().food }),
           L("🍳 Menu item: luto kapag may order (walang bilang ng stock)", "🍳 Menu item: made to order (no stock count)")) : null,
@@ -9413,6 +9438,20 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         `Busiest: ${hr(top.i)}–${hr((top.i + 1) % 24)} (${top.n} sales). Have stock on the shelf and change ready before then.`, `Paling ramai: ${hr(top.i)}–${hr((top.i + 1) % 24)} (${top.n} penjualan). Siapkan stok dan uang kembalian sebelum jam itu.`) }),
       quiet ? h("div", { class: "small muted", text: L3(`Pinakatahimik: ${hr(quiet.i)}. Magandang oras para mag-ayos ng stock.`, `Quietest: ${hr(quiet.i)}. A good time to restock and tidy up.`, `Paling sepi: ${hr(quiet.i)}. Waktu yang baik untuk menata stok.`) }) : null);
   }
+  // Supplier order from the forecast (2026-12-22): a ready message the owner checks and edits, then copies, shares or texts. Nothing is sent by itself.
+  function orderMsgDialog(items) {
+    const rows = items.map((x) => ({ p: x.p, q: Math.max(1, Math.ceil(x.order)) })), cost = rows.reduce((a, r) => a + Math.round(r.q * (r.p.cost || 0)), 0);
+    const text = [L3(`Order para sa ${S.store.name || "tindahan"} (${todayKey()}):`, `Order for ${S.store.name || "our store"} (${todayKey()}):`, `Pesanan untuk ${S.store.name || "toko kami"} (${todayKey()}):`),
+      ...rows.map((r) => `• ${qtyFmt(r.q)} ${r.p.unit || "pc"} ${r.p.name}`),
+      cost ? L3(`Tantiyang halaga: ${peso(cost)}`, `Estimated cost: ${peso(cost)}`, `Perkiraan biaya: ${peso(cost)}`) : "", L3("Salamat po!", "Thank you!", "Terima kasih!")].filter(Boolean).join("\n");
+    const ta = h("textarea", { id: "fcOrderTxt", rows: Math.min(14, rows.length + 5), style: "width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font:inherit" }); ta.value = text;
+    openDialog(L3("Order sa supplier", "Supplier order", "Pesanan ke pemasok"), h("div", { class: "grid", style: "gap:8px" },
+      h("p", { class: "muted small", style: "margin:0", text: L3("Tingnan at ayusin ang dami bago ipadala.", "Check and change the amounts before you send it.", "Periksa dan ubah jumlahnya sebelum dikirim.") }), ta,
+      h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
+        h("button", { class: "btn primary", id: "fcCopy", onclick: async () => { try { await navigator.clipboard.writeText(ta.value); toast(L3("Nakopya", "Copied", "Disalin")); } catch { ta.select(); toast(L3("Piliin at kopyahin", "Select and copy", "Pilih dan salin")); } } }, "📋 " + L3("Kopyahin", "Copy", "Salin")),
+        navigator.share ? h("button", { class: "btn", onclick: () => navigator.share({ text: ta.value }).catch(() => {}) }, "📤 " + L3("Ibahagi", "Share", "Bagikan")) : null,
+        h("a", { class: "btn", href: "#", onclick: (e) => { e.preventDefault(); location.href = "sms:?body=" + encodeURIComponent(ta.value); } }, "💬 SMS"))));
+  }
   function forecastCard() {
     const f = storeForecast(), dayN = (t) => { const d = new Date(); d.setDate(d.getDate() + t); return d.toLocaleDateString(lang === "id" ? "id-ID" : "en-PH", { weekday: "short", day: "numeric" }); };
     const head = h("h2", { text: L3("📈 Susunod na 2 linggo (tantya)", "📈 Next 2 weeks (forecast)", "📈 2 minggu ke depan (perkiraan)"), style: "margin-bottom:6px" });
@@ -9436,7 +9475,9 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
           h("td", { class: "r num", style: "font-weight:700", text: "+" + qtyFmt(x.order) })))))) : h("div", { class: "empty", text: L3("Sapat ang stock para sa 2 linggo. 🎉", "Stock covers the next 2 weeks. 🎉", "Stok cukup untuk 2 minggu. 🎉") }),
       h("div", { class: "muted small", style: "margin-top:6px", text: L3("Order = tantya sa 2 linggo + kaunting reserba − stock ngayon.", "Order = 2-week estimate + a small reserve − stock now.", "Pesan = perkiraan 2 minggu + sedikit cadangan − stok sekarang.") }),
       f.check ? h("div", { class: "small", id: "fcCheck", style: "margin-top:4px", text: L3(`Sinubukan sa huling 2 linggo mo: mali ng ${pct(f.check.model)} (simpleng average: ${pct(f.check.average)}).`, `Checked on your last 2 weeks: off by ${pct(f.check.model)} (simple average: ${pct(f.check.average)}).`, `Diuji pada 2 minggu terakhir: meleset ${pct(f.check.model)} (rata-rata biasa: ${pct(f.check.average)}).`) }) : null,
-      soon.length ? h("button", { class: "btn sm", style: "margin-top:8px", onclick: () => go("products", "stockin") }, L3("+ Stock-in pagdating", "+ Stock-in when it arrives", "+ Stok masuk saat tiba")) : null);
+      soon.length ? h("div", { class: "row", style: "gap:8px;flex-wrap:wrap;margin-top:8px" },
+        h("button", { class: "btn sm primary", id: "fcOrderBtn", onclick: () => orderMsgDialog(soon) }, "📋 " + L3("Gawing order sa supplier", "Make a supplier order", "Jadikan pesanan ke pemasok")),
+        h("button", { class: "btn sm", onclick: () => go("products", "stockin") }, L3("+ Stock-in pagdating", "+ Stock-in when it arrives", "+ Stok masuk saat tiba"))) : null);
   }
   // Top products (owner's videos, 2026-12-22; our own design): top 5 by units, money or profit for the chosen period, plus
   // goods with stock that didn't sell at all in it (money sitting on the shelf).

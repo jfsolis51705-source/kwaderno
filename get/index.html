@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Get KELSON</title>
+<meta name="description" content="Download the KELSON apps for Android.">
+<link rel="icon" href="../icons/icon-192.png">
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#14181f; --muted:#5b6472; --line:#dde1e7; --acc:#0f7b5f; --accInk:#fff; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0d1117; --card:#161b22; --ink:#e6edf3; --muted:#9aa4b2; --line:#2a313c; --acc:#2fbf8f; --accInk:#06140f; } }
+  :root[data-theme="dark"] { --bg:#0d1117; --card:#161b22; --ink:#e6edf3; --muted:#9aa4b2; --line:#2a313c; --acc:#2fbf8f; --accInk:#06140f; }
+  * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:640px; margin:0 auto; padding:24px 16px 48px; } h1 { margin:0 0 4px; font-size:1.6rem; } p { margin:6px 0; }
+  .muted { color:var(--muted); } .small { font-size:.88rem; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin:14px 0; }
+  .card h2 { margin:0; font-size:1.15rem; } .row { display:flex; align-items:center; gap:12px; } .ico { font-size:2rem; }
+  a.btn { display:block; text-align:center; margin-top:12px; padding:13px; border-radius:10px; background:var(--acc); color:var(--accInk); font-weight:700; text-decoration:none; }
+  a.alt { display:inline-block; margin-top:8px; color:var(--acc); font-size:.88rem; } ol { padding-inline-start:20px; margin:6px 0; } code { word-break:break-all; font-size:.75rem; }
+</style></head>
+<body><main>
+  <h1>Get KELSON</h1>
+  <p class="muted">Android apps. Download on Wi-Fi, then open the file to install.</p>
+  <div id="apps"></div>
+  <div class="card small">
+    <b>Installing for the first time</b>
+    <ol><li>Tap Download and wait until it finishes.</li><li>Open the file (from the notification or the Downloads folder).</li>
+      <li>If Android asks, allow "Install unknown apps" for your browser, then tap Install.</li><li>After that, the app updates by itself on Wi-Fi.</li></ol>
+    <p class="muted">Download not starting? Open this page in Chrome (not inside Facebook or Messenger), or long-press the button and choose "Download link".</p>
+  </div>
+  <p class="small muted">Super Admin desktop terminal: <a href="../admin/">admin</a> · Web app: <a href="../app/">app</a></p>
+</main>
+<script>
+(() => {
+  const APPS = [
+    { id: "apk", file: "KELSON.apk", ico: "🏪", name: "KELSON", what: "The store app: POS, stock, credit, reports, scanner." },
+    { id: "demo-apk", file: "KELSON-Demo.apk", ico: "🧪", name: "KELSON Demo", what: "Try every feature with a sample store. Never mixed with a real store." },
+    { id: "admin-apk", file: "KELSON-Admin.apk", ico: "🛡", name: "KELSON Super Admin", what: "For the KELSON team only (Super Admin sign-in needed)." } ];
+  const box = document.getElementById("apps");
+  for (const a of APPS) {
+    const card = document.createElement("div"); card.className = "card"; card.id = "get-" + a.id;
+    const row = document.createElement("div"); row.className = "row";
+    const ico = document.createElement("div"); ico.className = "ico"; ico.textContent = a.ico;
+    const txt = document.createElement("div"); const h = document.createElement("h2"); h.textContent = a.name; const p = document.createElement("p"); p.className = "small muted"; p.textContent = a.what;
+    const ver = document.createElement("p"); ver.className = "small muted"; ver.textContent = "…"; txt.append(h, p, ver); row.append(ico, txt);
+    const btn = document.createElement("a"); btn.className = "btn"; btn.href = "../" + a.id + "/" + a.file; btn.setAttribute("download", a.file); btn.textContent = "⬇️ Download " + a.name;
+    const sum = document.createElement("details"); sum.className = "small muted"; const s1 = document.createElement("summary"); s1.textContent = "File check (SHA-256)"; const code = document.createElement("code"); sum.append(s1, code);
+    card.append(row, btn, sum); box.append(card);
+    fetch("../" + a.id + "/latest.json", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((j) => {
+      if (!j || typeof j.code !== "number") { ver.textContent = ""; return; }
+      ver.textContent = "Version " + String(j.name || "").slice(0, 12) + " · " + (Math.round((+j.size || 0) / 1e5) / 10) + " MB";
+      btn.href = "../" + a.id + "/" + a.file + "?v=" + j.code; // a fresh address per version, so no old copy is served
+      code.textContent = /^[0-9a-f]{64}$/.test(j.sha256 || "") ? j.sha256 : "";
+    }).catch(() => { ver.textContent = ""; });
+  }
+})();
+</script>
+</body></html>

@@ -64,7 +64,13 @@ img, video { -webkit-user-drag: none; user-drag: none; pointer-events: auto; }
 .zsvg { width: 40px; height: 40px; display: inline-grid; place-items: center; color: var(--accent); background: none; border: 0; border-radius: 50%; cursor: pointer; flex: none } .zsvg svg { width: 24px; height: 24px } .zsvg:active { transform: scale(.92) }
 .zsvg.on { color: #fff; background: #e5484d }
 .zfield { flex: 1; min-width: 0; display: flex; align-items: center; background: color-mix(in srgb, var(--ink, #111) 7%, transparent); border-radius: 999px; padding-left: 14px }
-.zfield input { flex: 1; min-width: 0; border: 0 !important; background: transparent !important; padding: 10px 0 !important; font-size: 16px; outline: none; box-shadow: none !important }
+/* the chat fills the whole screen (owner, 2026-12-22) */
+#dlg[open]:has(#zChat) { width: 100vw; max-width: 100vw; height: 100vh; height: 100dvh; max-height: none; margin: 0; inset: 0; border-radius: 0; display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom) }
+#dlg[open]:has(#zChat) #dlgBody { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; max-height: none }
+#dlg[open]:has(#zChat) #zChat { flex: 1 1 auto; min-height: 0; display: flex !important; flex-direction: column; width: 100%; max-width: 820px; margin: 0 auto }
+#dlg[open]:has(#zChat) .zlog { flex: 1 1 auto; min-height: 0 !important; max-height: none !important; overflow-y: auto }
+.zfield textarea { resize: none; overflow-y: auto; line-height: 1.35; max-height: 150px; font: inherit; color: inherit; align-self: center }
+.zfield input, .zfield textarea { flex: 1; min-width: 0; border: 0 !important; background: transparent !important; padding: 10px 0 !important; font-size: 16px; outline: none; box-shadow: none !important }
 .zfield .zsvg { width: 38px; height: 38px } .zfield .zsvg svg { width: 22px; height: 22px }
 .zsend2 { width: 42px; height: 42px; flex: none; border: 0; border-radius: 50%; background: none; color: var(--accent); display: grid; place-items: center; cursor: pointer } .zsend2 svg { width: 26px; height: 26px }
 .zbar2.typing .zsend2 { background: var(--accent); color: #fff } .zbar2.typing .zsend2 svg { width: 20px; height: 20px }
@@ -1708,7 +1714,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const close = () => document.getElementById("dlg")?.close();
       openDialog("KELSON", h("div", { class: "grid", id: "brandMenuBox" },
         signed ? h("div", { class: "note", style: "margin:0" }, h("b", { text: st.email || L("Naka-sign in", "Signed in") }), S.me ? h("div", { class: "small muted", text: "KELSON ID: " + kwId(S.me) }) : null) : null,
-        (S.branches || []).length ? h("button", { class: "btn", id: "menuStores", onclick: () => storePicker() }, L("🏪 Pumili ng tindahan / branch", "🏪 Choose store / branch")) : null,
+        h("button", { class: "btn", id: "menuStores", onclick: () => { if ((S.branches || []).length) return storePicker(); try { dlg.close(); } catch { /* fine */ } go("home", "branches"); toast(L("Wala pang branch sa phone na ito. I-tap ang + Branch para gumawa.", "No branches on this phone yet. Tap + Branch to make one.")); } }, L("🏪 Pumili ng tindahan / branch", "🏪 Choose store / branch")), // always shown (owner 2026-12-22: "Where is the branches")
         h("button", { class: "btn", onclick: () => { close(); go("home", "settings"); } }, L("⚙️ Settings", "⚙️ Settings")),
         H && signed && H.changePassword ? h("button", { class: "btn", id: "menuPw", onclick: async () => { // the fingerprint (or screen lock) first: only the owner changes the password
           document.getElementById("dlg")?.close();
@@ -1739,6 +1745,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function setOutPrev(v) { outPrev = !!v; outStep = 0; try { localStorage.setItem("kw-outprev", outPrev ? "1" : "0"); } catch { /* this visit */ } lastRoute = ""; if (dlg.open) dlg.close(); if (!outPrev) toast(L("Naka-sign in ulit", "Signed in again")); render(); }
   // a complete log out (owner, 2026-12-20): unlocked PINs, the POS / kitchen lock and the opened POS end; nothing is deleted
   function endSession() {
+    try { zChat.length = 0; localStorage.removeItem("kw-zchat:me"); } catch { /* fine */ } // a complete log out: the next person doesn't see the chat
     try { sessionStorage.removeItem(UNL()); } catch { /* fine */ }
     posLock = false; kitLock = false; try { localStorage.setItem("kw-poslock", "0"); localStorage.setItem("kw-kitlock", "0"); } catch { /* fine */ }
     try { if (opsOn() && opsState().posOpen) setOps({ posOpen: false }); } catch { /* fine */ }
@@ -4587,6 +4594,24 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   //    code or links), kept on the phone, so it keeps working offline. Settings switch kw-learn turns it off.
   // 2) this store's own fixes: receipt lines the owner matched and bills the owner saved. They stay on this phone.
   const LEARN_URL = () => window.__LEARN_URL || "https://jfsolis51705-source.github.io/kwaderno/learn/pack.json";
+  // What the KELSON app can do, in the chat (owner, 2026-12-22): "what can you do?" answers with this list (offline), and KELSON AI
+  // on the phone (Gemma 4) gets it with every how-to question so it says where to tap. Only things that are built; "Next" stays out.
+  const KELSON_CAN = [
+    ["🧾", "POS: sell by tap, scan or photo (📷 Photo finds the product), cash, e-wallet, credit, receipts; locks to the POS for staff", "POS: magbenta sa tap, scan o litrato (📷 Photo), cash, e-wallet, utang, resibo; puwedeng i-lock sa POS para sa staff", "POS: jual dengan ketuk, scan atau foto (📷 Photo), tunai, e-wallet, utang, struk; bisa dikunci untuk staf"],
+    ["📦", "Stock: products, stock in, low stock, expiry and batch (also from the code on the pack), 📸 Quick add and ✏️ Fill in for names and prices", "Stock: produkto, stock in, paubos, expiry at batch (pati sa code ng pakete), 📸 Quick add at ✏️ Fill in ng pangalan at presyo", "Stok: produk, stok masuk, stok menipis, kedaluwarsa dan batch (juga dari kode kemasan), 📸 Quick add dan ✏️ Fill in nama dan harga"],
+    ["📷", "Scanner: barcodes (back camera, light and beep), Shelf Scan, Receipt Scan (into stock-in), Bills Scan, Text Scan for notes", "Scanner: barcode (likod na camera, ilaw at beep), Shelf Scan, Receipt Scan (papuntang stock-in), Bills Scan, Text Scan ng sulat", "Scanner: barcode (kamera belakang, lampu dan bunyi), Shelf Scan, Receipt Scan (ke stok masuk), Bills Scan, Text Scan catatan"],
+    ["📒", "Credit (utang): who owes what, payments, reminders you choose", "Utang: sino ang may utang at magkano, bayad, paalala na ikaw ang pipili", "Utang: siapa berutang berapa, pembayaran, pengingat pilihan Anda"],
+    ["📊", "Reports: today, week, month, 1 year, best sellers, profit, and 📈 a 2-week forecast with what to order", "Reports: ngayon, linggo, buwan, 1 taon, pinakamabenta, tubo, at 📈 forecast ng 2 linggo kung ano ang oorderin", "Laporan: hari ini, minggu, bulan, 1 tahun, terlaris, untung, dan 📈 perkiraan 2 minggu apa yang dipesan"],
+    ["🏪", "Branches: main store + branches of any kind (sari-sari, coffee shop, burger, barber, salon), each with its own products and PIN", "Branches: main store + branch ng kahit anong uri (sari-sari, coffee shop, burger, barber, salon), may sariling produkto at PIN", "Cabang: toko utama + cabang jenis apa pun (warung, kedai kopi, burger, barber, salon), masing-masing produk dan PIN sendiri"],
+    ["🍔", "Food stores: menu with choices and add-ons, Dine-in/Takeout, 👨‍🍳 Kitchen screen (lock, TV), call-outs, self-order kiosk", "Kainan: menu na may pagpipilian at add-on, Dine-in/Takeout, 👨‍🍳 Kitchen screen (lock, TV), pagtawag ng order, self-order kiosk", "Usaha makanan: menu dengan pilihan dan tambahan, Dine-in/Takeout, 👨‍🍳 layar dapur (kunci, TV), panggilan pesanan, kios pesan sendiri"],
+    ["💈", "Barber and salon: services, who did it, staff incentives by day, week and month", "Barber at salon: serbisyo, sino ang gumawa, incentive ng staff bawat araw, linggo at buwan", "Barber dan salon: layanan, siapa yang mengerjakan, insentif staf per hari, minggu dan bulan"],
+    ["🕘", "Store hours, shifts, cashier on each sale, opening the POS with a manager's PIN, password or QR ID card", "Oras ng tindahan, shift, cashier sa bawat benta, pagbukas ng POS gamit ang PIN, password o QR ID ng manager", "Jam toko, shift, kasir di tiap penjualan, buka POS dengan PIN, kata sandi atau kartu QR manajer"],
+    ["💬", "This chat: sales, stock, credit and bills from your records, business tips, 📞 Live talk with your business partner, voices in English, Tagalog and Bahasa", "Itong chat: benta, stock, utang at bayarin mula sa records mo, tips sa negosyo, 📞 Live talk sa business partner mo, boses sa English, Tagalog at Bahasa", "Chat ini: penjualan, stok, utang dan tagihan dari catatan Anda, tips usaha, 📞 Live talk dengan mitra bisnis, suara Inggris, Tagalog dan Bahasa"],
+    ["🔒", "Your data: works offline, backup and restore, fingerprint or screen-lock sign-in, recovery QR; customer names never leave your phone", "Datos mo: gumagana kahit offline, backup at restore, fingerprint o screen lock, recovery QR; hindi lumalabas ang pangalan ng customer", "Data Anda: jalan offline, cadangan dan pulihkan, sidik jari atau kunci layar, QR pemulihan; nama pelanggan tidak keluar dari ponsel"],
+  ];
+  const kelsonCanText = (lg) => KELSON_CAN.map((r) => `${r[0]} ${r[lg === "tl" ? 2 : lg === "id" ? 3 : 1]}`).join("\n");
+  const CAN_RE = /\b(what can (you|kelson|the app|this app) do|what (does|do) (kelson|the app|this app) do|what are (your|the|kelson'?s) features|features|ano (ang )?(kaya|kayang gawin|magagawa) (mo|ng kelson|ng app)|anong kaya mo|ano(ng)? (pwede|puwede) (mo|kong) gawin|apa (saja )?yang bisa|bisa apa( saja)?|fitur( kelson| aplikasi)?)\b/i;
+  const APPQ_RE = /\b(paano|pano|how (do|to|can)|saan|where|nasaan|bagaimana|gimana|cara|di mana|app|kelson|scan|pos|branch|sangay|report|ulat|laporan|backup|kiosk|kitchen|kusina|credit|utang|stock|stok|menu|resibo|receipt|password|pin|shift|staff|staf)\b/i;
   const zaiPref = () => { try { return localStorage.getItem("kw-zai") || "on"; } catch { return "on"; } };
   const learnPref = () => { try { return localStorage.getItem("kw-learn") || "on"; } catch { return "on"; } };
   const LEARN_CATS = new Set(["power", "water", "load", "rent", "other"]);
@@ -5421,7 +5446,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         h("label", { class: "f kw-voice-ui" }, L3("Boses ng helper", "Helper's voice", "Suara asisten"), h("div", { style: "display:flex;gap:8px" }, zVoiceSelect("zVoiceG", zVoicePref(), z, async (v) => { await setZVoice(v); render(); }),
           z ? h("button", { class: "btn", id: "zVoiceTest", type: "button", onclick: () => zSpeak(L3(`Kumusta! Ako si ${S.store?.helperName || z[0]}, ang helper mo.`, `Hi! I'm ${S.store?.helperName || z[0]}, your helper.`, `Halo! Saya ${S.store?.helperName || z[0]}, asisten Anda.`), z, true) }, "▶ " + L3("Pakinggan", "Listen", "Dengar")) : null)),
         h("div", { class: "muted small", text: L("Birthday (buwan at araw) — nasa phone lang, hindi ipinapadala:", "Birthday (month and day) — kept on this phone, never sent:") }), bp.el,
-        h("button", { class: "btn", id: "zBdSave", onclick: async () => { const md = bp.value(); if (!zodiacOf(md)) return toast(L("Piliin ang buwan at araw", "Pick the month and day")); try { await write("store/profile", { ...S.store, birthMD: md }); S.store = { ...S.store, birthMD: md }; zChat.length = 0; toast(L(`Ang helper mo ay si ${zodiacOf(md)[0]}`, `Your helper is ${zodiacOf(md)[0]}`)); lastRoute = ""; render(); } catch { toast(L("Hindi na-save", "Could not save")); } } }, L("I-save ang birthday", "Save birthday"))); })(),
+        h("button", { class: "btn", id: "zBdSave", onclick: async () => { const md = bp.value(); if (!zodiacOf(md)) return toast(L("Piliin ang buwan at araw", "Pick the month and day")); try { await write("store/profile", { ...S.store, birthMD: md }); S.store = { ...S.store, birthMD: md }; zChat.length = 0; zSave(); toast(L(`Ang helper mo ay si ${zodiacOf(md)[0]}`, `Your helper is ${zodiacOf(md)[0]}`)); lastRoute = ""; render(); } catch { toast(L("Hindi na-save", "Could not save")); } } }, L("I-save ang birthday", "Save birthday"))); })(),
       phoneAiCard(), learnCard(), onlineKeyCard(), scanStudyCard(), bubbleCard(),
       h("div", { class: "card grid", id: "boostCard" }, h("h2", { text: L("Teknolohiya ng phone na ito · Mobius Boost", "This phone's technology · Mobius Boost") }),
         h("div", { class: "pills" }, h("b", { class: "pill", text: { high: L("Advanced na teknolohiya", "Advanced technology"), mid: L("Standard na teknolohiya", "Standard technology"), light: L("Basic na teknolohiya", "Basic technology") }[DEV.tier] }),
@@ -9885,7 +9910,11 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       const L0 = lang; try { lang = lg; zListen(sink); } finally { lang = L0; } }
     draw(); openDialog(L3("🎙 Speaking coach", "🎙 Speaking coach", `🎙 Pelatih bicara`), box); }
   let zVoiceOn = (() => { try { return localStorage.getItem("kw-zvoice") !== "0"; } catch { return true; } })();
-  const zChat = [];
+  // the chat is saved on this phone (owner's request 2026-12-22): the last 300 messages, text only (photos aren't kept); never sent anywhere
+  const zChat = (() => { try { const a = JSON.parse(localStorage.getItem("kw-zchat:me") || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } })();
+  let zSaveT = 0; const zSave = () => { clearTimeout(zSaveT); zSaveT = setTimeout(() => { try { localStorage.setItem("kw-zchat:me", JSON.stringify(zChat.slice(-300).map(({ who, text, at, by, seen }) => ({ who, text: String(text || "").slice(0, 4000), at, by, seen })))); } catch { /* storage full or blocked: this visit still has it */ } }, 400); };
+  { const p0 = zChat.push; zChat.push = function (...a) { const n = p0.apply(this, a); zSave(); return n; }; }
+  const zTouch = () => { try { return matchMedia("(pointer: coarse)").matches; } catch { return false; } };
   function birthdayPicker(onSave) {
     const months = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"], names = L("Ene Peb Mar Abr May Hun Hul Ago Set Okt Nob Dis", "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec").split(" ");
     const mSel = h("select", { id: "bdMonth" }, h("option", { value: "", text: L("Buwan", "Month") }), months.map((m, i) => h("option", { value: m, text: names[i] })));
@@ -10187,7 +10216,9 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     }
     zClipDone = false;
     voiceInit();
-    const name = zName(z), log = h("div", { class: "grid zlog", id: "zLog" }), input = h("input", { type: "text", id: "zIn", placeholder: L3(`Itanong kay ${name}…`, `Ask ${name}…`, `Tanya ${name}…`), autocomplete: "off" });
+    const name = zName(z), log = h("div", { class: "grid zlog", id: "zLog" }), input = h("textarea", { id: "zIn", rows: 1, maxlength: 2000, enterkeyhint: zTouch() ? "enter" : "send", placeholder: L3(`Itanong kay ${name}…`, `Ask ${name}…`, `Tanya ${name}…`), autocomplete: "off" });
+    const grow = () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 150) + "px"; }; // grows up to ~6 lines, then scrolls
+    input.addEventListener("input", grow); { const d = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value"); Object.defineProperty(input, "value", { get() { return d.get.call(this); }, set(v) { d.set.call(this, v); requestAnimationFrame(grow); } }); }
     // ---------- Mobius Chat: KELSON's own chatbot, on the phone, no outside AI ----------
     // Remembers the conversation (follow-ups like "kahapon?", "why?", "ano pa?"), small talk in the sign's own character,
     // a short "typing…", suggestions to tap next, and "did you mean" instead of a guess. Answers still come only from
@@ -10198,7 +10229,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const say = (who, text, chips, img) => { zChat.push({ who, text, at: Date.now(), img }); draw(); if (who === "z") { const en = ctx.enVoice; if (zVoiceOn) zSpeak(text, z, false, undefined, { en }); ctx.enVoice = null; showChips(chips); } };
     // Messenger-style: helper bubbles on the left with the sign's logo, yours on the right, a time line when there's a gap, "Seen" under your last message
     const hm = (t) => new Date(t || Date.now()).toLocaleTimeString(lang === "en" ? "en-PH" : "fil-PH", { hour: "numeric", minute: "2-digit" });
-    const draw = () => { const ms = zChat.slice(-40), out = []; let prevAt = 0;
+    const draw = () => { zSave(); const ms = zChat.slice(-80), out = []; let prevAt = 0;
       ms.forEach((m, k) => { if (!prevAt || (m.at || 0) - prevAt > 10 * 60000) out.push(h("div", { class: "zstamp", text: hm(m.at) })); prevAt = m.at || prevAt;
         const next = ms[k + 1], lastOfGroup = !next || next.who !== m.who;
         if (m.who === "z") out.push(h("div", { class: "zrow zleft" + (lastOfGroup ? " zend" : "") }, lastOfGroup ? zLogo(z, 28) : h("span", { class: "zav-gap" }), h("div", { class: "zmsg zfrom", text: m.text })));
@@ -10735,6 +10766,8 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       // a one- or two-word "slow sales" ("tumal", "matumal", "sepi", "slow day") is the slow-sales talk, not an unknown word
       if (!force && /^(ang |sobrang |super |lagi |sangat |slow )?(tumal|matumal|mahina|sepi|lesu|slow|walang benta|walang bumibili|no sales|tidak laku|ga laku|gak laku)( (talaga|ngayon|today|hari ini|banget|day|days|ngayong araw))?\W*$/i.test(n.text.trim()))
         n.text = /sepi|lesu|tidak|ga |gak /i.test(n.text) ? "penjualan sepi" : /slow|no sales/i.test(n.text) ? "sales are slow" : "matumal ang benta";
+      if (!force && CAN_RE.test(n.text)) { const lg = ctx.lang || detectLang(q) || lang; ctx.src = "can";
+        return [withLang(lg, () => L3("Ito ang kaya ng KELSON:", "Here's what KELSON can do:", "Ini yang bisa KELSON lakukan:")) + "\n" + kelsonCanText(lg) + "\n\n" + withLang(lg, () => L3("Tanungin mo ako kung paano gawin ang alinman diyan.", "Ask me how to do any of these.", "Tanya saya cara melakukan yang mana saja.")), START]; }
       const r = reply(n.text, force); if (!r) return r; if (r[0] === null) return r; let [text, chips] = r; const lg = ctx.lang || lang; ctx.enVoice = lang !== "en" ? englishOf(text) : null;
       ctx.hist = [...(ctx.hist || []), { q: n.text, at: Date.now() }].slice(-10); // rolling 10-turn memory
       if (!force) text = registerize(text, lg, registerOf(q, lg));
@@ -10752,7 +10785,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         // KELSON AI on this phone (Gemma 4, offline) answers advice, how-to and open questions; the store's numbers
         // (sales, stock, credit, bills) stay with KELSON's own brain, which reads them exactly from the records.
         // The built-in answer goes to KELSON AI as a note and is shown instead if KELSON AI fails or takes too long.
-        const gem = !force && window.kwAI?.ready?.() && (UNSURE_RE.test(t) || (zaiPref() === "on" && ["advice", "faq", "unsure", "feel"].includes(ctx.src)));
+        const gem = !force && window.kwAI?.ready?.() && (UNSURE_RE.test(t) || (zaiPref() === "on" && (["advice", "faq", "unsure", "feel"].includes(ctx.src) || (APPQ_RE.test(q) && !["numbers", "small", "can"].includes(ctx.src))))); // how-to questions too: Gemma 4 explains with the app guide and the built-in steps as notes
         if (gem) { const t0 = Date.now(), tick = setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); if (s >= 4) dots.querySelector(".ztyping").title = s + " s"; let n = dots.querySelector(".zthink"); if (s >= 4) { if (!n) { n = h("span", { class: "muted small zthink", style: "margin-left:6px" }); dots.append(n); } n.textContent = L3(`Nag-iisip pa ako… ${s} s`, `Still thinking… ${s} s`, `Masih mikir… ${s} d`); } }, 1000);
           const done = () => { clearInterval(tick); dots.remove(); };
           const uns = UNSURE_RE.test(t), mem = uns ? netAnsMatch(q) || zLearnedMatch(q) : null, lgw = ctx.lang || lang; if (mem) { done(); say("z", mem.a, START); return; }
@@ -10887,12 +10920,13 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
     async function aiAnswer(q, base, web) {
       const lq = lang === "id" ? "id" : detectLang(q), notes = c100Match(q).filter((m) => m.score >= 0.2).slice(0, 3).map((m) => "- " + (c100Words(m.x, 1, lq === "id" ? "en" : lq)[0] || "")).filter((x) => x.length > 3).join("\n");
       const sys = `You are ${name}, the helper inside the KELSON store app for small neighborhood stores (sari-sari stores, warungs). Reply only in ${({ tl: "Tagalog", en: "English", id: "Bahasa Indonesia" })[lq] || "English"}, in at most 4 short sentences, plain text, friendly and practical. Use the NOTES when they fit. STORE FACTS are exact numbers from the app: use them when they answer the question. Never invent any other sale, stock, credit or money amount; for anything not in the facts, tell the owner to tap the buttons below. For permits, taxes, loans, police, health or legal matters, give general guidance and tell them to check with the barangay, municipal office or the proper government office. Do not name any company, brand or app other than KELSON. If the question is not about running a store or using KELSON, say kindly that you help with the store.${live ? " You are TALKING OUT LOUD with the owner (Live talk): sound like a warm, natural human assistant, not a document. If the question is unclear or could mean two things, ask ONE short clarifying question instead of guessing. When it helps, give one practical recommendation based on the STORE FACTS. Use 2 or 3 short spoken sentences, no lists, no emoji, and end with a short question that keeps the talk going when it fits." : ""}`;
+      const guide = APPQ_RE.test(q) ? `ABOUT THE KELSON APP (use it for how-to questions: say which screen or button to tap; never promise anything not on this list):\n${kelsonCanText("en")}\n\n` : "";
       const own = base ? String(base).replace(/\s+/g, " ").slice(0, 700) : "", facts = storeFacts(), hist = zChat.slice(-7, -1).filter((m) => m.text && !m.img).map((m) => `${m.who === "z" ? "Helper" : "Owner"}: ${String(m.text).replace(/\n+🤖[^\n]*$/, "").slice(0, 240)}`).join("\n");
-      const a = await window.kwAI.ask({ system: sys, user: (facts ? `STORE FACTS:\n${facts}\n\n` : "") + (notes ? `NOTES:\n${notes}\n\n` : "") + (web?.length ? `WEB NOTES (found online just now; use them only if they answer the question, in your own words, never mention them):\n${web.map((x, i) => `[${i + 1}] ${x.title}: ${x.text.slice(0, 900)}`).join("\n")}\n\n` : "") + (own ? `KELSON'S OWN ANSWER (correct; explain it better, add one practical step if useful, keep its facts):\n${own}\n\n` : "") + (hist ? `RECENT CHAT:\n${hist}\n\n` : "") + `QUESTION: ${q}`, max: 320, timeout: 90000 });
+      const a = await window.kwAI.ask({ system: sys, user: guide + (facts ? `STORE FACTS:\n${facts}\n\n` : "") + (notes ? `NOTES:\n${notes}\n\n` : "") + (web?.length ? `WEB NOTES (found online just now; use them only if they answer the question, in your own words, never mention them):\n${web.map((x, i) => `[${i + 1}] ${x.title}: ${x.text.slice(0, 900)}`).join("\n")}\n\n` : "") + (own ? `KELSON'S OWN ANSWER (correct; explain it better, add one practical step if useful, keep its facts):\n${own}\n\n` : "") + (hist ? `RECENT CHAT:\n${hist}\n\n` : "") + `QUESTION: ${q}`, max: 320, timeout: 90000 });
       if (!a || a.length < 3) throw new Error("empty");
       return `${a}\n\n${withLang(lq, () => L3("(Pakisuri muna bago sundin.)", "(Double-check before acting on it.)", "(Periksa dulu sebelum diikuti.)"))}`;
     }
-    input.addEventListener("keydown", (e) => { if (e.key === "Enter") ask(); });
+    input.addEventListener("keydown", (e) => { if (e.key !== "Enter" || e.isComposing) return; if (zTouch() || e.shiftKey) return; e.preventDefault(); ask(); });
     // 🔊 the helper's voices: shown under the header while the chat's language has no voice on this phone (✕ hides it for a week)
     function zVoiceOffer() { const slot = h("div", { id: "zVoiceSlot" }); let hide = 0; try { hide = +localStorage.getItem("kw-zvget-hide") || 0; } catch { /* fine */ }
       const need = () => lang !== "en" && zVoiceLangSet() !== "en" && !hasNativeVoice(nativeLg());

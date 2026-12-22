@@ -281,6 +281,11 @@
   question again are dropped (`LIVE.nudge`), "stop" still stops. KELSON AI is loaded into memory before "Listening" shows; the wait is counted on screen with a soft tick every 4 s; `👂 s · 💬 s`
   shows the time to hear and to the first phrase. KELSON AI's own engine does one job at a time and can't be stopped while it reads sound, so `ai-bridge.js` hands over the next job only when the last one ended.
   Tests: `talkslow.js` (that phone, replayed), `talklive.js`, `scripts/livetalk/eartest.js <folder of recordings>`, `android-app/talk/TalkTest.java`.
+- **Chat full screen, saved, paragraph box, what KELSON can do (owner, 2026-12-22):** the chat fills the screen (`#dlg:has(#zChat)`), the box is a
+  growing textarea (phone keyboard Enter = new line, send with the button; computer Enter sends, Shift+Enter new line), the last 300 messages are
+  kept on the phone as text only (`kw-zchat:me`, cleared by a full log out), "what can you do?" lists `KELSON_CAN`, and KELSON AI on the phone gets
+  that list with how-to questions (`APPQ_RE`). Fixed: the chat's KELSON AI answers had been failing on a leftover `live` flag. KELSON menu always shows
+  🏪 Choose store (no branches → Branches page). Test: `chatfull.js`.
 - **Instant answers from the internet (owner's decision, 2026-12-15):** when the chat isn't sure, it looks the question up at once
   (Wikipedia's free search, no key; only the question's words, names, numbers and links taken out, nothing about the store; Google
   needs a paid key, so it isn't used). KELSON AI on the phone (Gemma 4) writes the answer from what was found; without it the chat gives

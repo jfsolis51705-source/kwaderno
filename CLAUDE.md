@@ -520,6 +520,13 @@
   right after log-in; once one is opened (`kw-store-in`) it lists only that store with "Log out to switch store" until Log out. The account
   recovery QR (forgotten password) stays in the store app; the Demo app shows a marked DEMO sample (`demoRecoveryQr`, nothing saved).
   Not checked with a real camera. Tests: `pinrecqr.js`, `storepick.js`, `scripts/offline-edition/phonedemo.js`.
+- **QR cards look like the staff ID card, downloadable and ready to print (owner, 2026-12-22: "Not working", "I'm expecting this",
+  "make sure it's downloadable ready to print"):** the recovery QR, the owner QR and the Demo QR (`qrShowOnce`) use the same tech ID card
+  as staff cards (`idCardHtml` with `o.brand/tag/role/note`; 85.6 × 54 mm, fitted to the screen by `kidFit`). The old bare scalable QR had no
+  size and showed as an empty white box in the phone app. 💾 Save / 🖨 Print (`cardSave`/`cardPrint`): in the phone app through
+  `KelsonFile` (APK 47+, Demo 4+, Admin 4+; `KelsonFile.java`: `save` writes the ID-size print page to Downloads, `print` opens Android's
+  print screen at ID size, where "Save as PDF" works too; nothing is sent); in a browser, a file download and the print window. Older
+  apps show the screenshot note. Tests: `pinrecqr.js`, `scripts/offline-edition/phoneaccount.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

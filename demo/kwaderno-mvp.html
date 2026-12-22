@@ -8177,14 +8177,14 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   // the QR card: a front code and a back code (either one opens the POS); shown once and printable as two pages
   // one QR code per card (owner, 2026-12-21: "we only need 1 qr code"); cards made earlier keep both of their codes working
   // ID-card size (CR80: 85.6 × 54 mm, like a company ID) with one QR code (owner, 2026-12-21: "make an ID size printable file")
-  function idCardHtml(p, code) {
-    const role = htmlEsc(ROLES()[p.role] || p.role), sn = String(S.store.name || "KELSON"), store = htmlEsc(sn);
+  function idCardHtml(p, code, o = {}) {
+    const role = htmlEsc(o.role || ROLES()[p.role] || p.role), sn = String(S.store.name || "KELSON"), store = htmlEsc(sn);
     // the whole store name fits: smaller letters for a long name, up to 2 lines (owner, 2026-12-21: "fix possible gap problem")
     const sfs = sn.length <= 18 ? "2.8mm" : sn.length <= 30 ? "2.4mm" : "2.1mm";
     const traces = `<svg class="kid-trace" viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#c8f23a" stroke-width=".6" opacity=".45"><path d="M0 50h40l8-8h30l6 6h40"/><path d="M0 56h70l6-6h50l8 8h66"/><path d="M120 42h20l6-6h54"/></g><g fill="#c8f23a" opacity=".7"><circle cx="124" cy="48" r="1.4"/><circle cx="146" cy="36" r="1.4"/><circle cx="48" cy="42" r="1.4"/></g></svg>`;
-    return `<div class="kid">${traces}<div class="kid-top" style="--sfs:${sfs}"><b><i class="kid-dot"></i>KELSON <em>POS</em></b><span>${store}</span></div>`
-      + `<div class="kid-body"><div class="kid-who"><div class="kid-tag">ACCESS CARD</div><div class="kid-name">${htmlEsc(p.name)}</div><div class="kid-role">${role}</div>`
-      + `<div class="kid-note">${htmlEsc(L("Pambukas ng POS. Huwag ipahiram.", "Opens the POS. Do not lend."))}</div></div><div class="kid-qr">${qrSvg(code)}</div></div></div>`;
+    return `<div class="kid">${traces}<div class="kid-top" style="--sfs:${sfs}"><b><i class="kid-dot"></i>KELSON <em>${htmlEsc(o.brand || "POS")}</em></b><span>${store}</span></div>`
+      + `<div class="kid-body"><div class="kid-who"><div class="kid-tag">${htmlEsc(o.tag || "ACCESS CARD")}</div><div class="kid-name">${htmlEsc(p.name)}</div><div class="kid-role">${role}</div>`
+      + `<div class="kid-note">${htmlEsc(o.note || L("Pambukas ng POS. Huwag ipahiram.", "Opens the POS. Do not lend."))}</div></div><div class="kid-qr">${qrSvg(code)}</div></div></div>`;
   }
   const ID_CSS = `.kid{position:relative;width:85.6mm;height:54mm;box-sizing:border-box;border-radius:3.2mm;overflow:hidden;color:#e6f6f8;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:grid;grid-template-rows:10mm 1fr;-webkit-print-color-adjust:exact;print-color-adjust:exact;
 background:radial-gradient(60mm 40mm at 100% 0,rgba(200,242,58,.16),transparent 70%),repeating-linear-gradient(0deg,rgba(255,255,255,.045) 0 .2mm,transparent .2mm 4mm),repeating-linear-gradient(90deg,rgba(255,255,255,.045) 0 .2mm,transparent .2mm 4mm),linear-gradient(135deg,#061417 0%,#0b2f33 55%,#0b3b3a 100%)}
@@ -8197,12 +8197,27 @@ background:radial-gradient(60mm 40mm at 100% 0,rgba(200,242,58,.16),transparent 
 .kid-name{font-size:5mm;font-weight:800;line-height:1.1;word-break:break-word;margin-top:2mm;color:#fff}
 .kid-role{font:700 3mm ui-monospace,Menlo,Consolas,monospace;color:#c8f23a;margin-top:1mm;text-transform:uppercase;letter-spacing:.4mm}.kid-note{font-size:2.4mm;color:#9fb8b5;margin-top:2.5mm}
 .kid-qr{position:relative;background:#fff;border-radius:2mm;padding:1.5mm;box-shadow:0 0 0 .3mm #c8f23a,0 0 3mm rgba(200,242,58,.45)}.kid-qr svg{width:32mm;height:32mm;display:block}`;
-  const idCardPage = (p, code) => `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEsc(p.name)} · QR card</title><style>@page{size:85.6mm 54mm;margin:0}html,body{margin:0}
+  const idCardPage = (p, code, o) => `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEsc(p.name)} · QR card</title><style>@page{size:85.6mm 54mm;margin:0}html,body{margin:0}
 body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media print{body{background:#fff;min-height:0}.kid{border:0}.tip{display:none}}.tip{font:13px system-ui;color:#555;margin:10px;text-align:center}${ID_CSS}</style></head>
-<body><div>${idCardHtml(p, code)}<p class="tip">${htmlEsc(L("I-print sa 100% (actual size). ID size: 85.6 × 54 mm.", "Print at 100% (actual size). ID size: 85.6 × 54 mm."))}</p></div></body></html>`;
+<body><div>${idCardHtml(p, code, o)}<p class="tip">${htmlEsc(L("I-print sa 100% (actual size). ID size: 85.6 × 54 mm.", "Print at 100% (actual size). ID size: 85.6 × 54 mm."))}</p></div></body></html>`;
+  // Save / Print a card: the phone app hands it to Android (Downloads, Android's print screen with "Save as PDF", APK 47+);
+  // a browser downloads the file or opens the print window (owner, 2026-12-22: "make sure it's downloadable ready to print")
+  const kwFile = () => (window.KelsonFile && typeof window.KelsonFile.save === "function") ? window.KelsonFile : null;
+  function cardPrint(title, html) {
+    const f = kwFile(); if (f) { try { f.print(title, html, true); } catch { toast(L("Hindi mabuksan ang pag-print", "Couldn't open printing")); } return; }
+    const w = window.open("", "_blank"); if (!w) return toast(L("Naharang ang pag-print — i-save ang file at i-print iyon", "Printing was blocked — save the file and print that"));
+    w.document.write(html.replace("</body>", "<script>setTimeout(()=>print(),300)<\/script></body>")); w.document.close();
+  }
+  function cardSave(e, file, html) {
+    const f = kwFile(); if (f) { e.preventDefault(); let at = ""; try { at = f.save(file, "text/html", html); } catch { /* old app */ }
+      toast(at ? L3("Na-save sa Downloads: ", "Saved in Downloads: ", "Tersimpan di Unduhan: ") + file + L3(". Buksan at i-print.", ". Open it and print.", ". Buka lalu cetak.") : L("Hindi na-save", "Couldn't save")); return; }
+    e.currentTarget.download = file; e.currentTarget.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+  }
+  const cardCanOut = () => !window.__kwOwnDevice || !!kwFile();
+  // the card is 85.6 mm (~324 px) wide: shrink it to fit a narrow phone dialog
+  function kidFit(prev) { const fit = () => { const w = prev.clientWidth; if (w) prev.style.setProperty("--kidz", String(Math.min(1, (w - 2) / 324))); else if (fit.n++ < 20) setTimeout(fit, 50); }; fit.n = 0; setTimeout(fit, 0); }
   function qrCardBox(p, code) {
-    const prev = h("div", { class: "kid-prev", id: "qrFront", "data-code": code }); prev.innerHTML = idCardHtml(p, code);
-    const file = () => URL.createObjectURL(new Blob([idCardPage(p, code)], { type: "text/html" }));
+    const prev = h("div", { class: "kid-prev", id: "qrFront", "data-code": code }); prev.innerHTML = idCardHtml(p, code); kidFit(prev);
     const safe = String(p.name).replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "staff";
     return h("div", { id: "mgrQr", class: "grid", style: "gap:8px" },
       h("style", { text: ID_CSS + ".kid-prev{display:flex;justify-content:center;overflow:hidden}.kid-prev .kid{zoom:var(--kidz,1)}#mgrQr .kid-trace{background:none;border-radius:0}#mgrQr .kid-qr svg{width:32mm;height:32mm;background:none}#qrSave{color:inherit;text-decoration:none}" }),
@@ -8211,9 +8226,8 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
       h("div", { class: "small", id: "qrCheck", style: "font-weight:600", text: L("Tingnan muna ang card: pangalan, tungkulin at tindahan.", "Check the card first: name, role and store.") }),
       h("button", { class: "btn primary", type: "button", id: "qrOk", onclick: (e) => { e.currentTarget.nextElementSibling.hidden = false; e.currentTarget.previousElementSibling.remove(); e.currentTarget.remove(); } }, "✅ " + L("Tama, ipakita ang Print", "Looks right, show Print")),
       h("div", { class: "row", id: "qrActions", hidden: true, style: "gap:8px;flex-wrap:wrap" },
-        h("button", { class: "btn", type: "button", id: "qrPrint", onclick: () => { const w = window.open("", "_blank"); if (!w) { toast(L("Naharang ang pag-print — i-save ang file at i-print iyon", "Printing was blocked — save the file and print that")); return; }
-          w.document.write(idCardPage(p, code).replace("</body>", "<script>setTimeout(()=>print(),300)<\/script></body>")); w.document.close(); } }, "🖨 " + L("I-print (ID size)", "Print (ID size)")),
-        h("a", { class: "btn", id: "qrSave", download: `KELSON-QR-card-${safe}.html`, href: "#", onclick: (e) => { e.currentTarget.href = file(); } }, "💾 " + L("I-save ang card (file)", "Save the card (file)"))),
+        h("button", { class: "btn", type: "button", id: "qrPrint", onclick: () => cardPrint(`${p.name} · QR card`, idCardPage(p, code)) }, "🖨 " + L("I-print (ID size)", "Print (ID size)")),
+        h("a", { class: "btn", id: "qrSave", download: `KELSON-QR-card-${safe}.html`, href: "#", onclick: (e) => cardSave(e, `KELSON-QR-card-${safe}.html`, idCardPage(p, code)) }, "💾 " + L("I-save ang card (file)", "Save the card (file)"))),
       h("p", { class: "small", style: "margin:0", text: L("ID size: 85.6 × 54 mm. Ipinapakita lang ngayon; ang bagong card ay papalit sa luma. Mababasa ng harap o likod na camera.", "ID size: 85.6 × 54 mm. Shown only now; a new card replaces the old one. The front or the back camera can read it.") }));
   }
   function opsHoursDialog() {
@@ -11621,20 +11635,13 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
       const had = !!H.status().recoveryAt;
       if (had && !(await askYes(L3("Gumawa ng bagong recovery QR?", "Make a new recovery QR?", "Buat QR pemulihan baru?"), L3("Hindi na gagana ang luma.", "The old one stops working.", "Yang lama tidak berlaku lagi."), L3("Gumawa", "Make it", "Buat"), L("Huwag", "Cancel")))) return;
       let code; try { code = await H.recoveryMake(); } catch { return toast(L("Kailangan ng internet — subukan ulit", "This needs internet — try again")); }
-      const svg = qrSvg(code), box = h("div", { id: "recQrImg", style: "background:#fff;border-radius:12px;padding:10px;max-width:260px;margin:0 auto" }); box.innerHTML = svg;
-      const print = () => { const w = window.open("", "_blank"); if (!w) return toast(L("Payagan ang pop-up para mag-print", "Allow pop-ups to print"));
-        w.document.write(`<!doctype html><meta charset=utf-8><title>KELSON recovery QR</title><body style="font-family:sans-serif;text-align:center;padding:24px"><h2>KELSON recovery QR</h2><div style="width:260px;margin:0 auto">${svg}</div><p style="font-family:monospace;font-size:12px;word-break:break-all">${htmlEsc(code)}</p><p>Keep it private, like a key. It works once: on the sign-in screen tap “Forgot password?” → “Use my recovery QR”.</p><style>@media print{button{display:none}}</style><button onclick="window.close()" style="font-size:16px;padding:10px 18px;margin-top:12px">✕ Close</button></body>`);
-        w.document.close(); w.focus(); w.print(); };
-      openDialog(L3("🔐 Recovery QR mo", "🔐 Your recovery QR", "🔐 QR pemulihan Anda"), h("div", { class: "grid", id: "recQrBox", style: "gap:10px" },
-        h("div", { class: "note", style: "margin:0", text: L3("Isang beses lang ito ipapakita. I-print o i-screenshot at itago na parang susi. Kapag nakalimutan ang password: Sign in → Nakalimutan ang password? → Gamitin ang recovery QR.",
+      qrShowOnce(L3("🔐 Recovery QR mo", "🔐 Your recovery QR", "🔐 QR pemulihan Anda"), code, {
+        top: L3("Isang beses lang ito ipapakita. I-print o i-screenshot at itago na parang susi. Kapag nakalimutan ang password: Sign in → Nakalimutan ang password? → Gamitin ang recovery QR.",
           "Shown only this once. Print it or take a screenshot and keep it private, like a key. If you forget your password: Sign in → Forgot password? → Use my recovery QR.",
-          "Hanya ditampilkan sekali ini. Cetak atau tangkap layar dan simpan seperti kunci. Jika lupa sandi: Masuk → Lupa sandi? → Pakai QR pemulihan.") }),
-        box, h("code", { id: "recQrCode", style: "font-size:.75rem;word-break:break-all;text-align:center", text: code }),
-        h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" }, // the phone app can't print and its print page had no way back (owner's phone, 2026-12-21): there it asks for a screenshot instead
-          window.__kwOwnDevice ? h("div", { class: "note", id: "recQrShot", style: "margin:0", text: "📸 " + L3("Mag-screenshot ngayon at itago sa ligtas na lugar.", "Take a screenshot now and keep it somewhere safe.", "Tangkap layar sekarang dan simpan di tempat aman.") })
-            : h("button", { class: "btn primary", id: "recQrPrint", onclick: print }, "🖨 Print"),
-          h("button", { class: "btn", onclick: async () => { try { await navigator.clipboard.writeText(code); toast(L("Nakopya", "Copied")); } catch { toast(code); } } }, L3("Kopyahin ang code", "Copy the code", "Salin kode"))),
-        h("p", { class: "muted small", style: "margin:0", text: L3("Gumagana ito isang beses. Pagkatapos gamitin, gumawa ng bago sa Settings.", "It works once. After using it, make a new one in Settings.", "Berlaku sekali. Setelah dipakai, buat yang baru di Pengaturan.") })));
+          "Hanya ditampilkan sekali ini. Cetak atau tangkap layar dan simpan seperti kunci. Jika lupa sandi: Masuk → Lupa sandi? → Pakai QR pemulihan."),
+        bottom: L3("Gumagana ito isang beses. Pagkatapos gamitin, gumawa ng bago sa Settings.", "It works once. After using it, make a new one in Settings.", "Berlaku sekali. Setelah dipakai, buat yang baru di Pengaturan."),
+        print: "Keep it private, like a key. It works once: on the sign-in screen tap Forgot password? → Use my recovery QR." }, "KELSON recovery QR",
+        { brand: "ACCOUNT", tag: "RECOVERY CARD", name: H.status().name || S.store?.name, note: L3("Para sa nakalimutang password. Isang beses lang gumagana.", "For a forgotten password. Works once.", "Untuk sandi yang lupa. Berlaku sekali.") });
     });
   }
   // 🔑 PIN recovery QR (owner, 2026-12-22: "put it all in MVP, real app APK, demo app APK"): unlocks a forgotten owner PIN with no internet
@@ -11643,18 +11650,21 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
   // like the reset code; sales and stock stay); a new one replaces the old. Works the same in the MVP, the store app and the Demo app.
   const PINREC_RE = /^KELSON-PIN-[A-Z2-9]{24}$/;
   async function pinRecOk(c) { c = String(c || "").trim().toUpperCase(); const v = S.branchDoc?.pinRec; return !!(v && PINREC_RE.test(c) && v.hash === (await sha256("pinrec:" + c))); }
-  function qrShowOnce(title, code, lines, printTitle) {
-    const svg = qrSvg(code), box = h("div", { class: "qrOnceImg", style: "background:#fff;border-radius:12px;padding:10px;max-width:260px;margin:0 auto" }); box.innerHTML = svg;
-    const print = () => { const w = window.open("", "_blank"); if (!w) return toast(L("Payagan ang pop-up para mag-print", "Allow pop-ups to print"));
-      w.document.write(`<!doctype html><meta charset=utf-8><title>${htmlEsc(printTitle)}</title><body style="font-family:sans-serif;text-align:center;padding:24px"><h2>${htmlEsc(printTitle)}</h2><div style="width:260px;margin:0 auto">${svg}</div><p style="font-family:monospace;font-size:12px;word-break:break-all">${htmlEsc(code)}</p><p>${htmlEsc(lines.print)}</p>`);
-      w.document.close(); w.focus(); w.print(); };
-    const save = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([`<!doctype html><meta charset=utf-8><title>${htmlEsc(printTitle)}</title><body style="font-family:sans-serif;text-align:center;padding:24px"><h2>${htmlEsc(printTitle)}</h2><div style="width:260px;margin:0 auto">${svg}</div><p style="font-family:monospace;font-size:12px;word-break:break-all">${htmlEsc(code)}</p><p>${htmlEsc(lines.print)}</p>`], { type: "text/html" })); a.download = printTitle.replace(/\W+/g, "-") + ".html"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
-    openDialog(title, h("div", { class: "grid", id: "qrOnceBox", style: "gap:10px" }, h("div", { class: "note", style: "margin:0", text: lines.top }), box,
+  // one-time QR codes (recovery QR, owner QR) use the same tech ID card as the staff cards (owner, 2026-12-22: "I'm expecting this"):
+  // the QR is drawn at a fixed size (a bare scalable QR had no size and showed as an empty white box on the phone)
+  function qrShowOnce(title, code, lines, printTitle, card) {
+    const who = { name: card?.name || S.store?.ownerName || S.store?.name || "Owner", role: "owner" }, o = { brand: card?.brand, tag: card?.tag, role: card?.role || L3("May-ari", "Owner", "Pemilik"), note: card?.note };
+    const prev = h("div", { class: "kid-prev", id: "qrOnceCard", "data-code": code }); prev.innerHTML = idCardHtml(who, code, o); kidFit(prev);
+    const page = () => idCardPage(who, code, o).replace(/<title>[^<]*<\/title>/, `<title>${htmlEsc(printTitle)}</title>`);
+    const safe = printTitle.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    openDialog(title, h("div", { class: "grid", id: "qrOnceBox", style: "gap:10px" },
+      h("style", { text: ID_CSS + ".kid-prev{display:flex;justify-content:center;overflow:hidden}.kid-prev .kid{zoom:var(--kidz,1)}#qrOnceBox .kid-qr svg{width:32mm;height:32mm;background:none}" }),
+      h("div", { class: "note", style: "margin:0", text: lines.top }), prev,
       h("code", { id: "qrOnceCode", style: "font-size:.75rem;word-break:break-all;text-align:center", text: code }),
+      cardCanOut() ? null : h("div", { class: "note", id: "qrOnceShot", style: "margin:0", text: "📸 " + L3("Mag-screenshot ngayon at itago sa ligtas na lugar. (I-update ang app para ma-save at ma-print.)", "Take a screenshot of the card now and keep it somewhere safe. (Update the app to save and print it.)", "Tangkap layar kartu ini sekarang dan simpan di tempat aman. (Perbarui aplikasi untuk menyimpan dan mencetak.)") }),
       h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
-        window.__kwOwnDevice ? h("div", { class: "note", style: "margin:0", text: "📸 " + L3("Mag-screenshot ngayon at itago sa ligtas na lugar.", "Take a screenshot now and keep it somewhere safe.", "Tangkap layar sekarang dan simpan di tempat aman.") })
-          : h("button", { class: "btn primary", id: "qrOncePrint", onclick: print }, "🖨 Print"),
-        window.__kwOwnDevice ? null : h("button", { class: "btn", id: "qrOnceSave", onclick: save }, "💾 " + L3("I-save", "Save", "Simpan")),
+        cardCanOut() ? h("button", { class: "btn primary", id: "qrOncePrint", onclick: () => cardPrint(printTitle, page()) }, "🖨 " + L("I-print (ID size)", "Print (ID size)")) : null,
+        cardCanOut() ? h("a", { class: "btn", id: "qrOnceSave", download: `KELSON-${safe}.html`, href: "#", onclick: (e) => cardSave(e, `KELSON-${safe}.html`, page()) }, "💾 " + L3("I-save ang card", "Save the card", "Simpan kartu")) : null,
         h("button", { class: "btn", onclick: async () => { try { await navigator.clipboard.writeText(code); toast(L("Nakopya", "Copied")); } catch { toast(code); } } }, L3("Kopyahin ang code", "Copy the code", "Salin kode"))),
       h("p", { class: "muted small", style: "margin:0", text: lines.bottom })));
   }
@@ -11666,7 +11676,8 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
       qrShowOnce(L3("🔑 PIN recovery QR mo", "🔑 Your PIN recovery QR", "🔑 QR pemulihan PIN Anda"), code, {
         top: L3("Isang beses lang ito ipapakita. Itago na parang susi. I-scan ito sa PIN screen para buksan ang kahit anong branch. Kapag nakalimutan ang owner PIN: Nakalimutan ang PIN? → Gamitin ang PIN recovery QR. Walang internet.", "Shown only this once. Keep it private, like a key. Scan it on any PIN screen to open any store or branch. If you forget the owner PIN: Forgot PIN? → Use my PIN recovery QR. No internet needed.", "Hanya ditampilkan sekali ini. Simpan seperti kunci. Jika lupa PIN pemilik: Lupa PIN? → Pakai QR pemulihan PIN. Tanpa internet."),
         bottom: L3("Gumagana ito isang beses: binubura nito ang mga PIN at fingerprint sa device na ito (hindi ang benta at stock). Pagkatapos, gumawa ng bago.", "Opening branches with it works every time. Using it for a forgotten PIN clears the PINs and fingerprints on this device (never sales or stock) and uses it up: then make a new one.", "Berlaku sekali: menghapus PIN dan sidik jari di perangkat ini (bukan penjualan atau stok). Lalu buat yang baru."),
-        print: "Keep it private, like a key. Scan it on a PIN screen to open any store or branch. Forgot the PIN? Forgot PIN? → Use my PIN recovery QR (then make a new one)." }, "KELSON PIN recovery QR");
+        print: "Keep it private, like a key. Scan it on a PIN screen to open any store or branch. Forgot the PIN? Forgot PIN? → Use my PIN recovery QR (then make a new one)." }, "KELSON owner QR",
+        { brand: "OWNER", tag: "OWNER KEY", note: L3("Pambukas ng lahat ng tindahan at pang-reset ng PIN. Huwag ipahiram.", "Opens every store and resets a forgotten PIN. Do not lend.", "Membuka semua toko dan mereset PIN. Jangan dipinjamkan.") });
       render(); };
     if (!lockOf("owner")) { const ok = await phoneCheck(); if (ok === false) return toast(L3("Hindi nakumpirma", "Not confirmed", "Tidak terkonfirmasi")); return go(); }
     openDialog(L3("🔑 PIN recovery QR", "🔑 PIN recovery QR", "🔑 QR pemulihan PIN"), h("div", { class: "grid" },
@@ -11697,7 +11708,8 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
     qrShowOnce(L3("🔐 Recovery QR (demo)", "🔐 Recovery QR (demo)", "🔐 QR pemulihan (demo)"), "KELSON-DEMO-" + Array.from(r, (x) => A[x % 32]).join(""), {
       top: L3("DEMO lang ito: walang totoong account, walang na-save o naipadala. Sa KELSON store app, ganito ang recovery QR para sa nakalimutang password.", "DEMO only: there is no real account and nothing is saved or sent. In the KELSON store app, this is how the recovery QR for a forgotten password looks.", "Hanya DEMO: tidak ada akun asli, tidak ada yang disimpan atau dikirim. Di aplikasi toko KELSON, beginilah QR pemulihan untuk sandi yang lupa."),
       bottom: L3("Sa totoong app: Sign in → Nakalimutan ang password? → Gamitin ang recovery QR.", "In the real app: Sign in → Forgot password? → Use my recovery QR.", "Di aplikasi asli: Masuk → Lupa sandi? → Pakai QR pemulihan."),
-      print: "DEMO only. Not a real account." }, "KELSON recovery QR (demo)");
+      print: "DEMO only. Not a real account." }, "KELSON recovery QR (demo)",
+      { brand: "DEMO", tag: "DEMO · NOT REAL", note: L3("Sample lang ito sa Demo app. Walang totoong account.", "A Demo app sample only. No real account.", "Hanya contoh di aplikasi Demo. Tanpa akun asli.") });
   }
   // Forgot password → scan (or type) the recovery QR → new password: KELSON sets it and this phone signs in
   function recoverQrDialog() {

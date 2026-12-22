@@ -3642,28 +3642,47 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (!talk) { floor = floor * 0.9 + Math.min(r, 0.05) * 0.1; if (r > Math.max(0.02, floor * 3)) { talk = true; quiet = 0; } }
       if (talk) { buf.push(new Float32Array(d)); if (r < Math.max(0.015, floor * 2)) quiet += step; else quiet = 0; if (quiet >= 900 || ms >= 12000) end(true); } else if (ms >= 7000) end(false); };
     src.connect(node); node.connect(ac.destination); voice.aiRec = { stop: () => end(true) }; voice.listening = true; sink.state(true); }
+  // Android's own speech to text in the phone app (KelsonSTT, APK 48+; owner, 2026-12-22: "hold 5 second not working", "I cannot hear me"):
+  // live words while you speak, offline when the phone has the language pack; KELSON keeps no recording.
+  const natSTT = () => { try { return !!(window.KelsonSTT && window.KelsonSTT.available()); } catch { return false; } };
+  const sttTag = () => (lang === "en" ? (country() === "ID" ? "en-ID" : "en-PH") : lang === "id" ? "id-ID" : "fil-PH");
+  // which way the mic will hear: "dict" (claude.ai dictation), "sr" (browser), "native" (Android), "ai" (KELSON AI on the phone), "" (none)
+  const hearWay = () => voice.dict ? "dict" : (window.SpeechRecognition || window.webkitSpeechRecognition) ? "sr" : natSTT() ? "native" : (window.kwAI?.hears?.() && window.kwAI.ready?.()) ? "ai" : "";
+  function nativeHear(sink) {
+    const N = window.KelsonSTT; let fin = false; voice.said = "";
+    window.__kwSTT = (k, t) => {
+      if (k === "partial") { voice.said = t; sink.draft(t); }
+      else if (k === "final") { if (t) { voice.said = t; sink.draft(t); } }
+      else if (k === "error") { if (t === "not-allowed") toast(L("Hindi pinayagan ang mikropono — i-type na lang", "Microphone not allowed — type instead"));
+        else if (t === "network") toast(L3("Walang offline na boses sa wikang ito. Mag-online minsan, o i-download ang wika sa Settings ng phone → Speech.", "No offline speech for this language. Go online once, or download the language in the phone's Settings → Speech.", "Tidak ada suara offline untuk bahasa ini. Online sekali, atau unduh bahasanya di Setelan ponsel → Ucapan.")); }
+      else if (k === "end") { if (fin) return; fin = true; voice.listening = false; voice.natRec = null; zMicSink = null; const said = voice.said; voice.said = ""; sink.state(false); if (said) sink.done(said); } };
+    let ok = false; try { ok = N.start(sttTag()); } catch { ok = false; }
+    if (!ok) { zMicSink = null; window.__kwSTT = null; toast(L3("Payagan ang mikropono, saka subukan ulit", "Allow the microphone, then try again", "Izinkan mikrofon, lalu coba lagi")); return false; }
+    voice.natRec = { stop: () => { try { N.stop(); } catch { /* fine */ } } }; voice.listening = true; sink.state(true); return true; }
   let zMicSink = null; // the chat helper's mic: where spoken words go while the chat is listening
   function zListen(sink) {
     // called straight from the tap: start() must not wait for anything first
-    if (voice.listening) { voice.dict?.stop?.().catch(() => {}); voice.rec?.stop(); voice.aiRec?.stop(); return; }
+    if (voice.listening) { voice.dict?.stop?.().catch(() => {}); voice.rec?.stop(); voice.aiRec?.stop(); voice.natRec?.stop(); return; }
     zMicSink = sink; voice.said = "";
     if (voice.dict) { voice.dict.start().catch((e) => { zMicSink = null; toast(e?.code === "not_granted" ? L("Hindi pinayagan ang mikropono — i-type na lang", "Microphone not allowed — type instead") : L("Hindi masimulan ang boses", "Couldn't start voice input")); }); return; }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR && window.kwAI?.hears?.() && window.kwAI.ready?.()) return aiHear(sink); // the Android app view has no speech-to-text: KELSON AI on the phone hears it
-    if (!SR) { zMicSink = null; return toast(L("Walang voice input dito — i-type na lang", "Voice input isn't available here — type instead")); }
+    if (!SR && natSTT()) return nativeHear(sink); // the Android app view has no speech-to-text of its own: Android's recognizer hears it
+    if (!SR && window.kwAI?.hears?.() && window.kwAI.ready?.()) { aiHear(sink); return true; } // else KELSON AI on the phone hears it (slow)
+    if (!SR) { zMicSink = null; toast(L("Walang voice input dito — i-type na lang", "Voice input isn't available here — type instead")); return false; }
     try { const rec = new SR(); voice.rec = rec; rec.lang = lang === "en" ? "en-PH" : lang === "id" ? "id-ID" : "fil-PH"; rec.interimResults = true;
       rec.onresult = (e) => { voice.said = [...e.results].map((r) => r[0].transcript).join(" ").trim(); sink.draft(voice.said); };
       rec.onerror = (e) => toast(e.error === "not-allowed" ? L("Hindi pinayagan ang mikropono — i-type na lang", "Microphone not allowed — type instead") : L("Hindi narinig nang malinaw — subukan ulit", "Didn't catch that — try again"));
       rec.onend = () => { voice.listening = false; voice.rec = null; sink.state(false); const t = voice.said; voice.said = ""; zMicSink = null; if (t) sink.done(t); };
-      rec.start(); voice.listening = true; sink.state(true);
-    } catch { zMicSink = null; toast(L("Hindi masimulan ang boses", "Couldn't start voice input")); }
+      rec.start(); voice.listening = true; sink.state(true); return true;
+    } catch { zMicSink = null; toast(L("Hindi masimulan ang boses", "Couldn't start voice input")); return false; }
   }
   function listen() { zMicSink = null;
     // called straight from the tap: start() must not wait for anything first
-    if (voice.listening) { voice.dict?.stop?.().catch(() => {}); voice.rec?.stop(); return; }
+    if (voice.listening) { voice.dict?.stop?.().catch(() => {}); voice.rec?.stop(); voice.natRec?.stop(); return; }
     voice.said = "";
     if (voice.dict) { voice.dict.start().catch((e) => toast(e?.code === "not_granted" ? L("Hindi pinayagan ang mikropono — i-type na lang", "Microphone not allowed — type instead") : L("Hindi masimulan ang boses", "Couldn't start voice input"))); return; }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR && natSTT()) return nativeHear({ draft: setDraft, state: () => micState(), done: (t) => askNow(t) });
     if (!SR) return toast(L("Walang voice input sa browser na ito — i-type na lang", "Voice input isn't available in this browser — type instead"));
     try {
       const rec = new SR(); voice.rec = rec; rec.lang = lang === "en" ? (country() === "PK" ? "en-PK" : country() === "ID" ? "en-ID" : "en-PH") : lang === "ur" ? "ur-PK" : lang === "id" ? "id-ID" : "fil-PH"; rec.interimResults = true;
@@ -11073,14 +11092,16 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const lastAnswer = () => { for (let i = zChat.length - 1; i >= 0; i--) if (zChat[i].who !== "me") return zChat[i].text; return ""; };
     const vaBusy = () => voice.speaking || (typeof realBusy === "function" && realBusy()) || ("speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending)) || !!log.querySelector(".ztyprow");
     const vaStop = (why) => { if (!va.on) return; va.on = false; clearTimeout(va.t); micBtn.classList.remove("va"); if (va.autoWas !== null) { voice.auto = va.autoWas; va.autoWas = null; }
-      if (voice.listening) { voice.dict?.stop?.().catch(() => {}); voice.rec?.stop(); voice.aiRec?.stop(); }
+      if (voice.listening) { voice.dict?.stop?.().catch(() => {}); voice.rec?.stop(); voice.aiRec?.stop(); try { window.KelsonSTT?.cancel?.(); } catch { /* fine */ } }
       try { va.vp?.stop?.(); } catch { /* fine */ } va.vp = null; va.print = null; va.skip = 0;
       if (va.bg) { va.bg = false; va.pill?.remove(); va.pill = null; dlg.classList.remove("va-bg"); if (dlg.open) dlg.close(); } if (why) toast(why); };
     const vaOnClose = () => { if (va.ignoreClose) { va.ignoreClose--; return; } dlg.removeEventListener("close", vaOnClose); vaStop(); }; dlg.addEventListener("close", vaOnClose);
-    const vaListen = () => { if (!va.on) return; if (!log.isConnected) return vaStop(); let heard = false;
-      voicePrintStart().then((r) => { if (!va.on || !voice.listening) { r?.stop(); return; } va.vp = r; }).catch(() => {});
+    const vaListen = () => { if (!va.on) return; if (!log.isConnected) return vaStop(); let heard = false; const way = hearWay();
+      if (!way) return vaStop("🎤 " + L3("Walang voice input dito — i-type na lang", "Voice input isn't available here — type instead", "Input suara tidak tersedia di sini — ketik saja"));
+      // the voice lock measures the voice with its own mic; Android's recognizer takes the mic alone, so the lock is off there
+      if (way !== "native") voicePrintStart().then((r) => { if (!va.on || !voice.listening) { r?.stop(); return; } va.vp = r; }).catch(() => {});
       vaPill("🎤 " + L3("Nakikinig… magsalita", "Listening… speak now", "Mendengarkan… silakan bicara"));
-      zListen({ draft: (t) => { input.value = t; if (t && t !== "…") vaPill("🎤 " + L3("Nakikinig…", "Listening…", "Mendengarkan…"), "“" + t + "”"); else if (t === "…") vaPill("✨ " + L3("Inuunawa…", "Getting your words…", "Memahami…")); }, state: (on) => { micBtn.classList.toggle("on", on); input.placeholder = on ? "🎤 " + L3("Nakikinig… magsalita", "Listening… speak now", "Mendengarkan… silakan bicara") : L3("Sumasagot…", "Answering…", "Menjawab…");
+      const started = zListen({ draft: (t) => { input.value = t; if (t && t !== "…") vaPill("🎤 " + L3("Nakikinig…", "Listening…", "Mendengarkan…"), "“" + t + "”"); else if (t === "…") vaPill("✨ " + L3("Inuunawa…", "Getting your words…", "Memahami…")); }, state: (on) => { micBtn.classList.toggle("on", on); input.placeholder = on ? "🎤 " + L3("Nakikinig… magsalita", "Listening… speak now", "Mendengarkan… silakan bicara") : L3("Sumasagot…", "Answering…", "Menjawab…");
           if (!on && !heard) { try { va.vp?.stop?.(); } catch { /* fine */ } va.vp = null; }
           if (!on) setTimeout(() => { if (va.on && !heard) vaStop("🎤 " + L3("Tapos na ang voice assistant", "Voice assistant off", "Asisten suara mati")); }, 400); },
         done: (t) => { heard = true; input.value = ""; if (!va.on) return;
@@ -11088,7 +11109,8 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
           if (pr && !va.print) { va.print = pr; vaPill("🔒 " + L3("Boses mo na ang pakikinggan ko", "I'll listen to your voice now", "Saya akan mendengarkan suara Anda"), "“" + t + "”"); }
           else if (pr && va.print && !voiceSame(va.print, pr).ok) { va.skip++; vaPill("🙉 " + L3("Ibang boses: hindi pinansin", "Another voice: ignored", "Suara lain: diabaikan"), L3("Pindutin nang 5 segundo para palitan ang boses", "Hold 5 seconds to switch voice", "Tahan 5 detik untuk ganti suara"));
             if (va.skip >= 4) return vaStop("🎤 " + L3("Tapos na ang voice assistant", "Voice assistant off", "Asisten suara mati")); return setTimeout(vaListen, 700); }
-          va.skip = 0; vaPill("💭 " + L3("Sumasagot…", "Answering…", "Menjawab…"), "“" + t + "”"); const n0 = zChat.length; ask(t); vaWait(n0, Date.now(), 0); } }); };
+          va.skip = 0; vaPill("💭 " + L3("Sumasagot…", "Answering…", "Menjawab…"), "“" + t + "”"); const n0 = zChat.length; ask(t); vaWait(n0, Date.now(), 0); } });
+      if (started === false) vaStop(); };
     const vaWait = (n0, t0, calm) => { if (!va.on) return; const answered = zChat.length > n0 + 1 || Date.now() - t0 > 30000;
       if (answered && zChat.length > n0 + 1) vaPill("🔊 " + L3("Sumasagot", "Answering", "Menjawab"), lastAnswer());
       calm = answered && !vaBusy() ? calm + 1 : 0; if (calm >= 4 || Date.now() - t0 > 120000) return vaListen(); va.t = setTimeout(() => vaWait(n0, t0, calm), 400); };

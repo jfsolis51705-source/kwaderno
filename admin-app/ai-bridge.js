@@ -21,6 +21,8 @@
     download: (allowData) => N.download(!!allowData), cancel: () => N.cancel(), remove: () => N.remove(),
     on: (f) => { subs.add(f); return () => subs.delete(f); },
     /** Live talk: this app can hand KELSON AI a voice recording (a short WAV) to write down; older apps can't */
+    /** Live talk barge-in: stop every answer being written now (the owner cut in) */
+    stopAll: () => { for (const id of jobs.keys()) { try { N.stop(id); } catch { /* old app */ } } },
     hears: () => { try { return !!N.hears?.(); } catch { return false; } },
     /** {system, user, image (data: URL or ""), audio (data:audio/wav URL, Live talk), max, onText, onLoading, timeout} → the answer text */
     ask: ({ system = "", user = "", image = "", audio = "", max = 512, onText, onLoading, timeout = 180000 } = {}) => new Promise((res, rej) => {

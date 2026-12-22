@@ -1,5 +1,5 @@
 // Bulk prices, price levels, quick quantity, stock tiles + sort, busiest hours (owner, 2026-12-22: ideas from videos, our own design).
-// A product with bulk prices (10+ ₱17.50) and Wholesale/Member/VIP prices: the POS uses the bulk price at 10, the cashier picks VIP on ⋯,
+// A product with bulk prices (10+ ₱17.50) and Wholesale/Suki/Special prices: the POS uses the bulk price at 10, the cashier picks Special on ⋯,
 // ¼ sets a quarter; the sale keeps the price used. Products shows All / In stock / Low / Out tiles and sorts; Reports shows Busiest hours.
 const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
@@ -15,7 +15,7 @@ const { chromium } = require('playwright');
   await d.waitForFunction(() => /^#products-p-/.test(location.hash)); const prod = { id: await d.evaluate(() => location.hash.slice('#products-p-'.length)) };
   await d.click('button:has-text("Edit")'); await d.waitForSelector('#pf-tiers', { state: 'attached' });
   const saved = [await d.inputValue('#pf-tiers'), await d.inputValue('#pf-lv-w'), await d.inputValue('#pf-lv-m'), await d.inputValue('#pf-lv-v')];
-  T(saved[0] === '10+ 17.50, 50+ 16.00' && saved[1] === '17.00' && saved[2] === '' && saved[3] === '18.67', 'product form saves bulk prices and Wholesale/VIP prices (shown again on Edit)', saved.join(' | '));
+  T(saved[0] === '10+ 17.50, 50+ 16.00' && saved[1] === '17.00' && saved[2] === '' && saved[3] === '18.67', 'product form saves bulk prices and Wholesale/Special prices (shown again on Edit)', saved.join(' | '));
   const db = async (f) => d.evaluate(f);
   await d.evaluate(async () => { const db = await window.claude.use('db'); await db.doc('customers/ptc1').set({ name: 'Test Suki', phone: null, limit: null, level: 'v', createdAt: new Date().toISOString() }); });
   await d.goto(U + '#sell'); await d.waitForTimeout(1500);
@@ -28,19 +28,35 @@ const { chromium } = require('playwright');
   if (!(await d.locator('#dlg #mcart').count())) { await d.locator('button:has-text("Charge")').first().click(); await d.waitForTimeout(500); }
   let cartTxt = await d.locator('#dlg').innerText();
   T(/₱17\.50 · Bulk 10\+/.test(cartTxt) && /₱175\.00/.test(cartTxt), 'POS: 10 pieces use the bulk price ₱17.50 (₱175.00)', cartTxt.match(/Tier Test Milk[\s\S]{0,120}/)?.[0]);
-  // customer pricing: a VIP customer gets the VIP price on 1 piece; bulk still wins at 10
+  // customer pricing: a Special-price customer gets that price on 1 piece; bulk still wins at 10
   await d.fill('#dlg #q-' + prod.id, '1'); await d.waitForTimeout(400); await d.selectOption('#dlg #priceCust', 'ptc1'); await d.waitForTimeout(500);
-  cartTxt = await d.locator('#dlg').innerText(); T(/₱18\.67 · VIP/.test(cartTxt), 'Customer price: a VIP customer gets ₱18.67 on 1 piece', cartTxt.match(/Tier Test Milk[\s\S]{0,120}/)?.[0]);
+  cartTxt = await d.locator('#dlg').innerText(); T(/₱18\.67 · Special price/.test(cartTxt), 'Customer price: a Special-price customer gets ₱18.67 on 1 piece', cartTxt.match(/Tier Test Milk[\s\S]{0,120}/)?.[0]);
   await d.fill('#dlg #q-' + prod.id, '10'); await d.waitForTimeout(500); cartTxt = await d.locator('#dlg').innerText(); T(/₱17\.50 · Bulk 10\+/.test(cartTxt), 'Customer price: bulk ₱17.50 still wins at 10 (lowest price)', cartTxt.match(/Tier Test Milk[\s\S]{0,120}/)?.[0]);
   await d.selectOption('#dlg #priceCust', ''); await d.waitForTimeout(400);
   await d.click('#dlg #lp-' + prod.id); await d.waitForSelector('#ldQty');
-  const lv = await d.locator('#ldLevel').innerText(); T(/Wholesale · ₱17\.00/.test(lv) && /VIP · ₱18\.67/.test(lv) && !/Member/.test(lv), '⋯ shows only the levels the product has', lv);
+  const lv = await d.locator('#ldLevel').innerText(); T(/Wholesale · ₱17\.00/.test(lv) && /Special price · ₱18\.67/.test(lv) && !/Suki/.test(lv), '⋯ shows only the levels the product has', lv);
   await d.click('#ldLevel button:has-text("Wholesale")'); await d.click('button:has-text("Clear")'); await d.click('button:has-text("¾")');
   T(/0\.75 × ₱17\.00 \(Wholesale\) = ₱12\.75/.test(await d.locator('#ldShow').innerText()), '¾ + Wholesale shows 0.75 × ₱17.00 = ₱12.75', await d.locator('#ldShow').innerText());
   await d.click('button:has-text("+20")'); T(/20\.75 × ₱17\.00 \(Wholesale\)/.test(await d.locator('#ldShow').innerText()), '+20 adds; the lower of Wholesale and bulk wins', await d.locator('#ldShow').innerText());
   await d.click('#ldOk'); await d.waitForTimeout(800);
   cartTxt = await d.locator('#dlg').innerText().catch(() => ''); T(/₱352\.75/.test(cartTxt), 'cart total follows (20.75 × ₱17.00 = ₱352.75)', cartTxt.match(/Tier Test Milk[\s\S]{0,140}/)?.[0]);
   await d.keyboard.press('Escape').catch(() => {});
+  // bundle prices: 7 candies with "3 for 10" = 2 bundles (₱20) + 1 at ₱4 = ₱24
+  await d.evaluate(async () => { const db = await window.claude.use('db'); await db.doc('products/pb1').set({ name: 'Bundle Candy', unit: 'pc', price: 400, cost: 250, reorder: 0, category: null, barcodes: [], archived: false, bundles: [{ n: 3, price: 1000 }], createdAt: new Date().toISOString() }); await db.doc('moves/pbm1').set({ productId: 'pb1', kind: 'stock_in', qty: 100, at: new Date().toISOString() }); });
+  await d.goto(U + '#sell'); await d.waitForTimeout(1200); await d.locator('input[type=search]').first().fill('Bundle Candy').catch(() => {}); await d.waitForTimeout(400);
+  await d.locator('text=Bundle Candy').first().click(); await d.waitForTimeout(500);
+  if (!(await d.locator('#dlg #q-pb1').isVisible().catch(() => false))) { await d.locator('button:has-text("Charge")').first().click().catch(() => {}); await d.waitForTimeout(600); }
+  await d.fill('#dlg #q-pb1', '7'); await d.waitForTimeout(600);
+  cartTxt = await d.locator('#dlg').innerText(); T(/3 for ₱10\.00/.test(cartTxt) && /₱24\.00/.test(cartTxt), 'Bundle: 7 × (3 for ₱10) = ₱24.00', cartTxt.match(/Bundle Candy[\s\S]{0,140}/)?.[0]);
+  await d.fill('#dlg #q-pb1', '2'); await d.waitForTimeout(500); cartTxt = await d.locator('#dlg').innerText(); T(/₱8\.00/.test(cartTxt) && !/3 for/.test(cartTxt.match(/Bundle Candy[\s\S]{0,80}/)?.[0] || ''), 'Bundle: 2 pieces stay at the regular ₱4.00', cartTxt.match(/Bundle Candy[\s\S]{0,100}/)?.[0]);
+  await d.keyboard.press('Escape').catch(() => {});
+  // below-cost warning: a Wholesale price under the cost asks before saving
+  await d.goto(U + '#products-p-pb1'); await d.waitForTimeout(900); await d.click('button:has-text("Edit")'); await d.waitForSelector('#pf-bundle', { state: 'attached' });
+  T(await d.inputValue('#pf-bundle') === '3 for 10.00', 'product form shows the bundle', await d.inputValue('#pf-bundle'));
+  if (!(await d.evaluate(() => document.getElementById('pf-prices')?.open))) await d.locator('#pf-prices summary').click(); await d.fill('#pf-lv-w', '2.00'); await d.locator('form button[type=submit]').first().click(); await d.waitForTimeout(600);
+  const warn = await d.locator('#dlg').innerText().catch(() => ''); T(/Below your cost/.test(warn) && /Wholesale ₱2\.00/.test(warn), 'below-cost warning names the Wholesale price before saving', warn.slice(0, 200));
+  await d.click('#dlg button:has-text("Fix it")'); await d.waitForTimeout(300);
+  T(await d.evaluate(() => !!document.getElementById('pf-lv-w')), 'Fix it keeps the form open, nothing saved');
   // stock tiles + sort
   await d.goto(U + '#products'); await d.waitForTimeout(1200);
   T(await d.locator('#stockTiles').count() === 1 && /In stock/.test(await d.locator('#stockTiles').innerText()), 'Products shows All / In stock / Low / Out tiles', await d.locator('#stockTiles').innerText().catch(() => ''));
@@ -48,7 +64,7 @@ const { chromium } = require('playwright');
   await d.click('#stTile-all'); await d.click('#pSort-stock'); await d.waitForTimeout(300); T(await d.locator('#pSort-stock[aria-pressed=true]').count() === 1, 'sort Stock low → high is chosen');
   // busiest hours
   // customer page shows and keeps their price
-  await d.goto(U + '#utang-c-ptc1'); await d.waitForTimeout(1200); T(await d.inputValue('#cdLevel').catch(() => '') === 'v', 'Customer page shows their price (VIP)', await d.locator('.view').innerText().catch(() => '').then((x) => x.slice(0, 200)));
+  await d.goto(U + '#utang-c-ptc1'); await d.waitForTimeout(1200); T(await d.inputValue('#cdLevel').catch(() => '') === 'v', 'Customer page shows their price (Special)', await d.locator('.view').innerText().catch(() => '').then((x) => x.slice(0, 200)));
   await d.evaluate(async (id) => { const db = await window.claude.use('db'); const t = new Date(); t.setHours(17, 40, 0, 0); await db.doc('sales/tp1').set({ at: t.toISOString(), method: 'cash', total: 6000, subtotal: 6000, discount: 0, voided: false, lines: [{ productId: id, name: 'Tier Test Milk', qty: 3, price: 2000, cost: 1500 }] }); }, prod.id);
   await d.evaluate(async () => { const db = await window.claude.use('db'); for (let i = 0; i < 6; i++) { const t = new Date(); t.setHours(i < 4 ? 17 : 9, 10 + i, 0, 0); await db.doc('sales/bh' + i).set({ at: t.toISOString(), method: 'cash', total: 5000, subtotal: 5000, discount: 0, voided: false, lines: [] }); } });
   await d.goto(U + '#reports'); await d.waitForTimeout(1800);

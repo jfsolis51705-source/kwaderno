@@ -481,7 +481,11 @@
   `cart.priceCust`; picking a credit customer with a level sets it too) makes every line without its own level use it (`custLvl()`);
   ⋯ can still change one line (Retail there is kept as `lvl: ""`); the lowest price still wins and the sale keeps `priceLevel`.
   Reports → **🏆 Top products** (`topCard`): top 5 by units / money / profit for the period, and goods with stock but no sales in it
-  with the money sitting on the shelf. Test: `pricetier.js`.
+  with the money sitting on the shelf. **Bundles** ("3 for ₱10", `p.bundles = [{n, price}]`, `bundleParse`/`bundleFormat`, `#pf-bundle`):
+  whole bundles at the bundle price, biggest first, the rest at the regular price (`bundleTotal` inside `effPrice`; the line keeps the price per
+  piece). **Below-cost warning** (`belowCost`): saving a product whose regular, level, bulk or bundle price is under its cost asks "Below your
+  cost" (Save anyway / Fix it). Level names are our own (owner, 2026-12-22: "not identical"): Regular, Wholesale, **Suki price**, **Special
+  price** (keys w/m/v unchanged). Test: `pricetier.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

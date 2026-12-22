@@ -2909,7 +2909,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   };
   // Online shop on hold (owner, 2026-12-21: "hold online selling icon for now lock it put comming soon"): the tile, the Settings button and
   // the #home-shop screen show "Coming soon". Everything stays built; tests (and a future switch) unlock it with kw-shop-beta = "1".
-  const SHOP_SOON = () => { try { return localStorage.getItem("kw-shop-beta") !== "1"; } catch { return true; } };
+  // owner, 2026-12-22: open in the claude.ai MVP and the KELSON Demo app; still locked ("Coming soon") in the real store app
+  const SHOP_SOON = () => { if (!window.__kwOwnDevice || window.__kwDemoApp) return false; try { return localStorage.getItem("kw-shop-beta") !== "1"; } catch { return true; } };
   const shopSoonMsg = () => "🔒 " + L("Online shop: malapit na", "Online shop: coming soon");
   const appTile = (label, icon, color, onclick, badge) => h("button", { class: "app", style: `--c:${color}`, onclick },
     h("span", { class: "ic" }, svgIcon(icon)), badge ? h("span", { class: "bdg num", text: badge > 99 ? "99+" : String(badge), "aria-label": `${badge} to check` }) : null, h("span", { text: label }));
@@ -11042,6 +11043,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       const regBtn = h("button", { role: "menuitem", id: "zReg", onclick: () => { const order = ["auto", "polite", "casual", "street"], nx = order[(order.indexOf(regSet()) + 1) % 4]; try { localStorage.setItem("kw-zreg", nx); } catch { /* fine */ } ctx.reg = null; regBtn.textContent = regLabel(); } });
       const menu = h("div", { class: "zmenu", hidden: true, role: "menu" },
         h("button", { role: "menuitem", onclick: () => { menu.hidden = true; fileIn.click(); } }, "📎 " + L3("Mag-attach ng file", "Attach a file", `Lampirkan file`)),
+        h("button", { role: "menuitem", id: "zSupport", onclick: () => { menu.hidden = true; supStart(); } }, "💬 " + L3("Kausapin ang KELSON support", "Talk to KELSON support", "Bicara dengan dukungan KELSON")),
         h("button", { role: "menuitem", onclick: () => { menu.hidden = true; ask(L3("I-report ang problema", "Report a problem", `Laporkan masalah`)); } }, "🛠 " + L3("I-report ang problema", "Report a problem", `Laporkan masalah`)),
         h("button", { role: "menuitem", onclick: () => { menu.hidden = true; ask(L3("Paano magbenta?", "How do I sell?", `Bagaimana cara berjualan?`)); } }, "❓ " + L3("Paano gamitin ang app", "How to use the app", `Cara memakai aplikasi`)),
         h("button", { role: "menuitem", id: "zCoach", onclick: () => { menu.hidden = true; speakingCoach(z); } }, "🎙 " + L3("Speaking coach (Tagalog · Indonesia)", "Speaking coach (Tagalog · Indonesian)", `Pelatih bicara (Tagalog · Indonesia)`)),
@@ -11083,7 +11085,9 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
           try { const kept = zLearned().filter((x) => x.q !== it.text); kept.push({ q: it.text, a: it.reply, lang: lg }); localStorage.setItem("kw-zlearned", JSON.stringify(kept.slice(-100))); } catch { /* fine */ }
           setTimeout(() => !log.isConnected ? zUnsee(it.id) : say("z", withLang(lg, () => pick([L3(`📩 Heto na ang sagot sa tanong mo kanina ("${qs}"):`, `📩 Here's the answer to your question ("${qs}"):`, `📩 Ini jawaban pertanyaan Anda tadi ("${qs}"):`),
             L3(`📩 Balik ako! Tungkol sa "${qs}":`, `📩 I'm back! About "${qs}":`, `📩 Saya kembali! Soal "${qs}":`), L3(`📩 Nakuha ko na ang sagot sa "${qs}":`, `📩 Got the answer to "${qs}":`, `📩 Sudah dapat jawaban untuk "${qs}":`)])) + `\n${it.reply}\n\n${withLang(lg, () => L3("(Pakisuri muna bago sundin.)", "(Double-check before acting on it.)", "(Periksa dulu sebelum diikuti.)"))}`, START), 1200); }
-      for (const it of items) if (it.kind !== "ask" && it.reply && !seen[it.id]) { seen[it.id] = 1; setTimeout(() => !log.isConnected ? zUnsee(it.id) : say("z", L3(`📩 Sagot ng KELSON sa ulat mo ("${it.text.slice(0, 40)}…"): ${it.reply}`, `📩 KELSON's team answered your report ("${it.text.slice(0, 40)}…"): ${it.reply}`, `📩 Tim KELSON membalas laporan Anda ("${it.text.slice(0, 40)}…"): ${it.reply}`), START), 1200); }
+      for (const it of items) if (it.kind === "support" && it.reply && !seen[it.id]) { seen[it.id] = 1; try { localStorage.removeItem("kw-sup-wait"); } catch { /* fine */ }
+        setTimeout(() => !log.isConnected ? zUnsee(it.id) : say("z", "💬 " + L3("KELSON support", "KELSON support", "Dukungan KELSON") + ": " + it.reply, null), 900); }
+      for (const it of items) if (it.kind !== "ask" && it.kind !== "support" && it.reply && !seen[it.id]) { seen[it.id] = 1; setTimeout(() => !log.isConnected ? zUnsee(it.id) : say("z", L3(`📩 Sagot ng KELSON sa ulat mo ("${it.text.slice(0, 40)}…"): ${it.reply}`, `📩 KELSON's team answered your report ("${it.text.slice(0, 40)}…"): ${it.reply}`, `📩 Tim KELSON membalas laporan Anda ("${it.text.slice(0, 40)}…"): ${it.reply}`), START), 1200); }
       localStorage.setItem("kw-report-seen", JSON.stringify(seen)); } catch { /* later */ } }
     let typingT = 0;
     // ---------- Mobius Talk: how the helper talks back (register + particles), understands shortcuts, and recasts gently ----------
@@ -11181,6 +11185,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     window.__kwVA = { start: (bg) => (va.on ? vaRelearn() : vaStart(bg)), stop: () => vaStop(), on: () => va.on, print: () => va.print, setPrint: (p) => { va.print = p; } };
     if (zVAWant) { zVAWant = false; dlg.classList.add("va-bg"); setTimeout(() => vaStart(true), 300); }
     const ask = (text, force) => { let q = String(text ?? input.value).trim(); if (!q) return; if (text == null) input.value = ""; say("me", q); ctx.sorryPre = null;
+      if (supOn() && !force) { supSend(q); return; } // 💬 talking to KELSON support: the message goes to the team, not to the helper
       // "please answer" / "I need an answer": the last real question again, with a sorry first
       if (!force && zNeedAnswer(q) && ctx.lastUserQ) { const lq = q; q = ctx.lastUserQ; const qs = q.length > 60 ? q.slice(0, 57) + "…" : q;
         ctx.sorryPre = withLang(ctx.lang || lang, () => L3(`Pasensya na! Tungkol sa "${qs}":`, `Sorry about that! About "${qs}":`, `Maaf ya! Soal "${qs}":`)); void lq; }
@@ -11283,6 +11288,26 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       const x = w.found.find((f) => f.wl === lg) || w.found[0], other = x.wl !== lg && lg !== "en";
       const lead = withLang(lg, () => other ? L3("Ito ang nakita ko (nasa English):", "Here's what I found:", "Ini yang saya temukan (dalam bahasa Inggris):") : L3("Ito ang nakita ko:", "Here's what I found:", "Ini yang saya temukan:"));
       return { a: `${lead} ${webSay(x)}\n\n(${withLang(lg, () => L3("Pinagmulan", "Source", "Sumber"))}: Wikipedia, “${x.title}”)`, w }; }
+    // ---------- 💬 Talk to KELSON support (owner, 2026-12-22) ----------
+    // The owner chooses it in ＋. Their messages go to the Super Admin terminal (reports/<uid>, kind "support"), names, emails, links and
+    // long numbers taken out on the phone first; the team replies by hand or checks a Gemma 4 draft, and the reply shows here. "End" leaves.
+    const supOn = () => { try { return localStorage.getItem("kw-sup-on") === "1"; } catch { return false; } };
+    const supBar = () => { const old = document.getElementById("zSupBar"); if (!supOn()) { old?.remove(); return; } if (old || !log.isConnected) return;
+      log.before(h("div", { id: "zSupBar", class: "note small", role: "status", style: "display:flex;gap:8px;align-items:center;margin:4px 0" },
+        h("span", { style: "flex:1" }, "💬 " + L3("KELSON support: sa team ng KELSON napupunta ang mensahe mo. Huwag magpadala ng password o pangalan ng suki.", "KELSON support: your messages go to KELSON's team. Don't send passwords or customers' names.", "Dukungan KELSON: pesan Anda dikirim ke tim KELSON. Jangan kirim kata sandi atau nama pelanggan.")),
+        h("button", { class: "btn sm", id: "zSupEnd", type: "button", onclick: () => supEnd() }, L3("Tapusin", "End", "Selesai")))); };
+    function supStart() { if (!S.db || !S.me) return say("z", L3("Para makausap ang KELSON support, mag-sign in muna sa KELSON account mo.", "To talk to KELSON support, sign in to your KELSON account first.", "Untuk bicara dengan dukungan KELSON, masuk ke akun KELSON Anda dulu."), START);
+      try { localStorage.setItem("kw-sup-on", "1"); } catch { /* fine */ } supBar();
+      say("z", L3("💬 Nakakonekta ka na sa KELSON support. I-type ang tanong o problema mo; dito sasagot ang team. Pindutin ang Tapusin para bumalik sa akin.", "💬 You're connected to KELSON support. Type your question or problem; the team replies here. Tap End to come back to me.", "💬 Anda terhubung ke dukungan KELSON. Ketik pertanyaan atau masalah Anda; tim akan membalas di sini. Ketuk Selesai untuk kembali ke saya."), null); }
+    function supEnd() { try { localStorage.removeItem("kw-sup-on"); } catch { /* fine */ } supBar(); say("z", L3("Balik ako! Lalabas pa rin dito ang sagot ng support kapag dumating.", "I'm back! Support's reply will still show here when it comes.", "Saya kembali! Balasan dukungan tetap muncul di sini saat datang."), START); }
+    function supSend(q) { if (zIsBad(q)) return; const text = zScrub(q).replace(new RegExp(BAD_RE.source, "gi"), "").replace(/\s+/g, " ").trim().slice(0, 500); if (text.length < 2) return;
+      let qd = []; try { qd = JSON.parse(localStorage.getItem("kw-sup-queue") || "[]"); } catch { qd = []; } qd.push({ id: uid(), at: new Date().toISOString(), text, lang: ctx.lang || detectLang(q) || lang });
+      try { localStorage.setItem("kw-sup-queue", JSON.stringify(qd.slice(-20))); localStorage.setItem("kw-sup-wait", String(Date.now())); } catch { /* fine */ }
+      say("z", text !== q.trim() ? L3("✓ Naipadala sa support (tinanggal ang pangalan, numero o link).", "✓ Sent to support (names, numbers or links taken out).", "✓ Terkirim ke dukungan (nama, nomor atau tautan dihapus).") : pick([L3("✓ Naipadala sa support.", "✓ Sent to support.", "✓ Terkirim ke dukungan."), L3("✓ Natanggap ng support.", "✓ Support has it.", "✓ Dukungan sudah menerimanya.")]), null); flushSup(); }
+    async function flushSup() { let qd = []; try { qd = JSON.parse(localStorage.getItem("kw-sup-queue") || "[]"); } catch { qd = []; } if (!qd.length || !S.db || !S.me || !navigator.onLine) return;
+      try { const ref = S.db.doc("reports/" + S.me), d = await ref.get(), prev = d.exists ? d.data().items || [] : [];
+        const items = [...prev, ...qd.map((x) => ({ ...x, kind: "support", status: "open" }))].slice(-60);
+        await ref.set({ ...(d.exists ? d.data() : {}), items, updatedAt: new Date().toISOString() }); localStorage.setItem("kw-sup-queue", "[]"); } catch { /* next time */ } }
     async function flushAsks() { let qd = []; try { qd = JSON.parse(localStorage.getItem("kw-zask-queue") || "[]"); } catch { qd = []; } if (!qd.length || !S.db || !S.me || !navigator.onLine) return;
       try { const ref = S.db.doc("reports/" + S.me), d = await ref.get(), prev = d.exists ? d.data().items || [] : [];
         const items = [...prev, ...qd.map((x) => ({ ...x, kind: "ask", status: "open", helper: name }))].slice(-30);
@@ -11291,7 +11316,11 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     // the Super Admin's shared answer memory (network/answers): checked first, works offline once synced
     function netAnsMatch(q) { const qt = new Set(c100Toks(q)); if (qt.size < 1) return null; let best = null; const lg = ctx.lang || lang;
       for (const x of S.netAns?.items || []) { if (!x?.q || !x?.a || x.off) continue; const xt = c100Toks(x.q); if (!xt.length) continue; const hit = xt.filter((w) => qt.has(w)).length, sc = hit / Math.max(xt.length, qt.size) + (x.lang === lg ? 0.01 : 0);
-        if (sc >= 0.6 && (!best || sc > best.sc)) best = { ...x, sc }; } return best; }
+        if (sc >= 0.6 && (!best || sc > best.sc)) best = { ...x, sc }; }
+      // up to 10 saved answers for one question (Super Admin, 2026-12-22): a different one each time, never the same twice in a row
+      if (best && Array.isArray(best.alts) && best.alts.length > 1) { const k = "kw-netalt:" + best.id, prev = (() => { try { return Number(localStorage.getItem(k)); } catch { return -1; } })();
+        let i = Math.floor(Math.random() * best.alts.length); if (i === prev) i = (i + 1) % best.alts.length; try { localStorage.setItem(k, String(i)); } catch { /* fine */ } best = { ...best, a: String(best.alts[i] || best.a) }; }
+      return best; }
     function zLearnedMatch(q) { const qt = new Set(c100Toks(q)); if (qt.size < 2) return null; let best = null;
       for (const x of zLearned()) { const xt = c100Toks(x.q); if (!xt.length) continue; const hit = xt.filter((w) => qt.has(w)).length, sc = hit / Math.max(xt.length, qt.size);
         if (sc >= 0.6 && (!best || sc > best.sc)) best = { ...x, sc }; } return best; }
@@ -11346,10 +11375,10 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
       h("div", { class: "zhead" }, h("span", { class: "zav-on" }, zLogo(z, 44), h("i")), h("div", { class: "grid", style: "gap:1px;flex:1 1 150px;min-width:0" }, h("b", {}, name, h("button", { class: "zedit", id: "zRename", "aria-label": L3("Palitan ang pangalan", "Rename", `Ganti nama`), onclick: renameHelper }, "✏️")), h("span", { class: "muted small", text: L3("Aktibo ngayon · nasa phone mo", "Active now · on your phone", `Aktif sekarang · di ponsel Anda`) })), h("div", { class: "zhead-btns" }, voiceBtn)),
       zVoiceOffer(), log, chipsBox, composer()));
     // a different introduction every time the chat opens: time of day, the sign's own voice, and one live thing about the store
-    flushReports(); flushAsks(); checkReplies(); window.__kwZRecheck = () => { if (log.isConnected) checkReplies(); };
+    flushReports(); flushAsks(); flushSup(); checkReplies(); supBar(); window.__kwZRecheck = () => { if (log.isConnected) checkReplies(); };
     { let last = 0; const poll = setInterval(() => { if (!dlg.open || !log.isConnected) { clearInterval(poll); return; }
-        let waiting = false; try { waiting = JSON.parse(localStorage.getItem("kw-zask-wait") || "[]").length > 0 || JSON.parse(localStorage.getItem("kw-zask-queue") || "[]").length > 0; } catch { /* fine */ }
-        if (!waiting && Date.now() - last < 15000) return; last = Date.now(); flushAsks(); checkReplies(); }, 3000); } // a waiting question: checked every 3 s
+        let waiting = false; try { waiting = JSON.parse(localStorage.getItem("kw-zask-wait") || "[]").length > 0 || JSON.parse(localStorage.getItem("kw-zask-queue") || "[]").length > 0 || supOn() || Date.now() - Number(localStorage.getItem("kw-sup-wait") || 0) < 864e5; } catch { /* fine */ }
+        if (!waiting && Date.now() - last < 15000) return; last = Date.now(); flushAsks(); flushSup(); checkReplies(); }, 3000); } // a waiting question: checked every 3 s
     const last = zChat[zChat.length - 1];
     setTimeout(() => { try { chatPractice(); } catch { /* practice again tomorrow */ } }, 1500);
     if (!last || Date.now() - (last.at || 0) > 2 * 60000) { draw(); setTimeout(() => say("z", zIntro(z), START), zChat.length ? 300 : 0); } else { draw(); showChips(NEXT[ctx.intent] || START); }

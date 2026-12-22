@@ -37,9 +37,10 @@ const { chromium } = require('playwright');
   // without Messenger only: all buttons, Messenger small
   await go({ ...cat, ct: { wa: '639171234567', sms: '', ms: 'https://m.me/aling.nena.store' } });
   check('without "Messenger only", WhatsApp and Messenger both show', await s.locator('#dbody a[href^="https://wa.me/"]').count() === 1 && (await s.locator('#msGo').innerText()) === 'Messenger' && /m\.me\/aling\.nena\.store\?/.test(await s.locator('#msGo').getAttribute('href')));
-  // on hold for now (owner, 2026-12-21): without the beta switch the tile, the Settings button and the screen say "Coming soon"
+  // on hold in the real store app (owner, 2026-12-21; open in the MVP and the Demo app since 2026-12-22): the phone app without the beta
+  // switch shows "Coming soon" on the tile, the Settings button and the screen
   const c2 = await b.newContext({ viewport: { width: 1280, height: 900 } });
-  await c2.addInitScript(() => { localStorage.setItem('kw-layout', 'desktop'); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); });
+  await c2.addInitScript(() => { window.__kwOwnDevice = true; localStorage.setItem('kw-layout', 'desktop'); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); });
   const q = await c2.newPage(); q.on('pageerror', (e) => errors.push('hold: ' + e.message)); q.setDefaultTimeout(10000);
   await q.goto('http://localhost:8765/phone-test.html#home'); await q.waitForSelector('.hero');
   check('the Online shop tile is locked: "Coming soon"', /Coming soon/.test(await q.locator('#shopSoon').innerText().catch(() => '')));
@@ -47,6 +48,14 @@ const { chromium } = require('playwright');
   check('tapping it doesn\'t open the shop', !/home-shop/.test(q.url()) && await q.locator('#shop-ms').count() === 0);
   await q.goto('http://localhost:8765/phone-test.html#home-shop'); await q.waitForTimeout(500);
   check('the shop screen itself says coming soon', /coming soon/.test(await q.locator('#shopSoonView').innerText().catch(() => '')) && await q.locator('#shop-ms').count() === 0);
+  const c3 = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  await c3.addInitScript(() => { localStorage.setItem('kw-layout', 'desktop'); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); });
+  const q3 = await c3.newPage(); await q3.goto('http://localhost:8765/phone-test.html#home'); await q3.waitForSelector('.hero');
+  check('the MVP (no phone app) has the online shop open, no "Coming soon"', !(await q3.locator('#shopSoon').count()) || !/Coming soon/.test(await q3.locator('#shopSoon').innerText()));
+  const c4 = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  await c4.addInitScript(() => { window.__kwOwnDevice = true; window.__kwDemoApp = true; localStorage.setItem('kw-layout', 'desktop'); localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); });
+  const q4 = await c4.newPage(); await q4.goto('http://localhost:8765/phone-test.html#home'); await q4.waitForSelector('.hero');
+  check('the Demo app has the online shop open too', !(await q4.locator('#shopSoon').count()) || !/Coming soon/.test(await q4.locator('#shopSoon').innerText()));
   check('no page errors', !errors.length, errors.join(' | '));
   console.log(fails ? `${fails} FAILED` : 'ALL PASS'); await b.close(); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('ERROR', e.message); process.exit(2); });

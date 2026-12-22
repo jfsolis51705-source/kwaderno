@@ -24,6 +24,10 @@
   `Updater.java` downloads each changed file as `<file>?v=<version>` (APK 44+): the site's web cache keeps files ~10 minutes, and
   without it a phone that checked right after a publish got the new list with old files, failed the SHA-256 check and waited 20+
   minutes (owner's report 2026-12-16: "no update"). Avoid several site publishes within 10 minutes for phones on APK ≤43.
+- **Download page (owner, 2026-12-22: "download links broken"):** gh-pages `get/index.html` = one page with the 3 APKs (store, Demo, Super
+  Admin), version and size from each `latest.json`, a `?v=<code>` address per version, SHA-256, and first-install steps. `sw.js` never
+  handles APK, installer or `latest.json`/`update.json` requests (only `/apk/` was skipped before, so the Demo and Super Admin APKs went
+  through the offline cache). Share `https://shop.kelsonstore.workers.dev/get/` (Cloudflare updates after a `main` push) or the github.io `/get/`.
 - **KELSON Super Admin app** (owner's request, 2026-12-15): a second Android app, `com.kelson.admin` ("KELSON Super Admin"), from the
   same shell (`android-app/src`) with `android-app/admin/` (manifest without the helper bubble, `strings.xml` = where it updates from).
   Its screens are the Super Admin terminal plus the phone bridges (`admin-terminal/build-app.py <gh-pages>` → `admin-app/`, own

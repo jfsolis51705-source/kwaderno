@@ -6920,7 +6920,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const back = dlg.open && !!document.getElementById("mcart"); // opened from the order summary: go back to it after Done
     const qIn = h("input", { type: "text", inputmode: "decimal", id: "ldQty", value: line.qty, style: "font-size:1.3rem;text-align:center" });
     const show = h("div", { class: "small muted", id: "ldShow", role: "status" });
-    const upd = () => { const q = Number(qIn.value) || 0, e = effPrice(p, q, line.lvl); show.textContent = `${qtyFmt(q)} × ${peso(e.price)}${e.why ? " (" + e.why + ")" : ""} = ${peso(Math.round(q * e.price))}`; };
+    const upd = () => { const q = Number(qIn.value) || 0, e = effPrice(p, q, line.lvl ?? custLvl()); show.textContent = `${qtyFmt(q)} × ${peso(e.price)}${e.why ? " (" + e.why + ")" : ""} = ${peso(Math.round(q * e.price))}`; };
     qIn.addEventListener("input", upd);
     const add = (d) => { qIn.value = String(Math.round(((Number(qIn.value) || 0) + d) * 1000) / 1000); upd(); };
     const set = (v) => { qIn.value = String(v); upd(); };
@@ -6932,22 +6932,45 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       h("div", { class: "row", style: "gap:6px;flex-wrap:wrap" }, [["¼", 0.25], ["½", 0.5], ["¾", 0.75]].map(([t, v]) => h("button", { class: "btn", type: "button", onclick: () => set(v) }, t)),
         [1, 5, 10, 20].map((v) => h("button", { class: "btn", type: "button", onclick: () => add(v) }, "+" + v)), h("button", { class: "btn ghost", type: "button", onclick: () => set(0) }, L("Burahin", "Clear"))),
       p.tiers?.length ? h("div", { class: "small muted", text: L("Bultuhan: ", "Bulk prices: ") + tierFormat(p.tiers) }) : null,
+      p.bundles?.length ? h("div", { class: "small muted", text: "Bundle: " + bundleFormat(p.bundles) }) : null,
       lvls.length > 1 ? h("div", { class: "small", text: L("Presyo para sa customer na ito", "Price for this customer") }) : null, lvls.length > 1 ? lvBox : null,
       show,
       h("button", { class: "btn primary big", id: "ldOk", onclick: () => { const q = Number(qIn.value) || 0; if (q <= 0) cart.lines = cart.lines.filter((x) => x.productId !== pid); else line.qty = String(q); dlg.close(); render(); if (back && cart.lines.length && goCheckout) goCheckout(); } }, L("Ayos", "Done"))));
     upd();
   }
   // Bulk prices and price levels (owner, 2026-12-22: ideas from a video, our own design): a product may have bulk prices
-  // (p.tiers = [{min, price}], "10+ ₱17.50": buy 10 or more, each costs less) and price levels (p.lv = {w, m, v}: Wholesale, Member, VIP).
+  // (p.tiers = [{min, price}], "10+ ₱17.50": buy 10 or more, each costs less) and price levels (p.lv = {w, m, v}: Wholesale, Suki, Special).
   // The cashier picks a level per line (cart line .lvl); the lowest of the level price and the bulk price wins. The sale keeps the price used.
-  const PRICE_LV = () => [["", L("Tingi (regular)", "Retail (regular)")], ["w", L("Pakyawan", "Wholesale")], ["m", L("Miyembro", "Member")], ["v", "VIP"]];
+  // Our own names (owner, 2026-12-22: "not identical … VIP → special price"): Regular, Wholesale, Suki, Special.
+  const PRICE_LV = () => [["", L3("Karaniwan", "Regular", "Biasa")], ["w", L3("Pakyawan", "Wholesale", "Grosir")], ["m", L3("Presyong suki", "Suki price", "Harga langganan")], ["v", L3("Espesyal na presyo", "Special price", "Harga spesial")]];
   function tierParse(t) { return String(t || "").split(/[,\n;]+/).map((x) => x.trim().match(/^(\d+(?:\.\d+)?)\s*\+?\s*(?:pcs?|x|=|@|:|-)?\s*₱?\s*(\d+(?:\.\d{1,2})?)$/i)).filter(Boolean)
     .map((m) => ({ min: Number(m[1]), price: Math.round(Number(m[2]) * 100) })).filter((x) => x.min > 1 && x.price > 0).sort((a, b) => a.min - b.min).slice(0, 6); }
   const tierFormat = (t) => (Array.isArray(t) ? t.map((x) => `${qtyFmt(x.min)}+ ${(x.price / 100).toFixed(2)}`).join(", ") : "");
+  // Bundle prices (owner, 2026-12-22): "3 for ₱10" (p.bundles = [{n, price}] where price is for the whole bundle). Whole bundles are
+  // charged at the bundle price (biggest first), the rest at the regular price; the line keeps the price per piece that comes out.
+  function bundleParse(t) { return String(t || "").split(/[,\n;]+/).map((x) => x.trim().match(/^(\d+)\s*(?:for|para sa|sa|=|x|@|:)\s*₱?\s*(\d+(?:\.\d{1,2})?)$/i)).filter(Boolean)
+    .map((m) => ({ n: Number(m[1]), price: Math.round(Number(m[2]) * 100) })).filter((x) => x.n >= 2 && x.n <= 999 && x.price > 0).sort((a, b) => a.n - b.n).slice(0, 4); }
+  const bundleFormat = (b) => (Array.isArray(b) ? b.map((x) => `${x.n} for ${(x.price / 100).toFixed(2)}`).join(", ") : "");
+  function bundleTotal(p, q) {
+    const bs = (Array.isArray(p.bundles) ? p.bundles : []).filter((b) => b.price < b.n * p.price).sort((a, b) => b.n - a.n);
+    if (!bs.length || !(q >= bs[bs.length - 1].n) || q !== Math.floor(q)) return null;
+    let left = q, tot = 0, used = null; for (const b of bs) { const k = Math.floor(left / b.n); if (k) { tot += k * b.price; left -= k * b.n; used = used || b; } }
+    return used ? { total: tot + left * p.price, b: used } : null;
+  }
+  // Prices under the cost lose money: listed so the owner sees them before saving (owner, 2026-12-22).
+  function belowCost(p) {
+    const c = p.cost || 0, out = []; if (!(c > 0)) return out;
+    if (p.price > 0 && p.price < c) out.push(L("Regular na presyo", "Regular price") + " " + peso(p.price));
+    for (const [k, v] of Object.entries(p.lv || {})) if (v > 0 && v < c) out.push((PRICE_LV().find((x) => x[0] === k) || [0, k])[1] + " " + peso(v));
+    for (const t of p.tiers || []) if (t.price < c) out.push(`${qtyFmt(t.min)}+ ${peso(t.price)}`);
+    for (const b of p.bundles || []) if (b.price / b.n < c) out.push(`${b.n} for ${peso(b.price)} (${peso(Math.round(b.price / b.n))} ${L("bawat isa", "each")})`);
+    return out;
+  }
   function effPrice(p, q, lvl) {
     let price = p.price, why = "";
     const lv = lvl && p.lv?.[lvl] > 0 ? p.lv[lvl] : 0; if (lv && lv < price) { price = lv; why = (PRICE_LV().find((x) => x[0] === lvl) || [0, ""])[1]; }
     const t = (Array.isArray(p.tiers) ? p.tiers : []).filter((x) => q >= x.min).pop(); if (t && t.price < price) { price = t.price; why = L(`Bultuhan ${qtyFmt(t.min)}+`, `Bulk ${qtyFmt(t.min)}+`); }
+    const bt = bundleTotal(p, q); if (bt && bt.total < Math.round(q * price)) { price = bt.total / q; why = `${bt.b.n} for ${peso(bt.b.price)}`; }
     return { price, why };
   }
   // Customer pricing (owner, 2026-12-22): a regular customer can have a price level (customer.level = w/m/v). Picked at checkout
@@ -6956,7 +6979,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const lvName = (k) => (PRICE_LV().find((x) => x[0] === (k || "")) || [0, ""])[1];
   function cartCalc() {
     const lines = cart.lines.map((l) => ({ ...l, p: l.custom ? { id: l.productId, name: l.custom.name, price: l.custom.price, cost: l.custom.cost || 0, custom: true } : productById(l.productId), q: Number(l.qty) || 0 })).filter((l) => l.p)
-      .map((l) => { const lvl = l.lvl ?? custLvl(); if (l.custom || !(l.p.tiers?.length || l.p.lv)) return l; const e = effPrice(l.p, l.q, lvl); return e.price === l.p.price ? l : { ...l, p: { ...l.p, price: e.price, list: l.p.price, why: e.why } }; });
+      .map((l) => { const lvl = l.lvl ?? custLvl(); if (l.custom || !(l.p.tiers?.length || l.p.lv || l.p.bundles?.length)) return l; const e = effPrice(l.p, l.q, lvl); return e.price === l.p.price ? l : { ...l, p: { ...l.p, price: e.price, list: l.p.price, why: e.why } }; });
     const subtotal = lines.reduce((a, l) => a + Math.round(l.q * l.p.price), 0);
     const dc = discountCalc(lines, subtotal), disc = dc.amount;
     const total = Math.max(0, subtotal - disc);
@@ -8088,6 +8111,8 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
       if (document.getElementById("pf-opts")) { const o = optParse($("#pf-opts").value); if (o.length) body.opts = o; } else if (p?.opts) body.opts = p.opts;
       if (document.getElementById("pf-tiers")) { const t = tierParse($("#pf-tiers").value); if (t.length) body.tiers = t; const lv = {}; for (const k of ["w", "m", "v"]) { const c = toCentavos($("#pf-lv-" + k).value || ""); if (c > 0) lv[k] = c; } if (Object.keys(lv).length) body.lv = lv; }
       else { if (p?.tiers) body.tiers = p.tiers; if (p?.lv) body.lv = p.lv; }
+      if (document.getElementById("pf-bundle")) { const bb = bundleParse($("#pf-bundle").value); if (bb.length) body.bundles = bb; else if ($("#pf-bundle").value.trim()) return toast(L("Isulat ang bundle na ganito: 3 for 10", "Write bundles like: 3 for 10")); } else if (p?.bundles) body.bundles = p.bundles;
+      { const lose = belowCost(body); if (lose.length && !(await askYes(L("Mas mababa sa puhunan", "Below your cost"), L(`Puhunan ${peso(body.cost)}. Malulugi ka sa: `, `Cost is ${peso(body.cost)}. You lose money on: `) + lose.join(", ") + ".", L("I-save pa rin", "Save anyway"), L("Ayusin", "Fix it")))) return; }
       const oldPhoto = p ? productById(p.id)?.photo : null;
       if (oldPhoto && !formPhoto?.remove) body.photo = oldPhoto;
       const chosen = formPhoto;
@@ -8110,9 +8135,10 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
         p ? null : qtyField(newToStockIn ? L("Ilan ang dumating? (hal. 10 pcs)", "How many came in? (e.g. 10 pcs)") : L("Ilan ang meron ka ngayon? (hal. 10 pcs)", "How many do you have now? (e.g. 10 pcs)"), newToStockIn ? String(stockNewQty || 1) : "0"),
         i("pf-price", "Selling price (₱)", (v.price / 100).toFixed(2), { inputmode: "decimal" }),
         i("pf-cost", "Cost / puhunan (₱)", (v.cost / 100).toFixed(2), { inputmode: "decimal" }),
-        v.menu || v.svc ? null : h("details", { id: "pf-prices", style: "grid-column:1/-1", ...(v.tiers?.length || v.lv ? { open: true } : {}) }, h("summary", { text: L("💲 Bultuhan at presyo para sa pakyawan, miyembro, VIP (opsyonal)", "💲 Bulk prices and Wholesale / Member / VIP prices (optional)") }),
+        v.menu || v.svc ? null : h("details", { id: "pf-prices", style: "grid-column:1/-1", ...(v.tiers?.length || v.lv || v.bundles?.length ? { open: true } : {}) }, h("summary", { text: L3("💲 Bultuhan, bundle, at presyong pakyawan / suki / espesyal (opsyonal)", "💲 Bulk, bundle, and Wholesale / Suki / Special prices (optional)", "💲 Grosir, bundel, dan harga grosir / langganan / spesial (opsional)") }),
           h("label", { class: "f" }, L("Bultuhan: dami+ presyo bawat isa", "Bulk: quantity+ price each"), h("input", { type: "text", id: "pf-tiers", value: tierFormat(v.tiers), placeholder: "10+ 17.50, 50+ 16.00" })),
-          h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" }, [["w", L("Pakyawan", "Wholesale")], ["m", L("Miyembro", "Member")], ["v", "VIP"]].map(([k, n]) => h("label", { class: "f", style: "flex:1;min-width:90px" }, n + " (₱)",
+          h("label", { class: "f" }, L("Bundle: dami for presyo ng lahat", "Bundle: quantity for a price for all"), h("input", { type: "text", id: "pf-bundle", value: bundleFormat(v.bundles), placeholder: "3 for 10.00" })),
+          h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" }, PRICE_LV().slice(1).map(([k, n]) => h("label", { class: "f", style: "flex:1;min-width:90px" }, n + " (₱)",
             h("input", { type: "text", inputmode: "decimal", id: "pf-lv-" + k, value: v.lv?.[k] ? (v.lv[k] / 100).toFixed(2) : "", placeholder: "—" })))),
           h("div", { class: "muted small", text: L("Sa POS, pindutin ang ⋯ sa item para piliin ang presyo. Ang mas mababang presyo ang gagamitin.", "In the POS, tap ⋯ on an item to choose the price. The lower price is used.") })),
         i("pf-reorder", "Low-stock alert at", v.reorder, { inputmode: "decimal" }),

@@ -1,0 +1,54 @@
+// 🔴 Live sale (owner, 2026-12-22: ideas from live-selling videos, our own look; no voice). Home → Live sale: pick products in order,
+// MINE codes, "Ana 1 x2" holds stock at once and refuses more than is left, pasted comments become orders only after a check,
+// the card screen shows price / MINE code / real stock left, Paid ✅ = a normal sale tagged channel "live" + where, and
+// Reports → Sales by channel shows it.
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-autospeak', '0'); localStorage.setItem('kw-zvoice', '0'); });
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://localhost:8765' }).catch(() => {});
+  const d = await ctx.newPage(); d.on('pageerror', (e) => errs.push(e.message)); d.setDefaultTimeout(15000);
+  const U = 'http://localhost:8765/phone-test.html';
+  await d.goto(U + '#home'); await d.waitForTimeout(2500);
+  await d.evaluate(async () => { const db = await window.claude.use('db'); const now = new Date(Date.now() - 864e5).toISOString();
+    await db.doc('products/lv1').set({ name: 'Live Shampoo', category: 'Personal care', price: 12000, cost: 8000, unit: 'pc', reorder: 0, barcodes: [], archived: false, createdAt: now });
+    await db.doc('products/lv2').set({ name: 'Live Soap', category: 'Personal care', price: 3500, cost: 2500, unit: 'pc', reorder: 0, barcodes: [], archived: false, createdAt: now });
+    await db.doc('moves/lvm1').set({ productId: 'lv1', kind: 'stock_in', qty: 8, at: now }); await db.doc('moves/lvm2').set({ productId: 'lv2', kind: 'stock_in', qty: 2, at: now }); });
+  await d.waitForTimeout(800);
+  T(await d.locator('button.app:has-text("Live sale")').count() >= 1, 'Home has a 🔴 Live sale tile');
+  await d.goto(U + '#home-live'); await d.waitForSelector('#liveSetup');
+  await d.fill('#liveSetup input[type=search]', 'Live '); await d.waitForTimeout(400);
+  await d.check('#lvPickList input[data-pid=lv1]'); await d.check('#lvPickList input[data-pid=lv2]');
+  T(/\(2\)/.test(await d.innerText('#lvStart')), 'two products picked', await d.innerText('#lvStart'));
+  await d.click('#lvStart'); await d.waitForSelector('#liveView');
+  T(/MINE 1 · Live Shampoo/.test(await d.innerText('#lvNow')) && /8 left/.test(await d.innerText('#lvLeft')), 'now selling: MINE 1 Live Shampoo, 8 left', await d.innerText('#lvNow'));
+  T(/MINE 1/.test(await d.innerText('#lvLines')), 'selling lines name the MINE code', await d.innerText('#lvLines'));
+  const type = async (t) => { await d.fill('#lvIn', t); await d.press('#lvIn', 'Enter'); await d.waitForTimeout(400); return d.locator('#lvMsg').innerText().catch(() => ''); };
+  let m = await type('Ana 1 x2');
+  T(/Ana: 2 × Live Shampoo held · 6 left/.test(m), '"Ana 1 x2" holds 2 at once: 6 left', m);
+  m = await type('Jun 2 3'); T(/MINE 2 Live Soap: only 2 left/.test(m), 'more than is left is refused (only 2 soap)', m);
+  m = await type('Jun x1'); T(/Jun: 1 × Live Shampoo held · 5 left/.test(m), '"Jun x1" = the item now on the card', m);
+  await d.click('#lvPasteBtn'); await d.fill('#lvPaste', 'Rhea Cruz: MINE 2 x2\nhello po!\nLiza - mine 1'); await d.click('#lvPasteGo');
+  await d.waitForSelector('#lvFound'); const fl = await d.innerText('#lvFound');
+  T(/Rhea Cruz/.test(fl) && /Liza/.test(fl) && !/hello/.test(fl), 'pasted comments: only MINE comments, shown to check first', fl);
+  await d.click('#lvFoundAdd'); await d.waitForTimeout(500);
+  T(/2 orders added/.test(await d.innerText('#lvMsg')), 'ticked orders added', await d.innerText('#lvMsg'));
+  T(/4 left · 4 held/.test(await d.innerText('#lvLeft')), 'shampoo: 4 left, 4 held', await d.innerText('#lvLeft'));
+  await d.click('#lvCardBtn'); await d.waitForSelector('#lvCard'); const card = await d.innerText('#lvCard');
+  T(/Live Shampoo/.test(card) && /₱120\.00/.test(card) && /MINE 1/.test(card) && /Only 4 left!/.test(card) && /MINE 2 · Live Soap/.test(card), 'card screen: name, price, MINE code, real stock left, next item', card.replace(/\n/g, ' '));
+  await d.click('.lvs-x');
+  const bl = await d.innerText('#lvBuyers');
+  T(/Buyers \(4\)/.test(bl) && /Ana · Facebook/.test(bl) && /Rhea Cruz · Facebook/.test(bl), 'buyer list with where they are', bl.slice(0, 200));
+  await d.click('#lvBuyers [data-paid="Ana"]'); await d.click('#lvPayCash'); await d.waitForTimeout(800);
+  T(/All paid/.test(await d.locator('.lvbuyer', { hasText: 'Ana' }).innerText()), 'Ana Paid ✅ (cash)');
+  T(/4 left · 2 held/.test(await d.innerText('#lvLeft')), 'paid stock leaves "held": now a sale (4 left, 2 held)', await d.innerText('#lvLeft'));
+  await d.click('#lvNext'); await d.waitForTimeout(300);
+  T(/MINE 2 · Live Soap/.test(await d.innerText('#lvNow')), 'Next ▶ moves to MINE 2');
+  await d.goto(U + '#home'); await d.waitForTimeout(300); await d.goto(U + '#home-live'); await d.waitForSelector('#liveView');
+  T(/Buyers \(4\)/.test(await d.innerText('#lvBuyers')), 'the live session is kept on this device after leaving the screen');
+  await d.goto(U + '#reports'); await d.waitForTimeout(1500);
+  const ch = await d.locator('#chanCard').innerText().catch(() => '');
+  T(/Live · Facebook/.test(ch) && /₱240\.00/.test(ch), 'Reports → Sales by channel shows 🔴 Live · Facebook ₱240.00', ch);
+  T(!errs.length, 'no page errors', errs.join(' / '));
+  await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);
+})();

@@ -57,6 +57,23 @@ const { chromium } = require('playwright');
   const warn = await d.locator('#dlg').innerText().catch(() => ''); T(/Below your cost/.test(warn) && /Wholesale ₱2\.00/.test(warn), 'below-cost warning names the Wholesale price before saving', warn.slice(0, 200));
   await d.click('#dlg button:has-text("Fix it")'); await d.waitForTimeout(300);
   T(await d.evaluate(() => !!document.getElementById('pf-lv-w')), 'Fix it keeps the form open, nothing saved');
+  // sizes of one product: two sizes show as one photo, a tap asks which size
+  await d.evaluate(async () => { const db = await window.claude.use('db'); const now = new Date().toISOString();
+    await db.doc('products/sz1').set({ name: 'Test Shampoo Sachet', grp: 'Test Shampoo', size: 'Sachet', unit: 'pc', price: 800, cost: 600, reorder: 0, barcodes: [], archived: false, createdAt: now });
+    await db.doc('products/sz2').set({ name: 'Test Shampoo 170ml', grp: 'Test Shampoo', size: '170 ml', unit: 'pc', price: 9500, cost: 8000, reorder: 0, barcodes: [], archived: false, createdAt: now });
+    await db.doc('moves/szm1').set({ productId: 'sz1', kind: 'stock_in', qty: 50, at: now }); await db.doc('moves/szm2').set({ productId: 'sz2', kind: 'stock_in', qty: 5, at: now }); });
+  await d.goto(U + '#sell'); await d.waitForTimeout(1200); await d.locator('input[type=search]').first().fill('').catch(() => {}); await d.waitForTimeout(500);
+  const szTile = d.locator('text=Test Shampoo · 2 sizes'); T(await szTile.count() >= 1 && !(await d.locator('.tiles >> text=Test Shampoo 170ml').count()), 'two sizes show as one photo "Test Shampoo · 2 sizes"');
+  await szTile.first().click(); await d.waitForSelector('#sizePick'); const sp = await d.locator('#sizePick').innerText();
+  T(/Sachet/.test(sp) && /170 ml/.test(sp) && /₱8\.00/.test(sp) && /₱95\.00/.test(sp), 'tapping it asks "Which size?" with each price', sp.replace(/\n/g, ' '));
+  await d.click('#sizePick button:has-text("170 ml")'); await d.waitForTimeout(400);
+  await d.locator('button:has-text("Charge")').first().click(); await d.waitForTimeout(500); const szCart = await d.locator('#dlg').innerText().catch(() => '');
+  T(/Test Shampoo 170ml/.test(szCart) && !/Test Shampoo Sachet/.test(szCart), 'the chosen size goes into the sale', szCart.slice(0, 200)); await d.keyboard.press('Escape').catch(() => {});
+  await d.locator('input[type=search]').first().fill('Test Shampoo').catch(() => {}); await d.waitForTimeout(400);
+  T(await d.locator('.tiles >> text=Test Shampoo 170ml').count() >= 1, 'searching shows every size');
+  await d.locator('input[type=search]').first().fill('').catch(() => {});
+  await d.goto(U + '#products-p-sz1'); await d.waitForTimeout(800); await d.click('button:has-text("Edit")'); await d.waitForSelector('#pf-grp', { state: 'attached' });
+  T(await d.inputValue('#pf-grp') === 'Test Shampoo' && await d.inputValue('#pf-size') === 'Sachet', 'product form shows the group and size');
   // stock tiles + sort
   await d.goto(U + '#products'); await d.waitForTimeout(1200);
   T(await d.locator('#stockTiles').count() === 1 && /In stock/.test(await d.locator('#stockTiles').innerText()), 'Products shows All / In stock / Low / Out tiles', await d.locator('#stockTiles').innerText().catch(() => ''));

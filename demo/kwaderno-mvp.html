@@ -3908,7 +3908,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const T = computeTips();
     const stat = (l, v, onclick) => h(onclick ? "button" : "div", { onclick }, h("div", { class: "l", text: l }), h("div", { class: "v num", text: v }));
     nameBoxSoon();
-    return h("div", { class: "view home" }, consentBanner(), demoGuideCard(),
+    return h("div", { class: "view home" }, consentBanner(),
       h("section", { class: "hero", "aria-label": "Today" },
         h("div", { class: "top" }, h("span", { class: "trunc", text: `${S.branches.length ? "🏬 " : ""}${S.store.name} · ${new Date().toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" })}` }),
           h("button", { class: "eye", "aria-pressed": String(hideMoney), onclick: () => { hideMoney = !hideMoney; try { localStorage.setItem("kw-hide-money", hideMoney ? "1" : "0"); } catch { /* ignore */ } render(); } }, hideMoney ? "Show ₱" : "Hide ₱")),
@@ -6366,11 +6366,13 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     // the real phone app has no demo loader (owner, 2026-12-20: "remove"): only the KELSON Demo app and the shared preview offer it;
     // a phone that already has demo data still sees the card, to remove it
     if (window.__kwOwnDevice && !isDemoApp() && !on) return null;
+    const ownPin = (() => { try { return localStorage.getItem("kw-demoapp-pin") === "1"; } catch { return false; } })();
     return h("div", { class: "card grid", id: "demoCard" }, h("h2", { text: L("🧪 Demo na tindahan", "🧪 Demo store") }),
       h("p", { class: "small", style: "margin:0", text: on
         ? L("May demo data sa tindahang ito: sample na paninda, stock, benta at 4 na branch. Lahat ay may markang demo at puwedeng burahin.", "This store has demo data: sample products, stock, sales and 4 branches. All of it is marked demo and can be removed.")
         : L(`Punuin ang tindahang ito ng ${DEMO_SKUS.length} sample na paninda, stock at 2 linggong benta, at gumawa ng 4 na branch (burger, coffee shop, barber shop, salon). Para sa demo lang; hindi nagagalaw ang totoong records.`,
           `Fill this store with ${DEMO_SKUS.length} sample products, stock and 2 weeks of sales, and add 4 branches with their own menus and services: burger & fries, coffee shop, barber shop, salon. For demos only; your real records are left as they are.`) }),
+      on && isDemoApp() ? h("div", { class: "note", id: "demoPins", style: "margin:0" }, h("b", { text: "PIN: " }), [`${L("may-ari", "owner")} = ${ownPin ? DEMO_OWNER_PIN : L("PIN mo", "your own PIN")}`, ...(S.branches || []).filter((x) => x.demo).map((b) => `${b.name} = ${DEMO_BRANCHES.find(([n]) => n === b.name)?.[1] || "—"}`)].join(" · ")) : null,
       h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
         on ? null : h("button", { class: "btn primary", id: "demoLoad", onclick: () => demoLoadDialog() }, L("🧪 I-load ang demo store", "🧪 Load demo store")),
         on ? h("button", { class: "btn", id: "demoReload", onclick: async (e) => { if (await demoRemove(e.currentTarget, true)) demoLoadDialog(); } },
@@ -6417,27 +6419,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       msg, btn));
   }
   // ---------- KELSON Demo app (owner's request, 2026-12-20): a separate Android app (com.kelson.demo) that fills itself with the demo
-  // store and its branches, signs in like the real app (so it shows in the Super Admin's Accounts as SAMPLE), and shows every detail here.
+  // store and its branches, signs in like the real app (so it shows in the Super Admin's Accounts as SAMPLE). Its Home looks like the real app's: no demo card (owner, 2026-12-22);
+  // the demo PINs are in Settings → 🧪 Demo store.
   const isDemoApp = () => !!window.__kwDemoApp;
-  const DEMO_OWNER_PIN = "2580"; // shown on the demo card: demo data only
-  function demoGuideCard() {
-    if (!isDemoApp()) return null;
-    const H = window.__kwHub, st = H?.status?.() || {}, signed = !!st.signedIn, mine = (() => { try { return localStorage.getItem("kw-demoapp-pin") === "1"; } catch { return false; } })();
-    const menu = (id) => { document.getElementById("brandMenu")?.click(); setTimeout(() => document.getElementById(id)?.click(), 150); };
-    const rows = [["", branchName(""), S.store?.bizType || "retail", mine ? DEMO_OWNER_PIN : L("owner PIN mo", "your owner PIN")], ...(S.branches || []).map((b) => [b.id, b.name, b.biz || "retail", DEMO_BRANCHES.find(([n]) => n === b.name)?.[1] || "—"])];
-    return h("div", { class: "card grid", id: "demoGuide", style: "gap:8px;border-color:var(--warn)" },
-      h("div", { class: "row", style: "justify-content:space-between;gap:8px" }, h("h2", { text: L("🧪 KELSON Demo", "🧪 KELSON Demo"), style: "margin:0" }), h("span", { class: "chip low", text: L("demo data", "demo data") })),
-      h("div", { class: "small", id: "demoAcct", text: signed ? L(`Naka-sign in: ${st.email || ""} · KELSON ID ${(() => { try { return kwId(S.me); } catch { return ""; } })()} · naka-sync sa Super Admin (SAMPLE)`, `Signed in: ${st.email || ""} · KELSON ID ${(() => { try { return kwId(S.me); } catch { return ""; } })()} · synced to the Super Admin (shown as SAMPLE)`)
-        : L("Hindi naka-sign in: mag-sign in para makita ito ng Super Admin.", "Not signed in: sign in so the Super Admin sees this demo.") }),
-      h("div", { class: "table-wrap" }, h("table", { id: "demoStores" }, h("thead", {}, h("tr", {}, [L("Tindahan", "Store"), L("Uri", "Kind"), "PIN"].map((t) => h("th", { text: t })))),
-        h("tbody", {}, rows.map(([id, n, biz, pin]) => h("tr", {}, h("td", { text: n + (id ? "" : L(" (pangunahin)", " (main)")) }), h("td", { text: BR_BIZ[biz] || biz }), h("td", { class: "num", text: pin })))))),
-      h("div", { class: "pills", style: "flex-wrap:wrap;gap:6px" },
-        (S.branches || []).length ? h("button", { class: "btn sm", id: "demoPick", onclick: () => storePicker() }, L("🏪 Pumili ng tindahan", "🏪 Choose store")) : null,
-        signed ? h("button", { class: "btn sm", id: "demoPw", onclick: () => menu("menuPw") }, L("🔑 Palitan ang password", "🔑 Change password")) : null,
-        signed ? h("button", { class: "btn sm", id: "demoOut", onclick: () => menu("menuLogout") }, "🚪 Log out")
-          : h("button", { class: "btn sm primary", id: "demoIn", onclick: () => hubDialog("signin") }, L("Mag-sign in", "Sign in")),
-        !S.branch ? h("button", { class: "btn sm", id: "demoReset", onclick: async (e) => { if (await demoRemove(e.currentTarget, true)) { try { await demoLoadRun(lockOf("owner") ? null : DEMO_OWNER_PIN); } catch (err) { toast(err?.message || "Error"); } render(); } } }, L("🔄 Ibalik ang demo", "🔄 Reset demo")) : null));
-  }
+  const DEMO_OWNER_PIN = "2580"; // shown in Settings → Demo store: demo data only
   // the demo app fills itself once, after the store is set up (owner PIN 2580 if none was set)
   setTimeout(function demoAppAuto(n = 0) {
     if (!isDemoApp()) return; let done = false; try { done = localStorage.getItem("kw-demoapp-auto") === "1" && localStorage.getItem("kw-demoapp-v") === "2"; } catch { /* fine */ }
@@ -6447,7 +6432,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (demoLoaded()) { // an older demo (Branch 1–6) becomes the new one by itself: sari-sari main + burger, coffee shop, barber shop, salon
       const old = (S.branches || []).some((x) => x.demo && !DEMO_BRANCHES.some(([nm]) => nm === x.name));
       try { localStorage.setItem("kw-demoapp-auto", "1"); } catch { /* fine */ }
-      if (old) demoRemove(null, true, true).then((ok) => ok && demoLoadRun(lockOf("owner") ? null : DEMO_OWNER_PIN)).then(() => render()).catch(() => { /* Reset demo still works */ });
+      if (old) demoRemove(null, true, true).then((ok) => ok && demoLoadRun(lockOf("owner") ? null : DEMO_OWNER_PIN)).then(() => render()).catch(() => { /* Settings → Update demo still works */ });
       return; }
     try { localStorage.setItem("kw-demoapp-auto", "1"); if (!lockOf("owner")) localStorage.setItem("kw-demoapp-pin", "1"); } catch { /* fine */ }
     demoLoadRun(lockOf("owner") ? null : DEMO_OWNER_PIN).then(() => render()).catch((e) => { try { localStorage.removeItem("kw-demoapp-auto"); } catch { /* fine */ } toast(L("Hindi na-load ang demo: ", "Demo not loaded: ") + (e?.message || "")); });

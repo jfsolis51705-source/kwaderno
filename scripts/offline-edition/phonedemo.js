@@ -1,6 +1,6 @@
 // KELSON Demo app (owner's request 2026-12-20): signed in like the real app, it fills itself with the demo store: sari-sari main store
-// + burger & fries, coffee shop, barber shop, salon and shows the 🧪 KELSON Demo card: account, KELSON ID, every store with its kind and PIN,
-// Choose store, Change password, Log out, Reset demo. The real app (no KelsonApp "demo") never does.
+// + burger & fries, coffee shop, barber shop, salon. Home has no demo card (owner, 2026-12-22): Choose store, Change password and Log out are in the KELSON menu,
+// the demo PINs and Update demo in Settings → Demo store. The real app (no KelsonApp "demo") never loads the demo.
 // Needs the built app at http://localhost:8796/app/ (see phonemenu.js).
 const { chromium } = require('playwright');
 (async () => { const b = await chromium.launch(); let fails = 0; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + g)); if (!c) fails++; };
@@ -17,19 +17,22 @@ const { chromium } = require('playwright');
     return { p, ctx, errs };
   };
   const { p, errs } = await run(true);
-  await p.waitForFunction(() => (JSON.parse(localStorage.getItem('kw-demoapp-auto') || '0') === 1) && document.querySelectorAll('#demoStores tbody tr').length >= 5, null, { timeout: 90000 }).catch(() => {});
+  await p.waitForFunction(() => (JSON.parse(localStorage.getItem('kw-demoapp-auto') || '0') === 1) && /4 branches/.test(document.body.innerText), null, { timeout: 90000 }).catch(() => {});
   await p.goto('http://localhost:8796/app/index.html#home'); await p.waitForTimeout(2500);
   const lockTxt = await p.locator('#lock').innerText().catch(() => '');
   if (await p.locator('#lock input').count()) { await p.locator('#lock input').first().fill('2580'); await p.keyboard.press('Enter'); await p.waitForTimeout(800); }
   console.log('lock:', lockTxt.slice(0, 120).replace(/\n/g, ' '));
-  const card = await p.locator('#demoGuide').innerText().catch(() => '');
-  T(/KELSON Demo/.test(card) && /owner@example\.com/.test(card) && /K-/.test(card), 'demo app: the 🧪 KELSON Demo card shows the account and KELSON ID', card.slice(0, 300));
-  T(/Coffee shop/.test(card) && /Fast food/.test(card) && /Barber shop/.test(card) && /Salon/.test(card) && /2580/.test(card) && /2468/.test(card), '…every store with its kind and PIN (owner 2580, coffee 2468, burger, barber, salon)', card);
-  T(await p.locator('#demoPw').isVisible() && await p.locator('#demoOut').isVisible() && await p.locator('#demoPick').isVisible() && await p.locator('#demoReset').isVisible(), '…Choose store, Change password, Log out, Reset demo');
+  T(await p.locator('.view.home').count() === 1 && !(await p.locator('#demoGuide').count()) && !/KELSON Demo/.test(await p.locator('.view.home').innerText()), 'demo app: Home shows no KELSON Demo card');
   await p.screenshot({ path: process.argv[2] + '/demoapp.png', fullPage: false });
-  await p.locator('#demoPick').click(); await p.waitForSelector('#storePick'); const pick = await p.locator('#storePick').innerText();
-  T(/Burger & Fries/.test(pick) && /Salon/.test(pick), '…Which store? lists the 4 demo branches', pick.slice(0, 300)); await p.keyboard.press('Escape');
-  await p.click('#demoOut'); await p.waitForTimeout(500); T(/Log out\?/.test(await p.locator('#dlg').innerText()), '…Log out asks first'); await p.keyboard.press('Escape');
+  await p.click('#brandMenu'); await p.waitForSelector('#brandMenuBox'); const menu = await p.locator('#brandMenuBox').innerText();
+  T(/owner@example\.com/.test(menu) && /K-/.test(menu) && await p.locator('#menuStores').isVisible() && await p.locator('#menuPw').isVisible() && await p.locator('#menuLogout').isVisible(), '…the KELSON menu has the account, Choose store, Change password, Log out', menu.slice(0, 300));
+  await p.click('#menuStores'); await p.waitForSelector('#storePick'); const pick = await p.locator('#storePick').innerText();
+  T(/Burger & Fries/.test(pick) && /Coffee Shop/.test(pick) && /Barber Shop/.test(pick) && /Salon/.test(pick), '…Which store? lists the 4 demo branches', pick.slice(0, 300)); await p.keyboard.press('Escape');
+  await p.click('#brandMenu'); await p.click('#menuLogout'); await p.waitForTimeout(500); T(/Log out\?/.test(await p.locator('#dlg').innerText()), '…Log out asks first'); await p.keyboard.press('Escape');
+  await p.goto('http://localhost:8796/app/index.html#home-settings'); await p.waitForTimeout(2000);
+  if (await p.locator('#lock input').count()) { await p.locator('#lock input').first().fill('2580'); await p.keyboard.press('Enter'); await p.waitForTimeout(800); }
+  const pins = await p.locator('#demoPins').innerText().catch(() => '');
+  T(['2580', '1357', '2468', '3579', '4680'].every((x) => pins.includes(x)) && await p.locator('#demoReload').isVisible(), '…Settings → Demo store has every PIN and Update demo', pins);
     // a real store's backup (e.g. from the claude.ai MVP) restored into the Demo app: the demo goes, the real stores come in, nothing asked to become a branch
   { const now = new Date().toISOString(), bk = { app: 'kwaderno', v: 1, at: now, store: 'Test Real Store', docs: [
       ['store/profile', { name: 'Test Real Store', bizType: 'retail', createdAt: now }], ['products/r1', { name: 'Real Soap', price: 4000, cost: 3000, unit: 'pc', barcodes: [], archived: false, createdAt: now }],
@@ -48,5 +51,5 @@ const { chromium } = require('playwright');
       'demo app: a real store backup replaces the demo (no branch question, demo gone, real product and branch in)', JSON.stringify({ asked, prods: prods.length, demoLeft, list: list.map((x) => x.name) })); }
 T(!errs.length, 'no page errors (demo app)', errs.join(' | '));
   const r = await run(false); await r.p.waitForTimeout(5000);
-  T(!(await r.p.locator('#demoGuide').count()) && !(await r.p.evaluate(() => localStorage.getItem('kw-demoapp-auto'))), 'the real app never loads the demo by itself');
+  T(!(await r.p.evaluate(() => localStorage.getItem('kw-demoapp-auto'))), 'the real app never loads the demo by itself');
   console.log(fails ? 'FAILED' : 'ALL PASSED'); await b.close(); process.exit(fails ? 1 : 0); })();

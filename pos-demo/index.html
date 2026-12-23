@@ -1753,7 +1753,6 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const close = () => document.getElementById("dlg")?.close();
       openDialog("KELSON", h("div", { class: "grid", id: "brandMenuBox" },
         signed ? h("div", { class: "note", style: "margin:0" }, h("b", { text: st.email || L("Naka-sign in", "Signed in") }), S.me ? h("div", { class: "small muted", text: "KELSON ID: " + kwId(S.me) }) : null) : null,
-        qrCodesBtn("menuQr"),
         h("button", { class: "btn", id: "menuStores", onclick: () => { if ((S.branches || []).length) return storePicker(); try { dlg.close(); } catch { /* fine */ } go("home", "branches"); toast(L("Wala pang branch sa phone na ito. I-tap ang + Branch para gumawa.", "No branches on this phone yet. Tap + Branch to make one.")); } }, L("🏪 Pumili ng tindahan / branch", "🏪 Choose store / branch")), // always shown (owner 2026-12-22: "Where is the branches")
         h("button", { class: "btn", onclick: () => { close(); go("home", "settings"); } }, L("⚙️ Settings", "⚙️ Settings")),
         H && signed && H.changePassword ? h("button", { class: "btn", id: "menuPw", onclick: async () => { // the fingerprint (or screen lock) first: only the owner changes the password
@@ -5970,9 +5969,35 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const STORE_IN = "kw-store-in";
   const storeIn = () => { try { const v = localStorage.getItem(STORE_IN); return v === null ? null : v; } catch { return null; } };
   const setStoreIn = (id) => { try { if (id === null) localStorage.removeItem(STORE_IN); else localStorage.setItem(STORE_IN, id || ""); } catch { /* this visit */ } };
-  // 🔳 QR codes and ID cards one tap away (owner, 2026-12-23: "where is the qr code id … bring it back"): KELSON menu and "Which store?"
-  const openQrCodes = () => { try { dlg.close(); } catch { /* fine */ } go("home", "settings"); setTimeout(() => { const c = document.getElementById("qrCodesCard"); c?.scrollIntoView({ block: "start" }); c?.classList.add("flash"); }, 350); };
-  const qrCodesBtn = (id) => h("button", { class: "btn", id, onclick: openQrCodes }, "🔳 " + L3("Mga QR code at ID card", "QR codes & ID cards", "Kode QR & kartu ID"));
+  // Every store asks who you are (owner, 2026-12-23: "why no password and qrcode option when changing store", "every store need password or
+  // Qrcode scanner"): the owner PIN or a manager's / supervisor's password, the QR scanner (owner QR or staff card), or the phone's own lock;
+  // every time a store is picked, right after log-in too. With no owner PIN yet it offers to set one. Resolves true when it may open.
+  function switchGate(id, name) { return new Promise((resolve) => {
+    const qrOn = !!(S.branchDoc?.pinRec || opsCfg().mgr || opsPeople().some((p) => p.qf));
+    let done = false, scanning = false; const fin = (ok) => { if (done) return; done = true; if (ok) { markUnlocked(lockKey(id)); clearFails(); } resolve(ok); };
+    const msg = h("div", { class: "small", id: "swMsg", role: "alert", style: "color:var(--danger,#e66);min-height:1.2em" });
+    const inp = h("input", { type: "password", id: "swPw", autocomplete: "off", maxlength: 40, placeholder: L3("Owner PIN o password", "Owner PIN or password", "PIN pemilik atau sandi"), style: "width:100%" });
+    const tryPw = async () => { const w = waitSecs(); if (w) { msg.textContent = L(`Maghintay ng ${w} segundo.`, `Wait ${w} seconds.`); return; }
+      const v = inp.value.trim(); inp.value = ""; const who = v.length >= 4 ? await approverByPw(v) : null;
+      if (!who) { noteFail(); const w2 = waitSecs(); msg.textContent = w2 ? L(`Maraming mali. Maghintay ng ${w2} segundo.`, `Too many tries. Wait ${w2} seconds.`) : L("Mali ang PIN o password.", "Wrong PIN or password."); return; }
+      dlg.close(); fin(true); };
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); tryPw(); } });
+    const qr = true ? scanButton("btn big", ["📷 ", L3("I-scan ang QR ID card", "Scan the QR ID card", "Pindai kartu ID QR")], async (c) => { if (!c) return fin(false);
+        if (await pinRecOk(c)) { markUnlocked("owner"); return fin(true); }
+        if (await approverByQr(c)) return fin(true);
+        noteFail(); toast(qrOn ? L3("Hindi kilala ang QR na ito", "That QR isn't on the list", "QR ini tidak dikenal") : L3("Wala pang QR ang tindahan: gumawa sa 🔳 QR codes", "No QR made yet: make one in 🔳 QR codes", "Belum ada QR: buat di 🔳 Kode QR")); fin(false); }, L3("I-scan ang QR", "Scan a QR", "Pindai QR")) : null;
+    if (qr) { qr.id = "swQr"; qr.addEventListener("click", () => { scanning = true; if (dlg.open && dlg.contains(qr)) dlg.close(); }, true); }
+    const bio = h("button", { class: "btn", id: "swPhone", onclick: async () => { const ok = await phoneCheck(); if (ok === true) { dlg.close(); fin(true); } else msg.textContent = ok === null ? L3("Walang phone lock dito.", "No phone lock on this device.", "Tidak ada kunci HP di sini.") : L3("Hindi nakumpirma.", "Not confirmed.", "Tidak terkonfirmasi."); } }, "👆 " + L3("Phone lock (fingerprint / PIN)", "Phone lock (fingerprint / PIN)", "Kunci HP (sidik jari / PIN)"));
+    openDialog("🔐 " + L3("Lumipat sa ", "Open ", "Buka ") + name, h("div", { class: "grid", id: "switchGate", style: "gap:10px" },
+      h("p", { class: "muted small", style: "margin:0", text: L3("Para buksan ang tindahan: owner PIN o password ng manager / supervisor, o i-scan ang QR ID card (owner o staff).", "To open this store: the owner PIN or a manager's / supervisor's password, or scan the QR ID card (owner or staff).", "Untuk membuka toko: PIN pemilik atau sandi manajer / supervisor, atau pindai kartu ID QR (pemilik atau staf).") }),
+      inp, h("button", { class: "btn primary big", id: "swGo", onclick: tryPw }, L3("Buksan", "Open", "Buka")),
+      !hasApprovers() ? h("div", { class: "note", id: "swNoPin", style: "margin:0" }, L3("Wala pang owner PIN o password ang tindahan. Mag-set muna para mabuksan ang ibang tindahan.", "This store has no owner PIN or password yet. Set one first to open another store.", "Toko belum punya PIN pemilik atau sandi. Pasang dulu untuk membuka toko lain."), " ",
+        h("button", { class: "btn sm primary", id: "swSetPin", onclick: () => { dlg.close(); fin(false); setTimeout(() => pinForm("owner", L("Owner", "Owner")), 80); } }, "🔑 " + L3("Mag-set ng owner PIN", "Set the owner PIN", "Pasang PIN pemilik"))) : null,
+      qr, storeLockOn() ? bio : null, msg,
+      h("button", { class: "btn ghost sm", id: "swForgot", onclick: () => { dlg.close(); fin(false); setTimeout(() => forgotPin(() => {}), 60); } }, L("Nakalimutan ang PIN?", "Forgot PIN?"))));
+    const onClose = () => { dlg.removeEventListener("close", onClose); setTimeout(() => { if (!done && !scanning && !dlg.open) fin(false); }, 400); }; dlg.addEventListener("close", onClose);
+    setTimeout(() => inp.focus(), 60);
+  }); }
   function storePicker() {
     if (!S.branch && S.store?.bizType) { try { localStorage.setItem("kw-mainbiz", S.store.bizType); } catch { /* fine */ } }
     let mainBiz = "retail"; try { mainBiz = (!S.branch && S.store?.bizType) || localStorage.getItem("kw-mainbiz") || "retail"; } catch { /* fine */ }
@@ -5981,10 +6006,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     openDialog(L("Aling tindahan?", "Which store?"), h("div", { class: "grid", id: "storePick", style: "gap:8px" },
       h("p", { class: "small muted", style: "margin:0", text: L("Piliin ang bubuksan. May sariling paninda, POS at benta ang bawat isa.", "Choose the one to open. Each has its own products, POS and sales.") }),
       ...rows.map(([id, name, biz, kind]) => h("button", { class: "btn" + ((S.branch || "") === id ? " primary" : ""), "data-store": id || "main", style: "justify-content:space-between;text-align:left;min-height:56px",
-        onclick: async () => { if (!(await storeGate(id))) return; setStoreIn(id); dlg.close(); setTimeout(() => isFoodKind(biz) ? openAsPicker(id, name) : (S.branch || "") === id ? go("home") : switchBranch(id), 60); } },
+        onclick: async () => { if (!(await switchGate(id, name))) return; setStoreIn(id); dlg.close(); setTimeout(() => isFoodKind(biz) ? openAsPicker(id, name) : (S.branch || "") === id ? go("home") : switchBranch(id), 60); } },
         h("span", {}, h("b", { text: name }), h("span", { class: "small", style: "display:block;opacity:.85", text: (BR_BIZ[biz] || BR_BIZ.retail) + " · " + kind })),
         lockOf(lockKey(id)) && !isUnlocked(lockKey(id)) ? h("span", { "aria-label": "PIN", text: "🔒" }) : null)),
-      qrCodesBtn("storeQrBtn")));
+      null)); // no QR codes button here (owner, 2026-12-23: "remove this"); it stays in the KELSON menu
   }
   // a food or drink store opens as the POS or as the Kitchen (owner, 2026-12-20): the Kitchen device shows only the kitchen screen
   // (locked, see kitLockBtn); both are signed in to the same store, so each order and each Start / Done / Served syncs between them
@@ -10524,7 +10549,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   // English with the realistic voice when it is ready (else the phone's voice now, and the realistic voice is fetched for next time on Wi-Fi)
   function realTry(text, lg) { if (lg !== "en" || !realOn()) return false; if (!realReady()) { realGet(false); return false; }
     realSay(text).catch(() => {}); return true; }
-  // barge-in: the moment the owner types or taps the mic, the helper stops talking
+  // barge-in: when the owner sends a message or taps the mic, the helper stops talking (typing alone doesn't, owner 2026-12-23)
   function bargeIn() { ttsTok++; try { realStop(); } catch { /* fine */ } try { stopClip(); } catch { /* fine */ } try { if ("speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending)) (ttsTok++, speechSynthesis.cancel()); } catch { /* fine */ } }
   // Tagalog/Indonesian text → its English twin, piece by piece (longest first). null if a part has no twin.
   const EN_FIXED = { "Ano ang i-restock": "What to restock", Pinakamabenta: "Best sellers", "Hindi nabebenta": "Not selling", "Kita / tubo": "Profit", Benta: "Sales", "Takbo ng benta": "Sales trend", "Cash sa kaha": "Cash in the drawer", Gastos: "Expenses" };
@@ -11344,7 +11369,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       const emoBtn = btn("zEmoji", "emo", "Emoji", () => { emo.hidden = !emo.hidden; menu.hidden = true; });
       const send = h("button", { class: "zsend2", id: "zSend", type: "button", "aria-label": L3("Ipadala", "Send", `Kirim`), onclick: () => { const t = input.value.trim(); emo.hidden = true; if (t) ask(); else ask("👍"); } });
       const drawSend = () => { const typed = !!input.value.trim(); send.replaceChildren(ICON(IC_Z[typed ? "send" : "like"])); send.setAttribute("aria-label", typed ? L3("Ipadala", "Send", `Kirim`) : "👍"); bar.classList.toggle("typing", typed); };
-      input.addEventListener("input", () => { drawSend(); if (input.value) bargeIn(); }); input.addEventListener("focus", () => { menu.hidden = true; });
+      input.addEventListener("input", () => { drawSend(); }); // typing doesn't stop the helper's voice (owner, 2026-12-23: "continue talking dont mind if user is typing"); Send and the mic still do input.addEventListener("focus", () => { menu.hidden = true; });
       const field = h("div", { class: "zfield" }, input, emoBtn);
       const bar = h("div", { class: "zbar2" }, fileIn, camIn, galIn, tools, fold, field, send);
       drawSend(); const _ask = ask; input.addEventListener("keydown", (e) => { if (e.key === "Enter") setTimeout(drawSend, 0); }); send.addEventListener("click", () => setTimeout(drawSend, 0));

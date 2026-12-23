@@ -59,5 +59,11 @@ const shuffle = (s) => { const w = s.replace(/[?.!,]/g, '').split(/\s+/); for (l
   await askLast('what is cash flow and how do I keep it healthy?'); await p.waitForTimeout(2500);
   const u = await p.evaluate(() => window.__asked.map((x) => x.user).join('\n---\n'));
   T(/BUSINESS KNOW-HOW/.test(u) && /cash flow/i.test(u), 'KELSON AI (Gemma 4) is handed the matching business notes', u.slice(0, 400));
+  // the PDFs are Gemma 4's chat knowledge (owner, 2026-12-23): the English Reading & Reply Guide's rules go with every question,
+  // and a question naming an icon also gets that icon's menu and how-it-works text
+  T(/HOW TO READ AND REPLY/.test(u) && /Answer the exact question first/.test(u) && /Read to the end before answering/.test(u), 'Gemma 4 gets the English Reading & Reply Guide rules', u.slice(0, 300));
+  const nt = await p.evaluate(() => window.__kwGemmaNotes('paano ba ang utang list ng suki ko'));
+  T(/Credit icon/.test(nt.icons) && /Record payment/.test(nt.icons), 'a question naming an icon gives Gemma 4 that icon\'s menu and how-it-works', JSON.stringify(nt).slice(0, 400));
+  T(u.length < 9000, 'the notes stay small for the phone (' + u.length + ' chars)', u.length);
   T(!errs.length, 'no page errors', errs.join(' | '));
   await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0); })();

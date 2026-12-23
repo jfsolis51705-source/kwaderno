@@ -372,6 +372,16 @@
   the old margin) / cheapest supplier; no product named → `priceMovers()`. All from the store's own records on the phone, nothing sent. "how do I…" no longer
   counts as "my store's numbers" (advice reaches KELSON AI). Chat chips keep their height under a long conversation. One voice at a time: the realistic voice
   stops every queued sentence (`REAL.srcs`), and the phone voice and the realistic voice stop each other. Not checked on a real phone. Test: `salesplan.js`, `chatfull.js`.
+- **🎞️ How-to slides in the chat + more kinds of business + the app tour (owner, 2026-12-23: "it can upload short slide on specific questions … how to use
+  kelson app, how to use POS, how to add items … 10 seconds or faster"; "It's must promote barcode"; tour "base on industry … hardware, motorcycle shop, car auto supply,
+  flower shop, pharmacy"):** "how to use KELSON", "tutorial", "paano gamitin ang pos", "how to add items", "paano mag add ng stocks" answer with a short slide under the
+  reply (`zSlideDeck`/`zSlideCard`: app 7 steps that follow the store's kind, POS 5, add products 5; ◀ ▶, swipe, ▶ Play every 2.5 s, "Open it" goes to the screen; kept
+  with the message as `slide`). Built into the app: no upload, no internet, no Super Admin step; ~0.75 s on the test computer. Adding stock and barcode questions answer
+  the barcode way first. New store kinds (`STORE_KINDS`, sign-up, Settings, Super Admin Accounts): 🔩 Hardware, 🏍️ Motorcycle parts & shop, 🚗 Car / auto supply,
+  💐 Flower shop, 💊 Pharmacy / botika, 🏬 Other shop (`shop-*`: goods tools like a grocery; no prescription features, labelled Next in the tour). The KELSON App Tour
+  artifact (slug 25b35080-…) has "✨ What's new", the "Save memory: use the phone's own voice" slide and "★ Your business, step by step" (one slide per kind) after
+  sign-up, read aloud as slides (`SL`, step type `slide`); the logbook step is gone and the online shop is marked coming soon. A weekly scheduled task (Sundays
+  7:31 PM Manila, "KELSON app tour weekly update") updates it. Test: `chatslides.js`.
 - **Business know-how in the chat + PDFs (owner, 2026-12-23: "full knowledge … marketing, finance, accounting, sales, logistics, data analysis,
   data science, advance business, advance risk management self learning … if phone can't handle put it super admin"):** `data/kelson-faq/build_bizkb.py`
   → `biz-kb.json` (200 answers in 14 topics, `bizkb_more.py` adds store, food & coffee, barber & salon, staff and rules; EN / TL / ID, general guidance only), embedded as `#kwBizKb` and matched on the phone like the app FAQ

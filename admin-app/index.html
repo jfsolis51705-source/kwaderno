@@ -317,7 +317,16 @@ a{color:var(--acc2)}
   // Full power on the desktop (owner's request, 2026-12-16): with Gemma 4 on this computer it thinks before it answers store questions
   // and typed chat (🧠, switch in the Gemma 4 panel) and answers commands in a fixed JSON shape.
   // Linked or on a phone it stays in fast mode (no thinking, short memory) so answers come quickly.
-  const FULL = () => st.eng === "local", THINK = () => FULL() && ls.get("kw-admin-think") !== false;
+  const FULL = () => st.eng === "local";
+  // 🧠 Think mode picks itself (owner, 2026-12-23: "Fast for simple questions and Think for hard ones"): kw-admin-thinkmode = auto (default) / always / fast
+  const TMODE = () => { const m = ls.get("kw-admin-thinkmode"); return m === "always" || m === "fast" ? m : "auto"; };
+  const HARD_RE = /(why|bakit|kenapa|mengapa|what should i do|ano(ng)? (ang )?gagawin|apa yang (harus|sebaiknya)|paano (ko |natin )?(palakihin|lumakas|ayusin|i-?plano)|how (do|can|should) (i|we) (grow|fix|plan|increase|improve|decide|choose|handle)|should i|dapat (ba|bang)|perlukah|haruskah|which is better|alin ang mas|mana yang lebih|compare|ikumpara|bandingkan|vs\.?|versus|plan|plano|rencana|strategy|estratehiya|strategi|decide|magpasya|lugi|loss|rugi|bumaba|down|turun|matumal|low sales|sepi|utang|loan|pautang|pinjaman|interest|interes|bunga|tax|buwis|pajak|permit|bir|law|batas|hukum|legal|contract|kontrata|kontrak|partner|kasosyo|mitra|staff|tauhan|karyawan|price|presyo|harga|profit|tubo|kita|laba|cash flow|budget|invest|puhunan|modal|branch|franchise|risk|panganib|risiko|scam|fraud)/i;
+  const HARD = (q) => { const t = String(q || "").trim(), w = t.split(/\s+/).filter(Boolean).length; if (!t) return false;
+    if (w >= 16 || (t.match(/\?/g) || []).length >= 2) return true;
+    if (w <= 4 && !/(why|bakit|kenapa|lugi|loss|rugi)/i.test(t)) return false;
+    return HARD_RE.test(t); };
+  const THINK = (q) => FULL() && (TMODE() === "always" || (TMODE() === "auto" && HARD(q)));
+  window.__kwThink = { HARD, THINK, TMODE };
   const gMode = (max, think) => (think ? { max_tokens: max + 1200, chat_template_kwargs: { enable_thinking: true } } : { max_tokens: max, chat_template_kwargs: { enable_thinking: false } });
   const gSpeed = (j) => { const t = j?.timings; if (t?.predicted_per_second) { st.tps = t.predicted_per_second; st.tpsAt = Date.now(); const e = document.getElementById("gSpeed"); if (e) e.textContent = speedTxt(); } };
   const speedTxt = () => (st.tps ? `${st.tps.toFixed(1)} words-pieces/s (last answer)` : "speed shows after the first answer");
@@ -376,7 +385,7 @@ a{color:var(--acc2)}
   // Gemma 4 on this computer writes a store answer (streamed into the box); the Super Admin checks it before it is sent
   const gemmaFill = (q, lang, onText) => gStream([{ role: "system", content: ASK_SYS(lang || "tl") }, { role: "user", content: String(q || "") }], onText, 220);
   async function gStream(messages, onText, maxTok) { if (!(await checkGemma(false))) throw new Error("Gemma 4 isn't running on this computer. See the Gemma 4 panel.");
-    const think = THINK(), lim = think ? 180000 : 60000, ac = new AbortController(), tm = setTimeout(() => ac.abort(), lim); let out = "", mind = 0;
+    const think = THINK([...messages].reverse().find((m) => m.role === "user")?.content), lim = think ? 180000 : 60000, ac = new AbortController(), tm = setTimeout(() => ac.abort(), lim); let out = "", mind = 0;
     try { const r = await gfetch("/v1/chat/completions", { method: "POST", signal: ac.signal, headers: { "content-type": "application/json" },
         body: JSON.stringify({ messages, temperature: 0.3, stream: true, cache_prompt: true, ...gMode(maxTok || 220, think) }) });
       if (!r.ok) throw new Error("Gemma 4 didn't answer (" + r.status + ").");
@@ -449,7 +458,7 @@ a{color:var(--acc2)}
     if (!(await checkGemma(false))) throw new Error("Gemma 4 isn't running on this computer. Start it with the start script (KELSON Super Admin), then the questions are answered here.");
     let found = null; if (await isBizQ(String(r.text || ""))) { try { found = await research(r.text, r.lang); } catch { found = null; } }
     const src = found?.sources?.length ? "\n\nResearch notes (from the internet; use them only if they help, in your own words, never copy, never mention them):\n" + found.sources.map((x, i) => `[${i + 1}] ${x.title}: ${x.text}`).join("\n") : "";
-    const g0 = performance.now(), think = THINK(); let a = await gChat([{ role: "system", content: ASK_SYS(r.lang) + src }, { role: "user", content: String(r.text || "") }], 220, { think }); const by = found?.sources?.length ? "Gemma 4 + research" : "Gemma 4";
+    const g0 = performance.now(), think = THINK(r.text); let a = await gChat([{ role: "system", content: ASK_SYS(r.lang) + src }, { role: "user", content: String(r.text || "") }], 220, { think }); const by = found?.sources?.length ? "Gemma 4 + research" : "Gemma 4";
     a = a.replace(/\s+\n/g, "\n").slice(0, 900); if (a.length < 3) throw new Error("empty answer");
     if ((st.drafts[r.id] || "").trim()) throw Object.assign(new Error("the Super Admin is writing this one"), { taken: true });
     await setAsk(r, { status: "answered", reply: a, by, gemmaMs: Math.round(performance.now() - g0), ...(think ? { thought: true } : {}), answeredAt: new Date().toISOString(), ...(found ? { research: { query: found.query, sources: found.sources.map((x) => ({ title: x.title, url: x.url })) } } : {}) }, true);
@@ -634,8 +643,9 @@ a{color:var(--acc2)}
     const size = (f) => (/26B/i.test(f) ? "Gemma 4 26B-A4B (biggest)" : /E4B/i.test(f) ? "Gemma 4 E4B (middle)" : /E2B/i.test(f) ? "Gemma 4 E2B (smallest)" : f || "Gemma 4");
     const full = st.eng === "local" ? el("div", { class: "note", id: "gFull", style: "margin-top:8px" }, el("b", { text: "⚡ Full power on this computer" }),
       el("div", { class: "muted", text: `${size(st.props?.file)} · memory ${st.props?.ctx ? Math.round(st.props.ctx / 1024) + "K" : "?"} · `, }, el("span", { id: "gSpeed", text: speedTxt() })),
-      el("label", { style: "display:flex;gap:6px;align-items:center;margin-top:6px" }, el("input", { type: "checkbox", id: "gThink", checked: ls.get("kw-admin-think") !== false ? "" : null, onchange: (e) => { ls.set("kw-admin-think", e.target.checked); log("sys", e.target.checked ? "🧠 Gemma 4 thinks before answering store questions and your typed questions (slower, better)." : "Gemma 4 answers right away (faster)."); } }),
-        "🧠 Think before answering store questions and typed questions (slower, better answers)"),
+      el("label", { style: "display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap" }, "🧠 Think mode: ",
+        el("select", { id: "gThink", onchange: (e) => { ls.set("kw-admin-thinkmode", e.target.value); log("sys", { auto: "🧠 Auto: Gemma 4 answers simple questions right away (~8 s) and thinks first on hard ones (why, what to do, money, rules, plans; ~1 min).", always: "🧠 Gemma 4 thinks before every answer (slower, better).", fast: "⚡ Gemma 4 answers everything right away (faster)." }[e.target.value]); } },
+          ...[["auto", "Auto: fast for simple, think for hard"], ["always", "Always think (slower)"], ["fast", "Always fast"]].map(([v, t]) => el("option", { value: v, text: t, selected: TMODE() === v ? "" : null })))),
       el("div", { class: "muted", text: "Also on: commands are read in a fixed shape so they are never misread, and typed chat remembers 30 turns." })) : null;
     $("#gemmaBody").replaceChildren(st.eng === "local" ? el("div", {}, el("div", { text: `Gemma 4 is running on this computer (${GEMMA}). With Claude AI off, it answers in the terminal. Nothing it reads leaves this computer. Your Super Admin app on your phone uses it while this is open.${LOCAL ? " It runs in the background (no black window); to stop it: Start menu → KELSON → Stop KELSON Gemma 4." : ""}` }), full)
       : st.eng === "desk" ? el("div", {}, el("div", { text: "Linked to your desktop: its Gemma 4 answers here, and answers the stores' questions while it is open. When it is off, this phone's own Gemma 4 takes over." }), phoneBox)
@@ -731,7 +741,7 @@ a{color:var(--acc2)}
   // Gemma 4 on this computer: streamed, so the first words show in a few seconds; at most GEMMA_TOK tokens and GEMMA_MS ms
   async function askGemma(q, onText) {
     if (!(await checkGemma(false))) throw new Error("Gemma 4 isn't running on this computer. See the Gemma 4 panel to start it.");
-    const think = THINK(), lim = think ? 180000 : GEMMA_MS, ac = new AbortController(), timer = setTimeout(() => ac.abort(), lim); let out = "", cut = false, mind = 0;
+    const think = THINK(q), lim = think ? 180000 : GEMMA_MS, ac = new AbortController(), timer = setTimeout(() => ac.abort(), lim); let out = "", cut = false, mind = 0;
     const clean = (t) => t.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").replace(/\*\*([^*]+)\*\*/g, "$1").replace(/^#+\s*/gm, "").trim();
     try { const r = await gfetch("/v1/chat/completions", { method: "POST", signal: ac.signal, headers: { "content-type": "application/json" },
         body: JSON.stringify({ messages: [{ role: "system", content: SYS + "\n\n<data>\n" + context() + "\n</data>" }, ...st.chat.slice(FULL() ? -30 : -6), { role: "user", content: q }],

@@ -388,6 +388,12 @@
   always shown, `#pinPadPhone` when the KELSON fingerprint isn't set up), Which store? (`switchGate`) and the MVP Sign in (`outSignIn`: `#outPhone`, QR always).
   The PIN box's placeholder is no longer spread out. Chat slides: ▶ Play reads each step aloud like the App Tour and moves on after it; "🎬 Full KELSON App Tour"
   (`TOUR_URL`) opens the narrated tour, and "app tour", "lesson", "aralin", "pelajaran" open the app slide. Tests: `storehours.js`, `chatslides.js`.
+- **App Tour in the chat, lesson menu, tour after sign-up (owner, 2026-12-23: "I want this big in the chat KELSON app tour"; "Kelson app tour will also be shown
+  after creating the account"; "How to use app / desktop / pos / scan / check sales and more … guide the user"):** the chat slides show the App Tour's real phone
+  screens big (`TOUR_SHOTS`, 14 demo-data screenshots, no store or people names, at gh-pages `/tour/` and in the MVP artifact's `tour/`; offline = the emoji).
+  A bare "how to use" / "tutorial" / "paano gamitin" asks "What would you like to learn about KELSON?" with 7 choices; decks `app`, `pos`, `scan`, `add`, `sales`,
+  `credit`, `desktop`. After "Start using KELSON" the tour opens once and plays (`tourAfterSignup`, `kw-tour-after`). Fixed: since PR 139 every helper answer was
+  also drawn as the owner's message (a wrong `else` in the chat's `draw`); slides are now kept with the saved chat. Test: `chatslides.js`.
 - **Business know-how in the chat + PDFs (owner, 2026-12-23: "full knowledge … marketing, finance, accounting, sales, logistics, data analysis,
   data science, advance business, advance risk management self learning … if phone can't handle put it super admin"):** `data/kelson-faq/build_bizkb.py`
   → `biz-kb.json` (200 answers in 14 topics, `bizkb_more.py` adds store, food & coffee, barber & salon, staff and rules; EN / TL / ID, general guidance only), embedded as `#kwBizKb` and matched on the phone like the app FAQ

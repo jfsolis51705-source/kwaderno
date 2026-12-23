@@ -606,6 +606,7 @@ nav.bottom a.mid svg { color: var(--accent); }
 #lock .lk { width: 100%; max-width: 340px; display: grid; gap: 12px; text-align: center; }
 #lock .lk .ic { font-size: 2.4rem; }
 .pinin { font-size: 1.6rem; letter-spacing: .5em; text-align: center; }
+.pinin::placeholder { letter-spacing: normal; font-size: 1rem; }
 main { padding-block: 18px 110px; }
 /* Phone-app layout (data-layout="phone"): bottom tabs, floating cart. Desktop layout keeps the top tabs and side cart. */
 :root[data-layout="phone"] nav.tabs, :root[data-layout="phone"] .wrap:has(> nav.tabs) { display: none; }
@@ -1807,7 +1808,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     openDialog(L("Mag-sign in", "Sign in"), h("div", { class: "grid", id: "outSignBox", style: "gap:10px" },
       h("p", { class: "muted small", style: "margin:0", text: L("Ilagay ang owner PIN, o ang password ng manager o supervisor.", "Enter the owner PIN, or a manager's or supervisor's password.") }),
       inp, msg, h("button", { class: "btn primary", id: "outPinGo", onclick: go1 }, L("Mag-sign in", "Sign in")),
-      (S.branchDoc?.pinRec || opsCfg().mgr || opsPeople().some((p) => p.qf)) ? scanButton("btn", ["📷 ", L3("Mag-sign in gamit ang QR", "Sign in with a QR", "Masuk dengan QR")], async (c) => { if (!c) return;
+      storeLockOn() ? phoneLockBtn("outPhone", () => { markUnlocked("owner"); signedInNow({ name: L("May-ari", "Owner") }); }, msg) : null,
+      true ? scanButton("btn", ["📷 ", L3("Mag-sign in gamit ang QR", "Sign in with a QR", "Masuk dengan QR")], async (c) => { if (!c) return;
         if (await pinRecOk(c)) { markUnlocked("owner"); clearFails(); return signedInNow({ name: L("May-ari", "Owner") }); }
         const by = await approverByQr(c); if (by) { clearFails(); return signedInNow(by); }
         noteFail(); outSignIn(L3("Hindi kilala ang QR na ito", "That QR isn't on the list", "QR ini tidak dikenal")); }, L3("Mag-sign in gamit ang QR", "Sign in with a QR", "Masuk dengan QR")) : null,
@@ -6225,6 +6227,14 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   }
 
   // PIN pad used by the lock screen and by "switch branch" / "owner PIN" prompts
+  // the standard ways to open any lock (owner, 2026-12-23: "Make it standard to all lock accounts"): PIN / password, 📷 QR ID card, 👆 fingerprint /
+  // phone lock. The phone checks its own lock; KELSON never sees or keeps it.
+  function phoneLockBtn(id, onOk, msg) {
+    return h("button", { class: "btn big", id, onclick: async () => { msg.textContent = ""; const ok = await phoneCheck();
+      if (ok === true) { clearFails(); onOk(); }
+      else msg.textContent = ok === null ? L3("Walang fingerprint o phone lock dito. Gamitin ang PIN, password o QR.", "No fingerprint or phone lock on this device. Use the PIN, password or QR.", "Tidak ada sidik jari atau kunci HP di sini. Pakai PIN, sandi atau QR.") : L3("Hindi nakumpirma.", "Not confirmed.", "Tidak terkonfirmasi."); } },
+      "👆 " + L3("Fingerprint / phone lock", "Fingerprint / phone lock", "Sidik jari / kunci HP"));
+  }
   function pinPad(keys, onOk) {
     const inp = h("input", { type: "password", inputmode: "numeric", pattern: "[0-9]*", maxlength: 6, autocomplete: "off", class: "pinin", id: "lockPin", "aria-label": "PIN" });
     const msg = h("div", { class: "small", role: "alert", style: "min-height:1.2em;color:var(--bad)" });
@@ -6240,12 +6250,17 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (keys.some((k) => lockOf(k) && bioId(k))) bioAvailable().then((ok) => { bio.hidden = !ok; });
     setTimeout(() => inp.focus(), 60);
     // 🔑 the owner's QR key opens any store or branch, like the owner PIN (owner, 2026-12-22: "it can also use to log in to other branches")
-    const qr = S.branchDoc?.pinRec ? scanButton("btn big", ["🔑 ", L3("I-scan ang owner QR", "Scan the owner QR", "Pindai QR pemilik")], async (c) => { if (!c) return;
+    const qr = scanButton("btn big", ["📷 ", L3("I-scan ang owner QR", "Scan the owner QR", "Pindai QR pemilik")], async (c) => { if (!c) return;
         const w = waitSecs(); if (w) { msg.textContent = L(`Maghintay ng ${w} segundo.`, `Wait ${w} seconds.`); return; }
+        if (!S.branchDoc?.pinRec) { msg.textContent = L3("Wala pang owner QR: gumawa sa Store settings → 🔳 QR codes.", "No owner QR yet: make one in Store settings → 🔳 QR codes.", "Belum ada QR pemilik: buat di Pengaturan toko → 🔳 Kode QR."); return; }
         if (!(await pinRecOk(c))) { noteFail(); msg.textContent = L3("Hindi ito ang owner QR ng tindahang ito.", "That isn't this store's owner QR.", "Ini bukan QR pemilik toko ini."); return; }
-        clearFails(); markUnlocked("owner"); for (const k of keys) markUnlocked(k); onOk(keys[0]); }, L3("I-scan ang owner QR", "Scan the owner QR", "Pindai QR pemilik")) : null;
-    if (qr) qr.id = "pinPadQr";
-    return h("div", { class: "grid" }, inp, h("button", { class: "btn primary big", onclick: go_ }, L("Buksan", "Unlock")), bio, qr, msg);
+        clearFails(); markUnlocked("owner"); for (const k of keys) markUnlocked(k); onOk(keys[0]); }, L3("I-scan ang owner QR", "Scan the owner QR", "Pindai QR pemilik"));
+    qr.id = "pinPadQr";
+    // the KELSON fingerprint (set up per PIN) shows when it is set up; otherwise the phone's own lock
+    const pl = storeLockOn() ? phoneLockBtn("pinPadPhone", () => { for (const k of keys) markUnlocked(k); onOk(keys[0]); }, msg) : null;
+    if (pl && !bio.hidden) pl.hidden = true;
+    if (pl && keys.some((k) => lockOf(k) && bioId(k))) bioAvailable().then((ok) => { if (ok) pl.hidden = true; });
+    return h("div", { class: "grid" }, inp, h("button", { class: "btn primary big", onclick: go_ }, L("Buksan", "Unlock")), bio, pl, qr, msg);
   }
   function askUnlock(keys, title, onOk) {
     keys = keys.filter((k) => lockOf(k));
@@ -7392,7 +7407,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const setPosLock = (v) => { posLock = !!v; try { localStorage.setItem(PLK, posLock ? "1" : "0"); } catch { /* holds for this visit */ } if (posLock && kitLock) setKitLock(false); render(); };
   function posUnlock() {
     const out = (by) => { setPosLock(false); toast(L("Bukas na ang screen", "Screen unlocked") + (by && by.name ? " · " + byText(by) : "")); };
-    if (hasApprovers()) return managerApprove(L("Buksan ang POS lock", "Unlock the POS"), L("Ang manager, supervisor o may-ari ang magbubukas: password o QR card.", "A manager, supervisor or owner unlocks it: password or QR card."), out);
+    if (hasApprovers()) return managerApprove(L("Buksan ang POS lock", "Unlock the POS"), L("Ang manager, supervisor o may-ari ang magbubukas: password, QR ID card o fingerprint.", "A manager, supervisor or owner unlocks it: password, QR ID card or fingerprint."), out);
     if (lockOf("owner")) return askUnlock(["owner"], L("Owner PIN para buksan ang screen", "Owner PIN to unlock the screen"), out);
     askYes(L("Buksan ang screen?", "Unlock the screen?"), L("Para sa staff lang. Magagamit ulit ang buong app sa device na ito.", "Staff only. The whole app can be used on this device again."), L("Buksan", "Unlock"), L("Huwag", "Stay locked")).then((y) => { if (y) out(); });
   }
@@ -8343,17 +8358,21 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       const by = await approverByPw(v); if (!by) { noteFail(); const w2 = waitSecs(); msg.textContent = w2 ? L(`Maraming mali. Maghintay ng ${w2} segundo.`, `Too many tries. Wait ${w2} seconds.`) : L("Mali ang password.", "Wrong password."); return; }
       clearFails(); onOk(by); };
     pw.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); tryPw(); } });
-    const qrOn = !!(opsCfg().mgr || opsPeople().some((p) => p.qf));
-    const qrBtn = qrOn ? scanButton("btn big", ["📷 ", L("I-scan ang QR card", "Scan the QR card")], async (code) => {
+    // QR scanner always shown (owner, 2026-12-23: "We need qr code scanner to activate the pos or password or fingerprint"): the owner QR or a staff QR ID card
+    const qrBtn = scanButton("btn big", ["📷 ", L3("I-scan ang QR ID card", "Scan the QR ID card", "Pindai kartu ID QR")], async (code) => {
       if (dlg.open && !dlg.querySelector("#mgrApprove")) dlg.close(); // the scanner's own box
-      const by = await approverByQr(code); if (by) { clearFails(); onOk(by); } else { noteFail(); const t = L("Hindi kilala ang QR na ito", "That QR card isn't on the list"); if (onWrongQr) onWrongQr(t); else msg.textContent = t; } }, L("I-scan ang QR card", "Scan the QR card")) : null;
+      const by = (await pinRecOk(code)) ? { name: L("May-ari", "Owner"), role: "owner", how: "QR" } : await approverByQr(code);
+      if (by) { clearFails(); onOk(by); } else { noteFail(); const t = L("Hindi kilala ang QR na ito", "That QR card isn't on the list"); if (onWrongQr) onWrongQr(t); else msg.textContent = t; } }, L3("I-scan ang QR ID card", "Scan the QR ID card", "Pindai kartu ID QR"));
+    qrBtn.id = "mgrQr";
+    // 👆 the phone's own lock (fingerprint, face, PIN): the phone checks it, KELSON never sees it; counts as the owner on this device
+    const bioBtn = storeLockOn() ? phoneLockBtn("mgrPhone", () => onOk({ name: L("May-ari", "Owner"), role: "owner", how: L3("phone lock", "phone lock", "kunci HP") }), msg) : null;
     // in a dialog, step aside first so the scanner can open its own box (a wrong card brings this one back)
     if (qrBtn) qrBtn.addEventListener("click", () => { if (dlg.open && dlg.contains(qrBtn)) dlg.close(); }, true);
     return h("div", { class: "grid", id: "mgrApprove", style: "gap:10px" },
       why ? h("p", { style: "margin:0", text: why }) : null,
       hasApprovers() ? h("div", { class: "grid", style: "gap:6px" }, h("b", { class: "small", text: "🔑 " + L("Manager, supervisor o may-ari", "Manager, supervisor or owner") }), pw,
         h("button", { class: "btn primary big", id: "mgrPassGo", onclick: tryPw }, L("Buksan", "Approve"))) : null,
-      qrBtn, msg,
+      qrBtn, bioBtn, msg,
       !hasApprovers() ? h("p", { class: "note err", style: "margin:0", text: L("Wala pang password o QR card. Maglagay ng owner PIN sa Settings, o magdagdag ng manager / supervisor sa Oras ng tindahan.", "No manager password or QR yet. Set an owner PIN in Settings, or add a manager / supervisor in Store hours.") }) : null);
   }
   function managerApprove(title, why, onOk, err) {
@@ -8368,7 +8387,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       h("button", { class: "posfull-exit pos-home", id: "posHome", onclick: () => go("home") }, "🏠 " + L("Home", "Home")),
       h("div", { class: "card", style: "max-width:440px;margin:56px auto 0;padding:18px;display:grid;gap:12px" },
         h("h1", { style: "margin:0", text: "🔐 " + L("Buksan ang POS", "Open the POS") }),
-        h("p", { class: "muted", style: "margin:0", text: st.status === "closed" ? L("Isinara ang tindahan. Ang manager, supervisor o may-ari ang magbubukas ulit ng POS.", "The store was closed. A manager, supervisor or owner opens the POS again.") : L("Ang manager, supervisor o may-ari ang magbubukas ng POS: password o QR card.", "A manager, supervisor or owner opens the POS: password or QR card.") }),
+        h("p", { class: "muted", style: "margin:0", text: st.status === "closed" ? L("Isinara ang tindahan. Ang manager, supervisor o may-ari ang magbubukas ulit ng POS.", "The store was closed. A manager, supervisor or owner opens the POS again.") : L("Ang manager, supervisor o may-ari ang magbubukas ng POS: password, QR ID card o fingerprint.", "A manager, supervisor or owner opens the POS: password, QR ID card or fingerprint.") }),
         approveBox("", (by) => { setOps({ posOpen: true, posBy: byText(by), posAt: new Date().toISOString(), ...(opsState().status === "closed" ? { status: "none", ovUntil: 0 } : {}) }); posLock = true; try { localStorage.setItem(PLK, "1"); } catch { /* holds for this visit */ }
           toast(L("Bukas na ang POS · ", "POS opened · ") + byText(by)); render(); })));
   }
@@ -10929,6 +10948,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const t = { app: L3("Paano gamitin ang KELSON", "How to use KELSON", "Cara pakai KELSON"), pos: L3("Paano gamitin ang POS", "How to use the POS", "Cara pakai POS"), add: L3("Paano magdagdag ng paninda", "How to add products", "Cara menambah produk") }[key];
     const open = { app: () => go("home"), pos: () => go("sell"), add: () => go("products", "stockin") }[key];
     return D[key] ? { t, s: D[key], open } : null; }
+  const TOUR_URL = "https://claude.ai/artifact/5f1ojWYqAvjrYgEr18PJwp"; // the narrated KELSON App Tour (updated every Sunday)
   function zSlideCard(key) {
     const d = zSlideDeck(key); if (!d) return null; let i = 0, timer = 0;
     const box = h("div", { class: "zslide", role: "group", "aria-label": d.t }), head = h("div", { class: "zsh" }), em = h("div", { class: "zse" }), ti = h("div", { class: "zst" }), tx = h("div", { class: "zsd" }), dots = h("div", { class: "zdots" });
@@ -10936,12 +10956,18 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const play = h("button", { type: "button" }, "▶ " + L3("I-play", "Play", "Putar")), openB = h("button", { type: "button", class: "go" }, L3("Buksan", "Open it", "Buka"));
     const show = () => { const [e, a, b] = d.s[i]; head.replaceChildren(h("span", { text: "🎞️ " + d.t }), h("span", { text: `${i + 1}/${d.s.length}` })); em.textContent = e; ti.textContent = a; tx.textContent = b;
       dots.replaceChildren(...d.s.map((_, k) => h("i", { class: k === i ? "on" : "" }))); };
-    const stop = () => { clearInterval(timer); timer = 0; play.textContent = "▶ " + L3("I-play", "Play", "Putar"); };
+    // ▶ Play = a short spoken lesson like the KELSON App Tour (owner, 2026-12-23: "I want the kelson app tour"): each step is read aloud, then the next one
+    const stop = () => { clearTimeout(timer); timer = 0; play.textContent = "▶ " + L3("I-play", "Play", "Putar"); };
+    const sayStep = () => { const [, a, b] = d.s[i], line = a + ". " + b; let ms = 2500;
+      if (!NO_VOICE()) { try { bargeIn(); zSpeak(line, ["kelson"], true); ms = Math.max(2500, line.split(/\s+/).length * 420 + 900); } catch { /* the slide still moves */ } }
+      return ms; };
     prev.onclick = () => { stop(); i = (i - 1 + d.s.length) % d.s.length; show(); }; next.onclick = () => { stop(); i = (i + 1) % d.s.length; show(); };
-    play.onclick = () => { if (timer) return stop(); play.textContent = "⏸"; timer = setInterval(() => { if (!box.isConnected) return stop(); if (i >= d.s.length - 1) return stop(); i++; show(); }, 2500); };
+    const step = () => { if (!box.isConnected) return stop(); timer = setTimeout(() => { if (!box.isConnected || i >= d.s.length - 1) return stop(); i++; show(); step(); }, sayStep()); };
+    play.onclick = () => { if (timer) { try { bargeIn(); } catch { /* fine */ } return stop(); } play.textContent = "⏸"; step(); };
+    const tour = h("a", { class: "btn sm", id: "zTourLink", href: TOUR_URL, target: "_blank", rel: "noopener", style: "justify-self:center" }, "🎬 " + L3("Buong KELSON App Tour", "Full KELSON App Tour", "Tur lengkap aplikasi KELSON"));
     openB.onclick = () => { stop(); try { document.getElementById("dlg")?.close(); } catch {} d.open(); };
     let sx = 0; box.addEventListener("touchstart", (e) => { sx = e.touches[0].clientX; }, { passive: true }); box.addEventListener("touchend", (e) => { const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 40) (dx < 0 ? next : prev).onclick(); }, { passive: true });
-    box.append(head, em, ti, tx, h("div", { class: "zsn" }, prev, dots, next), h("div", { class: "zsn" }, play, openB)); show(); return box; }
+    box.append(head, em, ti, tx, h("div", { class: "zsn" }, prev, dots, next), h("div", { class: "zsn" }, play, openB), tour); show(); return box; }
   window.__kwSlideDeck = (k) => { const d = zSlideDeck(k); return d && { t: d.t, n: d.s.length, s: d.s.map((x) => x[1]) }; };
   let C100IX = null;
   // what the chat learned on this phone: a phrasing the owner used, and which of the 100 questions they picked for it
@@ -11582,8 +11608,8 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         if (/^(you'?re|your|ur|you are|u r)\s+(so |really |very )?(funny|hilarious|nakakatawa|kwela|lucu|kocak)\W*$|^(ang )?(kulit|kwela|nakakatawa) mo\W*$|^(kamu|lu|lo) (lucu|kocak)( banget| sekali)?\W*$/i.test(q.trim())) { ctx.src = "small";
           return withLang(lq0, () => [pick([L3("Haha, salamat! Masaya akong napapangiti kita. May maitutulong pa ba ako sa tindahan?", "Haha, thank you! Glad I made you smile. Anything I can help with in the store?", "Haha, makasih! Senang bikin Anda tersenyum. Ada yang bisa saya bantu di toko?"), L3("Hehe, salamat! Pero mas masaya ako kapag lumalakas ang benta mo. Ano ang susunod?", "Hehe, thanks! But I'm happiest when your sales go up. What's next?", "Hehe, makasih! Tapi saya paling senang kalau penjualan Anda naik. Selanjutnya apa?")]), START]); }
         // "how to use KELSON / the POS / add items" → a short slide in the chat (owner, 2026-12-23)
-        { const howW = /\b(how (do i |do we |to |can i |should i )?(use|start( using)?|operate|work)|paano (gamitin|gumamit|mag ?umpisa|magsimula|gagamitin|mag ?benta|magbenta)|pano (gamitin|gumamit|magbenta)|paano ba gamitin|cara (pakai|menggunakan|pakainya)|bagaimana (cara )?(pakai|menggunakan|memakai)|gimana (cara )?pakai|tutorial|turuan mo ako|ajari saya|show me how|teach me)\b/i.test(q) || /^(tutorial|guide|gabay|panduan)\W*$/i.test(q.trim());
-          const tgt = /\b(pos|cashier|kahera|kasir|register|magbenta|mag ?benta|sell(ing)?|jualan)\b/i.test(q) ? "pos" : /\b(kelson|app|apps|application|aplikasyon|aplikasi|system|sistema)\b/i.test(q) || /^(tutorial|guide|gabay|panduan)\W*$/i.test(q.trim()) || /^(how (do i |to )?use( it)?|paano (gamitin|gumamit)( ito)?|cara pakai(nya)?)\W*$/i.test(q.trim()) ? "app" : "";
+        { const howW = /\b(how (do i |do we |to |can i |should i )?(use|start( using)?|operate|work)|paano (gamitin|gumamit|mag ?umpisa|magsimula|gagamitin|mag ?benta|magbenta)|pano (gamitin|gumamit|magbenta)|paano ba gamitin|cara (pakai|menggunakan|pakainya)|bagaimana (cara )?(pakai|menggunakan|memakai)|gimana (cara )?pakai|tutorial|turuan mo ako|ajari saya|show me how|teach me|app tour|kelson tour|tour( of| ng)? (the )?(kelson|app)|lessons?|leksyon|aralin|pelajaran)\b/i.test(q) || /^(tutorial|guide|gabay|panduan|tour)\W*$/i.test(q.trim());
+          const tgt = /\b(pos|cashier|kahera|kasir|register|magbenta|mag ?benta|sell(ing)?|jualan)\b/i.test(q) ? "pos" : /\b(kelson|app|apps|application|aplikasyon|aplikasi|system|sistema)\b/i.test(q) || /^(tutorial|guide|gabay|panduan|tour|lessons?)\W*$/i.test(q.trim()) || /\b(app tour|lessons?|leksyon|aralin|pelajaran)\b/i.test(q) || /^(how (do i |to )?use( it)?|paano (gamitin|gumamit)( ito)?|cara pakai(nya)?)\W*$/i.test(q.trim()) ? "app" : "";
           if (!force && howW && tgt) { ctx.src = "app"; ctx.lastQ = q; ctx.slide = tgt;
             return withLang(lq0, () => [tgt === "pos" ? L3("Heto ang maikling slide kung paano gamitin ang POS (swipe o ▶):", "Here's a short slide on how to use the POS (swipe or ▶):", "Ini slide singkat cara pakai POS (geser atau ▶):") : L3("Heto ang maikling slide kung paano gamitin ang KELSON (swipe o ▶):", "Here's a short slide on how to use KELSON (swipe or ▶):", "Ini slide singkat cara pakai KELSON (geser atau ▶):"),
               [L3("Paano magdagdag ng paninda?", "How to add products?", "Cara menambah produk?"), tgt === "pos" ? L3("Paano gamitin ang KELSON?", "How to use KELSON?", "Cara pakai KELSON?") : L3("Paano gamitin ang POS?", "How to use the POS?", "Cara pakai POS?"), L3("I need sales", "I need sales", "I need sales")]]); } }

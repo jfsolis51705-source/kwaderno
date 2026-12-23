@@ -17,6 +17,11 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   await p.goto('http://localhost:8765/phone-test.html#home'); await p.waitForTimeout(2500); await openChat();
   const box = await p.evaluate(() => { const r = document.getElementById('dlg').getBoundingClientRect(), l = document.getElementById('zLog').getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), x: Math.round(r.left), y: Math.round(r.top), log: Math.round(l.height) }; });
   T(box.w === 390 && box.h === 844 && box.x === 0 && box.y === 0 && box.log > 450, 'the chat fills the whole phone screen and the messages get the room', JSON.stringify(box));
+  // the answer chips under the chat keep their full height even with a long conversation (owner's screenshot 2026-12-23: only their top border showed)
+  const chipH = await p.evaluate(async () => { const log = document.getElementById('zLog'); for (let i = 0; i < 60; i++) { const d = document.createElement('div'); d.className = 'zmsg'; d.textContent = 'filler message ' + i; log.append(d); }
+    await new Promise((r) => setTimeout(r, 300)); const cs = [...document.querySelectorAll('#zChips .zchip')]; return { n: cs.length, min: Math.min(...cs.map((c) => Math.round(c.getBoundingClientRect().height))), box: Math.round(document.getElementById('zChips').getBoundingClientRect().height) }; });
+  T(chipH.n > 0 && chipH.min >= 26 && chipH.box >= 26, 'answer chips stay fully visible under a long conversation', JSON.stringify(chipH));
+  await p.evaluate(() => document.querySelectorAll('#zLog .zmsg').forEach((d) => /^filler message/.test(d.textContent) && d.remove()));
   // a paragraph: Shift+Enter makes a new line on a computer, the box grows, Enter sends
   const inp = p.locator('#zIn'); await inp.click(); await inp.type('First line of my note.'); await p.keyboard.down('Shift'); await p.keyboard.press('Enter'); await p.keyboard.up('Shift');
   await inp.type('Second line, still the same message. Third thought here to make it long enough to wrap again and again on a phone.');

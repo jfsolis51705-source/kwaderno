@@ -92,6 +92,7 @@ img, video { -webkit-user-drag: none; user-drag: none; pointer-events: auto; }
 #dlg[open]:has(#zChat) .zlog { flex: 1 1 auto; min-height: 0 !important; max-height: none !important; overflow-y: auto }
 #dlg[open]:has(#zChat) .zchips { flex: 0 0 auto; min-height: max-content; padding: 4px 0 6px } #zChat .zchip { flex: 0 0 auto; line-height: 1.3 }
 .zslide { margin: 2px 0 8px 36px; max-width: 330px; background: linear-gradient(160deg, #123234, #0d2022); border: 1.5px solid var(--accent, #3cc0c4); border-radius: 16px; padding: 12px 14px; color: #e6f1ef; display: grid; gap: 8px; } .zslide .zsh { display: flex; justify-content: space-between; align-items: center; font: 700 .78rem/1.2 system-ui, sans-serif; color: #9fe6e8; letter-spacing: .03em; } .zslide .zse { font-size: 2.6rem; line-height: 1; text-align: center; } .zslide .zst { font: 700 1.02rem/1.3 system-ui, sans-serif; text-align: center; } .zslide .zsd { font-size: .9rem; line-height: 1.4; color: #c9dedb; text-align: center; min-height: 3.6em; } .zslide .zsn { display: flex; gap: 6px; align-items: center; justify-content: space-between; } .zslide .zsn button { border: 1.5px solid #2d5a5b; background: #173a3b; color: #e6f1ef; border-radius: 10px; padding: 7px 11px; font: 600 .85rem/1 system-ui, sans-serif; cursor: pointer; } .zslide .zsn button.go { background: #3cc0c4; color: #062022; border-color: #3cc0c4; } .zslide .zdots { display: flex; gap: 4px; } .zslide .zdots i { width: 7px; height: 7px; border-radius: 50%; background: #2d5a5b; } .zslide .zdots i.on { background: #3cc0c4; }
+.zslide.has-shot { max-width: min(420px, 92vw); margin-left: 0; } .zslide .zsimg { display: block; width: 100%; max-height: 62vh; object-fit: contain; border-radius: 18px; border: 6px solid #0a1718; background: #0a1718; box-shadow: 0 10px 30px -12px #000; } .zslide .zsimg[hidden] { display: none; }
 .zfield textarea { resize: none; overflow-y: auto; line-height: 1.35; max-height: 150px; font: inherit; color: inherit; align-self: center }
 .zfield input, .zfield textarea { flex: 1; min-width: 0; border: 0 !important; background: transparent !important; padding: 10px 0 !important; font-size: 16px; outline: none; box-shadow: none !important }
 .zfield .zsvg { width: 38px; height: 38px } .zfield .zsvg svg { width: 22px; height: 22px }
@@ -10789,7 +10790,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   let zVoiceOn = (() => { try { return localStorage.getItem("kw-zvoice") !== "0"; } catch { return true; } })();
   // the chat is saved on this phone (owner's request 2026-12-22): the last 300 messages, text only (photos aren't kept); never sent anywhere
   const zChat = (() => { try { const a = JSON.parse(localStorage.getItem("kw-zchat:me") || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } })();
-  let zSaveT = 0; const zSave = () => { clearTimeout(zSaveT); zSaveT = setTimeout(() => { try { localStorage.setItem("kw-zchat:me", JSON.stringify(zChat.slice(-300).map(({ who, text, at, by, seen }) => ({ who, text: String(text || "").slice(0, 4000), at, by, seen })))); } catch { /* storage full or blocked: this visit still has it */ } }, 400); };
+  let zSaveT = 0; const zSave = () => { clearTimeout(zSaveT); zSaveT = setTimeout(() => { try { localStorage.setItem("kw-zchat:me", JSON.stringify(zChat.slice(-300).map(({ who, text, at, by, seen, slide }) => ({ who, text: String(text || "").slice(0, 4000), at, by, seen, ...(slide ? { slide } : {}) })))); } catch { /* storage full or blocked: this visit still has it */ } }, 400); };
   { const p0 = zChat.push; zChat.push = function (...a) { const n = p0.apply(this, a); zSave(); return n; }; }
   const zTouch = () => { try { return matchMedia("(pointer: coarse)").matches; } catch { return false; } };
   function birthdayPicker(onSave) {
@@ -10944,17 +10945,56 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         ["🔖", L3("I-scan ang barcode", "Scan barcodes", "Pindai barcode"), L3("Bawat scan +1 piraso. I-scan nang sunod-sunod ang buong delivery.", "Each scan adds 1 piece. Scan the whole delivery one after another.", "Setiap pindai +1 buah. Pindai seluruh kiriman berturut-turut.")],
         ["🆕", L3("Bagong barcode?", "New barcode?", "Barcode baru?"), L3("Bubukas ang form: pangalan, presyo, kategorya. Isang beses lang.", "The form opens: name, price, category. Only once.", "Form terbuka: nama, harga, kategori. Sekali saja.")],
         ["💰", L3("Puhunan at supplier", "Cost and supplier", "Modal dan pemasok"), L3("Ilagay ang puhunan bawat piraso, para tama ang kita at ang galaw ng presyo.", "Enter the cost per piece, so profit and price movement are right.", "Isi modal per buah, agar untung dan pergerakan harga tepat.")],
-        ["✅", L3("I-save", "Save", "Simpan"), L3("Tumaas ang stock. Walang barcode? 📸 Quick add (litrato) o i-scan ang resibo.", "Stock goes up. No barcode? 📸 Quick add (photo) or scan the receipt.", "Stok naik. Tanpa barcode? 📸 Tambah cepat (foto) atau pindai struk.")]] };
-    const t = { app: L3("Paano gamitin ang KELSON", "How to use KELSON", "Cara pakai KELSON"), pos: L3("Paano gamitin ang POS", "How to use the POS", "Cara pakai POS"), add: L3("Paano magdagdag ng paninda", "How to add products", "Cara menambah produk") }[key];
-    const open = { app: () => go("home"), pos: () => go("sell"), add: () => go("products", "stockin") }[key];
+        ["✅", L3("I-save", "Save", "Simpan"), L3("Tumaas ang stock. Walang barcode? 📸 Quick add (litrato) o i-scan ang resibo.", "Stock goes up. No barcode? 📸 Quick add (photo) or scan the receipt.", "Stok naik. Tanpa barcode? 📸 Tambah cepat (foto) atau pindai struk.")]],
+      // more lessons (owner, 2026-12-23: "How to use app, desktop, pos, scan, check sales and more … guide the user what they want to know about KELSON")
+      scan: [
+        ["📷", L3("Pindutin ang Scan", "Tap Scan", "Ketuk Pindai"), L3("Ang bilog na Scan sa ibaba, o Scan sa POS at sa Stock in.", "The round Scan button at the bottom, or Scan in the POS and in Stock in.", "Tombol bulat Pindai di bawah, atau Pindai di POS dan Stok masuk.")],
+        ["🔖", L3("Itapat sa barcode", "Point at the barcode", "Arahkan ke barcode"), L3("Likod na camera. Kusang sisindi ang ilaw; may beep at vibrate bawat basa.", "Back camera. The light turns on by itself; a beep and a buzz on every read.", "Kamera belakang. Lampu menyala sendiri; bunyi dan getar tiap terbaca.")],
+        ["➕", L3("Bawat scan +1", "Each scan adds 1", "Setiap pindai +1"), L3("I-scan nang sunod-sunod. Mali? \"Remove last scan\".", "Scan one after another. A mistake? \"Remove last scan\".", "Pindai berturut-turut. Salah? \"Hapus pindaian terakhir\".")],
+        ["⌨️", L3("USB o Bluetooth scanner", "USB or Bluetooth scanner", "Pemindai USB atau Bluetooth"), L3("Isaksak o i-pair lang: gumagana agad sa POS at Stock in.", "Just plug it in or pair it: it works right away in the POS and Stock in.", "Colok atau sambungkan saja: langsung jalan di POS dan Stok masuk.")],
+        ["🧾", L3("Resibo, bills at shelf", "Receipts, bills and shelves", "Struk, tagihan dan rak"), L3("Scanner → Receipt Scan, Bills Scan, Shelf Scan. Ikaw ang magche-check bago i-save.", "Scanner → Receipt Scan, Bills Scan, Shelf Scan. You check before anything is saved.", "Pemindai → Pindai Struk, Tagihan, Rak. Kamu cek dulu sebelum disimpan.")]],
+      sales: [
+        ["🏠", L3("Benta ngayon sa Home", "Today's sales on Home", "Penjualan hari ini di Beranda"), L3("Benta, kita at gastos ngayon, nasa itaas ng Home.", "Today's sales, profit and spending, at the top of Home.", "Penjualan, untung dan pengeluaran hari ini, di atas Beranda.")],
+        ["📈", L3("Reports", "Reports", "Laporan"), L3("Ngayon, 7 araw, 30 araw, 1 taon. Lingguhan pataas: owner PIN.", "Today, 7 days, 30 days, 1 year. Weekly and up: the owner PIN.", "Hari ini, 7 hari, 30 hari, 1 tahun. Mingguan ke atas: PIN pemilik.")],
+        ["🧾", L3("Sales history", "Sales history", "Riwayat penjualan"), L3("Bawat benta: cash, e-wallet o utang, at ang oras.", "Every sale: cash, e-wallet or credit, and the time.", "Setiap penjualan: tunai, e-wallet atau utang, dan jamnya.")],
+        ["💵", L3("Cash ledger", "Cash ledger", "Buku kas"), L3("Magkano dapat ang nasa kaha. Bilangin at itugma.", "What should be in the drawer. Count it and match it.", "Berapa seharusnya di laci. Hitung dan cocokkan.")],
+        ["💬", L3("Itanong sa akin", "Ask me", "Tanya saya"), L3("\"Sales today?\", \"last week\", \"best sellers\", \"I need sales\" para sa plano.", "\"Sales today?\", \"last week\", \"best sellers\", \"I need sales\" for a plan.", "\"Penjualan hari ini?\", \"minggu lalu\", \"terlaris\", \"I need sales\" untuk rencana.")]],
+      desktop: [
+        ["🖥️", L3("I-install sa computer", "Install it on a computer", "Pasang di komputer"), L3("I-download ang KELSON Setup para sa Windows mula sa download page, o buksan ang web app.", "Download KELSON Setup for Windows from the download page, or open the web app.", "Unduh KELSON Setup untuk Windows dari halaman unduhan, atau buka aplikasi web.")],
+        ["🖱️", L3("Dalawang icon", "Two icons", "Dua ikon"), L3("KELSON (buong app) at KELSON POS (full screen na kahera) sa Desktop at Start.", "KELSON (the whole app) and KELSON POS (a full-screen counter) on the Desktop and Start.", "KELSON (seluruh aplikasi) dan KELSON POS (kasir layar penuh) di Desktop dan Start.")],
+        ["📐", L3("Desktop na itsura", "Desktop layout", "Tampilan desktop"), L3("Menu sa gilid, malaking POS, mouse at keyboard.", "Side menu, a big POS, mouse and keyboard.", "Menu samping, POS besar, mouse dan keyboard.")],
+        ["🔖", L3("USB scanner", "USB scanner", "Pemindai USB"), L3("Isaksak ang barcode scanner: gumagana agad sa POS.", "Plug in a barcode scanner: it works in the POS right away.", "Colok pemindai barcode: langsung jalan di POS.")],
+        ["🔄", L3("Kusang nag-a-update", "Updates by itself", "Update sendiri"), L3("Parehong account at tindahan sa phone. Hindi na kailangang i-install ulit.", "The same account and store as the phone. No need to reinstall.", "Akun dan toko sama dengan ponsel. Tidak perlu pasang ulang.")]],
+      credit: [
+        ["📒", L3("Credit (utang)", "Credit (utang)", "Utang"), L3("Home → Credit: sino ang may utang at magkano lahat.", "Home → Credit: who owes you and the total.", "Beranda → Utang: siapa yang berutang dan totalnya.")],
+        ["👤", L3("Magdagdag ng customer", "Add a customer", "Tambah pelanggan"), L3("+ Add customer: pangalan, mobile kung gusto. Sa phone mo lang.", "+ Add customer: name, mobile if you like. Kept on your phone only.", "+ Tambah pelanggan: nama, nomor jika mau. Hanya di ponselmu.")],
+        ["🧾", L3("Utang sa POS", "Credit in the POS", "Utang di POS"), L3("Sa Bayad, piliin ang Credit at ang customer.", "At Pay, choose Credit and the customer.", "Saat Bayar, pilih Utang dan pelanggannya.")],
+        ["💵", L3("Bayad sa utang", "A credit payment", "Bayar utang"), L3("Buksan ang customer → Record payment. Bumababa ang utang.", "Open the customer → Record payment. What they owe goes down.", "Buka pelanggan → Catat pembayaran. Utang berkurang.")]] };
+    const t = { app: L3("Paano gamitin ang KELSON", "How to use KELSON", "Cara pakai KELSON"), pos: L3("Paano gamitin ang POS", "How to use the POS", "Cara pakai POS"), add: L3("Paano magdagdag ng paninda", "How to add products", "Cara menambah produk"),
+      scan: L3("Paano mag-scan", "How to scan", "Cara memindai"), sales: L3("Paano tingnan ang benta", "How to check sales", "Cara cek penjualan"), desktop: L3("KELSON sa computer", "KELSON on a computer", "KELSON di komputer"), credit: L3("Paano ang utang", "How credit works", "Cara utang") }[key];
+    const open = { app: () => go("home"), pos: () => go("sell"), add: () => go("products", "stockin"), scan: () => go("home", "scanner"), sales: () => go("reports"), desktop: () => go("home", "settings"), credit: () => go("utang") }[key];
     return D[key] ? { t, s: D[key], open } : null; }
   const TOUR_URL = "https://claude.ai/artifact/5f1ojWYqAvjrYgEr18PJwp"; // the narrated KELSON App Tour (updated every Sunday)
+  // the App Tour's real phone screens (owner, 2026-12-23: "I want this big in the chat KELSON app tour"): demo data only, served from the site's /tour/
+  // (the claude.ai MVP keeps its own copy); with no connection the slide shows its emoji instead
+  const TOUR_SHOTS = { app: [null, "p1-form", "r1-stockin", "c01-sell-pos", "c07-credit", "c14-reports", "d1-ask-variants"],
+    pos: ["c01-sell-pos", "scan-fast", "c01-sell-pos-2", "c08-cash-ledger", "c11-sales-history"],
+    add: ["r1-stockin", "scan-count", "p2-form-filled", "p4-stockin-confirm", "p5-sell-new"],
+    scan: ["c01-sell-pos", "scan-fast", "scan-count", null, null], sales: [null, "c14-reports", "c11-sales-history", "c08-cash-ledger", "d1-ask-variants"],
+    desktop: [], credit: ["c07-credit", null, null, null] };
+  const tourShotUrls = (n) => { const inSite = /\/(app|demo|pos|pos-demo|admin-app)\/[^/]*$/.test(location.pathname);
+    return [inSite ? "../tour/" + n + ".jpg" : "tour/" + n + ".jpg", "https://shop.kelsonstore.workers.dev/tour/" + n + ".jpg"]; };
   function zSlideCard(key) {
-    const d = zSlideDeck(key); if (!d) return null; let i = 0, timer = 0;
+    const d = zSlideDeck(key); if (!d) return null; let i = 0, timer = 0; const shots = TOUR_SHOTS[key] || [];
+    const img = h("img", { class: "zsimg", alt: "", decoding: "async", hidden: true });
+    img.onerror = () => { const u = img.dataset.alt; if (u) { img.dataset.alt = ""; img.src = u; } else { img.hidden = true; em.hidden = false; } };
+    img.onload = () => { img.hidden = false; em.hidden = true; };
     const box = h("div", { class: "zslide", role: "group", "aria-label": d.t }), head = h("div", { class: "zsh" }), em = h("div", { class: "zse" }), ti = h("div", { class: "zst" }), tx = h("div", { class: "zsd" }), dots = h("div", { class: "zdots" });
     const prev = h("button", { type: "button", "aria-label": L3("Bumalik", "Back", "Kembali") }, "◀"), next = h("button", { type: "button", "aria-label": L3("Susunod", "Next", "Lanjut") }, "▶");
     const play = h("button", { type: "button" }, "▶ " + L3("I-play", "Play", "Putar")), openB = h("button", { type: "button", class: "go" }, L3("Buksan", "Open it", "Buka"));
-    const show = () => { const [e, a, b] = d.s[i]; head.replaceChildren(h("span", { text: "🎞️ " + d.t }), h("span", { text: `${i + 1}/${d.s.length}` })); em.textContent = e; ti.textContent = a; tx.textContent = b;
+    const show = () => { const [e, a, b] = d.s[i]; const sh = shots[i] && !(key === "app" && i === 1 && !/^🔖/.test(e)) ? shots[i] : null;
+      if (sh) { const [u1, u2] = tourShotUrls(sh); img.dataset.alt = u2; img.alt = a; img.src = u1; } else { img.hidden = true; img.removeAttribute("src"); em.hidden = false; }
+      head.replaceChildren(h("span", { text: "🎞️ " + d.t }), h("span", { text: `${i + 1}/${d.s.length}` })); em.textContent = e; ti.textContent = a; tx.textContent = b;
       dots.replaceChildren(...d.s.map((_, k) => h("i", { class: k === i ? "on" : "" }))); };
     // ▶ Play = a short spoken lesson like the KELSON App Tour (owner, 2026-12-23: "I want the kelson app tour"): each step is read aloud, then the next one
     const stop = () => { clearTimeout(timer); timer = 0; play.textContent = "▶ " + L3("I-play", "Play", "Putar"); };
@@ -10967,7 +11007,17 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const tour = h("a", { class: "btn sm", id: "zTourLink", href: TOUR_URL, target: "_blank", rel: "noopener", style: "justify-self:center" }, "🎬 " + L3("Buong KELSON App Tour", "Full KELSON App Tour", "Tur lengkap aplikasi KELSON"));
     openB.onclick = () => { stop(); try { document.getElementById("dlg")?.close(); } catch {} d.open(); };
     let sx = 0; box.addEventListener("touchstart", (e) => { sx = e.touches[0].clientX; }, { passive: true }); box.addEventListener("touchend", (e) => { const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 40) (dx < 0 ? next : prev).onclick(); }, { passive: true });
-    box.append(head, em, ti, tx, h("div", { class: "zsn" }, prev, dots, next), h("div", { class: "zsn" }, play, openB), tour); show(); return box; }
+    if (shots.some(Boolean)) box.classList.add("has-shot");
+    box.append(head, img, em, ti, tx, h("div", { class: "zsn" }, prev, dots, next), h("div", { class: "zsn" }, play, openB), tour); show(); return box; }
+  // right after the account and store are made (owner, 2026-12-23: "Kelson app tour will also be shown after creating the account"): the KELSON App Tour
+  // slides with the tour's phone screens, once on this device (kw-tour-after); it plays by itself, and it is always in the chat ("app tour")
+  function tourAfterSignup(force) { try { if (!force && localStorage.getItem("kw-tour-after") === "1") return; localStorage.setItem("kw-tour-after", "1"); } catch { /* shows once this visit */ }
+    const card = zSlideCard("app"); if (!card) return; card.style.margin = "0 auto";
+    openDialog("🎬 " + L3("KELSON App Tour", "KELSON App Tour", "Tur aplikasi KELSON"), h("div", { class: "grid", id: "tourAfter", style: "gap:10px" },
+      h("p", { class: "small muted", style: "margin:0", text: L3("Ganito gamitin ang KELSON, hakbang-hakbang. Makikita mo ulit ito sa chat: itanong ang \"app tour\".", "Here's how KELSON works, step by step. You can see it again in the chat: ask \"app tour\".", "Begini cara pakai KELSON, langkah demi langkah. Bisa dilihat lagi di chat: tanya \"app tour\".") }),
+      card, h("button", { class: "btn primary big", id: "tourAfterGo", onclick: () => { try { bargeIn(); } catch { /* fine */ } dlg.close(); } }, L3("Simulan ang KELSON", "Start using KELSON", "Mulai pakai KELSON"))));
+    setTimeout(() => card.querySelectorAll(".zsn button")[2]?.click(), 600); }
+  window.__kwTourAfter = () => tourAfterSignup(true);
   window.__kwSlideDeck = (k) => { const d = zSlideDeck(k); return d && { t: d.t, n: d.s.length, s: d.s.map((x) => x[1]) }; };
   let C100IX = null;
   // what the chat learned on this phone: a phrasing the owner used, and which of the 100 questions they picked for it
@@ -11128,7 +11178,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       ms.forEach((m, k) => { if (!prevAt || (m.at || 0) - prevAt > 10 * 60000) out.push(h("div", { class: "zstamp", text: hm(m.at) })); prevAt = m.at || prevAt;
         const next = ms[k + 1], lastOfGroup = !next || next.who !== m.who;
         if (m.who === "z") out.push(h("div", { class: "zrow zleft" + (lastOfGroup ? " zend" : "") }, lastOfGroup ? zLogo(z, 28) : h("span", { class: "zav-gap" }), h("div", { class: "zmsg zfrom", text: m.text })));
-        if (m.who === "z" && m.slide) { const sc = zSlideCard(m.slide); if (sc) out.push(sc); }
+        if (m.who === "z") { if (m.slide) { const sc = zSlideCard(m.slide); if (sc) out.push(sc); } } // the helper's slide sits under its message
         else out.push(h("div", { class: "zrow zright" }, h("div", { class: "zmsg zme" }, m.img ? h("img", { src: m.img, alt: "", class: "zimg" }) : null, m.text ? h("span", { text: m.text }) : null)));
       });
       const lastMe = ms.map((m) => m.who).lastIndexOf("me"); if (lastMe >= 0 && lastMe < ms.length - 1) out.splice(out.length - (ms.length - 1 - lastMe), 0, h("div", { class: "zseen", text: L3("Nakita", "Seen", `Dilihat`) }));
@@ -11608,11 +11658,20 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         if (/^(you'?re|your|ur|you are|u r)\s+(so |really |very )?(funny|hilarious|nakakatawa|kwela|lucu|kocak)\W*$|^(ang )?(kulit|kwela|nakakatawa) mo\W*$|^(kamu|lu|lo) (lucu|kocak)( banget| sekali)?\W*$/i.test(q.trim())) { ctx.src = "small";
           return withLang(lq0, () => [pick([L3("Haha, salamat! Masaya akong napapangiti kita. May maitutulong pa ba ako sa tindahan?", "Haha, thank you! Glad I made you smile. Anything I can help with in the store?", "Haha, makasih! Senang bikin Anda tersenyum. Ada yang bisa saya bantu di toko?"), L3("Hehe, salamat! Pero mas masaya ako kapag lumalakas ang benta mo. Ano ang susunod?", "Hehe, thanks! But I'm happiest when your sales go up. What's next?", "Hehe, makasih! Tapi saya paling senang kalau penjualan Anda naik. Selanjutnya apa?")]), START]); }
         // "how to use KELSON / the POS / add items" → a short slide in the chat (owner, 2026-12-23)
-        { const howW = /\b(how (do i |do we |to |can i |should i )?(use|start( using)?|operate|work)|paano (gamitin|gumamit|mag ?umpisa|magsimula|gagamitin|mag ?benta|magbenta)|pano (gamitin|gumamit|magbenta)|paano ba gamitin|cara (pakai|menggunakan|pakainya)|bagaimana (cara )?(pakai|menggunakan|memakai)|gimana (cara )?pakai|tutorial|turuan mo ako|ajari saya|show me how|teach me|app tour|kelson tour|tour( of| ng)? (the )?(kelson|app)|lessons?|leksyon|aralin|pelajaran)\b/i.test(q) || /^(tutorial|guide|gabay|panduan|tour)\W*$/i.test(q.trim());
-          const tgt = /\b(pos|cashier|kahera|kasir|register|magbenta|mag ?benta|sell(ing)?|jualan)\b/i.test(q) ? "pos" : /\b(kelson|app|apps|application|aplikasyon|aplikasi|system|sistema)\b/i.test(q) || /^(tutorial|guide|gabay|panduan|tour|lessons?)\W*$/i.test(q.trim()) || /\b(app tour|lessons?|leksyon|aralin|pelajaran)\b/i.test(q) || /^(how (do i |to )?use( it)?|paano (gamitin|gumamit)( ito)?|cara pakai(nya)?)\W*$/i.test(q.trim()) ? "app" : "";
-          if (!force && howW && tgt) { ctx.src = "app"; ctx.lastQ = q; ctx.slide = tgt;
-            return withLang(lq0, () => [tgt === "pos" ? L3("Heto ang maikling slide kung paano gamitin ang POS (swipe o ▶):", "Here's a short slide on how to use the POS (swipe or ▶):", "Ini slide singkat cara pakai POS (geser atau ▶):") : L3("Heto ang maikling slide kung paano gamitin ang KELSON (swipe o ▶):", "Here's a short slide on how to use KELSON (swipe or ▶):", "Ini slide singkat cara pakai KELSON (geser atau ▶):"),
-              [L3("Paano magdagdag ng paninda?", "How to add products?", "Cara menambah produk?"), tgt === "pos" ? L3("Paano gamitin ang KELSON?", "How to use KELSON?", "Cara pakai KELSON?") : L3("Paano gamitin ang POS?", "How to use the POS?", "Cara pakai POS?"), L3("I need sales", "I need sales", "I need sales")]]); } }
+        { const howW = /\b(how (do i |do we |to |can i |should i )?(use|start( using)?|operate|work|scan|check|see|view|track|record|give|install)|paano (mag-?scan|i-?scan|tingnan|makita|mag-?check|i-?check|magpautang|mag-?install)|cara (pindai|memindai|cek|melihat|lihat|pasang)|paano (gamitin|gumamit|mag ?umpisa|magsimula|gagamitin|mag ?benta|magbenta)|pano (gamitin|gumamit|magbenta)|paano ba gamitin|cara (pakai|menggunakan|pakainya)|bagaimana (cara )?(pakai|menggunakan|memakai)|gimana (cara )?pakai|tutorial|turuan mo ako|ajari saya|show me how|teach me|app tour|kelson tour|tour( of| ng)? (the )?(kelson|app)|lessons?|leksyon|aralin|pelajaran)\b/i.test(q) || /^(tutorial|guide|gabay|panduan|tour)\W*$/i.test(q.trim());
+          const howMenu = /^(how (do i |to |can i )?use( it| this)?|how does it work|paano (gamitin|gumamit)( ito)?|pano gamitin|cara pakai(nya)?|bagaimana cara pakai|help me use|turuan mo ako|ajari saya|tutorial|guide|gabay|panduan)\W*$/i.test(q.trim());
+          const tgt = howMenu ? "menu" : /\b(desktop|computer|kompyuter|komputer|laptop|pc|windows)\b/i.test(q) ? "desktop" : /\b(scan(ner|ning)?|i-?scan|mag-?scan|pindai|memindai)\b/i.test(q) && !/\b(stocks?|paninda|products?|items?)\b/i.test(q) ? "scan"
+            : /\b(sales|benta|penjualan|reports?|ulat|laporan|kita|profit)\b/i.test(q) ? "sales" : /\b(utang|credit|kredit|pautang)\b/i.test(q) ? "credit" :
+            /\b(pos|cashier|kahera|kasir|register|magbenta|mag ?benta|sell(ing)?|jualan)\b/i.test(q) ? "pos" : /\b(kelson|app|apps|application|aplikasyon|aplikasi|system|sistema)\b/i.test(q) || /^(tutorial|guide|gabay|panduan|tour|lessons?)\W*$/i.test(q.trim()) || /\b(app tour|lessons?|leksyon|aralin|pelajaran)\b/i.test(q) || /^(how (do i |to )?use( it)?|paano (gamitin|gumamit)( ito)?|cara pakai(nya)?)\W*$/i.test(q.trim()) ? "app" : "";
+          if (!force && howW && tgt) { ctx.src = "app"; ctx.lastQ = q;
+            const HOW = [["app", L3("Paano gamitin ang app?", "How to use the app?", "Cara pakai aplikasinya?")], ["pos", L3("Paano gamitin ang POS?", "How to use the POS?", "Cara pakai POS?")],
+              ["scan", L3("Paano mag-scan?", "How to scan?", "Cara memindai?")], ["add", L3("Paano magdagdag ng paninda?", "How to add products?", "Cara menambah produk?")],
+              ["sales", L3("Paano tingnan ang benta?", "How to check sales?", "Cara cek penjualan?")], ["credit", L3("Paano gamitin ang utang?", "How to use credit (utang)?", "Cara pakai utang?")],
+              ["desktop", L3("Paano gamitin sa computer?", "How to use it on a computer?", "Cara pakai di komputer?")]];
+            if (tgt === "menu") { const ch = HOW.map((x) => x[1]); ch.max = 7;
+              return withLang(lq0, () => [L3("Ano ang gusto mong matutunan sa KELSON? Pumili, at may maikling slide na may larawan ng screen:", "What would you like to learn about KELSON? Pick one, and I'll show a short slide with the real screens:", "Apa yang ingin kamu pelajari tentang KELSON? Pilih satu, saya tunjukkan slide singkat dengan layar aslinya:"), ch]); }
+            ctx.slide = tgt; const d = zSlideDeck(tgt), more = HOW.filter((x) => x[0] !== tgt).map((x) => x[1]); more.max = 4;
+            return withLang(lq0, () => [L3("Heto ang maikling slide: ", "Here's a short slide: ", "Ini slide singkatnya: ") + (d ? d.t : "KELSON") + L3(" (swipe o ▶ para pakinggan):", " (swipe, or ▶ to hear it):", " (geser, atau ▶ untuk mendengar):"), more]); } }
         // adding stock and barcodes (owner, 2026-12-23: "It's must promote barcode"; "Paano mag add ng stocks" got the photo answer, "Using barcode?" a generic line):
         // the barcode way first, the photo and typing ways after
         const stockHow = /(paano|pano|how|cara|gimana|bagaimana|where|saan|steps?)\b.{0,30}\b(mag ?add|add|dagdag|magdagdag|lagay|maglagay|stock ?in|restock|mag ?stock|tambah|input|encode|record)\b.{0,20}\b(stocks?|stoks?|paninda|produkto|products?|items?|barang|delivery|deliveries)/i.test(q) || /\b(stock ?in|add stocks?|mag ?add ng stocks?|magdagdag ng (stock|paninda)|tambah stok)\b\W*$/i.test(q.trim());
@@ -12856,7 +12915,7 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
         const birthMD = suBirthday.value(); if (!zodiacOf(birthMD)) return toast(L("Ilagay ang buwan at araw ng birthday mo", "Enter the month and day of your birthday"));
         const sbz = $("#su-biz")?.value || "retail", sFood = /^(food|coffee)/.test(sbz), sSvc = /^svc/.test(sbz);
         try { await write("store/profile", { name, country: deviceCountry, bizType: sbz, bizBy: "owner", ...(sFood ? { kiosk: true, callOut: true } : {}), ...(sSvc ? { incent: { on: true, pct: sbz === "svc-salon" ? 15 : 20, staff: {} } } : {}), barangay: val("su-brgy"), city: val("su-city"), district: geo?.district || null, division: geo?.division || null, province: geo?.province || null, createdAt: new Date().toISOString(),
-          privacy: { version: PRIVACY_VERSION, at: new Date().toISOString() }, aiPhotos: false, share: { learn: false, sales: false, at: new Date().toISOString() }, birthMD, helperVoice: suVoice }); /* sharing levels are chosen later in Settings; the birthday stays on this phone */ toast("Store ready!"); go("home");
+          privacy: { version: PRIVACY_VERSION, at: new Date().toISOString() }, aiPhotos: false, share: { learn: false, sales: false, at: new Date().toISOString() }, birthMD, helperVoice: suVoice }); /* sharing levels are chosen later in Settings; the birthday stays on this phone */ toast("Store ready!"); go("home"); setTimeout(() => tourAfterSignup(), 900);
         }
         catch (err) { toast(err?.code === "permission_denied" ? "Ask the app owner to give you access to use the app (not just view)" : "Could not save: " + (err?.code || "try again")); }
       } },

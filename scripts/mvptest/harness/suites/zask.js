@@ -44,5 +44,10 @@ const { chromium } = require('playwright');
   // Settings switch off → nothing is sent
   await p.evaluate(() => localStorage.setItem('kw-zask', 'off'));
   r = await ask('what colour should my store signboard be'); T((await asks()).length === 2 && !/get back to you/.test(r), 'switch off → not sent', r);
+  // the terminal answered with an icon menu (owner, 2026-12-23): the next "2" in the chat picks from it
+  { const a2 = await asks(); await p.evaluate(([path]) => { const d = window.__store.get(path); d.items.push({ id: 'qm1', at: new Date().toISOString(), kind: 'ask', text: 'stock', lang: 'en', status: 'answered', by: 'KELSON menu', subj: 'stock', reply: "What would you like to know about Stock?\n1. How does it work?\n2. What's in my stock?\nType or say the number or the name in the chat." }); window.__store.set(path, d); }, [a2[0].path]);
+    await p.evaluate(() => document.getElementById('dlg').close()); await p.waitForTimeout(500); await openChat(); await p.waitForTimeout(2500);
+    const chips = await p.locator('#zChips .zchip').allInnerTexts(); T(chips.some((c) => /Fast moving/.test(c)), 'terminal menu arrives with its choices as chips', JSON.stringify(chips));
+    r = await ask('2'); T(/📦|products/.test(r) && !/What would you like/.test(r), 'then "2" → What\'s in my stock', r); }
   T(!errs.length, 'no page errors', errs.join(' | '));
   console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); await b.close(); process.exit(fails ? 1 : 0); })();

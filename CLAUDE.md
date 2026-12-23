@@ -322,6 +322,17 @@
   (`zSubjPick`): the store's own data (fast / slow moving, low stock, stock value, sales periods; 7+ days need the owner PIN), the intent's answer, or
   how it works (`SUBJ_HOW`, own EN/TL/ID text, else the app FAQ). A bare "report" still asks sales report or app problem; "reports" opens the menu.
   Test: `subjmenu.js`.
+- **Icon menus by voice, in the terminal and in the PDF (owner, 2026-12-23: "do all 3"):** asked **by voice** (🎤 tap, 🎤 or helper hold 2 s),
+  the menu is read aloud ("Number 1, How does it work. … Say the number or the name.", `ctx.sayAs`), even with auto-speak off, and the mic opens again
+  once the voice has finished (`subjListen`; the voice assistant listens anyway); "one", "two", "won", "pangalawa", "number 2 po", "fast moving"
+  pick (`SUBJ_NUM`). A typed menu stays silent. The menus are exported from the app (`window.__kwSubjList`, after the chat opens) by
+  `scripts/kb-pdf/export_menus.js` → `data/kelson-faq/icon-menus.json` (14 icons, 54 choices, EN/TL/ID, how-it-works texts) and the terminal's
+  embedded `#kwIconMenus`; run it after any `SUBJ` change. **Super Admin terminal:** a store chat question that is only an icon's name is answered
+  at once with the numbered menu in the store's language (`by: "KELSON menu"`, `subj`, no Gemma 4); the phone shows the choices as chips and the
+  next "2" picks. A question naming an icon gives Gemma 4 "KELSON APP FACTS" for it (`imMentions`, `imFacts`). Typed terminal chat: "stock" →
+  menu, then a number shows how it works or asks Gemma 4 from the store summaries; `/menus` lists them. **PDF:** the Business Knowledge Pack
+  opens with "KELSON icon menus: ask by chat or voice" (summary table + one card per icon in 3 languages, `make_pdf.js`).
+  Tests: `voicemenu.js`, `zask.js`, `admin-terminal/menutest.js`.
 - **Chat full screen, saved, paragraph box, what KELSON can do (owner, 2026-12-22):** the chat fills the screen (`#dlg:has(#zChat)`), the box is a
   growing textarea (phone keyboard Enter = new line, send with the button; computer Enter sends, Shift+Enter new line), the last 300 messages are
   kept on the phone as text only (`kw-zchat:me`, cleared by a full log out), "what can you do?" lists `KELSON_CAN`, and KELSON AI on the phone gets

@@ -359,6 +359,19 @@
   English / Tagalog / Taglish words + texting spellings: meaning, type, job). KELSON AI (Gemma 4) gets "KELSON APP FACTS" (top 3) and "READING
   NOTES" (`readNotes`: the question word by word, what kind of question, what it is about) with every question. No second AI model (Qwen) on
   phones: memory and download. Test: `appfaq.js`.
+- **Sales plan, periods and price movement in the chat (owner's screenshots, 2026-12-23: "I need sales" got bare numbers; "prediction … sales recommendations
+  and business tips using historical data … better plan and strategy"; "We need to promote our pos more"; "Days weeks months yrs data to answer"; "product price
+  movement history … over price or cheap to buy"):** "I need sales", "sales plan", "strategy", "forecast" and "how do we grow sales?" get `salesPlan()`: where
+  the store stands (today, 7 days vs the week before, 30 days), the next 7 days from `storeForecast` (money, strongest day, payday), a numbered plan (order what
+  runs out with amounts, top sellers up front, slow movers with no sales in 14 days to bundle, busiest hour), "🧾 Put KELSON POS to work" (record every sale,
+  bundles, Suki price, supplier order from the forecast) and 2 business tips; after "sad" a kind lead. Periods (`periodRange`, EN/TL/ID): a day ("yesterday",
+  "2 days ago", "kamakalawa"), a week / month / year ("last week", "3 months ago", "this year") or a rolling window ("last 6 months") for best sellers or sales
+  (`periodList`: total, a-day average, vs the period before); one day is open, weeks/months/years need the owner PIN like Reports (`repOpen`). Price movement
+  (`priceStats`/`priceMoveText`, "price history of X", "mahal ba", "cheap to buy?"): each stock-in's cost per piece with ▲/▼ and supplier, lowest/highest/average,
+  selling price and margin, stock and days it lasts → CHEAP now (stock up) / HIGH now (buy only a week's worth, check suppliers) / margin shrinking (price to keep
+  the old margin) / cheapest supplier; no product named → `priceMovers()`. All from the store's own records on the phone, nothing sent. "how do I…" no longer
+  counts as "my store's numbers" (advice reaches KELSON AI). Chat chips keep their height under a long conversation. One voice at a time: the realistic voice
+  stops every queued sentence (`REAL.srcs`), and the phone voice and the realistic voice stop each other. Not checked on a real phone. Test: `salesplan.js`, `chatfull.js`.
 - **Business know-how in the chat + PDFs (owner, 2026-12-23: "full knowledge … marketing, finance, accounting, sales, logistics, data analysis,
   data science, advance business, advance risk management self learning … if phone can't handle put it super admin"):** `data/kelson-faq/build_bizkb.py`
   → `biz-kb.json` (200 answers in 14 topics, `bizkb_more.py` adds store, food & coffee, barber & salon, staff and rules; EN / TL / ID, general guidance only), embedded as `#kwBizKb` and matched on the phone like the app FAQ

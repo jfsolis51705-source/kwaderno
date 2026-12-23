@@ -330,8 +330,8 @@
   phones: memory and download. Test: `appfaq.js`.
 - **Business know-how in the chat + PDFs (owner, 2026-12-23: "full knowledge … marketing, finance, accounting, sales, logistics, data analysis,
   data science, advance business, advance risk management self learning … if phone can't handle put it super admin"):** `data/kelson-faq/build_bizkb.py`
-  → `biz-kb.json` (65 answers in 9 topics, EN / TL / ID, general guidance only), embedded as `#kwBizKb` and matched on the phone like the app FAQ
-  (`kbMatch`, shared with `faqMatch`; 65/65 right first in EN, TL, ID and shuffled). "What is cash flow?" (`KB_DEF`) gets the meaning, never the
+  → `biz-kb.json` (200 answers in 14 topics, `bizkb_more.py` adds store, food & coffee, barber & salon, staff and rules; EN / TL / ID, general guidance only), embedded as `#kwBizKb` and matched on the phone like the app FAQ
+  (`kbMatch`, shared with `faqMatch`; 200/200 right first in EN, TL, ID and shuffled). "What is cash flow?" (`KB_DEF`) gets the meaning, never the
   store's numbers. **Phrase notebook** (`kw-zphrases`, ≤300, phone only): a wording the owner carried on from is answered from it next time;
   "mali / wrong / salah" right after forgets it. Signed-in phones without KELSON AI get "🧠 Deeper answer" (the question only, to the Super Admin
   desktop's Gemma 4, answer back in the chat); KELSON AI on the phone answers business questions with "BUSINESS KNOW-HOW" notes. **Plain replies**

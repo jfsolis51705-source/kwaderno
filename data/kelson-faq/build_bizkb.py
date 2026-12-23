@@ -294,9 +294,13 @@ B(T, "compliance permit law legal license batas izin hukum", "Which permits does
   "Pilipinas: barangay clearance, Mayor's o Business Permit (renew tuwing Enero), BIR registration, at sanitary permit kung may pagkain; makakabawas ng buwis ang BMBE certificate. Iba-iba bawat lungsod; magtanong sa munisipyo.",
   "Indonesia: NIB lewat OSS, ditambah izin daerah. Filipina: izin barangay, Business Permit, daftar BIR. Aturan beda tiap kota; tanyakan kantor setempat.")
 
-out = {"v": 1, "about": "KELSON business knowledge (owner, 2026-12-23): public, general know-how for small stores; not legal, tax or financial advice.",
+from bizkb_more import R as _MORE, MORE_TOPICS
+for _r in _MORE:
+    B(_r[0], _r[1], _r[2], _r[3], _r[4], _r[5], _r[6], _r[7])
+
+out = {"v": 2, "about": "KELSON business knowledge (owner, 2026-12-23): public, general know-how for small stores; not legal, tax or financial advice.",
        "topics": {"marketing": "Marketing", "finance": "Finance", "accounting": "Accounting", "sales": "Sales", "logistics": "Logistics & inventory",
-                  "data": "Data analysis", "datascience": "Data science", "strategy": "Business strategy", "risk": "Risk management"},
+                  "data": "Data analysis", "datascience": "Data science", "strategy": "Business strategy", "risk": "Risk management", **MORE_TOPICS},
        "items": E}
 assert all(x["a"][0] and x["atl"][0] and x["aid"][0] and x["qid"] for x in E)
 p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "biz-kb.json")

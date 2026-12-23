@@ -23,6 +23,8 @@ const { chromium } = require('playwright');
   r = await ask('Nakakalungkot wala lang kwarta'); T(/puhunan|maliit|paninda/.test(r.a), 'money worry → understanding + one practical idea', r.a);
   r = await ask('Ang saya naman'); T(/saya|nakakatuwa/i.test(r.a), '"Ang saya naman" → a warm reply', r.a);
   r = await ask('Okay, thank you'); T(/Anytime|No problem|Walang (anuman|problema)/.test(r.a), '"Okay, thank you" → thanks', r.a);
+  r = await ask('sad'); r = await ask('low sales'); T(/not alone|hug|understand/i.test(r.a) && /best sellers/i.test(r.a) && !/can't give a reliable answer/.test(r.a), 'sad then "low sales" → comfort + real steps, not "no sales recorded" (owner 2026-12-23)', r.a);
+  r = await ask('matumal ang benta'); T(/matumal|Normal|Naiintindihan|Yakap/.test(r.a) && /suki/.test(r.a), '"matumal ang benta" → comfort in Tagalog', r.a);
   r = await ask('ang bobo mo'); T(!r.a, 'an insult still gets no reply', r.a);
   T(!errs.length, 'no page errors', errs.join(' | '));
   console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); await b.close(); process.exit(fails ? 1 : 0); })();

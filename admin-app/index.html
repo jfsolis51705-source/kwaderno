@@ -27,10 +27,11 @@ input[type=checkbox]{width:auto;flex:none;padding:0}
 .hist{border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:8px;padding:8px 10px;margin-bottom:8px;background:#0a1118}.hist.closed{border-left-color:var(--muted);opacity:.7}.hist .q{margin:4px 0 2px;font-weight:600}.hist .a{margin:0;white-space:pre-wrap}
 input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc2);outline-offset:1px}
 .muted{color:var(--muted)}.small{font-size:12.5px}.mono{font-family:var(--mono)}
-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line);background:#0a1017;position:sticky;top:0;z-index:2}
+header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line);background:#0a1017;position:sticky;top:0;z-index:2}
 header h1{font-size:15px;margin:0;letter-spacing:.04em}
 header .sp{flex:1}
 .badge{font:12px var(--mono);padding:4px 9px;border-radius:99px;border:1px solid var(--line)}
+@media (max-width:1400px){header #engine{max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}header #who{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 .switch{display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:99px;font-weight:700}
 .switch .dot{width:10px;height:10px;border-radius:50%;background:var(--muted)}
 .switch.on{border-color:var(--acc);color:var(--acc)}.switch.on .dot{background:var(--acc);box-shadow:0 0 8px var(--acc)}
@@ -101,10 +102,11 @@ a{color:var(--acc2)}
     <h1>KELSON ▸ SUPER ADMIN</h1>
     <span class="badge" id="who"></span>
     <span class="sp"></span>
+    <!-- first in the header (owner, 2026-12-23: "copy the link put in super admin priority") -->
+    <a id="mvpAdminBtn" href="https://claude.ai/artifact/8JVsaCApj6gs8P2kSzpASY#admin" target="_blank" rel="noopener" title="The Super Admin screens of the KELSON app on claude.ai (owner, 2026-12-23): sign in with the Super Admin's claude.ai account" style="text-decoration:none;display:inline-flex;align-items:center;gap:4px;background:#2dd4bf;color:#021014;font-weight:700;border:1px solid #2dd4bf;border-radius:8px;padding:6px 12px">🛡 Super Admin (claude.ai)</a>
     <span class="badge" id="engine" title="Who answers in the terminal"></span>
     <button class="switch" id="claudeBtn" aria-pressed="true"><span class="dot"></span><span id="claudeTxt">Claude AI: …</span></button>
-    <a id="screensBtn" href="../app/#admin-desktop" target="_blank" rel="noopener" title="All stores, AI data, approvals" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit;border:1px solid currentColor;border-radius:8px;padding:6px 10px">🛡 Super Admin screens</a>
-    <a id="mvpAdminBtn" href="https://claude.ai/artifact/8JVsaCApj6gs8P2kSzpASY#admin" target="_blank" rel="noopener" title="The Super Admin screens of the KELSON app on claude.ai (owner, 2026-12-23): sign in with the Super Admin's claude.ai account" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit;border:1px solid currentColor;border-radius:8px;padding:6px 10px">🛡 Super Admin (claude.ai)</a>
+    <a id="screensBtn" href="../app/#admin-desktop" target="_blank" rel="noopener" title="Super Admin screens: all stores, AI data, approvals" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit;border:1px solid currentColor;border-radius:8px;padding:6px 10px">🛡 Screens</a>
     <button class="installBtn" hidden title="Install on this computer">⤓ Install</button>
     <button id="refreshBtn" title="Refresh the numbers">⟳</button>
     <button id="outBtn">Sign out</button>
@@ -862,6 +864,22 @@ Anything else is a question for the AI.`;
   const showInstall = (on) => { document.querySelectorAll(".installBtn").forEach((b) => { b.hidden = !on; });
     const bar = document.querySelector(".installbar"); if (bar) bar.hidden = !on; };
   if ("serviceWorker" in navigator && (location.protocol === "https:" || LOCAL)) navigator.serviceWorker.register("admin-sw.js").catch(() => {});
+  // The desktop kit serves this page from its own folder and refreshes it only when it starts, so a window left open for days kept an old page
+  // (owner's screenshot, 2026-12-23: no "Super Admin (claude.ai)" button). Every 30 min (and 15 s after opening) compare with the site's page;
+  // when it differs, a bar says how to get the new one. "Super Admin screens" also points to the site (this folder has no app/).
+  if (LOCAL) {
+    const SITE_ADMIN = "https://jfsolis51705-source.github.io/kwaderno/admin/index.html";
+    const sb = document.getElementById("screensBtn"); if (sb) sb.href = "https://shop.kelsonstore.workers.dev/app/#admin-desktop";
+    const norm = (t) => t.replace(/\s+/g, " ").trim();
+    const verCheck = async () => { try {
+      const [mine, site] = await Promise.all([fetch(location.pathname, { cache: "no-store" }).then((r) => r.text()), fetch(SITE_ADMIN + "?t=" + Date.now(), { cache: "no-store" }).then((r) => (r.ok ? r.text() : ""))]);
+      if (site.length < 20000 || !/KELSON Super Admin terminal/.test(site) || norm(site) === norm(mine) || document.getElementById("kwTermUpd")) return;
+      const b = document.createElement("div"); b.id = "kwTermUpd";
+      b.style.cssText = "position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:9999;background:#2dd4bf;color:#021014;padding:10px 14px;border-radius:10px;font:600 14px system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.4);max-width:92vw";
+      b.textContent = "✨ A new terminal version is ready. Close this window and the black KELSON window, then open KELSON Super Admin again.";
+      document.body.appendChild(b); } catch {} };
+    setTimeout(verCheck, 15000); setInterval(verCheck, 30 * 60 * 1000);
+  }
   addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEv = e; showInstall(!standalone()); });
   addEventListener("appinstalled", () => { installEv = null; showInstall(false); const h = $("#installHelp"); h.hidden = false;
     h.textContent = "Installed. Open “KELSON Super Admin” from the Start menu or your Desktop."; });

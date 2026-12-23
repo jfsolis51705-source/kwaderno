@@ -55,7 +55,9 @@ th{color:var(--muted);font-weight:600}td.n{font-family:var(--mono);text-align:ri
 .ansboxes{display:grid;grid-template-columns:1fr 1fr;gap:6px}.ansboxes textarea{min-width:0;box-sizing:border-box;width:100%}.ansboxes textarea:first-child{grid-column:1/-1}@media(max-width:600px){.ansboxes{grid-template-columns:1fr}}
 .rep .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.rep .row input{flex:1;min-width:160px}.kwid{font:600 12px var(--mono);color:var(--acc)}.devtag{font:700 12px var(--mono);padding:1px 7px;border-radius:6px;background:#12324a;color:var(--acc2);border:1px solid var(--line);cursor:pointer}.rep textarea,#memA{width:100%;box-sizing:border-box;min-height:58px;font:inherit}
 .left{display:grid;gap:14px;align-content:start;min-width:0}
-.term{display:flex;flex-direction:column;height:calc(100vh - 92px);min-height:420px}
+.rightcol{display:flex;flex-direction:column;gap:14px;position:sticky;top:calc(var(--hdr,60px) + 12px);align-self:start;min-width:0}
+.term{display:flex;flex-direction:column;height:calc(100vh - var(--hdr,60px) - 220px);min-height:340px}
+@media (max-width:900px){.rightcol{position:static}}
 #log{flex:1;overflow:auto;font:13px/1.5 var(--mono);background:#05080c;border:1px solid var(--line);border-radius:10px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
 #log .me{color:var(--acc2)}#log .ai{color:var(--text)}#log .sys{color:var(--muted)}#log .err{color:var(--bad)}#log .who{color:var(--acc);font-weight:700}#log .time{color:var(--muted);font-size:12px}
 .prompt{display:flex;gap:8px;margin-top:8px;align-items:center}.prompt span{font:700 14px var(--mono);color:var(--acc)}
@@ -152,10 +154,17 @@ a{color:var(--acc2)}
       <section class="panel"><h2>Areas (5+ stores)</h2><div id="areas" class="small"></div></section>
       <section class="panel"><h2>Photo reading server, 30 days</h2><div id="usage" class="small"></div></section>
     </div>
+    <div class="rightcol">
     <section class="panel term"><h2>Terminal <span class="small">/help for commands</span></h2>
       <div id="log" aria-live="polite"></div>
       <form class="prompt" id="cmdForm"><span>›</span><input id="cmd" autocomplete="off" placeholder="Ask anything about KELSON, or type /help"><button class="primary" type="submit">Send</button></form>
     </section>
+    <!-- under the terminal, always in view (owner, 2026-12-23: "can we put it here"); claude.ai refuses to load inside another page, so it opens in its own window -->
+    <section class="panel" id="mvpAdminCard"><h2>🛡 Super Admin (claude.ai)</h2>
+      <p class="small" style="margin:0 0 10px">All stores, AI data, approvals and the SKU universe in the KELSON app on claude.ai. Sign in with the Super Admin's claude.ai account.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a id="mvpAdminOpen" href="https://claude.ai/artifact/8JVsaCApj6gs8P2kSzpASY#admin" target="_blank" rel="noopener" style="flex:1;min-width:200px;text-align:center;text-decoration:none;background:#2dd4bf;color:#021014;font-weight:700;border-radius:8px;padding:10px 14px">🛡 Open Super Admin (claude.ai)</a>
+      <button type="button" id="mvpAdminCopy">📋 Copy link</button></div></section>
+    </div>
   </main>
 </div>
 
@@ -865,6 +874,8 @@ Anything else is a question for the AI.`;
   // The desktop kit serves this page from its own folder and refreshes it only when it starts, so a window left open for days kept an old page
   // (owner's screenshot, 2026-12-23: no "Super Admin (claude.ai)" button). Every 30 min (and 15 s after opening) compare with the site's page;
   // when it differs, a bar says how to get the new one. "Super Admin screens" also points to the site (this folder has no app/).
+  { const hd = document.querySelector("header"); const fit = () => { if (hd) document.documentElement.style.setProperty("--hdr", hd.offsetHeight + "px"); }; fit(); addEventListener("resize", fit); setTimeout(fit, 1500); }
+  { const cp = document.getElementById("mvpAdminCopy"); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(document.getElementById("mvpAdminOpen").href); cp.textContent = "✅ Copied"; } catch { cp.textContent = "Copy failed"; } setTimeout(() => (cp.textContent = "📋 Copy link"), 2000); }; }
   if (LOCAL) {
     const SITE_ADMIN = "https://jfsolis51705-source.github.io/kwaderno/admin/index.html";
     const sb = document.getElementById("screensBtn"); if (sb) sb.href = "https://shop.kelsonstore.workers.dev/app/#admin-desktop";

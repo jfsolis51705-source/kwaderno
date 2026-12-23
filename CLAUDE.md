@@ -333,6 +333,17 @@
   menu, then a number shows how it works or asks Gemma 4 from the store summaries; `/menus` lists them. **PDF:** the Business Knowledge Pack
   opens with "KELSON icon menus: ask by chat or voice" (summary table + one card per icon in 3 languages, `make_pdf.js`).
   Tests: `voicemenu.js`, `zask.js`, `admin-terminal/menutest.js`.
+- **The PDFs are Gemma 4's chat knowledge + self-learning (owner, 2026-12-23: "Download the all pdf to gemma4 chat knowledge", "update also super
+  admin chat", "how can we have self learning"):** Gemma 4 isn't retrained; with every question it is handed the matching pages of the PDFs.
+  `node scripts/kb-pdf/gemma_knowledge.js` embeds the English Reading & Reply Guide (`scripts/kb-pdf/english_guide.json` → `#kwEnGuide`) in the
+  store app and the terminal, and the Business Knowledge Pack (`biz-kb.json` → `#kwBizKb`) in the terminal (run it after changing either, then
+  publish_all). **Phone KELSON AI** (`aiAnswer`) adds "KELSON ICON MENUS" (`subjFacts`: an icon named in the question → its choices and how-it-works)
+  and "HOW TO READ AND REPLY" (`replyRules`, guide sections 1, 5, 6, 7, 9, 10, 12) to the business notes and app FAQ it already had (`__kwGemmaNotes`).
+  **Super Admin terminal** (`knNotes`, `window.__kwKnow`): store questions, answer drafts, support drafts and the typed Super Admin chat get the
+  closest Business Knowledge answers in the asker's language (`knBiz`, ≥0.4), the icon menus, the whole reply guide and, **self-learning**,
+  "ANSWERS THE KELSON TEAM ALREADY CHECKED" (`knChecked`, ≥0.5): the shared answer memory (`network/answers`) and this computer's history replies
+  sent by the Super Admin (never Gemma's own unchecked ones). Each answer the team saves or sends improves the next answers, and saved ones also
+  reach every phone offline. Tests: `bizkb.js`, `admin-terminal/menutest.js`.
 - **Chat full screen, saved, paragraph box, what KELSON can do (owner, 2026-12-22):** the chat fills the screen (`#dlg:has(#zChat)`), the box is a
   growing textarea (phone keyboard Enter = new line, send with the button; computer Enter sends, Shift+Enter new line), the last 300 messages are
   kept on the phone as text only (`kw-zchat:me`, cleared by a full log out), "what can you do?" lists `KELSON_CAN`, and KELSON AI on the phone gets

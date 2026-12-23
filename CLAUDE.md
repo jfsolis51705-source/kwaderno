@@ -565,6 +565,9 @@
   (`tapP`, `#sizePick`); each size stays its own product (price, stock, barcode), so scans, stock and reports are unchanged; search
   shows every size. **Supplier order from the forecast:** Reports → forecast → "📋 Make a supplier order" (`orderMsgDialog`): a ready,
   editable message (amounts, unit, estimated cost) to Copy, Share or SMS; nothing is sent by itself. Tests: `pricetier.js`, `forecast.js`. Test: `pricetier.js`.
+- **🔴 Live sale: archived for a later project (owner, 2026-12-23: "live selling remove that not the online shop"):** no Home icon and no screen in
+  any edition (`LIVE_ON()`, open only with localStorage `kw-live-beta` = "1", which `livesale.js` sets); the code below stays parked; the chat's app
+  answers say it is set aside (Next). The online shop is unchanged.
 - **🔴 Live sale, no voice (owner, 2026-12-22: ideas from live-selling videos, our own look and words; "No voice it will lag"):** Home →
   🔴 Live sale (`viewLive`, `home/live`). The video goes out on the platform's own live (Facebook / TikTok / Shopee / Lazada); customers talk
   there, never in our chat. Pick products in order (MINE 1..N), where, and a card theme (`LIVE_THEMES`: Plain, 12.12, Payday, Christmas, New
@@ -578,14 +581,15 @@
   (`lives/current`) stays on this device; an ended live keeps no buyer names. POS checkout asks "Where is this order from?" (`cart.via`).
   Reports → 📣 Sales by channel (`channelCard`). Next: stream from the app (APK + stream key, kept on the device only), backgrounds/scenes,
   reading comments automatically. Not checked on a real phone. Test: `livesale.js`.
-- **🔑 Owner QR + one store per log-in (owner, 2026-12-22: "put it all in MVP, real app APK, demo app APK"; "it can also use to log in to
+- **🔑 Owner QR (owner, 2026-12-22: "put it all in MVP, real app APK, demo app APK"; "it can also use to log in to
   other branches"; "once log in this will only show unless you logout … the next log in need password or qrcode"; "if only one store 1 store
   will show"):** Store settings → 🔳 QR codes → 🔑 owner QR (`pinRecMake`, `KELSON-PIN-` + 24 chars; after the owner PIN, or the phone's lock
   when there is no PIN; only `sha256("pinrec:"+code)` kept in `store/branches.pinRec`; shown once to print / save / screenshot, `qrShowOnce`).
   It works offline in the MVP, the store app and the Demo app: every PIN screen (`pinPad`) gets "Scan the owner QR" (opens any store or branch,
   like the owner PIN, reusable); the MVP's Sign in takes it (and staff QR cards); Forgot PIN? → "Use my PIN recovery QR" (`pinRecUse`) clears the
-  PINs and fingerprints on this device (never sales or stock), uses the QR up and asks for a new owner PIN. "Which store?" lists every store only
-  right after log-in; once one is opened (`kw-store-in`) it lists only that store with "Log out to switch store" until Log out. The account
+  PINs and fingerprints on this device (never sales or stock), uses the QR up and asks for a new owner PIN. "Which store?" always lists
+  the main store and every branch (owner, 2026-12-23: "what happen to other branches … bring it back asap"; the one-store-per-log-in list is gone);
+  opening another store still asks its PIN or the phone's lock. The account
   recovery QR (forgotten password) stays in the store app; the Demo app shows a marked DEMO sample (`demoRecoveryQr`, nothing saved).
   Not checked with a real camera. Tests: `pinrecqr.js`, `storepick.js`, `scripts/offline-edition/phonedemo.js`.
 - **QR cards look like the staff ID card, downloadable and ready to print (owner, 2026-12-22: "Not working", "I'm expecting this",

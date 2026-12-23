@@ -27,9 +27,13 @@ const { chromium } = require('playwright');
   T(/Cafe Latte|Americano/.test(pos) && !/Tuna Mechado/.test(pos), 'Coffee Shop opens as the coffee shop with its coffee menu', pos.slice(0, 200));
   T(await d.locator('.ordertype').count() > 0, 'coffee shop POS has Dine-in / Takeout');
   await d.screenshot({ path: S + '/storepick-coffee.png' });
-  // once logged in to a store, "Which store?" lists only that store until Log out (owner, 2026-12-22)
+  // "Which store?" always lists every store (owner, 2026-12-23: "what happen to other branches … bring it back")
   await d.click('#posHome'); await d.waitForTimeout(300); await d.click('#brandMenu'); await d.click('#menuStores'); await d.waitForSelector('#storePick');
-  T((await d.locator('#storePick [data-store]').count()) === 1 && (await d.locator('#storePick [data-store="bdemo2"]').count()) === 1 && (await d.locator('#storeInOut').count()) === 1, 'logged in: the KELSON menu\'s "Which store?" shows only this store, with "Log out to switch store"');
+  T((await d.locator('#storePick [data-store]').count()) === 5 && (await d.locator('#storeInOut').count()) === 0, 'logged in: the KELSON menu\'s "Which store?" still lists every store (main + 4 branches)');
+  T(await d.locator('#storeQrBtn').count() === 1, '"Which store?" has 🔳 QR codes & ID cards');
+  await d.click('#storeQrBtn'); await d.waitForTimeout(900);
+  T(await d.locator('#qrCodesCard').isVisible().catch(() => false), '🔳 QR codes & ID cards opens the QR codes card (owner QR, recovery QR)', d.url());
+  await d.click('#brandMenu'); T(await d.locator('#menuQr').count() === 1, 'the KELSON menu has 🔳 QR codes & ID cards'); await d.keyboard.press('Escape');
   const relogin = async () => { await d.evaluate(() => { localStorage.removeItem('kw-store-in'); localStorage.setItem('kw-pick-store', '1'); }); await d.goto(U + '#home'); await d.reload(); await d.waitForSelector('#storePick', { timeout: 20000 }); };
   await relogin(); T((await d.locator('#storePick [data-store]').count()) === 5, 'after log out and log in again: every store is listed again');
   await d.locator('#storePick [data-store="bdemo3"]').click(); await d.waitForTimeout(600); await unlock('3579'); await d.waitForTimeout(800);

@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
   await ctx.route(/wikipedia\.org\/w\/api\.php/, (r) => { const u = new URL(r.request().url()); hits.push({ host: u.host, q: u.searchParams.get('gsrsearch') || '' });
     if (wikiDown) return r.abort();
     const q = (u.searchParams.get('gsrsearch') || '').toLowerCase();
-    const pages = /photosynthesis/.test(q) ? { 1: { pageid: 1, index: 1, title: 'Photosynthesis', fullurl: 'https://en.wikipedia.org/wiki/Photosynthesis', extract: 'Photosynthesis is the process plants use to turn light into chemical energy. It takes in carbon dioxide and water. It gives off oxygen.' } } : {};
+    const pages = /cooperative/.test(q) ? { 1: { pageid: 1, index: 1, title: 'Cooperative', fullurl: 'https://en.wikipedia.org/wiki/Cooperative', extract: 'A cooperative is a business owned by its members. Photosynthesis is the process plants use to turn light into chemical energy. It takes in carbon dioxide and water. It gives off oxygen.' } } : {};
     r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ query: { pages } }) }); });
   const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
   await p.goto('http://localhost:8765/phone-test.html#home'); await p.waitForTimeout(2500);
@@ -24,11 +24,11 @@ const { chromium } = require('playwright');
   const asks = () => p.evaluate(() => [...window.__store.entries()].filter(([k]) => /^reports\//.test(k)).flatMap(([, v]) => (v.items || []).filter((x) => x.kind === 'ask')));
   await openChat();
   await ask('hello'); // warm-up: the page finishes loading first
-  const Q = 'what is photosynthesis Aling Rosa 09171234567';
+  const Q = 'what is a cooperative business Aling Rosa 09171234567'; // business questions only go online (owner, 2026-12-23)
   let t0 = Date.now(), r = await ask(Q); const ms = Date.now() - t0;
   T(/Here's what I found/.test(r) && /chemical energy/.test(r) && /Wikipedia/.test(r), 'unsure question: answered at once from the web summary', r);
   T(ms < 5000, `answered in ${(ms / 1000).toFixed(1)} s (under 5 s)`, ms);
-  T(hits.length >= 1 && hits.every((h) => !/rosa|0917|1234/i.test(h.q)) && hits.some((h) => /photosynthesis/.test(h.q)), 'only the question\'s words are searched (no name, no number)', JSON.stringify(hits));
+  T(hits.length >= 1 && hits.every((h) => !/rosa|0917|1234/i.test(h.q)) && hits.some((h) => /cooperative/.test(h.q)), 'only the question\'s words are searched (no name, no number)', JSON.stringify(hits));
   T(!/KELSON AI|Gemma|Claude/.test(r), 'no AI name in the answer', r);
   T(await p.locator('#zChips .zchip', { hasText: 'Not right' }).count() === 1, '"👎 Not right" chip shown');
   let k = await kept(); T(k.some((x) => x.web && x.q === Q && /chemical energy/.test(x.a)), 'the answer is kept on the phone', JSON.stringify(k));
@@ -46,6 +46,7 @@ const { chromium } = require('playwright');
   const n2 = hits.length; const helper = await p.evaluate(() => (document.querySelector('#zChat .zname, #zTitle, .zhead b')?.textContent || '').trim());
   for (const junk of ['capric', 'you\'re crazy']) await ask(junk);
   T(hits.length === n2 && (await asks()).length === 0, 'fragments and "you\'re crazy": no search, nothing sent', JSON.stringify(hits.slice(n2)));
+  { const n0 = hits.length; const ro = await ask('what is photosynthesis'); T(hits.length === n0 && !/Here's what I found/.test(ro), 'an off-topic question (photosynthesis) is not searched online', JSON.stringify(hits.slice(n0))); }
   // nothing found: the usual find-out offer
   r = await ask('how do I fix a leaking roof gutter');
   T(/find out and get back to you|get back to you|I don't know|Did you mean|not sure/i.test(r) && !/Here's what I found/.test(r), 'nothing found online: the usual reply', r);

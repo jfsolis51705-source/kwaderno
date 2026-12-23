@@ -32,7 +32,7 @@ const URL0 = process.argv[2]; let ok = 0, bad = 0; const t = (n, c, x) => { c ? 
   await p.route("**/functions/v1/kw-admin-ai", (r) => { claudeCalls++; r.fulfill({ status: 500, body: "{}" }); });
   // THINK=1: full power (Gemma 4 thinks before answering, slower); default: fast mode, so the speed check below holds
   const THINK = process.env.THINK === "1";
-  await p.addInitScript((th) => { localStorage.setItem("kw-admin-autoask", "false"); localStorage.setItem("kw-admin-think", th ? "true" : "false");
+  await p.addInitScript((th) => { localStorage.setItem("kw-admin-autoask", "false"); localStorage.setItem("kw-admin-think", th ? "true" : "false"); localStorage.setItem("kw-admin-thinkmode", th ? '"always"' : '"fast"');
     // history on this computer: the same question asked twice, not saved for all stores yet
     const H = {}; for (const i of [1, 2]) H["reports/dev-x" + i + "|h" + i] = { q: "Paano magpresyo ng bigas sa tindahan?", a: "Tingnan ang puhunan at dagdagan ng 10 hanggang 15 porsyento.", by: "Gemma 4", lang: "tl", at: "2026-12-1" + i + "T09:00:00Z", ans: "2026-12-1" + i + "T09:00:20Z", ms: 9000 + i * 1000, th: i === 2, path: "reports/dev-x" + i, src: [] };
     if (!localStorage.getItem("kw-admin-history")) localStorage.setItem("kw-admin-history", JSON.stringify(H)); }, THINK);

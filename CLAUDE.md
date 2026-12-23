@@ -361,7 +361,7 @@
 - **Full power on the desktop, fast mode on phones (owner's request, 2026-12-16):** only with Gemma 4 on the Super Admin's own
   computer (`FULL()` = `st.eng === "local"`): 🧠 it thinks before answering store chat questions, answer drafts and typed terminal chat
   (`enable_thinking: true`, +1200 tokens, ≤180 s; the thinking stays in llama.cpp's `reasoning_content` and is never sent; the answer is
-  marked `thought: true` and 🧠 in the history; switch `kw-admin-think` in the Gemma 4 panel, on by default); typed chat remembers 30 turns
+  marked `thought: true` and 🧠 in the history). **Think mode picks itself (owner, 2026-12-23: "Fast for simple questions and Think for hard ones"):** the Gemma 4 panel's 🧠 Think mode (`kw-admin-thinkmode`: Auto (default) / Always think / Always fast); Auto thinks only on hard questions (`HARD`: why, what to do, should I, compare, plans, money, loans, tax, permits, law, staff, prices, profit, risk; or 16+ words or 2+ questions) and answers the rest right away (~8 s vs ~1 min on the test computer). Test: `admin-terminal/thinkpicktest.js` (10/10 simple → fast, 10/10 hard → think); typed chat remembers 30 turns
   (phone 6). The panel shows which Gemma 4 size is loaded, its memory
   (context) and the last answer's speed (`gSpeed`). Linked to the desktop or on a phone, Gemma 4 stays in fast mode (no thinking, short
   memory). Kit 1.2.0 gives Gemma 4 more memory on the desktop (8K under 10 GB, 16K with 10 GB+, 32K with 32 GB+), and Mac/Linux now

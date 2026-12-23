@@ -5029,8 +5029,49 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       const own1 = g.g.items.filter((x) => x.p), sk = g.g.items.filter((x) => x.sku), one = own1.length === 1 ? own1[0] : !own1.length && sk.length === 1 ? sk[0] : null;
       return { key: g.key + ":" + g.row + ":" + g.c1, p: one?.p || null, sku: one?.sku || null, name: one ? (one.p ? one.p.name : skuFull(one.sku)) : g.g.brand,
         read: g.read || g.g.brand, facings: est, count: est, boxes: box, choices: one ? null : (own1.length ? own1 : sk).slice(0, 12), brand: g.g.brand }; }); }
-  async function shelfRead(file) {
+  // ⚡ Shelf check with KELSON's photo reader (owner, 2026-12-23: TF.js #3, "use latest model 2024 up"): for phones without KELSON AI
+  // (cheap phones) or when the owner wants it fast. Each shelf row is looked at through windows 0.45 and 0.7 of the row's height wide,
+  // a step of 0.15; each window gets the reader's 960 numbers and is compared with the store's product photos, the views the owner
+  // confirmed and the SKU universe fingerprints. A window names a product only when it is ≥ PFM.shelfT close and ≥ PFM.shelfG ahead of
+  // the next (one window alone: ≥ PFM.shelf1); overlapping windows keep the best; neighbours of the same product become one box. Made-up
+  // shelves (80 real packs; the store sells 40): 4 shelves, 31 groups: 21 found, 3 wrong names (MobileNet v1: 20 and 12); 8 shelves, 56
+  // groups: 37 found, 6 wrong. ~40-50 s a 4-row shelf on the 4-core test computer without a graphics chip (a 2-row test shelf: ~19 s);
+  // not timed on a real phone. Counts are an estimate, as with KELSON AI.
+  async function shelfCatalog() { const views = pfKeep("kw-pfmem4"), cat = [];
+    for (const p of activeProducts().filter((p) => photoUrlOk(p.photo?.url) || views[p.id]).slice(0, 400)) {
+      const es = [await productEm(p), ...(views[p.id] || []).map(emDec)].filter((e) => e?.length === 960); if (es.length) cat.push({ p, es }); }
+    const mine = new Set(activeProducts().flatMap((p) => [...(p.barcodes || []), fold(p.name)]));
+    for (const x of S.netSkus?.items || []) { if (mine.has(x.code) || mine.has(fold(skuFull(x)))) continue; const es = (x.ems || []).map(emDec).filter((e) => e?.length === 960); if (es.length) cat.push({ sku: x, es }); }
+    return cat; }
+  async function shelfReadPhoto(file) {
+    const run = await pfLoad(), tf = window.tf, cat = await shelfCatalog(); if (!cat.length) return [];
+    const img = await createImageBitmap(file), W = img.width, H = img.height, R = shelfScan.rows, rh = H / R, wins = [];
+    for (let r = 0; r < R; r++) for (const kw of [0.45, 0.7]) { const w = Math.min(W, kw * rh); for (let x0 = 0; x0 + w <= W + 1; x0 += 0.15 * rh) wins.push({ r, x0, x1: x0 + w, y0: r * rh + 0.05 * rh, h: 0.95 * rh }); }
+    shelfScan.parts = Math.ceil(wins.length / 8); shelfScan.unit = "look"; shelfScan.part = 0;
+    const cv = Object.assign(document.createElement("canvas"), { width: 224, height: 224 }), cx = cv.getContext("2d", { willReadFrequently: true });
+    for (let i = 0; i < wins.length; i += 8) { if (shelfScan.stage !== "reading") return null; shelfScan.part++; render(); await new Promise((res) => setTimeout(res, 0));
+      const batch = wins.slice(i, i + 8), X = tf.tidy(() => tf.stack(batch.map((w) => { const k = 224 / Math.max(w.x1 - w.x0, w.h), dw = (w.x1 - w.x0) * k, dh = w.h * k;
+        cx.fillStyle = "#fff"; cx.fillRect(0, 0, 224, 224); cx.drawImage(img, w.x0, w.y0, w.x1 - w.x0, w.h, (224 - dw) / 2, (224 - dh) / 2, dw, dh); return tf.browser.fromPixels(cv).toFloat(); })));
+      const E = run(X), ems = await E.array(); X.dispose(); E.dispose();
+      ems.forEach((e, j) => { const q = emDec(emEnc(e)), sc = cat.map((c) => Math.max(...c.es.map((x) => emCos(q, x)))); let b = 0; for (let k = 1; k < sc.length; k++) if (sc[k] > sc[b]) b = k;
+        const second = Math.max(-1, ...sc.filter((_, k) => k !== b)); Object.assign(batch[j], { c: cat[b], s: sc[b], gap: sc[b] - second }); }); }
+    const keep = []; for (const w of wins.filter((w) => w.s >= PFM.shelfT && w.gap >= PFM.shelfG).sort((a, b) => b.s - a.s)) {
+      if (keep.some((q) => q.r === w.r && Math.min(q.x1, w.x1) - Math.max(q.x0, w.x0) > 0.35 * Math.min(q.x1 - q.x0, w.x1 - w.x0))) continue; keep.push(w); }
+    keep.sort((a, b) => a.r - b.r || a.x0 - b.x0); const groups = [];
+    for (const w of keep) { const g = groups[groups.length - 1]; if (g && g.r === w.r && g.c === w.c && w.x0 - g.x1 < 0.5 * rh) { g.x1 = w.x1; g.n++; g.s = Math.max(g.s, w.s); } else groups.push({ r: w.r, c: w.c, x0: w.x0, x1: w.x1, y0: w.y0, h: w.h, n: 1, s: w.s }); }
+    return groups.filter((g) => g.n > 1 || g.s >= PFM.shelf1).map((g, i) => { const name = g.c.p ? g.c.p.name : skuFull(g.c.sku);
+      return { key: "pf:" + i, p: g.c.p || null, sku: g.c.sku || null, name, read: name, facings: g.n, count: g.n, boxes: [[g.x0 / W, g.y0 / H, (g.x1 - g.x0) / W, g.h / H]], score: g.s }; }); }
+  async function shelfRead(file, quick) {
     const phone = !!window.kwAI?.ready?.();
+    if (quick || (!phone && !((await scanAiReady()) && (await scanAiAsk())) && (photoCount() || (S.netSkus?.items || []).some((x) => (x.ems || []).length)))) {
+      if (shelfScan.url) URL.revokeObjectURL(shelfScan.url);
+      Object.assign(shelfScan, { stage: "reading", items: [], url: URL.createObjectURL(file), part: 0, parts: 0, t0: Date.now(), by: "photo", err: "", saved: false }); render();
+      let its = null; try { its = await shelfReadPhoto(file); } catch { its = null; }
+      if (shelfScan.stage !== "reading") return;
+      if (!its) { Object.assign(shelfScan, { stage: "start", err: L("Hindi ma-load ang photo reader ng KELSON. Subukan ulit online (isang beses, 2.5 MB).", "KELSON's photo reader could not load. Try again online (once, 2.5 MB).") }); render(); return; }
+      if (!its.length && !(await shelfCatalog()).length) { Object.assign(shelfScan, { stage: "start", err: L("Kailangan ng mabilis na check ang larawan ng mga produkto mo (Products → 📸).", "The quick check needs photos of your products (Products → 📸).") }); render(); return; }
+      for (const it of its) { it.stock = it.p ? stockOf(it.p.id) : null; it.on = !!it.p; }
+      Object.assign(shelfScan, { stage: "done", items: its, ms: Date.now() - shelfScan.t0 }); render(); return; }
     if (!phone && !((await scanAiReady()) && (await scanAiAsk()))) {
       Object.assign(shelfScan, { stage: "start", err: window.kwAI ? L("Dina-download pa ang KELSON AI sa phone na ito. Subukan ulit pagkatapos.", "KELSON AI is still getting ready on this phone. Try again when it is done.")
         : L("Kailangan ng Shelf Scan ang KELSON AI sa phone (KELSON Android app → Settings → KELSON AI).", "Shelf Scan needs KELSON AI on the phone (KELSON Android app → Settings → KELSON AI).") }); render(); return; }
@@ -5092,8 +5133,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (s.stage === "reading") { const sec = Math.round((Date.now() - s.t0) / 1000);
       return h("div", { class: "view" }, head, h("div", { class: "card grid", id: "ssReading", style: "text-align:center" },
         s.url ? h("img", { src: s.url, alt: "", style: "width:100%;max-height:300px;object-fit:contain;border-radius:12px" }) : null,
-        h("div", { style: "font-weight:700", id: "ssPart", text: s.parts ? (s.unit === "strip" ? L(`Tinitingnan ang hiwa ${s.part} ng ${s.parts}…`, `Looking at strip ${s.part} of ${s.parts}…`) : L(`Tinitingnan ang bahagi ${s.part} ng ${s.parts}…`, `Looking at part ${s.part} of ${s.parts}…`)) : L("Hinahati ang larawan…", "Cutting the photo into parts…") }),
-        h("div", { class: "small muted", text: (s.by === "phone" ? L("Sa phone mo ito tumatakbo (offline). Hinahati ang bawat estante sa makikitid na hiwa at dalawang beses tinitingnan ang bawat isa: ilang segundo bawat hiwa, ilang minuto ang buong larawan.", "It runs on your phone (offline). Each shelf is cut into narrow strips and each one is looked at twice: a few seconds per strip, a few minutes for the whole photo.")
+        h("div", { style: "font-weight:700", id: "ssPart", text: s.parts ? (s.unit === "look" ? L(`Tinitingnan… ${Math.round(100 * s.part / s.parts)}%`, `Looking… ${Math.round(100 * s.part / s.parts)}%`) : s.unit === "strip" ? L(`Tinitingnan ang hiwa ${s.part} ng ${s.parts}…`, `Looking at strip ${s.part} of ${s.parts}…`) : L(`Tinitingnan ang bahagi ${s.part} ng ${s.parts}…`, `Looking at part ${s.part} of ${s.parts}…`)) : L("Hinahati ang larawan…", "Cutting the photo into parts…") }),
+        h("div", { class: "small muted", text: (s.by === "photo" ? L("⚡ Mabilis na check: ikinukumpara sa phone ang estante sa mga larawan ng produkto mo (offline, walang ipinapadala).", "⚡ Quick check: the phone compares the shelf with your product photos (offline, nothing is sent).") : s.by === "phone" ? L("Sa phone mo ito tumatakbo (offline). Hinahati ang bawat estante sa makikitid na hiwa at dalawang beses tinitingnan ang bawat isa: ilang segundo bawat hiwa, ilang minuto ang buong larawan.", "It runs on your phone (offline). Each shelf is cut into narrow strips and each one is looked at twice: a few seconds per strip, a few minutes for the whole photo.")
           : L("Binabasa online ng KELSON AI. Hindi itinatago ang larawan.", "KELSON AI reads it online. The photo is not kept.")) + ` · ${sec} s` }),
         h("button", { class: "btn", onclick: () => { s.stage = "start"; render(); } }, L("Kanselahin", "Cancel")))); }
     if (s.stage === "done") {
@@ -5133,6 +5174,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" },
         h("button", { class: "btn primary", id: "ssTake", onclick: () => take(true) }, camIcon(), L("Kunan ang estante", "Take photo")),
         h("button", { class: "btn", id: "ssPick", onclick: () => take(false) }, L("Mula sa gallery", "From gallery"))),
+      h("button", { class: "btn", id: "ssQuick", onclick: async () => { const f = await pickPhoto(true); if (f) shelfRead(f, true); } }, L("⚡ Mabilis na check (larawan ng produkto)", "⚡ Quick check (product photos)")),
+      h("p", { class: "muted small", style: "margin:0", text: L("Mabilis na check: para sa kahit anong phone, walang KELSON AI. Nakikita lang ang mga produktong may larawan sa app mo o sa listahan ng KELSON.", "Quick check: for any phone, no KELSON AI needed. It only finds products with a photo in your app or in KELSON's product list.") }),
       h("p", { class: "muted small", style: "margin:0", text: window.kwAI?.ready?.() ? L("Sa phone mo binabasa (offline). Walang ipinapadala.", "Read on your phone (offline). Nothing is sent.") : L("Pinakamaganda: KELSON AI sa phone (offline).", "Works best with KELSON AI on the phone (offline).") })));
   }
   // ---------- ONLINE SHOP LINK + CUSTOMER CHAT (3 offline engines, owner answers last) ----------
@@ -9455,33 +9498,50 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   // test computer (MobileNet 0.25: 236/240; v2: 231/240). Each photo find the owner confirms adds that view to the product (this phone only,
   // up to 3). The Super Admin adds photo fingerprints (numbers only, never the photo) to the SKU universe; every phone then suggests
   // "Not in your store yet" for a pack it doesn't sell. Without the reader (no download yet, old phone) the old match is used.
-  const PFM = { name: "mobilenet_v1_0.50_224", src: "https://storage.googleapis.com/tfjs-models/tfjs/mobilenet_v1_0.50_224/",
-    json: "05585075b20a58659c7950d6978c68fdcfde670194ab1109a34ca6aad4bbb9ef", weights: "286de58469ed6a98ef6bb451a0b5a75b5a83ad480945100e7c4c33f11ac753d7",
-    same: 0.76, gap: 0.04, w: 0.7, uni: 0.68 }; // uni: "Not in your store yet" is a short list to pick from (≤3), not a yes/no question
+  // KELSON's photo reader (owner, 2026-12-23: "use latest model 2024 up"): MobileNetV4-Conv-Small (Google, 2024; timm weights,
+  // Apache-2.0), converted by scripts/photo-reader/convert_mnv4.py from pinned huggingface.co files and served from KELSON's site (2.5 MB,
+  // float16; SHA-256 checked here). 960 numbers a photo. On made-up shelves it named 3 wrong packs where MobileNet v1 (2017) named 12
+  // (21 vs 20 of 31 found); on single pack photos the two are even (240/240 right first with the shape/colour blend).
+  const PFM = { name: "mnv4s-2024", src: ["https://jfsolis51705-source.github.io/kwaderno/ai/pf4/", "https://shop.kelsonstore.workers.dev/ai/pf4/"],
+    ops: "b3b6b1f6454b0f2f92a03b1ece40292af5421b54f84ab579ac5339d8f2e67753", weights: "babf46683293e666a7a09cee7ce5cc4bd07b4e0aac7fd4809bce39f041a51ac7",
+    same: 0.76, gap: 0.04, w: 0.7, uni: 0.68, // uni: "Not in your store yet" is a short list to pick from (≤3), not a yes/no question
+    shelfT: 0.8, shelfG: 0.03, shelf1: 0.85 }; // Shelf check: a window names a product only when it is this close and this far ahead of the next;
+  // a product seen in one window only needs shelf1 (8 made-up shelves: wrong names 9 → 6, found 38 → 37 of 56)
   let pfModel = null, pfLoading = null;
   const pfHex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
   async function pfBytes(url) { // kept in the phone's cache after the first download
     if (window.caches) { let c = null; try { c = await caches.open("kw-engine"); } catch { c = null; }
       if (c) { const hit = await c.match(url).catch(() => null); if (hit) return hit.arrayBuffer(); const r = await fetch(url); if (!r.ok) throw new Error("HTTP " + r.status); try { await c.put(url, r.clone()); } catch { /* full */ } return r.arrayBuffer(); } }
     const r = await fetch(url); if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); }
+  function pfF16(u) { const o = new Float32Array(u.length); for (let i = 0; i < u.length; i++) { const x = u[i], sg = x & 0x8000 ? -1 : 1, e = (x >> 10) & 31, f = x & 1023;
+    o[i] = e === 0 ? sg * f * 5.960464477539063e-8 : e === 31 ? (f ? NaN : sg * Infinity) : sg * (1 + f / 1024) * Math.pow(2, e - 15); } return o; }
+  function pfBuild(tf, spec, buf) { // the converted graph: conv / depthwise conv (+ReLU), add, global average pool
+    const u = new Uint16Array(buf), T = ([o, sh]) => tf.tensor(pfF16(u.subarray(o, o + sh.reduce((a, b) => a * b, 1))), sh);
+    const ops = spec.ops.map((o) => ({ ...o, W: o.w ? T(o.w) : null, B: o.b ? T(o.b) : null }));
+    const mean = tf.tensor(spec.mean.map((m) => m * 255)), std = tf.tensor(spec.std.map((x) => x * 255));
+    return (x) => tf.tidy(() => { const v = { 0: x.sub(mean).div(std) }; let y = null; // x: [n, 224, 224, 3], 0-255
+      for (const o of ops) { const a = v[o.x];
+        if (o.op === "add") y = a.add(v[o.x2]); else if (o.op === "gap") y = a.mean([1, 2]);
+        else { const pd = [[0, 0], [o.p[0], o.p[1]], [o.p[2], o.p[3]], [0, 0]]; y = (o.op === "dw" ? tf.depthwiseConv2d(a, o.W, o.s, pd) : tf.conv2d(a, o.W, o.s, pd)).add(o.B); if (o.relu) y = tf.relu(y); }
+        v[o.y] = y; }
+      return y.div(y.norm("euclidean", 1, true)); }); }
   function pfLoad() { if (pfModel) return Promise.resolve(pfModel); return (pfLoading ||= (async () => {
-    const tf = await ensureTf(), base = window.__kwPfBase || PFM.src, jb = await pfBytes(base + "model.json");
-    if (pfHex(await crypto.subtle.digest("SHA-256", jb)) !== PFM.json) throw new Error("photo reader file changed: refused");
-    const mj = JSON.parse(new TextDecoder().decode(jb)), parts = [];
-    for (const g of mj.weightsManifest) for (const f of g.paths) parts.push(new Uint8Array(await pfBytes(base + f)));
-    const all = new Uint8Array(parts.reduce((a, x) => a + x.length, 0)); let o = 0; for (const x of parts) { all.set(x, o); o += x.length; }
-    if (pfHex(await crypto.subtle.digest("SHA-256", all)) !== PFM.weights) throw new Error("photo reader file changed: refused");
-    const m = await tf.loadLayersModel(tf.io.fromMemory({ modelTopology: mj.modelTopology, weightSpecs: mj.weightsManifest.flatMap((g) => g.weights), weightData: all.buffer }));
-    pfModel = tf.model({ inputs: m.inputs, outputs: m.getLayer("global_average_pooling2d_1").output }); tf.tidy(() => pfModel.predict(tf.zeros([1, 224, 224, 3]))); return pfModel;
+    const tf = await ensureTf(), bases = window.__kwPfBase ? [window.__kwPfBase] : PFM.src; let err = null;
+    for (const base of bases) { try {
+      const jb = await pfBytes(base + "ops.json"); if (pfHex(await crypto.subtle.digest("SHA-256", jb)) !== PFM.ops) throw new Error("photo reader file changed: refused");
+      const wb = await pfBytes(base + "weights.bin"); if (pfHex(await crypto.subtle.digest("SHA-256", wb)) !== PFM.weights) throw new Error("photo reader file changed: refused");
+      const run = pfBuild(tf, JSON.parse(new TextDecoder().decode(jb)), wb); tf.tidy(() => run(tf.zeros([1, 224, 224, 3]))); return (pfModel = run); }
+      catch (e) { err = e; if (/refused/.test(e.message)) break; } }
+    throw err || new Error("photo reader unavailable");
   })().catch((e) => { pfLoading = null; throw e; })); }
-  // 512 numbers → int8 → text (≈684 characters); cosine on the int8 values
+  // 960 numbers → int8 → text (1280 characters); cosine on the int8 values (a fingerprint from another reader has another length: ignored)
   const emEnc = (v) => { const q = Int8Array.from(v, (x) => Math.max(-127, Math.min(127, Math.round(x * 127)))); let t = ""; for (const x of q) t += String.fromCharCode(x & 255); return btoa(t); };
   const emDec = (b) => { try { const s0 = atob(b), a = new Int8Array(s0.length); for (let i = 0; i < s0.length; i++) a[i] = (s0.charCodeAt(i) << 24) >> 24; return a; } catch { return null; } };
   function emCos(a, b) { if (!a || !b || a.length !== b.length) return 0; let d = 0, x = 0, y = 0; for (let i = 0; i < a.length; i++) { d += a[i] * b[i]; x += a[i] * a[i]; y += b[i] * b[i]; } return x && y ? d / Math.sqrt(x * y) : 0; }
   async function pfEmbed(src) { // a photo (blob, bitmap or canvas) → its MobileNet numbers (int8), or null without the reader
     try { const m = await pfLoad(), tf = window.tf, bmp = src instanceof Blob ? await createImageBitmap(src) : src, w = bmp.width, h0 = bmp.height, side = Math.min(w, h0) * 0.9;
       const c = Object.assign(document.createElement("canvas"), { width: 224, height: 224 }); c.getContext("2d").drawImage(bmp, (w - side) / 2, (h0 - side) / 2, side, side, 0, 0, 224, 224);
-      const v = tf.tidy(() => { const out = m.predict(tf.browser.fromPixels(c).toFloat().div(127.5).sub(1).expandDims()).reshape([-1]); return out.div(out.norm()).dataSync(); });
+      const v = tf.tidy(() => m(tf.browser.fromPixels(c).toFloat().expandDims()).dataSync());
       return emDec(emEnc(v)); } catch { return null; } }
   const emText = (e) => emEnc(Array.from(e, (x) => x / 127));
   const pfKeep = (k) => { try { return JSON.parse(localStorage.getItem(k) || "{}"); } catch { return {}; } };
@@ -9491,9 +9551,9 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     if (pfEmMem[key]) return emDec(pfEmMem[key]);
     try { const blob = await (await fetch(u.startsWith("https://") ? offSrc(u) : u)).blob(); const e = await pfEmbed(blob); if (!e) return null; pfEmMem[key] = emText(e); pfSave("kw-pfem", pfEmMem); return e; } catch { return null; } }
   // the views the owner confirmed in Find by photo or Quick add (this phone only, ≤3 a product)
-  function pfRemember(pid, e) { if (!pid || !e) return; const m = pfKeep("kw-pfmem"); m[pid] = (m[pid] || []).concat(emText(e)).slice(-3); pfSave("kw-pfmem", m); }
+  function pfRemember(pid, e) { if (!pid || !e) return; const m = pfKeep("kw-pfmem4"); m[pid] = (m[pid] || []).concat(emText(e)).slice(-3); pfSave("kw-pfmem4", m); }
   async function pfNear(qe, qsig, n = 5, list = activeProducts(), onStep) {
-    const views = pfKeep("kw-pfmem"), out = []; let i = 0; const L0 = list.filter((p) => photoUrlOk(p.photo?.url) || views[p.id]).slice(0, 800);
+    const views = pfKeep("kw-pfmem4"), out = []; let i = 0; const L0 = list.filter((p) => photoUrlOk(p.photo?.url) || views[p.id]).slice(0, 800);
     for (const p of L0) { i++; if (onStep && i % 10 === 0) onStep(i, L0.length); const es = [await productEm(p), ...(views[p.id] || []).map(emDec)].filter(Boolean); if (!es.length) continue;
       const e = Math.max(...es.map((x) => emCos(qe, x))), sg = qsig ? await productSig(p) : null; out.push({ p, s: sg ? PFM.w * e + (1 - PFM.w) * (1 - sigDist(qsig, sg)) : e }); }
     return out.sort((a, b) => b.s - a.s).slice(0, n); }
@@ -9507,14 +9567,14 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   let pfTold = false, pfFailAt = 0;
   async function pfQuery(blob) {
     if (!pfModel) { if (Date.now() - pfFailAt < 600000) return null;
-      if (!pfTold) { pfTold = true; toast("📷 " + L("Kinukuha ang photo reader ng KELSON (isang beses, 5 MB)…", "Getting KELSON's photo reader (once, 5 MB)…")); }
+      if (!pfTold) { pfTold = true; toast("📷 " + L("Kinukuha ang photo reader ng KELSON (isang beses, 2.5 MB)…", "Getting KELSON's photo reader (once, 2.5 MB)…")); }
       const ok = await Promise.race([pfLoad().then(() => true, () => { pfFailAt = Date.now(); return false; }), new Promise((r) => setTimeout(() => r(false), 6000))]); if (!ok) return null; }
     return pfEmbed(blob); }
-  // learn the store's product photos in the background once there is Wi-Fi (the first download is 5 MB)
+  // learn the store's product photos in the background once there is Wi-Fi (the first download is 2.5 MB)
   function pfWarm() { if (pfModel || !photoCount() || DEV.tier === "light") return; if (navigator.connection?.type === "cellular" || navigator.connection?.saveData) return;
     (window.requestIdleCallback || ((f) => setTimeout(f, 2000)))(async () => { try { await pfLoad(); for (const p of activeProducts().slice(0, 800)) { await productEm(p); await new Promise((r) => setTimeout(r, 30)); } } catch { /* later */ } }); }
   setTimeout(() => { try { pfWarm(); } catch { /* fine */ } }, 25000);
-  window.__kwPf = { load: pfLoad, embed: pfEmbed, near: pfNear, same: pfSame, sku: skuPhotoNear, cos: emCos, text: emText, dec: emDec, PFM };
+  window.__kwPf = { load: pfLoad, embed: pfEmbed, near: pfNear, same: pfSame, sku: skuPhotoNear, cos: emCos, text: emText, dec: emDec, PFM, shelf: () => shelfScan };
   const photoCount = () => activeProducts().filter((p) => photoUrlOk(p.photo?.url)).length;
   // POS: 📷 Photo → "Is it one of these?" → tap → in the sale
   function photoFindBtn(cls = "btn") {
@@ -14204,7 +14264,7 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
           skuSave(items.map((x) => x.id === s.id ? { ...x, brand: b, name: n, variant: v, size: z, code: /^\d{8,14}$/.test(c) ? c : "", cat, ok: true, checkedBy: S.me || null, checkedAt: new Date().toISOString() } : x), "Checked and saved"); } }, "✓ Correct"),
         h("button", { class: "btn sm skuEm", title: "Photo fingerprint: KELSON's photo reader turns a pack photo into numbers on this computer; only the numbers are saved, never the photo. Every phone then knows this pack.", onclick: async () => {
           const f = await pickPhoto(false); if (!f) return; toast("Reading the photo on this computer…"); const e = await pfEmbed(await squareJpeg(f, 320).catch(() => f)); if (!e) return toast("The photo reader could not load");
-          skuSave(items.map((x) => x.id === s.id ? { ...x, ems: [...(x.ems || []), emText(e)].slice(-5), emAt: new Date().toISOString() } : x), "Photo fingerprint saved for all stores"); } }, `📷 Fingerprint${(s.ems || []).length ? " (" + s.ems.length + ")" : ""}`),
+          skuSave(items.map((x) => x.id === s.id ? { ...x, ems: [...(x.ems || []).filter((b) => emDec(b)?.length === e.length), emText(e)].slice(-5), emAt: new Date().toISOString() } : x), "Photo fingerprint saved for all stores"); } }, `📷 Fingerprint${(s.ems || []).length ? " (" + s.ems.filter((b) => emDec(b)?.length === 960).length + ")" : ""}`),
         (s.ems || []).length ? h("button", { class: "btn sm", onclick: () => skuSave(items.map((x) => x.id === s.id ? { ...x, ems: [] } : x), "Photo fingerprints removed") }, "Clear 📷") : null,
         h("button", { class: "btn sm skuDel", onclick: () => { if (confirm(`Delete “${skuFull(s)}” for all stores?`)) skuSave(items.filter((x) => x.id !== s.id), "Deleted"); } }, "Delete")); };
     const addNew = () => { const n = prompt("New product (Brand Product Variant Size):"); if (!n || !n.trim()) return; const [brand, ...rest] = n.trim().split(/\s+/);

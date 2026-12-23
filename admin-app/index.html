@@ -118,7 +118,8 @@ a{color:var(--acc2)}
       <section class="panel"><h2>Overview <span class="small" id="ovAt"></span></h2><div class="tiles" id="tiles"></div></section>
       <section class="panel" id="acctPanel"><h2>Accounts <span class="small" id="acctCount"></span></h2><div id="accts" class="small"></div></section>
       <section class="panel" id="gemmaPanel"><h2>Gemma 4 on this computer <span class="badge" id="gemmaState">…</span></h2>
-        <div id="gemmaBody" class="small"></div></section>
+        <div id="gemmaBody" class="small"></div>
+        <div id="gemmaStopRow" hidden style="margin-top:10px"><button type="button" id="gemmaStop">⏹ Stop Gemma 4</button> <span class="small" id="gemmaStopMsg">Frees about 3 GB of memory. Open KELSON Super Admin again to start it.</span></div></section>
       <section class="panel"><h2>Store chat questions <span class="small" id="askCount"></span></h2>
         <div class="small muted">Questions the phone helper couldn't answer. Gemma 4 on this computer answers them and the answer goes back to the store's chat. Only the question comes here (names and numbers taken out on the phone).</div>
         <label class="small" style="display:flex;gap:6px;align-items:center;margin:6px 0"><input type="checkbox" id="askAuto"> Answer automatically while this terminal is open</label>
@@ -814,6 +815,11 @@ Anything else is a question for the AI.`;
       if (/refresh token|signed out|invalid jwt|jwt expired/i.test(e.message)) { ss.set("kw-admin-session", null); ls.set("kw-admin-session", null); st.s = null;
         $("#app").hidden = true; $("#signin").hidden = false; say("Please sign in again."); return; }
       log("err", "Couldn't load the numbers: " + e.message); }
+    // the latest answers right away (owner, 2026-12-23: Gemma 4's answers were only in the history, the terminal looked empty)
+    try { const rows = Object.values(ls.get(HKEY) || {}).filter((x) => x.by !== "closed").sort((a, b) => String(b.ans || b.at).localeCompare(String(a.ans || a.at))).slice(0, 5).reverse();
+      if (rows.length) { log("sys", `Latest ${rows.length} answers (all in Answer history; new ones show here as they come):`);
+        for (const x of rows) log("ai", `${devLabel(x.path)} (${kwId(String(x.path).split("/")[1])}) asked: ${x.q}\nA: ${x.a}\n(by ${x.by}${x.ms ? " · " + (x.ms / 1000).toFixed(1) + " s" : ""}${x.ans ? " · " + new Date(x.ans).toLocaleString() : ""})`); }
+      else log("sys", "No store chat answers yet. New questions and Gemma 4's answers show here as they come."); } catch { }
     checkGemma(false); }
   const here = () => location.origin + location.pathname;
   const say = (t) => { $("#siMsg").textContent = t; };
@@ -876,6 +882,12 @@ Anything else is a question for the AI.`;
   // The desktop kit serves this page from its own folder and refreshes it only when it starts, so a window left open for days kept an old page
   // (owner's screenshot, 2026-12-23: no "Super Admin (claude.ai)" button). Every 30 min (and 15 s after opening) compare with the site's page;
   // when it differs, a bar says how to get the new one. "Super Admin screens" also points to the site (this folder has no app/).
+  // kit 1.2.4: stop the background Gemma 4 from here (the kit's own key in kit.json, readable only by this page)
+  if (LOCAL) fetch("kit.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((k) => { if (!k || !k.token || !/^http:\/\/localhost:\d+\/stop$/.test(k.stop)) return;
+    $("#gemmaStopRow").hidden = false;
+    $("#gemmaStop").onclick = async () => { if (!confirm("Stop Gemma 4 on this computer? Store questions wait until you open KELSON Super Admin again.")) return;
+      try { await fetch(k.stop + "?t=" + encodeURIComponent(k.token), { mode: "no-cors" }); } catch {}
+      $("#gemmaStopMsg").textContent = "Gemma 4 stopped. You can close this window."; $("#gemmaStop").disabled = true; setTimeout(() => checkGemma(false), 2500); }; }).catch(() => {});
   { const hd = document.querySelector("header"); const fit = () => { if (hd) document.documentElement.style.setProperty("--hdr", hd.offsetHeight + "px"); }; fit(); addEventListener("resize", fit); setTimeout(fit, 1500); }
   { const cp = document.getElementById("mvpAdminCopy"); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(document.getElementById("mvpAdminOpen").href); cp.textContent = "✅ Copied"; } catch { cp.textContent = "Copy failed"; } setTimeout(() => (cp.textContent = "📋 Copy link"), 2000); }; }
   if (LOCAL) {

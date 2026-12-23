@@ -4,7 +4,7 @@
 # Nothing you ask Gemma 4 leaves this computer. Close this window to stop it.
 $ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
-Write-Host "KELSON Super Admin kit 1.2.3" -ForegroundColor Cyan
+Write-Host "KELSON Super Admin kit 1.2.4" -ForegroundColor Cyan
 Write-Host "Starting... (checking for updates)"
 # keep this script up to date: take the newest copy from KELSON's site (same place as the installer), then run that one
 if ($env:KELSON_UPDATED -ne "1") {
@@ -129,6 +129,10 @@ Write-Host "Gemma 4 is loading (1-3 minutes on most computers). The KELSON termi
 Write-Host "Keep this window open (it can stay minimised). Closing it stops Gemma 4."
 $Log = Join-Path $Dir "gemma-server.log"
 $args0 = @("-m", "`"$M`"") + ($Vision | ForEach-Object { if ($_ -like "*.gguf") { "`"$_`"" } else { $_ } }) + @("--host", "127.0.0.1", "--port", "8080", "--path", "`"$Here`"", "-c", $(if ($MemGB -ge 32) { "32768" } elseif ($MemGB -ge 10) { "16384" } else { "8192" }), "--jinja")
+# 1.2.4 (owner, 2026-12-23: "where i can see it, its not in the terminal"): the terminal's "Stop Gemma 4" button. A one-time key goes
+# into kit.json (served only to the terminal page itself); the page calls http://localhost:8091/stop with it.
+$Tok = -join ((1..32) | ForEach-Object { "{0:x}" -f (Get-Random -Maximum 16) })
+try { Set-Content -Path (Join-Path $Here "kit.json") -Value ('{"stop":"http://localhost:8091/stop","token":"' + $Tok + '"}') -Encoding ASCII } catch { }
 $P = Start-Process -FilePath $Server.FullName -ArgumentList $args0 -NoNewWindow -PassThru -RedirectStandardError $Log
 # the loading screen: a small local page that waits for Gemma 4, then becomes the terminal (it only talks to 127.0.0.1)
 $Load = Join-Path $Dir "loading.html"
@@ -156,6 +160,18 @@ if ($ready) {
   Write-Host "Gemma 4 is ready. The KELSON Super Admin terminal is open." -ForegroundColor Green
   if (-not $KelsonWin) { Open-Kelson "http://127.0.0.1:8080/" }  # the loading window turns into the terminal by itself
   Hide-KelsonConsole
-  $P.WaitForExit()
+  $L = $null; try { $L = New-Object Net.HttpListener; $L.Prefixes.Add("http://localhost:8091/"); $L.Start() } catch { $L = $null }
+  $task = $null; $stopped = $false
+  while (-not $P.HasExited) {
+    if ($L) {
+      if (-not $task) { $task = $L.GetContextAsync() }
+      if ($task.Wait(1000)) { $c = $task.Result; $task = $null
+        try { $c.Response.AddHeader("Access-Control-Allow-Origin", "http://127.0.0.1:8080")
+          if ($c.Request.Url.AbsolutePath -eq "/stop" -and $c.Request.QueryString["t"] -eq $Tok) { $c.Response.StatusCode = 200; $c.Response.Close(); $stopped = $true; Stop-Process -Id $P.Id -Force; break }
+          $c.Response.StatusCode = 403; $c.Response.Close() } catch { } }
+    } else { Start-Sleep 1 }
+  }
+  if ($L) { try { $L.Stop() } catch { } }
+  if ($stopped) { try { Remove-Item (Join-Path $Here "kit.json") -ErrorAction SilentlyContinue } catch { }; [Environment]::Exit(0) }
 }
 if ($P.HasExited) { Show-KelsonConsole; Write-Host "Gemma 4 stopped. The last lines of its log:" -ForegroundColor Red; Get-Content $Log -Tail 15 -ErrorAction SilentlyContinue }

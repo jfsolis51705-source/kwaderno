@@ -9445,6 +9445,76 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const out = []; for (const p of list.slice(0, 800)) { const s = await productSig(p); if (s) out.push({ p, d: sigDist(sig, s) }); }
     return out.sort((a, b) => a.d - b.d).slice(0, n);
   }
+  // ---- 📷 KELSON's photo reader (owner, 2026-12-23: "TensorFlow.js photo find … superadmin will have SKU universe so that all phone account
+  // will learn"): MobileNet v1 0.50 (Apache-2.0, 5.3 MB, pinned files from Google's tfjs-models storage, SHA-256 checked, downloaded once and
+  // kept on the phone) turns a photo into 512 numbers on the phone with TensorFlow.js; nothing is sent. Look-alike = 0.7 × MobileNet + 0.3 ×
+  // the old shape/colour match. Before/after on 80 real pack photos (Open Food Facts, Philippines) × 3 made-up re-takes (moved, zoomed,
+  // turned, lighter/darker, blurred, on a counter), kept outside the repo: right product first 174 → 240 of 240; "Already in your store?"
+  // 93 → 214 of 240 caught, other packs asked 29 → 16 of 240 (rule: best ≥ 0.76 and ≥ 0.04 above the next; 0.70 caught 224 but asked 24,
+  // and a store with few products has no close "next", so the 0.76 floor decides there). ~110 ms a photo on the 4-core
+  // test computer (MobileNet 0.25: 236/240; v2: 231/240). Each photo find the owner confirms adds that view to the product (this phone only,
+  // up to 3). The Super Admin adds photo fingerprints (numbers only, never the photo) to the SKU universe; every phone then suggests
+  // "Not in your store yet" for a pack it doesn't sell. Without the reader (no download yet, old phone) the old match is used.
+  const PFM = { name: "mobilenet_v1_0.50_224", src: "https://storage.googleapis.com/tfjs-models/tfjs/mobilenet_v1_0.50_224/",
+    json: "05585075b20a58659c7950d6978c68fdcfde670194ab1109a34ca6aad4bbb9ef", weights: "286de58469ed6a98ef6bb451a0b5a75b5a83ad480945100e7c4c33f11ac753d7",
+    same: 0.76, gap: 0.04, w: 0.7, uni: 0.68 }; // uni: "Not in your store yet" is a short list to pick from (≤3), not a yes/no question
+  let pfModel = null, pfLoading = null;
+  const pfHex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+  async function pfBytes(url) { // kept in the phone's cache after the first download
+    if (window.caches) { let c = null; try { c = await caches.open("kw-engine"); } catch { c = null; }
+      if (c) { const hit = await c.match(url).catch(() => null); if (hit) return hit.arrayBuffer(); const r = await fetch(url); if (!r.ok) throw new Error("HTTP " + r.status); try { await c.put(url, r.clone()); } catch { /* full */ } return r.arrayBuffer(); } }
+    const r = await fetch(url); if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); }
+  function pfLoad() { if (pfModel) return Promise.resolve(pfModel); return (pfLoading ||= (async () => {
+    const tf = await ensureTf(), base = window.__kwPfBase || PFM.src, jb = await pfBytes(base + "model.json");
+    if (pfHex(await crypto.subtle.digest("SHA-256", jb)) !== PFM.json) throw new Error("photo reader file changed: refused");
+    const mj = JSON.parse(new TextDecoder().decode(jb)), parts = [];
+    for (const g of mj.weightsManifest) for (const f of g.paths) parts.push(new Uint8Array(await pfBytes(base + f)));
+    const all = new Uint8Array(parts.reduce((a, x) => a + x.length, 0)); let o = 0; for (const x of parts) { all.set(x, o); o += x.length; }
+    if (pfHex(await crypto.subtle.digest("SHA-256", all)) !== PFM.weights) throw new Error("photo reader file changed: refused");
+    const m = await tf.loadLayersModel(tf.io.fromMemory({ modelTopology: mj.modelTopology, weightSpecs: mj.weightsManifest.flatMap((g) => g.weights), weightData: all.buffer }));
+    pfModel = tf.model({ inputs: m.inputs, outputs: m.getLayer("global_average_pooling2d_1").output }); tf.tidy(() => pfModel.predict(tf.zeros([1, 224, 224, 3]))); return pfModel;
+  })().catch((e) => { pfLoading = null; throw e; })); }
+  // 512 numbers → int8 → text (≈684 characters); cosine on the int8 values
+  const emEnc = (v) => { const q = Int8Array.from(v, (x) => Math.max(-127, Math.min(127, Math.round(x * 127)))); let t = ""; for (const x of q) t += String.fromCharCode(x & 255); return btoa(t); };
+  const emDec = (b) => { try { const s0 = atob(b), a = new Int8Array(s0.length); for (let i = 0; i < s0.length; i++) a[i] = (s0.charCodeAt(i) << 24) >> 24; return a; } catch { return null; } };
+  function emCos(a, b) { if (!a || !b || a.length !== b.length) return 0; let d = 0, x = 0, y = 0; for (let i = 0; i < a.length; i++) { d += a[i] * b[i]; x += a[i] * a[i]; y += b[i] * b[i]; } return x && y ? d / Math.sqrt(x * y) : 0; }
+  async function pfEmbed(src) { // a photo (blob, bitmap or canvas) → its MobileNet numbers (int8), or null without the reader
+    try { const m = await pfLoad(), tf = window.tf, bmp = src instanceof Blob ? await createImageBitmap(src) : src, w = bmp.width, h0 = bmp.height, side = Math.min(w, h0) * 0.9;
+      const c = Object.assign(document.createElement("canvas"), { width: 224, height: 224 }); c.getContext("2d").drawImage(bmp, (w - side) / 2, (h0 - side) / 2, side, side, 0, 0, 224, 224);
+      const v = tf.tidy(() => { const out = m.predict(tf.browser.fromPixels(c).toFloat().div(127.5).sub(1).expandDims()).reshape([-1]); return out.div(out.norm()).dataSync(); });
+      return emDec(emEnc(v)); } catch { return null; } }
+  const emText = (e) => emEnc(Array.from(e, (x) => x / 127));
+  const pfKeep = (k) => { try { return JSON.parse(localStorage.getItem(k) || "{}"); } catch { return {}; } };
+  const pfSave = (k, o) => { try { localStorage.setItem(k, JSON.stringify(Object.fromEntries(Object.entries(o).slice(-800)))); } catch { /* full: memory only */ } };
+  let pfEmMem = null;
+  async function productEm(p) { const u = p.photo?.url; if (!photoUrlOk(u)) return null; pfEmMem ||= pfKeep("kw-pfem"); const key = PFM.name + "|" + u;
+    if (pfEmMem[key]) return emDec(pfEmMem[key]);
+    try { const blob = await (await fetch(u.startsWith("https://") ? offSrc(u) : u)).blob(); const e = await pfEmbed(blob); if (!e) return null; pfEmMem[key] = emText(e); pfSave("kw-pfem", pfEmMem); return e; } catch { return null; } }
+  // the views the owner confirmed in Find by photo or Quick add (this phone only, ≤3 a product)
+  function pfRemember(pid, e) { if (!pid || !e) return; const m = pfKeep("kw-pfmem"); m[pid] = (m[pid] || []).concat(emText(e)).slice(-3); pfSave("kw-pfmem", m); }
+  async function pfNear(qe, qsig, n = 5, list = activeProducts(), onStep) {
+    const views = pfKeep("kw-pfmem"), out = []; let i = 0; const L0 = list.filter((p) => photoUrlOk(p.photo?.url) || views[p.id]).slice(0, 800);
+    for (const p of L0) { i++; if (onStep && i % 10 === 0) onStep(i, L0.length); const es = [await productEm(p), ...(views[p.id] || []).map(emDec)].filter(Boolean); if (!es.length) continue;
+      const e = Math.max(...es.map((x) => emCos(qe, x))), sg = qsig ? await productSig(p) : null; out.push({ p, s: sg ? PFM.w * e + (1 - PFM.w) * (1 - sigDist(qsig, sg)) : e }); }
+    return out.sort((a, b) => b.s - a.s).slice(0, n); }
+  const pfSame = (near) => near.length && near[0].s >= PFM.same && near[0].s - (near[1]?.s ?? 0) >= PFM.gap ? [near[0]] : [];
+  // the SKU universe's photo fingerprints (the Super Admin adds them; every phone keeps them offline)
+  function skuPhotoNear(qe, n = 3) { const mine = new Set(activeProducts().flatMap((p) => [...(p.barcodes || []), fold(p.name)]));
+    return (S.netSkus?.items || []).filter((s) => (s.ems || []).length && !mine.has(s.code) && !mine.has(fold(skuFull(s))))
+      .map((s) => ({ s, sc: Math.max(...s.ems.map((b) => emCos(qe, emDec(b)))) })).filter((x) => x.sc >= PFM.uni).sort((a, b) => b.sc - a.sc).slice(0, n); }
+  // the photo the owner just took: with the reader if it is on the phone (or arrives within 6 s); never makes them wait longer, and a failed
+  // download (no signal, blocked) is not tried again for 10 minutes; meanwhile the old match answers
+  let pfTold = false, pfFailAt = 0;
+  async function pfQuery(blob) {
+    if (!pfModel) { if (Date.now() - pfFailAt < 600000) return null;
+      if (!pfTold) { pfTold = true; toast("📷 " + L("Kinukuha ang photo reader ng KELSON (isang beses, 5 MB)…", "Getting KELSON's photo reader (once, 5 MB)…")); }
+      const ok = await Promise.race([pfLoad().then(() => true, () => { pfFailAt = Date.now(); return false; }), new Promise((r) => setTimeout(() => r(false), 6000))]); if (!ok) return null; }
+    return pfEmbed(blob); }
+  // learn the store's product photos in the background once there is Wi-Fi (the first download is 5 MB)
+  function pfWarm() { if (pfModel || !photoCount() || DEV.tier === "light") return; if (navigator.connection?.type === "cellular" || navigator.connection?.saveData) return;
+    (window.requestIdleCallback || ((f) => setTimeout(f, 2000)))(async () => { try { await pfLoad(); for (const p of activeProducts().slice(0, 800)) { await productEm(p); await new Promise((r) => setTimeout(r, 30)); } } catch { /* later */ } }); }
+  setTimeout(() => { try { pfWarm(); } catch { /* fine */ } }, 25000);
+  window.__kwPf = { load: pfLoad, embed: pfEmbed, near: pfNear, same: pfSame, sku: skuPhotoNear, cos: emCos, text: emText, dec: emDec, PFM };
   const photoCount = () => activeProducts().filter((p) => photoUrlOk(p.photo?.url)).length;
   // POS: 📷 Photo → "Is it one of these?" → tap → in the sale
   function photoFindBtn(cls = "btn") {
@@ -9452,10 +9522,14 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   }
   async function photoFind(file) {
     if (!file) return; const t0 = performance.now();
-    const sig = await photoSig(await squareJpeg(file, 320).catch(() => file)); if (!sig) return toast(L("Hindi mabuksan ang litrato", "Couldn't open the photo"));
-    const near = await lookAlikes(sig, 5), url = URL.createObjectURL(file), ms = Math.round(performance.now() - t0);
+    const sq = await squareJpeg(file, 320).catch(() => file), sig = await photoSig(sq); if (!sig) return toast(L("Hindi mabuksan ang litrato", "Couldn't open the photo"));
+    const qe = await pfQuery(sq), near = qe ? await pfNear(qe, sig, 5, activeProducts(), (i, n) => toast(L(`Inaaral ang mga litrato ng produkto mo… ${i}/${n}`, `Learning your product photos… ${i}/${n}`))) : await lookAlikes(sig, 5);
+    const uni = qe ? skuPhotoNear(qe) : [], url = URL.createObjectURL(file), ms = Math.round(performance.now() - t0);
+    const addUni = async (s0) => { dlg.close(); let a = null; try { a = await keepPhoto(await squareJpeg(file, 640)); } catch { a = null; } const id = uid();
+      await write("products/" + id, { name: skuFull(s0), unit: "pc", price: 0, cost: 0, reorder: 3, category: s0.cat || null, barcodes: s0.code ? [s0.code] : [], menu: false, archived: false, createdAt: new Date().toISOString(), ...(a ? { photo: { id: a.id, url: a.url } } : {}), ...(sig ? { ph: sig } : {}) });
+      pfRemember(id, qe); toast(L("Naidagdag. Ilagay ang presyo.", "Added. Now set the price.")); go("products", "edit-" + id); };
     const draw = (q) => { const f = fold(q); const list = f ? activeProducts().filter((p) => fold(p.name).includes(f)).slice(0, 8).map((p) => ({ p })) : near;
-      box.replaceChildren(...(list.length ? list.map(({ p }) => h("li", {}, h("div", { class: "thumb" }, productImage(p)), h("button", { class: "grow pf-pick", style: "text-align:left;border:0;background:none;padding:0", onclick: () => { dlg.close(); addToCart(p); scanPop?.(p); toast(L("Naidagdag: ", "Added: ") + p.name); } },
+      box.replaceChildren(...(list.length ? list.map(({ p }) => h("li", {}, h("div", { class: "thumb" }, productImage(p)), h("button", { class: "grow pf-pick", style: "text-align:left;border:0;background:none;padding:0", onclick: () => { dlg.close(); if (qe) pfRemember(p.id, qe); addToCart(p); scanPop?.(p); toast(L("Naidagdag: ", "Added: ") + p.name); } },
         h("div", { class: "trunc", style: "font-weight:600", text: p.name }), h("div", { class: "muted small num", text: peso(p.price) })), h("span", { class: "btn sm primary", "aria-hidden": "true", text: "+" })))
         : [h("li", { class: "muted small", text: L("Walang tugma.", "No match.") })])); };
     const box = h("ul", { class: "list", id: "pfList" });
@@ -9463,7 +9537,9 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       h("div", { style: "display:flex;gap:10px;align-items:center" }, h("img", { src: url, alt: "", style: "width:64px;height:64px;object-fit:cover;border-radius:10px" }),
         h("p", { class: "muted small", style: "margin:0", text: L(`Pinakamalapit sa litrato mo (sa phone na ito, ${ms} ms). Pindutin ang tama.`, `Closest to your photo (checked on this phone, ${ms} ms). Tap the right one.`) })),
       h("input", { type: "search", placeholder: L("O i-type ang pangalan", "Or type the name"), "aria-label": L("Hanapin", "Search"), oninput: (e) => draw(e.target.value) }),
-      box, h("button", { class: "btn", id: "pfNone", onclick: () => dlg.close() }, L("Wala rito", "None of these"))));
+      box, uni.length ? h("div", { id: "pfUni" }, h("p", { class: "muted small", style: "margin:4px 0", text: L("Wala pa sa tindahan mo (mula sa listahan ng KELSON):", "Not in your store yet (from KELSON's product list):") }),
+        h("ul", { class: "list" }, uni.map(({ s: s0 }) => h("li", {}, h("span", { class: "grow trunc", style: "font-weight:600", text: skuFull(s0) }), h("button", { class: "btn sm pf-add", onclick: () => addUni(s0) }, "➕ " + L("Idagdag", "Add")))))) : null,
+      h("button", { class: "btn", id: "pfNone", onclick: () => dlg.close() }, L("Wala rito", "None of these"))));
     draw("");
   }
   // 📸 Quick add: the photo first, the name later
@@ -9484,15 +9560,15 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   async function quickAddPhoto(file) {
     if (!file) return;
     let blob; try { blob = await squareJpeg(file, 640); } catch { return toast(L("Hindi mabuksan ang litrato", "Couldn't open the photo")); }
-    const sig = await photoSig(blob);
-    if (sig) { const near = (await lookAlikes(sig, 3)).filter((x) => x.d <= SAME_D);
+    const sig = await photoSig(blob), qe = await pfQuery(blob);
+    if (sig || qe) { const near = qe ? pfSame(await pfNear(qe, sig, 3)) : (await lookAlikes(sig, 3)).filter((x) => x.d <= SAME_D);
       if (near.length) { const pick = await sameOrNew(URL.createObjectURL(blob), near); if (pick === "cancel") return;
         if (pick !== "new") { toast(L("Meron ka na nito: ", "You have it already: ") + pick.name); return go("products", "p-" + pick.id); } } }
     let a; try { a = await keepPhoto(blob); } catch (e) { return toast(L("Hindi ma-save ang litrato", "Could not save the photo") + (e?.code === "no_assets" ? " (" + L("kailangan ng Editor access", "needs Editor access") + ")" : "")); }
     const id = uid();
     await write("products/" + id, { name: nextNoName(), noName: true, unit: "pc", price: 0, cost: 0, reorder: 3, category: null, barcodes: [], menu: false, archived: false,
       createdAt: new Date().toISOString(), photo: { id: a.id, url: a.url }, ...(sig ? { ph: sig } : {}) });
-    qaAdded.push(id); toast(L("Na-save! Kunan ang susunod.", "Saved! Snap the next one.")); aiNameLater(id); render();
+    if (qe) pfRemember(id, qe); qaAdded.push(id); toast(L("Na-save! Kunan ang susunod.", "Saved! Snap the next one.")); aiNameLater(id); render();
   }
   function quickAddView() {
     const added = qaAdded.map(productById).filter(Boolean), nn = noNameList().length;
@@ -14126,6 +14202,10 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
         h("button", { class: "btn sm primary skuOk", onclick: (e) => { const li = e.currentTarget.closest("li"), [b, n, v, z, c] = [...li.querySelectorAll("input")].map((x) => x.value.trim()), cat = li.querySelector("select").value;
           if (!b && !n) return toast("Write the product name");
           skuSave(items.map((x) => x.id === s.id ? { ...x, brand: b, name: n, variant: v, size: z, code: /^\d{8,14}$/.test(c) ? c : "", cat, ok: true, checkedBy: S.me || null, checkedAt: new Date().toISOString() } : x), "Checked and saved"); } }, "✓ Correct"),
+        h("button", { class: "btn sm skuEm", title: "Photo fingerprint: KELSON's photo reader turns a pack photo into numbers on this computer; only the numbers are saved, never the photo. Every phone then knows this pack.", onclick: async () => {
+          const f = await pickPhoto(false); if (!f) return; toast("Reading the photo on this computer…"); const e = await pfEmbed(await squareJpeg(f, 320).catch(() => f)); if (!e) return toast("The photo reader could not load");
+          skuSave(items.map((x) => x.id === s.id ? { ...x, ems: [...(x.ems || []), emText(e)].slice(-5), emAt: new Date().toISOString() } : x), "Photo fingerprint saved for all stores"); } }, `📷 Fingerprint${(s.ems || []).length ? " (" + s.ems.length + ")" : ""}`),
+        (s.ems || []).length ? h("button", { class: "btn sm", onclick: () => skuSave(items.map((x) => x.id === s.id ? { ...x, ems: [] } : x), "Photo fingerprints removed") }, "Clear 📷") : null,
         h("button", { class: "btn sm skuDel", onclick: () => { if (confirm(`Delete “${skuFull(s)}” for all stores?`)) skuSave(items.filter((x) => x.id !== s.id), "Deleted"); } }, "Delete")); };
     const addNew = () => { const n = prompt("New product (Brand Product Variant Size):"); if (!n || !n.trim()) return; const [brand, ...rest] = n.trim().split(/\s+/);
       skuSave([...items, { id: uid(), brand, name: rest.join(" "), variant: "", size: "", cat: "Others", code: "", alias: [], ok: false }], "Added (to check)"); };

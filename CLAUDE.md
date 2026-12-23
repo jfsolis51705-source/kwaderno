@@ -526,6 +526,17 @@
   in one list, each box saves when you leave it, profit shows at once, Enter goes to the next box, nameless and ₱0 items first.
   **No ₱0 by mistake:** adding a goods product with no price at the POS asks "How much is it?" (`askPriceThen`) and saves it. Bundle
   prices ("2 for ₱3") and sizes of one product are Next. Test: `photoadd.js`.
+- **📷 KELSON's photo reader, TensorFlow.js (owner, 2026-12-23: "TensorFlow.js photo find … superadmin will have SKU universe so that all phone
+  account will learn"):** MobileNet v1 0.50 (Apache-2.0, 5.3 MB; pinned files from storage.googleapis.com/tfjs-models, SHA-256 checked, kept in
+  the phone's cache `kw-engine`; `demo/LICENSES/mobilenet.txt`) on the vendored TensorFlow.js 4.22.0 turns a photo into 512 numbers on the phone
+  (`pfEmbed`; int8 text `emText`). Find by photo and Quick add score 0.7 × MobileNet + 0.3 × the old shape/colour match (`pfNear`). Before/after on
+  80 real pack photos (Open Food Facts PH) × 3 made-up re-takes, kept outside the repo: right product first 174 → 240/240; "Already in your
+  store?" (`pfSame`: ≥ 0.76 and ≥ 0.04 above the next) 93 → 214/240 caught, other packs asked 29 → 16/240. ~110 ms a photo on the 4-core test
+  computer; not timed on a real phone. Product numbers are kept on the phone (`kw-pfem`); a view the owner confirms is added (`kw-pfmem`, ≤3).
+  Waits at most 6 s for the first download, else the old match (a failed download waits 10 min); background learning on Wi-Fi only (`pfWarm`).
+  **SKU universe:** Super Admin → SKU universe → 📷 Fingerprint (numbers only, never the photo; `ems`, ≤5) → every phone offers "Not in your store
+  yet" (`skuPhotoNear`, ≥ 0.68, ≤3) with ➕ Add (name + barcode, then the price). Stores sending their confirmed fingerprints up for approval:
+  Next. Test: `pfind.js` (PACKS=<pack photos> MODEL=<model folder>, both outside the repo).
 - **Bulk prices, price levels, quick quantity, stock tiles, busiest hours (owner's videos, 2026-12-22: "get idea … our POS is the best"; ideas
   only, our own look and words):** a product may have **bulk prices** (`p.tiers = [{min, price}]`, typed "10+ 17.50, 50+ 16", `tierParse`/`tierFormat`)
   and **Wholesale / Member / VIP prices** (`p.lv = {w, m, v}`) in the product form (💲 details, `#pf-prices`). In the POS, ⋯ on a sale line

@@ -178,17 +178,16 @@ A("reports", "channel online live store 📣", "Which channels are compared in S
 A("credit", "utang credit customer privacy name", "How is customer credit (utang) kept private?", "Paano pinoprotektahan ang listahan ng utang?",
   "Customer names stay with the owner and are never shared. Tap Credit to see each customer's balance.", "Sa may-ari lang ang pangalan ng customer at hindi ibinabahagi. I-tap ang Credit para makita ang balanse.")
 A("live", "live sale mine hold stock 🔴", "How does 🔴 Live sale hold stock?", "Paano nire-reserve ng 🔴 Live sale ang stock?",
-  "Pick products (MINE 1, 2, 3…) and type \"Ana 12 x2\", or paste comments or a screenshot and tick to confirm.", "Pumili ng produkto (MINE 1, 2, 3…) at i-type ang \"Ana 12 x2\", o i-paste ang comments o screenshot at i-tsek.")
+  "Live sale is set aside for a later version (Next). It isn't in the app now.", "Nakatabi muna ang Live sale para sa susunod na bersyon (Next). Wala ito sa app ngayon.")
 A("live", "live tools timer card buyers", "What other tools are in Live sale?", "Ano pa ang nasa Live sale?",
-  "Copy-ready buyer messages, Paid ✅, a flash timer and a card screen for a second device.", "Handang mensahe sa buyer, Paid ✅, flash timer at card screen para sa ibang device.")
+  "Live sale is set aside for a later version (Next). It isn't in the app now.", "Nakatabi muna ang Live sale para sa susunod na bersyon (Next). Wala ito sa app ngayon.")
 A("online", "online shop link delivery cod qr bank", "What's in the online shop link?", "Ano ang laman ng online shop link?",
   "Your store's name, a ready post, delivery choices, cash on delivery, your QR Ph picture and bank accounts; orders come by Messenger, WhatsApp or SMS. It's \"Coming soon\" in the store app.",
   "Pangalan ng tindahan, handang post, delivery, COD, QR Ph at bank account; dumarating ang order sa Messenger, WhatsApp o SMS. \"Coming soon\" pa sa store app.")
 A("online", "payment verify check online order", "Does KELSON check payments for online orders?", "Chine-check ba ng KELSON ang bayad sa online order?",
   "No. KELSON doesn't check payments; the store checks them.", "Hindi. Ang tindahan ang nagche-check ng bayad.")
 A("live", "what say script lines 💡", "What is 💡 What to say?", "Ano ang 💡 What to say?",
-  "Ready lines from the real price and stock, in Tagalog, English or Bahasa. Only for you to read; KELSON never speaks or posts.",
-  "Handang linya mula sa totoong presyo at stock, sa Tagalog, English o Bahasa. Para basahin mo lang; hindi nagsasalita o nagpo-post ang KELSON.")
+  "Part of Live sale, which is set aside for a later version (Next). It isn't in the app now.", "Bahagi ng Live sale, na nakatabi muna para sa susunod na bersyon (Next). Wala ito sa app ngayon.")
 A("points", "points shelf photo earn puntos", "How do I earn points?", "Paano kumita ng puntos?",
   "Home → 📸 Shelf photos: 10 points for every photo KELSON approves.", "Home → 📸 Shelf photos: 10 puntos sa bawat litrato na aprubado ng KELSON.")
 A("voice", "voice assistant hold mic 🎤 boses", "How do I use the voice assistant?", "Paano gamitin ang voice assistant?",
@@ -262,7 +261,11 @@ A("branches", "which store choose login switch", "How do I switch stores?", "Paa
 A("online", "order chat customer accept ready pos", "How do online orders work?", "Paano ang online order?",
   "Customers place an order and chat with the store; the store accepts it, marks it ready and loads it into the POS.", "Mag-o-order at makikipag-chat ang customer; tatanggapin ng tindahan, imamarkang ready at ilalagay sa POS.")
 
-out = {"v": 1, "about": "KELSON app knowledge (owner, 2026-12-23). Public facts about the app only.", "items": E}
+from faq_id import ID as _ID  # Bahasa Indonesia (owner, 2026-12-23)
+for _x in E:
+    if _x["id"] in _ID: _x["qid"], _x["aid"] = _ID[_x["id"]][0], [_ID[_x["id"]][1]]
+assert all("qid" in _x for _x in E), "every entry needs Bahasa Indonesia"
+out = {"v": 2, "about": "KELSON app knowledge (owner, 2026-12-23). Public facts about the app only.", "items": E}
 p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app-faq.json")
 json.dump(out, open(p, "w"), ensure_ascii=False, separators=(",", ":"))
 print(len(E), "entries ->", p)

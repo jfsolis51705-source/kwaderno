@@ -66,6 +66,8 @@ Section "Install"
   CreateDirectory "$SMPROGRAMS\KELSON"
   CreateShortcut "$SMPROGRAMS\KELSON\${NAME}.lnk" "${PS}" '-NoExit -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\start-windows.ps1"' "$INSTDIR\kelson.ico" 0 SW_SHOWNORMAL "" "KELSON Super Admin terminal (Gemma 4 on this computer)"
   CreateShortcut "$SMPROGRAMS\KELSON\Uninstall ${NAME}.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\kelson.ico"
+  ; kit 1.2.2: the kit window hides itself; this stops Gemma 4 running in the background
+  CreateShortcut "$SMPROGRAMS\KELSON\Stop KELSON Gemma 4.lnk" "${PS}" `-NoProfile -WindowStyle Hidden -Command "Get-Process llama-server -ErrorAction SilentlyContinue | Where-Object { $$_.Path -like '*\KELSON\terminal\*' } | Stop-Process -Force"` "$INSTDIR\kelson.ico"
   WriteRegStr HKCU "${UKEY}" "DisplayName" "${NAME} terminal"
   WriteRegStr HKCU "${UKEY}" "DisplayVersion" "${VER}"
   WriteRegStr HKCU "${UKEY}" "Publisher" "KELSON"
@@ -81,7 +83,11 @@ Section "Uninstall"
   ; stop Gemma 4 if it is running from this install (only that llama-server, not others)
   nsExec::Exec '"${PS}" -NoProfile -ExecutionPolicy Bypass -Command "Get-Process llama-server -ErrorAction SilentlyContinue | Where-Object { $$_.Path -like \"$LOCALAPPDATA\KELSON\terminal\*\" } | Stop-Process -Force"'
   Delete "$DESKTOP\${NAME}.lnk"
-  RMDir /r "$SMPROGRAMS\KELSON"
+  ; only this kit's own shortcuts: the KELSON desktop app keeps its icons in the same Start menu folder
+  Delete "$SMPROGRAMS\KELSON\${NAME}.lnk"
+  Delete "$SMPROGRAMS\KELSON\Uninstall ${NAME}.lnk"
+  Delete "$SMPROGRAMS\KELSON\Stop KELSON Gemma 4.lnk"
+  RMDir "$SMPROGRAMS\KELSON"
   DeleteRegKey HKCU "${UKEY}"
   RMDir /r "$INSTDIR"
   MessageBox MB_YESNO|MB_ICONQUESTION "Also delete the Gemma 4 download (about 2.9 GB)?$\r$\nChoose No to keep it for a later reinstall." IDNO keep

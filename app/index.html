@@ -6629,12 +6629,14 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   ];
   const DEMO_BRANCHES = [["Burger & Fries", "1357", "food-pay"], ["Coffee Shop", "2468", "coffee"], ["Barber Shop", "3579", "svc-barber"], ["Salon", "4680", "svc-salon"]]; // owner, 2026-12-20: the main sari-sari store (no Dine-in) + burger, coffee shop (Dine-in/Takeout), barber and salon (staff incentives)
   const demoLoaded = () => S.products.some((p) => p.demo) || (S.branches || []).some((b) => b.demo);
-  // fills one store (main or a branch) at path prefix `base`: products, opening stock (a few left low on purpose) and 14 days of sales
+  // fills one store (main or a branch) at path prefix `base`: products, opening stock (a few left low on purpose) and sales since the 1st of the month 3 months back
   // one batch write: on the device store a single save (fast on cheap phones), elsewhere one record at a time
   async function demoPutAll(pairs) { if (storeDb("products") === LDB) return LDB.putMany(pairs); for (const [k, v] of pairs) await S.db.doc(k).set(v); }
   function demoFill(base, skus, seed, out, menu) { // menu: a food business (made-to-order items, no stock count, Dine-in / Takeout)
     let r = seed; const rnd = () => ((r = (r * 1103515245 + 12345) % 2147483648) / 2147483648);
-    const now = Date.now(), start = new Date(now - 15 * DAYMS).toISOString(), left = new Map(), prods = [];
+    // history from the 1st of the month 3 months back (owner, 2026-12-24: "real number on reports for the last 3 months and this month"); new sales add on top
+    const now = Date.now(), first = (() => { const t = new Date(now); t.setDate(1); t.setMonth(t.getMonth() - 3); t.setHours(6, 0, 0, 0); return t; })();
+    const days = Math.ceil((now - first.getTime()) / DAYMS), start = new Date(first.getTime() - DAYMS).toISOString(), left = new Map(), prods = [], top = new Map();
     const real = S.products.filter((p) => !p.demo), taken = new Set(real.flatMap((p) => p.barcodes || [])); // never give a demo item a barcode a real product already uses
     const have = new Set(base === S.rootBase ? real.map((p) => p.name.trim().toLowerCase()) : []); // the main store keeps its own copy of a product it already sells
     for (const [i, [name, category, price, cost, unit = "pc", reorder = 5, code = ""]] of skus.entries()) {
@@ -6645,13 +6647,16 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       out.push([base + "products/" + id, { name, category, price: Math.round(price * 100), cost: Math.round(cost * 100), unit, reorder,
         barcodes: code && !taken.has(code) ? [code] : [], demo: true, createdAt: start }]);
       out.push([base + "moves/" + id + "-in", { productId: id, kind: "stock_in", qty, at: start, note: "Demo stock", demo: true }]);
-      left.set(id, qty); prods.push({ id, name, price: Math.round(price * 100), cost: Math.round(cost * 100) });
+      left.set(id, qty); top.set(id, Math.max(qty, 30)); prods.push({ id, name, price: Math.round(price * 100), cost: Math.round(cost * 100), goods: true });
     }
     let sales = 0;
-    for (let d = 14; d >= 0; d--) {
+    for (let d = days; d >= 0; d--) {
+      // restock like a real store: an item that runs low gets a delivery that morning (not in the last 10 days, so a few stay low on purpose)
+      if (!menu && d > 10) for (const p of prods) if ((left.get(p.id) || 0) < 8) { const q = top.get(p.id) - left.get(p.id), at = new Date(now - d * DAYMS); at.setHours(6, 30, 0, 0);
+        out.push([base + "moves/" + p.id + "-r" + d, { productId: p.id, kind: "stock_in", qty: q, cost: p.cost, at: at.toISOString(), note: "Demo delivery", demo: true }]); left.set(p.id, left.get(p.id) + q); }
       const n = 4 + Math.floor(rnd() * 7);
       for (let k = 0; k < n; k++) {
-        const at = new Date(now - d * DAYMS); at.setHours(7 + Math.floor(rnd() * 13), Math.floor(rnd() * 60), 0, 0); if (at.getTime() > now) continue;
+        const at = new Date(now - d * DAYMS); at.setHours(7 + Math.floor(rnd() * 13), Math.floor(rnd() * 60), 0, 0); if (at.getTime() > now || at < first) continue;
         const lines = [];
         for (let j = 1 + Math.floor(rnd() * 3); j > 0; j--) { const p = prods[Math.floor(rnd() * prods.length)], q = 1 + Math.floor(rnd() * 2);
           if (lines.some((l) => l.productId === p.id) || (left.get(p.id) || 0) - q < 2) continue; left.set(p.id, left.get(p.id) - q);
@@ -6675,8 +6680,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     return h("div", { class: "card grid", id: "demoCard" }, h("h2", { text: L("🧪 Demo na tindahan", "🧪 Demo store") }),
       h("p", { class: "small", style: "margin:0", text: on
         ? L("May demo data sa tindahang ito: sample na paninda, stock, benta at 4 na branch. Lahat ay may markang demo at puwedeng burahin.", "This store has demo data: sample products, stock, sales and 4 branches. All of it is marked demo and can be removed.")
-        : L(`Punuin ang tindahang ito ng ${DEMO_SKUS.length} sample na paninda, stock at 2 linggong benta, at gumawa ng 4 na branch (burger, coffee shop, barber shop, salon). Para sa demo lang; hindi nagagalaw ang totoong records.`,
-          `Fill this store with ${DEMO_SKUS.length} sample products, stock and 2 weeks of sales, and add 4 branches with their own menus and services: burger & fries, coffee shop, barber shop, salon. For demos only; your real records are left as they are.`) }),
+        : L(`Punuin ang tindahang ito ng ${DEMO_SKUS.length} sample na paninda, stock at benta ng nakaraang 3 buwan, at gumawa ng 4 na branch (burger, coffee shop, barber shop, salon). Para sa demo lang; hindi nagagalaw ang totoong records.`,
+          `Fill this store with ${DEMO_SKUS.length} sample products, stock and sales for the last 3 months, and add 4 branches with their own menus and services: burger & fries, coffee shop, barber shop, salon. For demos only; your real records are left as they are.`) }),
       on && isDemoApp() ? h("div", { class: "note", id: "demoPins", style: "margin:0" }, h("b", { text: "PIN: " }), [`${L("may-ari", "owner")} = ${ownPin ? DEMO_OWNER_PIN : L("PIN mo", "your own PIN")}`, ...(S.branches || []).filter((x) => x.demo).map((b) => `${b.name} = ${DEMO_BRANCHES.find(([n]) => n === b.name)?.[1] || "—"}`)].join(" · ")) : null,
       h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
         on ? null : h("button", { class: "btn primary", id: "demoLoad", onclick: () => demoLoadDialog() }, L("🧪 I-load ang demo store", "🧪 Load demo store")),
@@ -6716,7 +6721,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   }
   function demoOpenDialog(btn, needOwner, op, op2, msg) {
     openDialog(L("🧪 Demo store", "🧪 Demo store"), h("div", { class: "grid" },
-      h("p", { class: "small", style: "margin:0", text: L(`Idadagdag: ${DEMO_SKUS.length} sample na paninda na may stock at 2 linggong benta, at 4 branch (burger, coffee shop, barber shop, salon).`, `This adds ${DEMO_SKUS.length} sample products with stock and 2 weeks of sales, plus 4 branches (burger & fries, coffee shop, barber shop, salon).`) }),
+      h("p", { class: "small", style: "margin:0", text: L(`Idadagdag: ${DEMO_SKUS.length} sample na paninda na may stock at benta ng nakaraang 3 buwan, at 4 branch (burger, coffee shop, barber shop, salon).`, `This adds ${DEMO_SKUS.length} sample products with stock and sales for the last 3 months, plus 4 branches (burger & fries, coffee shop, barber shop, salon).`) }),
       h("div", { class: "note", style: "margin:0" }, h("b", { text: L("PIN ng mga branch: ", "Branch PINs: ") }), DEMO_BRANCHES.map(([n, pin, biz]) => `${n} (${BR_BIZ[biz]}) = ${pin}`).join(" · ")),
       needOwner ? h("div", { class: "note", style: "display:grid;gap:8px;margin:0" }, h("b", { text: L("👑 Owner PIN (para sa iyo lang)", "👑 Owner PIN (for you only)") }),
         h("span", { class: "small", text: L("Kailangan ito para buksan ang lahat ng branch.", "Needed to open every branch.") }),
@@ -10016,6 +10021,79 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         row("Total expenses", -opex), row("Net profit", np, { bold: true, color: np < 0 ? "--bad" : "--good" })))),
       h("div", { class: "muted small", style: "margin-top:6px", text: `From ${from}. Cost of goods uses each product's cost at the time of sale. Credit sales count as sales when made.` }));
   }
+  // 🧾 Transaction report (owner, 2026-12-24): every sale as a plain-text receipt the owner can copy onto their own receipt book, searchable,
+  // per day / week / month / year (today for everyone, longer periods need the owner PIN like the rest of Reports), with totals and a download.
+  // Only the store's own records; no customer names for credit sales. Follows the store's country: Philippines (₱, Senior Citizen / PWD and
+  // VAT-exempt lines) or Indonesia (Rp, monthly "Omzet" = gross sales).
+  let txPeriod = "day", txQ = "", txShow = 30;
+  function txnNos() { const by = new Map(); for (const x of [...S.sales].sort((a, b) => (a.at < b.at ? -1 : 1))) { const d = dayKey(x.at); by.set(d, (by.get(d) || 0) + 1); x._tx = d.replace(/-/g, "") + "-" + String(by.get(d)).padStart(3, "0"); } }
+  const TXW = 32;
+  function txLine(a, b) { a = String(a); b = String(b); const sp = TXW - a.length - b.length; return sp >= 1 ? a + " ".repeat(sp) + b : a + "\n" + " ".repeat(Math.max(0, TXW - b.length)) + b; }
+  function txPay(x) { return x.method === "credit" ? L3("Utang (bayad mamaya)", "Credit (pay later)", "Kredit (bayar nanti)") : x.method === "gcash" ? "E-wallet" + (x.ref ? " ref " + x.ref : "") : L3("Cash", "Cash", "Tunai"); }
+  function txnText(x) { const hr = "-".repeat(TXW), out = [];
+    out.push(S.store.name || "Store"); if (S.store.address) out.push(String(S.store.address));
+    out.push("Txn " + x._tx, new Date(x.at).toLocaleString("en-PH", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }));
+    if (x.cashier) out.push("Cashier: " + x.cashier); if (x.voided) out.push("*** VOIDED" + (x.voidReason ? ": " + x.voidReason : "") + " ***");
+    out.push(hr);
+    for (const l of x.lines || []) { out.push(txLine(`${qtyFmt(l.qty)} x ${l.name}`, peso(Math.round(l.qty * l.price)))); if (l.qty !== 1) out.push("   @ " + peso(l.price)); }
+    out.push(hr); const sub = x.subtotal || x.total; out.push(txLine("Subtotal", peso(sub)));
+    const i = x.discountInfo; if (x.discount) { const k = i?.type === "senior" ? "Senior Citizen" : i?.type === "pwd" ? "PWD" : L3("Diskwento", "Discount", "Diskon");
+      out.push(txLine(k + " discount", "-" + peso(x.discount))); const ve = (i?.vatExempt || 0) + (i?.medVat || 0); if (ve) out.push(txLine("  of which VAT exempt", peso(ve)));
+      if (i && (i.type === "senior" || i.type === "pwd")) out.push(`  ${i.name || ""} · ID ${i.idNo || ""}`.trimEnd()); }
+    out.push(txLine("TOTAL", peso(x.total)), txLine("Paid", txPay(x))); out.push(hr); return out.join("\n"); }
+  function txRange(period) { const now = new Date(), t = todayKey(); return { day: t, week: (() => { const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return dayKey(d.toISOString()); })(), month: t.slice(0, 8) + "01", year: t.slice(0, 5) + "01-01" }[period]; }
+  function txMatch(x, q) { if (!q) return true; const hay = [x._tx, dayKey(x.at), txPay(x), peso(x.total), (x.total / 100).toFixed(2), x.cashier || "", ...(x.lines || []).map((l) => l.name), x.voided ? "voided" : ""].join(" ").toLowerCase(); return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w)); }
+  function txTotals(list, from) { const ok = list.filter((x) => !x.voided), sum = (f) => ok.reduce((a, x) => a + (f(x) || 0), 0);
+    const gross = sum((x) => x.subtotal || x.total), disc = sum((x) => x.discount), sp = sum((x) => (x.discountInfo?.type === "senior" || x.discountInfo?.type === "pwd") ? x.discount : 0);
+    const ve = sum((x) => (x.discountInfo?.vatExempt || 0) + (x.discountInfo?.medVat || 0)), net = sum((x) => x.total), vd = list.filter((x) => x.voided);
+    const byPay = {}; for (const x of ok) byPay[txPay(x).replace(/ ref .*/, "")] = (byPay[txPay(x).replace(/ ref .*/, "")] || 0) + x.total;
+    const nos = list.map((x) => x._tx).sort();
+    const rows = [txLine(L3("Mga transaksyon", "Transactions", "Transaksi"), String(ok.length)), nos.length ? txLine("Txn no.", nos[0] + " to " + nos[nos.length - 1]) : null,
+      txLine(country() === "ID" ? "Omzet (penjualan kotor)" : L3("Benta bago diskwento", "Gross sales", "Penjualan kotor"), peso(gross)), txLine(L3("Diskwento", "Discounts", "Diskon"), "-" + peso(disc)),
+      sp && country() !== "ID" ? txLine("  Senior Citizen / PWD", "-" + peso(sp)) : null, ve && country() !== "ID" ? txLine("VAT exempt sales", peso(ve)) : null,
+      txLine(L3("Net na benta", "Net sales", "Penjualan bersih"), peso(net)), ...Object.entries(byPay).map(([k, v]) => txLine("  " + k, peso(v))),
+      vd.length ? txLine(L3("Na-void", "Voided", "Dibatalkan"), vd.length + " · " + peso(vd.reduce((a, x) => a + x.total, 0))) : null].filter(Boolean);
+    return { text: [S.store.name || "Store", L3("Buod ng benta", "Sales summary", "Ringkasan penjualan") + ": " + from + " to " + todayKey(), "-".repeat(TXW), ...rows, "-".repeat(TXW)].join("\n"), net, n: ok.length }; }
+  function txByDay(list, monthly) { const m = new Map(); for (const x of list) { if (x.voided) continue; const k = monthly ? dayKey(x.at).slice(0, 7) : dayKey(x.at); const r = m.get(k) || { n: 0, gross: 0, disc: 0, net: 0 }; r.n++; r.gross += x.subtotal || x.total; r.disc += x.discount || 0; r.net += x.total; m.set(k, r); } return [...m.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)); }
+  async function txCopy(text) { try { await navigator.clipboard.writeText(text); toast(L3("Nakopya", "Copied", "Disalin")); } catch { const ta = h("textarea", { style: "position:fixed;opacity:0" }); ta.value = text; document.body.append(ta); ta.select(); try { document.execCommand("copy"); toast(L3("Nakopya", "Copied", "Disalin")); } catch { toast(L3("Piliin ang text at kopyahin", "Select the text and copy it", "Pilih teks lalu salin")); } ta.remove(); } }
+  async function saveText(name, text, mime = "text/plain") {
+    const f = typeof kwFile === "function" ? kwFile() : null; if (f && typeof f.save === "function") { let at = ""; try { at = f.save(name, mime, text); } catch { at = ""; } return toast(at ? "💾 " + L3("Na-save (", "Saved (", "Tersimpan (") + at + "): " + name : L("Hindi na-save", "Couldn't save")); }
+    try { const dl = await window.claude?.use?.("downloads"); if (dl) return await dl.save({ filename: name, data: text }); } catch (e) { if (e?.code === "dismissed") return; }
+    try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: mime })); a.download = name; document.body.append(a); a.click(); a.remove(); } catch { toast("Download isn't available here"); } }
+  function txnCard() {
+    if (txPeriod !== "day" && !repOpen()) txPeriod = "day";
+    txnNos(); const from = txRange(txPeriod), all = S.sales.filter((x) => dayKey(x.at) >= from).sort((a, b) => (a.at < b.at ? 1 : -1));
+    const list = all.filter((x) => txMatch(x, txQ)), tot = txTotals(list, from), monthly = txPeriod === "year";
+    const days = txPeriod === "day" ? [] : txByDay(list, monthly);
+    const csv = () => { const esc = (v) => { let t = String(v ?? ""); if (/^[=+\-@]/.test(t) && !/^-?\d/.test(t)) t = "'" + t; return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+      const out = [["Txn no.", "Date", "Time", "Item", "Qty", "Price", "Amount", "Subtotal", "Discount", "Discount type", "VAT exempt", "Total", "Paid", "Voided"].join(",")];
+      for (const x of [...list].reverse()) { const i = x.discountInfo, d = new Date(x.at), base = [x._tx, dayKey(x.at), d.toTimeString().slice(0, 5)];
+        const tail = [((x.subtotal || x.total) / 100).toFixed(2), ((x.discount || 0) / 100).toFixed(2), i?.type || (x.discount ? "discount" : ""), (((i?.vatExempt || 0) + (i?.medVat || 0)) / 100).toFixed(2), (x.total / 100).toFixed(2), txPay(x), x.voided ? "yes" : ""];
+        (x.lines || []).forEach((l, k) => out.push([...base, l.name, l.qty, (l.price / 100).toFixed(2), (Math.round(l.qty * l.price) / 100).toFixed(2), ...(k ? ["", "", "", "", "", "", x.voided ? "yes" : ""] : tail)].map(esc).join(","))); }
+      if (days.length) { out.push(""); out.push([monthly ? "Month" : "Date", "Transactions", "Gross sales", "Discounts", "Net sales"].join(",")); for (const [k, r] of days) out.push([k, r.n, (r.gross / 100).toFixed(2), (r.disc / 100).toFixed(2), (r.net / 100).toFixed(2)].join(",")); }
+      return "\ufeff" + out.join("\r\n"); };
+    const fullText = () => [tot.text, days.length ? days.map(([k, r]) => txLine(k + " (" + r.n + ")", peso(r.net))).join("\n") + "\n" + "-".repeat(TXW) : "", ...[...list].reverse().map(txnText)].filter(Boolean).join("\n\n");
+    const box = (text) => h("pre", { class: "txReceipt", style: "white-space:pre;overflow-x:auto;font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;margin:0;user-select:text;-webkit-user-select:text", text });
+    const q = h("input", { type: "search", id: "txSearch", value: txQ, placeholder: L3("Hanapin: txn no., produkto, halaga, petsa…", "Search: txn no., item, amount, date…", "Cari: no. transaksi, barang, jumlah, tanggal…"), oninput: (e) => { txQ = e.target.value; clearTimeout(txnCard._t); txnCard._t = setTimeout(() => { txShow = 30; render(); setTimeout(() => { const el = document.getElementById("txSearch"); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 0); }, 350); } });
+    const nm = "kelson-transactions-" + txPeriod + "-" + todayKey();
+    return h("div", { class: "card", id: "txnCard" },
+      h("div", { class: "toolbar", style: "margin-bottom:8px;flex-wrap:wrap" }, h("h2", { text: "🧾 " + L3("Ulat ng transaksyon", "Transaction report", "Laporan transaksi"), style: "margin-right:auto" }),
+        h("div", { class: "pills" }, [["day", "Today"], ["week", "This week"], ["month", "This month"], ["year", "This year"]].map(([k, l]) => h("button", { id: "tx-" + k, "aria-pressed": String(txPeriod === k), onclick: () => (k === "day" ? (txPeriod = k, txShow = 30, render()) : ownerGate(() => { txPeriod = k; txShow = 30; render(); })) }, k === "day" ? l : lockTag(l))))),
+      h("p", { class: "muted small", style: "margin:0 0 8px", text: L3("Bawat benta bilang text na resibo: kopyahin at isulat sa sarili mong resibo. Para sa sarili mong record.", "Every sale as a text receipt: copy it onto your own receipt. For your own records.", "Setiap penjualan sebagai struk teks: salin ke struk Anda sendiri. Untuk catatan Anda sendiri.") }),
+      q,
+      h("div", { style: "margin-top:8px" }, box(tot.text)),
+      h("div", { class: "toolbar", style: "gap:6px;margin:8px 0;flex-wrap:wrap" },
+        h("button", { class: "btn sm", id: "txCopySum", onclick: () => txCopy(tot.text) }, "📋 " + L3("Kopyahin ang buod", "Copy summary", "Salin ringkasan")),
+        h("button", { class: "btn sm", id: "txCopyAll", onclick: () => txCopy(fullText()) }, "📋 " + L3("Kopyahin lahat", "Copy all", "Salin semua")),
+        h("button", { class: "btn sm", id: "txDlTxt", onclick: () => saveText(nm + ".txt", fullText()) }, "⬇ " + L3("I-download (text)", "Download (text)", "Unduh (teks)")),
+        h("button", { class: "btn sm", id: "txDlCsv", onclick: () => saveText(nm + ".csv", csv(), "text/csv") }, "⬇ CSV")),
+      days.length ? h("div", { class: "table-wrap", style: "margin-bottom:8px" }, h("table", {}, h("thead", {}, h("tr", {}, [monthly ? "Month" : "Date", "Txns", "Gross", "Discounts", "Net sales"].map((t, i) => h("th", { class: i ? "r" : "", text: t })))),
+        h("tbody", {}, days.map(([k, r]) => h("tr", {}, h("td", { text: k }), h("td", { class: "r num", text: r.n }), h("td", { class: "r num", text: peso(r.gross) }), h("td", { class: "r num", text: peso(r.disc) }), h("td", { class: "r num", text: peso(r.net) })))))) : null,
+      list.length ? h("div", { class: "grid", style: "gap:10px" }, list.slice(0, txShow).map((x) => { const t = txnText(x);
+        return h("div", { class: "txItem", "data-tx": x._tx }, box(t), h("div", { class: "toolbar", style: "gap:6px;margin-top:4px" }, h("button", { class: "btn sm txCopy", onclick: () => txCopy(t) }, "📋 " + L3("Kopyahin", "Copy", "Salin") + " " + x._tx))); }),
+        list.length > txShow ? h("button", { class: "btn", id: "txMore", onclick: () => { txShow += 50; render(); } }, L3("Ipakita pa", "Show more", "Tampilkan lagi") + ` (${list.length - txShow})`) : null)
+      : h("div", { class: "empty", text: txQ ? L3("Walang tugma.", "Nothing matches.", "Tidak ada yang cocok.") : L3("Wala pang benta sa panahong ito.", "No sales in this period yet.", "Belum ada penjualan pada periode ini.") }));
+  }
   // Senior/PWD discount log: who, ID, and how much — the record stores keep for these discounts.
   function seniorPwdCard(since) {
     const rows = S.sales.filter((x) => !x.voided && new Date(x.at) >= since && (x.discountInfo?.type === "senior" || x.discountInfo?.type === "pwd")).sort((a, b) => b.at.localeCompare(a.at));
@@ -10246,6 +10324,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         h("div", { class: "card kpi" }, h("div", { class: "label", text: "Credit given" }), h("div", { class: "value num", text: peso(tot.credit) })),
         h("div", { class: "card kpi" }, h("div", { class: "label", text: "Stock value now" }), h("div", { class: "value num", text: peso(inv.reduce((a, x) => a + Math.max(0, x.q) * (x.p.cost || 0), 0)) }))),
       plCard(),
+      txnCard(),
       allBranchCard(),
       h("div", { class: "card" }, h("h2", { text: range >= 365 ? L("Benta bawat buwan", "Monthly sales") : "Daily sales", style: "margin-bottom:6px" }), h("div", { class: "table-wrap" }, h("table", {},
         h("thead", {}, h("tr", {}, ["Date", "Sales", "Cash", "E-wallet", "Credit", "Total", "Profit"].map((x, i) => h("th", { class: i ? "r" : "", text: x })))),
@@ -11047,7 +11126,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const docs = items.map((x) => ({ x, ph: [x.q, x.tl, x.qid, ...(x.alt || [])].filter(Boolean).map((t) => new Set(c100Toks(t))), tr: new Set(c100Toks([...(x.t || []), x.s].join(" "))) })), df = new Map();
     for (const d of docs) for (const w of new Set([...d.ph.flatMap((t) => [...t]), ...d.tr])) df.set(w, (df.get(w) || 0) + 1);
     KBX[el] = { docs, idf: (t) => Math.log(1 + docs.length / ((df.get(t) || 0) + 0.5)) }; return KBX[el]; }
-  function kbMatch(el, q, k = 3) { const { docs, idf } = kbIndex(el), qt = [...new Set(c100Toks(q))]; if (!qt.length || !docs.length) return [];
+  function kbMatch(el, q, k = 3) { const { docs, idf } = kbIndex(el), qt = [...new Set(c100Toks(window.__kwTglOff ? q : tglExpand(q)))]; if (!qt.length || !docs.length) return [];
     const qw = qt.reduce((a, t) => a + idf(t), 0) || 1;
     return docs.map((d) => { let best = 0; for (const ph of d.ph) { const hit = qt.filter((t) => ph.has(t)).reduce((a, t) => a + idf(t), 0), pw = [...ph].reduce((a, t) => a + idf(t), 0) || 1; best = Math.max(best, 2 * hit / (qw + pw)); }
       const tr = qt.filter((t) => d.tr.has(t)).reduce((a, t) => a + idf(t), 0) / qw; return { x: d.x, score: 0.7 * best + 0.3 * tr }; }).sort((a, b) => b.score - a.score).slice(0, k); }
@@ -11096,6 +11175,21 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const kind = qw.length ? `a question (${qw.join(", ")})` : toks.includes("?") ? "a question" : "a statement or request";
     return `WORD BY WORD: ${parts.join(" · ")}\nIT IS: ${kind}${about.length ? `; about: ${[...new Set(about)].slice(0, 6).join(", ")}` : ""}.`; }
   window.__kwRead = readNotes;
+  // the Taglish word list in the everyday chat (owner, 2026-12-23: "Add Taglish to chat"; "does dictionary help the chat?"): a Tagalog or texting word
+  // that names a thing, an action, a state or a time ("sukli", "iscan", "tanggalin", "bukas") also counts as its English meaning when the chat looks
+  // for an answer (app FAQ, business know-how, the Super Admin's saved answers, learned answers); small words (po, ba, ang, pronouns) are left out
+  const TGL_KIND = new Set(["noun", "verb", "state", "time word"]);
+  // add (default): the meaning goes beside the word (app FAQ, business know-how: their Tagalog wordings still match word for word).
+  // swap: the meaning replaces the word and small words are dropped, used on both the saved question and the asker's words, so
+  // "pano mag delete ng item" and "how do I remove a product" meet as "remove goods"
+  const TGL_SMALL = new Set(["particle", "question word", "pronoun", "marker", "joining word", "linking verb", "respect word", "possessive", "existence", "answer word", "greeting", "thanks"]);
+  function tglExpand(q, swap) { if (!TGL) { try { TGL = JSON.parse(document.getElementById("kwTaglish")?.textContent || "{}").w || {}; } catch { TGL = {}; } }
+    const meaning = (e) => e[0].split(" / ")[0].replace(/\([^)]*\)/g, "").trim().toLowerCase();
+    if (swap) return String(q || "").toLowerCase().replace(/[a-zñ0-9][a-zñ0-9'-]*/g, (t) => { const e = TGL[t] || TGL[t.replace(/^i-/, "")]; if (!e) return t; if (TGL_SMALL.has(e[1])) return " "; return TGL_KIND.has(e[1]) ? meaning(e) || t : t; });
+    const add = []; for (const t of String(q || "").toLowerCase().match(/[a-zñ0-9][a-zñ0-9'-]*/g) || []) { const e = TGL[t] || TGL[t.replace(/^i-/, "")]; if (!e || !TGL_KIND.has(e[1])) continue;
+      const en = meaning(e); if (en && en !== t && !add.includes(en)) add.push(en); }
+    return add.length ? q + " " + add.join(" ") : q; }
+  window.__kwTgl = tglExpand;
   window.__kwFaq = { match: (q) => faqMatch(q, 3).map((m) => ({ id: m.x.id, q: m.x.q, score: +m.score.toFixed(3) })) };
   // ---------- daily practice: the engines re-test themselves on everything they know, once a day, on the phone ----------
   // 1) every phrasing of the 100 questions is hidden in turn and must still find its own question (leave-one-out);
@@ -12212,8 +12306,8 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     // the Super Admin's saved questions (owner, 2026-12-23: "make all questions word by word a trigger to answer 10 answer random"): every word of a saved
     // question is a trigger, in any order; rare words count more than common ones (weights from all saved questions), and the best question needs
     // half its weight in the asker's words and a share of the asker's words in it, plus 2 shared words (1 when the saved question is one word)
-    function netAnsMatch(q) { const qt = [...new Set(c100Toks(q))]; if (qt.length < 1) return null; const lg = ctx.lang || lang;
-      const items = (S.netAns?.items || []).filter((x) => x?.q && x?.a && !x.off).map((x) => ({ x, t: new Set(c100Toks(x.q)) })).filter((r) => r.t.size);
+    function netAnsMatch(q) { const qt = [...new Set(c100Toks(window.__kwTglOff ? q : tglExpand(q, true)))]; if (qt.length < 1) return null; const lg = ctx.lang || lang;
+      const items = (S.netAns?.items || []).filter((x) => x?.q && x?.a && !x.off).map((x) => ({ x, t: new Set(c100Toks(window.__kwTglOff ? x.q : tglExpand(x.q, true))) })).filter((r) => r.t.size);
       if (!items.length) return null; const df = new Map(); for (const r of items) for (const w of r.t) df.set(w, (df.get(w) || 0) + 1);
       const W = (w) => Math.log(1 + (items.length + 1) / ((df.get(w) || 0) + 0.5));
       const qw = qt.reduce((v, w) => v + W(w), 0) || 1; let best = null;
@@ -12225,7 +12319,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       if (best && Array.isArray(best.alts) && best.alts.filter(Boolean).length > 1) best = { ...best, a: String(pick(best.alts.filter(Boolean))) };
       return best; }
     window.__kwNetAnsTest = (q) => { const r = netAnsMatch(q); return r ? { id: r.id, a: r.a, sc: r.sc } : null; };
-    function zLearnedMatch(q) { const qt = new Set(c100Toks(q)); if (qt.size < 2) return null; let best = null;
+    function zLearnedMatch(q) { const qt = new Set(c100Toks(window.__kwTglOff ? q : tglExpand(q))); if (qt.size < 2) return null; let best = null;
       for (const x of zLearned()) { const xt = c100Toks(x.q); if (!xt.length) continue; const hit = xt.filter((w) => qt.has(w)).length, sc = hit / Math.max(xt.length, qt.size);
         if (sc >= 0.6 && (!best || sc > best.sc)) best = { ...x, sc }; } return best; }
     // extra permits for common kinds of small business (general guidance; the city or barangay has the final word)

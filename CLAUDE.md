@@ -311,6 +311,8 @@
   the browser lay out the whole page again each time. They now use the size kept from `resize` (`VW`/`VH`) and cached media queries.
   Measured on the test page at 4× slower CPU (a cheap phone): long work while the app opens 10.4 s → 4.2 s; the chat with 300 saved messages
   opens in ~0.2 s and a key press takes ~21 ms. Not measured on a real phone.
+- **Typing doesn't stop the helper's voice (owner, 2026-12-23: "continue talking dont mind if user is typing"):** only Send and the 🎤 mic cut
+  it off (`bargeIn`). Test: `ztalk.js`.
 - **Chat full screen, saved, paragraph box, what KELSON can do (owner, 2026-12-22):** the chat fills the screen (`#dlg:has(#zChat)`), the box is a
   growing textarea (phone keyboard Enter = new line, send with the button; computer Enter sends, Shift+Enter new line), the last 300 messages are
   kept on the phone as text only (`kw-zchat:me`, cleared by a full log out), "what can you do?" lists `KELSON_CAN`, and KELSON AI on the phone gets
@@ -588,8 +590,11 @@
   It works offline in the MVP, the store app and the Demo app: every PIN screen (`pinPad`) gets "Scan the owner QR" (opens any store or branch,
   like the owner PIN, reusable); the MVP's Sign in takes it (and staff QR cards); Forgot PIN? → "Use my PIN recovery QR" (`pinRecUse`) clears the
   PINs and fingerprints on this device (never sales or stock), uses the QR up and asks for a new owner PIN. "Which store?" always lists
-  the main store and every branch (owner, 2026-12-23: "what happen to other branches … bring it back asap"; the one-store-per-log-in list is gone);
-  opening another store still asks its PIN or the phone's lock. The account
+  the main store and every branch (owner, 2026-12-23: "what happen to other branches … bring it back asap"; the one-store-per-log-in list is gone).
+  **Every store asks who you are** (owner, 2026-12-23: "every store need password or Qrcode scanner", "Qrcode scanner will read the qr id"):
+  picking any store, right after log-in too, opens `switchGate`: owner PIN or a manager's / supervisor's password, 📷 Scan the QR ID card (owner QR
+  or staff card), or 👆 the phone's lock (when `kw-storelock` is on); with no owner PIN yet it offers to set one. No QR codes button in "Which store?"
+  or the KELSON menu (owner: "remove this"); the QR cards stay in Store settings → 🔳 QR codes. Tests: `storepick.js`, `phonelock.js`. The account
   recovery QR (forgotten password) stays in the store app; the Demo app shows a marked DEMO sample (`demoRecoveryQr`, nothing saved).
   Not checked with a real camera. Tests: `pinrecqr.js`, `storepick.js`, `scripts/offline-edition/phonedemo.js`.
 - **QR cards look like the staff ID card, downloadable and ready to print (owner, 2026-12-22: "Not working", "I'm expecting this",

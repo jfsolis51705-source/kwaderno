@@ -18,20 +18,24 @@ const { chromium } = require('playwright');
   if (await d.locator('#demoOwnerPin').count()) { await d.fill('#demoOwnerPin', '2580'); await d.fill('#demoOwnerPin2', '2580'); }
   await d.click('#demoGo'); await d.waitForFunction(() => !document.getElementById('dlg').open, null, { timeout: 60000 }); await d.waitForTimeout(1500);
   await d.goto(U + '#home'); await d.waitForTimeout(1200);
-  // each switch is a new log-in now (owner, 2026-12-22: one store per log-in), so the list is opened as right after a log-in
-  const pick = async () => { await d.evaluate(() => localStorage.removeItem('kw-store-in')); await d.click('#brandMenu'); await d.click('#menuStores'); await d.waitForSelector('#storePick'); };
-  await pick(); await d.locator('#storePick [data-store="bdemo3"]').click(); await d.waitForTimeout(700);
+  // every store asks: password / owner PIN, the QR ID card, or the phone's own lock (owner, 2026-12-23: "every store need password or Qrcode scanner")
+  const pick = async () => { await d.click('#brandMenu'); await d.click('#menuStores'); await d.waitForSelector('#storePick'); };
+  await pick(); await d.locator('#storePick [data-store="bdemo3"]').click(); await d.waitForSelector('#switchGate');
+  T(await d.locator('#swPw').isVisible() && await d.locator('#swQr').isVisible() && await d.locator('#swPhone').isVisible(), 'the store asks: password / owner PIN, Scan the QR ID card, or the phone lock');
+  await d.click('#swPhone'); await d.waitForTimeout(800);
   T(await d.evaluate(() => window.__uv.made === 1 && window.__uv.uv === 'required'), 'first time: the phone sets up its own check (Face ID / fingerprint / passcode, user verification required)');
   T(/Barber/.test(await d.locator('#storeName').innerText()) && !(await d.locator('#lockPin').count()), '…passed: the barber shop opens without its PIN');
-  await d.evaluate(() => { window.__uv.ok = false; }); if (await d.locator('#storePick').count()) await d.keyboard.press('Escape'); await d.waitForTimeout(300); await pick(); await d.locator('#storePick [data-store="main"]').click(); await d.waitForTimeout(700);
-  T(await d.evaluate(() => window.__uv.asked === 1) && await d.locator('#storePick').isVisible(), 'cancelled or wrong: the store stays closed');
-  await d.evaluate(() => { window.__uv.ok = true; }); await d.locator('#storePick [data-store="main"]').click(); await d.waitForTimeout(900);
+  await d.evaluate(() => { window.__uv.ok = false; }); await pick(); await d.locator('#storePick [data-store="main"]').click(); await d.waitForSelector('#switchGate'); await d.click('#swPhone'); await d.waitForTimeout(700);
+  T(await d.evaluate(() => window.__uv.asked === 1) && await d.locator('#switchGate').isVisible() && /Not confirmed/.test(await d.locator('#swMsg').innerText()), 'cancelled or wrong: the store stays closed');
+  await d.evaluate(() => { window.__uv.ok = true; }); await d.click('#swPhone'); await d.waitForTimeout(900);
   T(await d.evaluate(() => window.__uv.asked === 2) && /Nena/.test(await d.locator('#storeName').innerText()), 'confirmed: the main store opens');
-  // turned off: the store's own PIN asks again, no phone check
+  // phone lock switched off: no phone check offered; the password or the QR ID card opens it
   await d.evaluate(() => { localStorage.setItem('kw-storelock', '0'); sessionStorage.clear(); sessionStorage.setItem('kw-device-test', '1'); }); await d.reload(); await d.waitForTimeout(3000);
   if (await d.locator('#lockPin').count()) { await d.fill('#lockPin', '2580'); await d.locator('#dlg').getByRole('button', { name: 'Unlock' }).click(); await d.waitForTimeout(600); }
-  const n0 = await d.evaluate(() => window.__uv.asked + window.__uv.made); await pick(); await d.locator('#storePick [data-store="bdemo3"]').click(); await d.waitForTimeout(900);
-  T((await d.evaluate(() => window.__uv.asked + window.__uv.made)) === n0 && await d.locator('#lockPin').count() === 1, 'switch off: no phone check, the branch PIN asks as before');
+  const n0 = await d.evaluate(() => window.__uv.asked + window.__uv.made); await pick(); await d.locator('#storePick [data-store="bdemo3"]').click(); await d.waitForSelector('#switchGate');
+  T((await d.evaluate(() => window.__uv.asked + window.__uv.made)) === n0 && !(await d.locator('#swPhone').count()) && await d.locator('#swPw').isVisible(), 'switch off: no phone check, the password asks');
+  await d.fill('#swPw', '2580'); await d.click('#swGo'); await d.waitForTimeout(900);
+  T(/Barber/.test(await d.locator('#storeName').innerText()), 'the owner PIN opens the store');
   T(!errs.length, 'no page errors', errs.join(' / '));
   await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();

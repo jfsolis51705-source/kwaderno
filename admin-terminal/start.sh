@@ -73,7 +73,7 @@ fi
 
 # the newest terminal page (like the Windows kit): kept only if it is the real page, else the installed one stays
 TP="$DIR/index-latest.html"
-if curl -fsSL --max-time 15 -o "$TP" "https://jfsolis51705-source.github.io/kwaderno/admin/index.html" 2>/dev/null \
+if curl -fsSL --max-time 15 -o "$TP" "https://jfsolis51705-source.github.io/kwaderno/admin/index.html?t=$(date +%s)" 2>/dev/null \
    && [ "$(wc -c < "$TP" | tr -d ' ')" -gt 20000 ] && grep -q "KELSON Super Admin terminal" "$TP"; then cp "$TP" "$HERE/index.html"; fi
 rm -f "$TP"
 # full power on the desktop: more memory for long 🎙 Talk conversations and thinking (8K under 10 GB, 16K with 10 GB+, 32K with 32 GB+)

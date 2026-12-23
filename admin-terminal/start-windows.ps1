@@ -3,13 +3,14 @@
 # with SHA-256. Then it starts Gemma 4 on this computer only (127.0.0.1:8080) and opens the terminal in your browser.
 # Nothing you ask Gemma 4 leaves this computer. Close this window to stop it.
 $ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"
-Write-Host "KELSON Super Admin kit 1.2.0" -ForegroundColor Cyan
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
+Write-Host "KELSON Super Admin kit 1.2.1" -ForegroundColor Cyan
 Write-Host "Starting... (checking for updates)"
 # keep this script up to date: take the newest copy from KELSON's site (same place as the installer), then run that one
 if ($env:KELSON_UPDATED -ne "1") {
   try {
     $tmp = Join-Path $env:TEMP "kelson-start-latest.ps1"
-    Invoke-WebRequest -Uri "https://jfsolis51705-source.github.io/kwaderno/admin/start-windows.ps1" -OutFile $tmp -UseBasicParsing -TimeoutSec 15
+    Invoke-WebRequest -Uri ("https://jfsolis51705-source.github.io/kwaderno/admin/start-windows.ps1?t=" + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) -OutFile $tmp -UseBasicParsing -TimeoutSec 15
     $new = [IO.File]::ReadAllText($tmp); $old = [IO.File]::ReadAllText($PSCommandPath)
     if ($new -match "KELSON Super Admin kit" -and $new.Trim() -ne $old.Trim()) {
       Write-Host "Updating the KELSON terminal kit..."; Copy-Item $tmp $PSCommandPath -Force; $env:KELSON_UPDATED = "1"; & $PSCommandPath; exit }
@@ -43,8 +44,13 @@ Write-Host "This computer has about $MemGB GB of memory: using $MName."
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 # the terminal page too (it is served from this folder)
 try { $tp = Join-Path $env:TEMP "kelson-index-latest.html"
-  Invoke-WebRequest -Uri "https://jfsolis51705-source.github.io/kwaderno/admin/index.html" -OutFile $tp -UseBasicParsing -TimeoutSec 15
-  if ((Get-Item $tp).Length -gt 20000 -and [IO.File]::ReadAllText($tp) -match "KELSON Super Admin terminal") { Copy-Item $tp (Join-Path $Here "index.html") -Force } } catch { }
+  # 1.2.1: "?t=" skips the site's ~10-minute web cache (owner, 2026-12-23: a new page was missing after reopening); GitHub's raw copy is the backup
+  $got = $false; $t = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+  foreach ($u in @("https://jfsolis51705-source.github.io/kwaderno/admin/index.html?t=$t", "https://raw.githubusercontent.com/jfsolis51705-source/kwaderno/gh-pages/admin/index.html?t=$t")) {
+    if ($got) { break }
+    try { Invoke-WebRequest -Uri $u -OutFile $tp -UseBasicParsing -TimeoutSec 15
+      if ((Get-Item $tp).Length -gt 20000 -and [IO.File]::ReadAllText($tp) -match "KELSON Super Admin terminal") { Copy-Item $tp (Join-Path $Here "index.html") -Force; $got = $true } } catch { } }
+  if ($got) { Write-Host "Terminal page: newest version." } else { Write-Host "Terminal page: could not reach the site, using the saved copy." -ForegroundColor Yellow } } catch { }
 # one copy at a time: a second window only points to the first one (or to the terminal if Gemma 4 already runs)
 try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:8080/health" -UseBasicParsing -TimeoutSec 3
   if ($r.StatusCode -eq 200) { Write-Host "Gemma 4 is already running. Opening the terminal..." -ForegroundColor Green; Open-Kelson "http://127.0.0.1:8080/"; Hide-KelsonConsole; return } } catch { }

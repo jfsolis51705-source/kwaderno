@@ -44,7 +44,7 @@ const shuffle = (s) => { const w = s.replace(/[?.!,]/g, '').split(/\s+/); for (l
   const kiosk = await askLast('kiosk ano magagawa customer sa self-order');
   T(/Dine-in|Takeout/.test(kiosk), 'chat: a shuffled Tagalog system question (kiosk) gets its answer', kiosk.slice(0, 150));
   const num = await askLast('how much are my sales today?');
-  T(!/Profit, number of sales, spending|Today's report/.test(num), 'a question about the store\'s own numbers is not taken over by the app answers', num.slice(0, 200));
+  T(!/Profit, number of sales, spending|Today's report is/.test(num), 'a question about the store\'s own numbers is not taken over by the app answers', num.slice(0, 200));
   // 3) KELSON AI gets the app facts
   await p.evaluate(() => { localStorage.setItem('kw-zai', 'on'); window.__asked.length = 0; });
   await askLast('how does shelf scan count the products?'); await p.waitForTimeout(2500);

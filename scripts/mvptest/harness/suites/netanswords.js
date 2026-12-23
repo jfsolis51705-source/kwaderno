@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
   await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-autospeak', '0'); localStorage.setItem('kw-zweb', 'off'); localStorage.setItem('kw-tour-after', '1'); });
   const p = await ctx.newPage(); p.setDefaultTimeout(20000);
   await p.goto('http://localhost:8765/' + (process.env.PAGE || 'phone-test.html') + '#home'); await p.waitForTimeout(2500);
-  const Q = { m1: 'how do I back up my store data', m2: 'what is the best time to restock soft drinks', m3: 'can I give discounts to senior citizens', m4: 'how to print a receipt with bluetooth printer', m5: 'where can I see my staff attendance', m6: 'gago', m7: 'how many branches can I open' };
+  const Q = { m1: 'how do I back up my store data', m2: 'what is the best time to restock soft drinks', m3: 'can I give discounts to senior citizens', m4: 'how to print a receipt with bluetooth printer', m5: 'where can I see my staff attendance', m6: 'gago', m7: 'how many branches can I open', m8: 'how do I remove a product', m9: 'how to find a product by barcode', m10: 'what to do when there is no internet', m11: 'how to check my profit', m12: 'where can I see yesterday sales' };
   await p.evaluate(async (Q) => { const db = await window.claude.use('db'); const items = Object.entries(Q).map(([id, q]) => ({ id, q, a: id + ' answer 1', alts: Array.from({ length: 10 }, (_, i) => `${id} answer ${i + 1}`), lang: 'en', at: new Date().toISOString() }));
     await db.doc('network/answers').set({ items, v: 2 }); }, Q); await p.waitForTimeout(1500);
   await p.locator('#zodiacBtn').click(); await p.waitForTimeout(800);
@@ -23,6 +23,14 @@ const { chromium } = require('playwright');
   for (const q of neg) { const r = await p.evaluate((q) => window.__kwNetAnsTest(q), q); if (!r) okN++; else miss.push(q + ' → ' + r.id + ' (should be none)'); }
   console.log(`MEASURE found ${okP}/${pos.length} wordings, ${okN}/${neg.length} unrelated left alone`); if (miss.length) console.log('MISSES ' + miss.join(' | '));
   T(okP >= pos.length - 2 && okN === neg.length, 'saved questions found word by word, any order; unrelated ones left alone', miss.join(' | '));
+  // the Taglish word list (owner, 2026-12-23: "Add Taglish to chat"): saved questions typed in English, asked in Tagalog, texting or other words
+  const tg = [['paano tanggalin ang paninda', 'm8'], ['pano mag delete ng item', 'm8'], ['hanapin produkto sa barcode', 'm9'], ['search item by barcode', 'm9'], ['walang signal ano gagawin', 'm10'],
+    ['wifi down what to do', 'm10'], ['tingnan tubo ko', 'm11'], ['benta kahapon saan makita', 'm12'], ['iprint resibo bluetooth', 'm4'], ['tingnan attendance ng staff', 'm5']];
+  const tgRun = async (off) => { let ok = 0; const ms = []; for (const [q, id] of tg) { const r = await p.evaluate(([q, off]) => { window.__kwTglOff = off; return window.__kwNetAnsTest(q); }, [q, off]); if (r && r.id === id) ok++; else ms.push(q + ' → ' + (r ? r.id : 'none')); } return [ok, ms]; };
+  const [tb, mb] = await tgRun(true), [ta, ma] = await tgRun(false); await p.evaluate(() => { window.__kwTglOff = false; });
+  const negT = []; for (const q of neg) { const r = await p.evaluate((q) => window.__kwNetAnsTest(q), q); if (r) negT.push(q + ' → ' + r.id); }
+  console.log(`MEASURE Taglish/texting/other words: before ${tb}/${tg.length}, after ${ta}/${tg.length}; unrelated still left alone: ${neg.length - negT.length}/${neg.length}`); if (ma.length) console.log('MISSES ' + ma.join(' | '));
+  T(ta > tb && !negT.length, 'the Taglish word list helps find saved answers asked in Tagalog or texting, unrelated ones still left alone', JSON.stringify({ tb, ta, ma, negT }));
   const seen = []; for (let i = 0; i < 10; i++) { const r = await p.evaluate(() => window.__kwNetAnsTest('branches how many open')); seen.push(r && r.a); }
   T(new Set(seen).size === 10, 'the 10 saved answers all come once, in a random order, before any repeats', JSON.stringify(seen));
   { const before = await p.locator('#zChat .zmsg.zfrom').count(); await p.fill('#zIn', 'Gago ka kc di ka nag iisip'); await p.press('#zIn', 'Enter'); await p.waitForTimeout(3500);

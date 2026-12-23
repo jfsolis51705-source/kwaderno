@@ -32,7 +32,14 @@ const { chromium } = require('playwright');
   const mech = K.filter((k) => /products\/[^/]+$/.test(k)).map((k) => db[k]).find((p) => p.name === '555 Tuna Mechado 155g');
   const doubles = own(root + 'products/').filter((k) => realNames.has(db[k].name.toLowerCase())).length;
   T(st.products + Math.min(realNames.size, 50) >= 95 && !doubles && mech && mech.unit === 'can', "all the MVP's products are in (units, barcodes), plus everyday items; none doubled in the main store", JSON.stringify({ n: st.products, real: realNames.size, doubles, mech }));
-  T(st.products >= 40 && st.moves === st.products && st.sales >= 50, `main store: ${st.products} products with stock, ${st.sales} sales`, JSON.stringify(st));
+  const opening = own(root + 'moves/').filter((k) => /-in$/.test(k)).length;
+  T(st.products >= 40 && opening === st.products && st.sales >= 50, `main store: ${st.products} products with stock, ${st.sales} sales`, JSON.stringify(st));
+  // 3 months of history (owner, 2026-12-24): sales from the 1st of the month 3 months back, in the main store and every branch, with deliveries along the way
+  const first = new Date(); first.setDate(1); first.setMonth(first.getMonth() - 3); const fk = first.toISOString().slice(0, 7);
+  const months = (pre) => new Set(own(pre).map((k) => String(db[k].at).slice(0, 7)));
+  const mm = [months(root + 'sales/'), ...br.map((x) => months(root + `branches/${x.id}/sales/`))].map((m) => [...m].sort());
+  T(mm.every((m) => m.length >= 4 && m[0] === fk), 'sales cover the last 3 months and this month, in the main store and every branch', JSON.stringify(mm));
+  T(st.moves > st.products, 'items that ran low got deliveries along the way (stock-in moves)', st.moves + ' moves');
   T(JSON.stringify(br.map((x) => x.name)) === '["Burger & Fries","Coffee Shop","Barber Shop","Salon"]' && br.every((x) => x.lock), 'burger, coffee shop, barber shop and salon made, each locked with its own PIN', JSON.stringify(br.map((x) => x.name)));
   T(st.brProducts.every((n) => n >= 10) && st.brSales.every((n) => n >= 30), 'every branch has its own products and sales', JSON.stringify([st.brProducts, st.brSales]));
   const q = new Map(); for (const k of own(root + 'moves/')) q.set(db[k].productId, (q.get(db[k].productId) || 0) + db[k].qty);

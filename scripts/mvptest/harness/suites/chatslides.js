@@ -23,9 +23,27 @@ const { chromium } = require('playwright');
   r = await ask('paano gamitin ang pos'); T(r.slides === 2 && /POS/.test(r.head) && /1\/5/.test(r.head), '"paano gamitin ang pos" → the POS slide', JSON.stringify(r));
   r = await ask('how to add items'); T(r.slides === 3 && /How to add products/.test(r.head) && /Scan barcodes|BARCODE/i.test(r.text + r.head + r.title), '"how to add items" → barcode answer + the add-products slide', JSON.stringify(r));
   r = await ask('Paano mag add ng stocks'); T(r.slides === 4 && /add products/i.test(r.head), '"Paano mag add ng stocks" → slide too', JSON.stringify(r));
-  r = await ask('tutorial'); T(r.slides === 5 && /How to use KELSON/.test(r.head), '"tutorial" → the KELSON slide', JSON.stringify(r));
-  r = await ask('sales today'); T(r.slides === 5, '"sales today" → no slide', JSON.stringify(r));
+  r = await ask('how to use app'); T(r.slides === 5 && /How to use KELSON/.test(r.head), '"how to use app" → the KELSON slide', JSON.stringify(r));
+  r = await ask('how to use'); { const chips = await p.locator('.zchip').allInnerTexts(); T(r.slides === 5 && /What would you like to learn/.test(r.text) && chips.length >= 7 && chips.some((c) => /computer/.test(c)) && chips.some((c) => /check sales/.test(c)), '"how to use" → asks what to learn, with 7 choices', JSON.stringify({ t: r.text, chips })); }
+  await p.locator('.zchip', { hasText: 'How to scan?' }).click(); await p.waitForTimeout(1500);
+  { const hd = await p.locator('#zChat .zslide').last().locator('.zsh').innerText(); T(/How to scan/.test(hd), 'the "How to scan?" choice → the scan slide', hd); }
+  r = await ask('how to check sales'); T(/How to check sales/.test(r.head), '"how to check sales" → the sales slide', JSON.stringify(r));
+  r = await ask('how to use desktop'); T(/on a computer/.test(r.head), '"how to use desktop" → the computer slide', JSON.stringify(r));
+  r = await ask('tutorial'); T(/What would you like to learn/.test(r.text), '"tutorial" → the choices', JSON.stringify(r));
+  { const echo = await p.evaluate(() => { const me = [...document.querySelectorAll('#zChat .zmsg.zme')].map((e) => e.innerText.trim()), zs = new Set([...document.querySelectorAll('#zChat .zmsg.zfrom')].map((e) => e.innerText.trim())); return me.filter((t) => zs.has(t)); });
+    T(echo.length === 0, "the helper's answers are never shown again as the owner's own message", JSON.stringify(echo)); }
+  r = await ask('Kelson app tour'); T(/How to use KELSON/.test(r.head), '"Kelson app tour" → the KELSON slide with the tour screens', JSON.stringify(r));
+  r = await ask('lesson'); T(/How to use KELSON/.test(r.head), '"lesson" → the KELSON slide', JSON.stringify(r));
+  { await p.evaluate(() => document.getElementById('dlg')?.close()); await p.evaluate(() => window.__kwTourAfter()); await p.waitForTimeout(2200);
+    const ta = await p.evaluate(() => { const b = document.querySelector('#tourAfter'); const i = b?.querySelector('.zsimg'); return { open: !!b, head: b?.querySelector('.zsh')?.innerText || '', play: /⏸/.test(b?.innerText || ''), go: !!b?.querySelector('#tourAfterGo') }; });
+    T(ta.open && /How to use KELSON/.test(ta.head) && ta.play && ta.go, 'after creating the account: the KELSON App Tour opens and plays', JSON.stringify(ta));
+    await p.click('#tourAfterGo'); await p.waitForTimeout(400); await p.click('#zodiacBtn').catch(() => {}); await p.waitForTimeout(900); }
+  const nS = await p.locator('#zChat .zslide').count(); r = await ask('sales today'); T(r.slides === nS, '"sales today" → no slide', JSON.stringify(r));
   // play: advances by itself
+  { await p.waitForTimeout(1500); const im = await p.evaluate(() => { const s = document.querySelectorAll('#zChat .zslide')[1]; const i = s?.querySelector('.zsimg'); return { ok: !!(i && !i.hidden && i.naturalWidth > 0), w: i?.getBoundingClientRect().width || 0, tour: !!s?.querySelector('#zTourLink') }; });
+    T(im.ok && im.w > 250 && im.tour, 'the slide shows the App Tour phone screen big, with the Full App Tour button', JSON.stringify(im));
+    await p.locator('#zChat .zslide').nth(1).screenshot({ path: '/tmp/claude-0/-home-user-kwaderno/3aa8340d-66da-5b69-8f89-bdf0efc40275/scratchpad/slideshot.png' }).catch(() => {}); }
+  await p.evaluate(() => { window.__kwVoiceOff = true; }); // timing check without the spoken lesson
   const sl = p.locator('#zChat .zslide').nth(1); await sl.locator('button', { hasText: 'Play' }).click(); await p.waitForTimeout(2900);
   const h2 = await sl.locator('.zsh').innerText(); T(/2\/5/.test(h2), '▶ Play turns the slides by itself', h2);
   // Open it → goes to the screen

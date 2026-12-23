@@ -311,8 +311,17 @@
   the browser lay out the whole page again each time. They now use the size kept from `resize` (`VW`/`VH`) and cached media queries.
   Measured on the test page at 4× slower CPU (a cheap phone): long work while the app opens 10.4 s → 4.2 s; the chat with 300 saved messages
   opens in ~0.2 s and a key press takes ~21 ms. Not measured on a real phone.
-- **Typing doesn't stop the helper's voice (owner, 2026-12-23: "continue talking dont mind if user is typing"):** only Send and the 🎤 mic cut
-  it off (`bargeIn`). Test: `ztalk.js`.
+- **Typing doesn't stop the helper's voice (owner, 2026-12-23: "continue talking dont mind if user is typing"; "the chat will still talk finish its
+  sentence or report"):** typing never stops it. Send (`softBarge`) lets the sentence being said end, drops the rest, then says the new answer
+  (`TTS_CUR`/`TTS_SOFT` in `ttsGo`; the realistic voice waits for its sentence too, `REAL.soft`); tapping 🎤 while it talks shows "Finishing my
+  sentence…" and opens the mic after that sentence (≤4 s). **Holding 🎤 2 s = holding the helper button** (owner: "make it same function except no chat"):
+  the voice assistant runs with the chat hidden and the voice bar shown. Tests: `ztalk.js`, `softvoice.js` (fake 1.5 s sentences), `subjmenu.js`.
+- **Icon subjects in the chat and voice (owner, 2026-12-23: "subject trigger (stock) … ask the person what he want to know … do it to the all icons"):**
+  a bare icon name (stock, reports, POS, credit, scanner, branch, stock in, expenses, bills, expiry, cash, kitchen, home, settings; EN/TL/ID) gets
+  "What would you like to know about X?" with numbered options as chips (`SUBJ`, `zSubjMenu`); the next message picks by number, label or keyword
+  (`zSubjPick`): the store's own data (fast / slow moving, low stock, stock value, sales periods; 7+ days need the owner PIN), the intent's answer, or
+  how it works (`SUBJ_HOW`, own EN/TL/ID text, else the app FAQ). A bare "report" still asks sales report or app problem; "reports" opens the menu.
+  Test: `subjmenu.js`.
 - **Chat full screen, saved, paragraph box, what KELSON can do (owner, 2026-12-22):** the chat fills the screen (`#dlg:has(#zChat)`), the box is a
   growing textarea (phone keyboard Enter = new line, send with the button; computer Enter sends, Shift+Enter new line), the last 300 messages are
   kept on the phone as text only (`kw-zchat:me`, cleared by a full log out), "what can you do?" lists `KELSON_CAN`, and KELSON AI on the phone gets

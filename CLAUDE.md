@@ -403,6 +403,21 @@
   The Super Admin's saved questions match word by word, any order, rare words weigh more (`netAnsMatch`: 0.6 × share of the saved question + 0.4 × share of the asker's
   words ≥ 0.55, 2 shared words or 1 for a one-word question); their 10 answers come from the deck. Before/after on 20 wordings + 5 unrelated: 18 → 19 found, 5/5 left
   alone both. A bad word stays unanswered unless the Super Admin saved a reply for it. "How to use stocks" → the add-stock slide. Tests: `chatslides.js`, `netanswords.js`.
+- **🧾 Transaction report (owner, 2026-12-24: "report data can help … daily monthly yearly … 1 transaction report look like sample … text only so that user can
+  copy it … searchable per transaction per day per week per month per year, can be download"; "just follow philippine law or indonesian if indonesian settings"):**
+  Reports → `txnCard`: each sale as a plain-text receipt (`txnText`: store, `Txn YYYYMMDD-NNN` from the day's order, date/time, cashier, lines with price each,
+  subtotal, discount, Senior Citizen / PWD with ID and the VAT-exempt part, total, how paid; voided ones marked with the reason; credit sales say "Credit (pay later)",
+  never the customer's name) with 📋 Copy; a summary (`txTotals`: transactions, first-last txn no., gross, discounts, senior/PWD, net, by payment, voided) with Copy;
+  search by txn no., item, amount, date, payment; Today open, This week / month / year behind the owner PIN (`ownerGate`) with daily (month) or monthly (year) rows;
+  ⬇ Download (text) and ⬇ CSV (one row per item, `saveText`: KelsonFile in the phone app, else downloads). Follows the store's country: Philippines (₱, senior/PWD
+  lines) or Indonesia (Rp, "Omzet (penjualan kotor)"). It only gives the store's own data for the owner's records: **never name any government office or
+  what the data may be used for in the app, code, commits or PRs** (owner's decision). A weekly scheduled task (Mondays 10:17 Manila, "KELSON transaction report weekly rules check") checks
+  PH/ID record and receipt rules and updates the report only when they change. Test: `txnreport.js`.
+- **Taglish word list in the everyday chat (owner, 2026-12-23: "Add Taglish to chat"; "does dictionary help the chat?"):** `tglExpand` reads `#kwTaglish`:
+  a Tagalog, texting or other-word noun / verb / state / time word ("sukli", "iscan", "tanggalin", "item", "delete", "wifi") also counts as its English meaning.
+  App FAQ, business know-how and learned answers add the meaning beside the word; the Super Admin's saved answers swap words for meanings on both sides and
+  drop small words (po, ba, pano, ng). Before/after: saved English questions asked in Tagalog/texting 1/10 → 8/10, unrelated 5/5 left alone, English wordings
+  19/20 both; the 101 app questions were already right (texting 100/100, Taglish 35/35 both). `window.__kwTglOff` turns it off for tests. Test: `netanswords.js`.
 - **Business know-how in the chat + PDFs (owner, 2026-12-23: "full knowledge … marketing, finance, accounting, sales, logistics, data analysis,
   data science, advance business, advance risk management self learning … if phone can't handle put it super admin"):** `data/kelson-faq/build_bizkb.py`
   → `biz-kb.json` (200 answers in 14 topics, `bizkb_more.py` adds store, food & coffee, barber & salon, staff and rules; EN / TL / ID, general guidance only), embedded as `#kwBizKb` and matched on the phone like the app FAQ
@@ -458,7 +473,7 @@
   does); with the desktop off the phone does. Hearing retries once when Gemma 4 repeats the instruction instead of the words.
   Test: `admin-terminal/linktest.js` (two pages, one hub, real Gemma 4).
 - **🧪 Demo store (owner's request, 2026-12-16):** Settings → 🧪 Demo store (main store only) fills this device with 95 sari-sari
-  products (`DEMO_SKUS`: the MVP's own 50 with units and barcodes, then everyday items; demo prices; a product the main store already sells is not doubled), opening stock (a few low on purpose), 2 weeks of sales, and 4 demo branches (Burger & Fries 1357, Coffee Shop 2468, Barber Shop 3579, Salon 4680; each with its own menu or services and sales), in one save (`LDB.putMany`). Everything is marked `demo: true`; the store summary says
+  products (`DEMO_SKUS`: the MVP's own 50 with units and barcodes, then everyday items; demo prices; a product the main store already sells is not doubled), opening stock (a few low on purpose), sales from the 1st of the month 3 months back to today with deliveries when an item runs low (owner, 2026-12-24: "real number on reports for the last 3 months and this month … all branch"; new sales add on top), and 4 demo branches (Burger & Fries 1357, Coffee Shop 2468, Barber Shop 3579, Salon 4680; each with its own menu or services and sales), in one save (`LDB.putMany`). Everything is marked `demo: true`; the store summary says
   `sample: true` so the Super Admin can hide it; "🔄 Update demo" replaces an older demo with the newest list; "Remove demo data" takes it all away and leaves real records. Data stays on the device
   like any store data (nothing is put into the database for it). Test: `demostore.js`.
 - **Chosen at sign-up, shown in Settings; Home by industry (owner, 2026-12-20):** the country and the business type (`#su-biz`, `STORE_KINDS`)

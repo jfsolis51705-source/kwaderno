@@ -53,10 +53,11 @@ const crypto = require('crypto');
     && !JSON.stringify(ops).includes('KELSON-POS') && !JSON.stringify(ops).includes('kusina88'), 'hours, shifts and the manager are saved as hashes only', JSON.stringify(ops).slice(0, 300));
   // the store was closed: the POS now waits for a manager, supervisor or owner
   T(await d.locator('#posGate').count() === 1 && await d.locator('.tile').count() === 0, 'opening the POS needs a manager, supervisor or owner');
-  const scanQr = async (code) => { await d.locator('#mgrApprove button', { hasText: 'Scan the QR card' }).click(); await d.waitForTimeout(700);
+  const scanQr = async (code) => { await d.locator('#mgrQr:visible').last().click(); await d.waitForTimeout(700);
     const ty = d.locator('button', { hasText: /Type the number/ }); if (await ty.count()) { await ty.first().click(); await d.waitForTimeout(500); }
     const box = (await d.locator('#bcTyped').count()) ? '#bcTyped' : '#xsTyped'; await d.fill(box, code); await d.locator(box).press('Enter'); await d.waitForTimeout(900);
     await d.evaluate(() => { const g = document.getElementById('dlg'); if (g.open && !g.querySelector('#mgrApprove')) g.close(); }); }; // the test browser has no camera: its "camera didn't open" box comes back
+  T(await d.locator('#posGate #mgrQr').count() === 1 && await d.locator('#posGate #mgrPhone').count() === 1 && await d.locator('#posGate #mgrPass').count() === 1, 'Open the POS: password, QR ID card and fingerprint / phone lock');
   await scanQr('KELSON-POS-wrong');
   T(await d.locator('#posGate').count() === 1 && /isn't on the list/.test(await d.locator('#posGate').textContent()), 'an unknown QR card is refused');
   for (let k = 0; k < 3 && !(await d.locator('.tile').count()); k++) { await scanQr(front); await d.waitForSelector('.tile', { timeout: 3000 }).catch(() => {}); }

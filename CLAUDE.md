@@ -382,6 +382,12 @@
   artifact (slug 25b35080-…) has "✨ What's new", the "Save memory: use the phone's own voice" slide and "★ Your business, step by step" (one slide per kind) after
   sign-up, read aloud as slides (`SL`, step type `slide`); the logbook step is gone and the online shop is marked coming soon. A weekly scheduled task (Sundays
   7:31 PM Manila, "KELSON app tour weekly update") updates it. Test: `chatslides.js`.
+- **Every lock opens the same 3 ways (owner, 2026-12-23: "We need qr code scanner to activate the pos or password or fingerprint"; "Make it standard to all lock
+  accounts"):** PIN / password, 📷 QR ID card, 👆 fingerprint / phone lock (`phoneLockBtn`, the phone checks its own lock; with `kw-storelock` on). Open the POS and
+  the POS lock (`approveBox`: `#mgrPass`, `#mgrQr` always shown and takes the owner QR or a staff card, `#mgrPhone` = owner), PIN screens (`pinPad`: `#pinPadQr`
+  always shown, `#pinPadPhone` when the KELSON fingerprint isn't set up), Which store? (`switchGate`) and the MVP Sign in (`outSignIn`: `#outPhone`, QR always).
+  The PIN box's placeholder is no longer spread out. Chat slides: ▶ Play reads each step aloud like the App Tour and moves on after it; "🎬 Full KELSON App Tour"
+  (`TOUR_URL`) opens the narrated tour, and "app tour", "lesson", "aralin", "pelajaran" open the app slide. Tests: `storehours.js`, `chatslides.js`.
 - **Business know-how in the chat + PDFs (owner, 2026-12-23: "full knowledge … marketing, finance, accounting, sales, logistics, data analysis,
   data science, advance business, advance risk management self learning … if phone can't handle put it super admin"):** `data/kelson-faq/build_bizkb.py`
   → `biz-kb.json` (200 answers in 14 topics, `bizkb_more.py` adds store, food & coffee, barber & salon, staff and rules; EN / TL / ID, general guidance only), embedded as `#kwBizKb` and matched on the phone like the app FAQ

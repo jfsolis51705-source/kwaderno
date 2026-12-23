@@ -1753,6 +1753,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const close = () => document.getElementById("dlg")?.close();
       openDialog("KELSON", h("div", { class: "grid", id: "brandMenuBox" },
         signed ? h("div", { class: "note", style: "margin:0" }, h("b", { text: st.email || L("Naka-sign in", "Signed in") }), S.me ? h("div", { class: "small muted", text: "KELSON ID: " + kwId(S.me) }) : null) : null,
+        qrCodesBtn("menuQr"),
         h("button", { class: "btn", id: "menuStores", onclick: () => { if ((S.branches || []).length) return storePicker(); try { dlg.close(); } catch { /* fine */ } go("home", "branches"); toast(L("Wala pang branch sa phone na ito. I-tap ang + Branch para gumawa.", "No branches on this phone yet. Tap + Branch to make one.")); } }, L("🏪 Pumili ng tindahan / branch", "🏪 Choose store / branch")), // always shown (owner 2026-12-22: "Where is the branches")
         h("button", { class: "btn", onclick: () => { close(); go("home", "settings"); } }, L("⚙️ Settings", "⚙️ Settings")),
         H && signed && H.changePassword ? h("button", { class: "btn", id: "menuPw", onclick: async () => { // the fingerprint (or screen lock) first: only the owner changes the password
@@ -5969,6 +5970,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const STORE_IN = "kw-store-in";
   const storeIn = () => { try { const v = localStorage.getItem(STORE_IN); return v === null ? null : v; } catch { return null; } };
   const setStoreIn = (id) => { try { if (id === null) localStorage.removeItem(STORE_IN); else localStorage.setItem(STORE_IN, id || ""); } catch { /* this visit */ } };
+  // 🔳 QR codes and ID cards one tap away (owner, 2026-12-23: "where is the qr code id … bring it back"): KELSON menu and "Which store?"
+  const openQrCodes = () => { try { dlg.close(); } catch { /* fine */ } go("home", "settings"); setTimeout(() => { const c = document.getElementById("qrCodesCard"); c?.scrollIntoView({ block: "start" }); c?.classList.add("flash"); }, 350); };
+  const qrCodesBtn = (id) => h("button", { class: "btn", id, onclick: openQrCodes }, "🔳 " + L3("Mga QR code at ID card", "QR codes & ID cards", "Kode QR & kartu ID"));
   function storePicker() {
     if (!S.branch && S.store?.bizType) { try { localStorage.setItem("kw-mainbiz", S.store.bizType); } catch { /* fine */ } }
     let mainBiz = "retail"; try { mainBiz = (!S.branch && S.store?.bizType) || localStorage.getItem("kw-mainbiz") || "retail"; } catch { /* fine */ }
@@ -5980,7 +5984,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         onclick: async () => { if (!(await storeGate(id))) return; setStoreIn(id); dlg.close(); setTimeout(() => isFoodKind(biz) ? openAsPicker(id, name) : (S.branch || "") === id ? go("home") : switchBranch(id), 60); } },
         h("span", {}, h("b", { text: name }), h("span", { class: "small", style: "display:block;opacity:.85", text: (BR_BIZ[biz] || BR_BIZ.retail) + " · " + kind })),
         lockOf(lockKey(id)) && !isUnlocked(lockKey(id)) ? h("span", { "aria-label": "PIN", text: "🔒" }) : null)),
-      null));
+      qrCodesBtn("storeQrBtn")));
   }
   // a food or drink store opens as the POS or as the Kitchen (owner, 2026-12-20): the Kitchen device shows only the kitchen screen
   // (locked, see kitLockBtn); both are signed in to the same store, so each order and each Start / Done / Served syncs between them

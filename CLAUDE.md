@@ -316,6 +316,16 @@
   kept on the phone as text only (`kw-zchat:me`, cleared by a full log out), "what can you do?" lists `KELSON_CAN`, and KELSON AI on the phone gets
   that list with how-to questions (`APPQ_RE`). Fixed: the chat's KELSON AI answers had been failing on a leftover `live` flag. KELSON menu always shows
   🏪 Choose store (no branches → Branches page). Test: `chatfull.js`.
+- **KELSON app knowledge + Taglish word list (owner, 2026-12-23: "make gemma 4 understand this even if we shuffle word by word also can translate
+  tagalog use trigger subject", "per icon per system", "install philippines english taglish dictionary", "English reading comprehension"):**
+  `data/kelson-faq/build_faq.py` → `app-faq.json`: 101 app questions from the features guide (every icon and system), each with a subject,
+  trigger words (English + Tagalog), the question in both languages, other wordings and answers in both (the "works offline" one has 10, said
+  in turn, `kw-faqalt:<id>`). Embedded as `#kwAppFaq`; `faqMatch` uses word-root sets (order-free, rare words count more): right first 101/101 in
+  English, Tagalog, both shuffled, 20/20 other wordings. `talk()` answers an app question from it (`FAQ_SURE` 0.6, or `FAQ_MAYBE` 0.42 when the
+  built-in brain was unsure), never over the store's own numbers. `build_taglish.py` → `taglish.json` (`#kwTaglish`, 261 common Philippine
+  English / Tagalog / Taglish words + texting spellings: meaning, type, job). KELSON AI (Gemma 4) gets "KELSON APP FACTS" (top 3) and "READING
+  NOTES" (`readNotes`: the question word by word, what kind of question, what it is about) with every question. No second AI model (Qwen) on
+  phones: memory and download. Test: `appfaq.js`.
 - **Instant answers from the internet (owner's decision, 2026-12-15):** when the chat isn't sure, it looks the question up at once
   (Wikipedia's free search, no key; only the question's words, names, numbers and links taken out, nothing about the store; Google
   needs a paid key, so it isn't used). KELSON AI on the phone (Gemma 4) writes the answer from what was found; without it the chat gives

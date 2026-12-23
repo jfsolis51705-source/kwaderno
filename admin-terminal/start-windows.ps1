@@ -4,7 +4,7 @@
 # Nothing you ask Gemma 4 leaves this computer. Close this window to stop it.
 $ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
-Write-Host "KELSON Super Admin kit 1.2.1" -ForegroundColor Cyan
+Write-Host "KELSON Super Admin kit 1.2.2" -ForegroundColor Cyan
 Write-Host "Starting... (checking for updates)"
 # keep this script up to date: take the newest copy from KELSON's site (same place as the installer), then run that one
 if ($env:KELSON_UPDATED -ne "1") {
@@ -20,7 +20,10 @@ if ($env:KELSON_UPDATED -ne "1") {
 # 1.1.9: picks the strongest Gemma 4 your memory allows (26B-A4B / E4B / E2B, like the Mac/Linux kit), with its matching vision file.
 # 1.1.8: KELSON opens in its own app window (no address bar), with a loading screen until Gemma 4 is ready; this window minimises
 function Hide-KelsonConsole { try { Add-Type -Name W -Namespace K -MemberDefinition '[DllImport("kernel32.dll")] public static extern System.IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int c);' -ErrorAction SilentlyContinue
-    [K.W]::ShowWindow([K.W]::GetConsoleWindow(), 6) | Out-Null } catch { } }
+    [K.W]::ShowWindow([K.W]::GetConsoleWindow(), 0) | Out-Null } catch { } }
+# 1.2.2 (owner, 2026-12-23: "do we need to open this all the time"): this window is hidden once the terminal is open; Gemma 4 keeps
+# running in the background. Stop it with Start menu > KELSON > Stop KELSON Gemma 4. It shows again only if Gemma 4 stops by itself.
+function Show-KelsonConsole { try { [K.W]::ShowWindow([K.W]::GetConsoleWindow(), 9) | Out-Null } catch { } }
 function Open-Kelson([string]$Url) {
   $cands = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
     "$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe")
@@ -50,7 +53,17 @@ try { $tp = Join-Path $env:TEMP "kelson-index-latest.html"
     if ($got) { break }
     try { Invoke-WebRequest -Uri $u -OutFile $tp -UseBasicParsing -TimeoutSec 15
       if ((Get-Item $tp).Length -gt 20000 -and [IO.File]::ReadAllText($tp) -match "KELSON Super Admin terminal") { Copy-Item $tp (Join-Path $Here "index.html") -Force; $got = $true } } catch { } }
+  # the icons too (1.2.2: KELSON Super Admin shield instead of the old scanner picture)
+  foreach ($f in @("icon-192.png", "icon-512.png", "kelson.ico")) { try { $fp = Join-Path $env:TEMP "kelson-$f"
+    Invoke-WebRequest -Uri "https://jfsolis51705-source.github.io/kwaderno/admin/$f`?t=$t" -OutFile $fp -UseBasicParsing -TimeoutSec 15
+    if ((Get-Item $fp).Length -gt 500) { Copy-Item $fp (Join-Path $Here $f) -Force } } catch { } }
   if ($got) { Write-Host "Terminal page: newest version." } else { Write-Host "Terminal page: could not reach the site, using the saved copy." -ForegroundColor Yellow } } catch { }
+# Start menu > KELSON > "Stop KELSON Gemma 4" (made once): stops the background Gemma 4 of this kit only
+try { $sm = Join-Path ([Environment]::GetFolderPath("Programs")) "KELSON"; $lnk = Join-Path $sm "Stop KELSON Gemma 4.lnk"
+  if (-not (Test-Path $lnk)) { New-Item -ItemType Directory -Force -Path $sm | Out-Null; $ws = New-Object -ComObject WScript.Shell; $l = $ws.CreateShortcut($lnk)
+    $l.TargetPath = (Get-Command powershell.exe).Source
+    $l.Arguments = '-NoProfile -WindowStyle Hidden -Command "Get-Process llama-server -ErrorAction SilentlyContinue | Where-Object { $_.Path -like ''*\KELSON\terminal\*'' } | Stop-Process -Force"'
+    $l.IconLocation = (Join-Path $Here "kelson.ico"); $l.Description = "Stop Gemma 4 running in the background for the KELSON Super Admin terminal"; $l.Save() } } catch { }
 # one copy at a time: a second window only points to the first one (or to the terminal if Gemma 4 already runs)
 try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:8080/health" -UseBasicParsing -TimeoutSec 3
   if ($r.StatusCode -eq 200) { Write-Host "Gemma 4 is already running. Opening the terminal..." -ForegroundColor Green; Open-Kelson "http://127.0.0.1:8080/"; Hide-KelsonConsole; return } } catch { }
@@ -141,4 +154,4 @@ if ($ready) {
   Hide-KelsonConsole
   $P.WaitForExit()
 }
-if ($P.HasExited) { Write-Host "Gemma 4 stopped. The last lines of its log:" -ForegroundColor Red; Get-Content $Log -Tail 15 -ErrorAction SilentlyContinue }
+if ($P.HasExited) { Show-KelsonConsole; Write-Host "Gemma 4 stopped. The last lines of its log:" -ForegroundColor Red; Get-Content $Log -Tail 15 -ErrorAction SilentlyContinue }

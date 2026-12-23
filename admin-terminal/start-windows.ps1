@@ -4,7 +4,7 @@
 # Nothing you ask Gemma 4 leaves this computer. Close this window to stop it.
 $ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
-Write-Host "KELSON Super Admin kit 1.2.2" -ForegroundColor Cyan
+Write-Host "KELSON Super Admin kit 1.2.3" -ForegroundColor Cyan
 Write-Host "Starting... (checking for updates)"
 # keep this script up to date: take the newest copy from KELSON's site (same place as the installer), then run that one
 if ($env:KELSON_UPDATED -ne "1") {
@@ -44,6 +44,10 @@ switch ($Pick) {
           $ModelSha = "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52"; $ModelSize = 2841481184; $MName = "Gemma 4 E2B (2.8 GB)"
           $MMFile = "mmproj-gemma-4-E2B-it-Q8_0.gguf"; $MMSha = "042cc2561806cd3b5cb5efb25cab76911e3100c43cc09d854904f921924b1429"; $MMSize = 557368096 } }
 Write-Host "This computer has about $MemGB GB of memory: using $MName."
+# 1.2.3 (owner, 2026-12-23: "do we need to open all the time"): once everything is downloaded, hide this window straight away;
+# the KELSON loading window shows the progress. It stays visible only for the first-time downloads, and shows again on any error.
+if ((Test-Path (Join-Path $env:LOCALAPPDATA "KELSON\terminal\llama-$Tag\.ok")) -and (Test-Path (Join-Path $env:LOCALAPPDATA "KELSON\terminal\$Model"))) { Hide-KelsonConsole }
+trap { Show-KelsonConsole; Write-Host "KELSON stopped: $_" -ForegroundColor Red; break }
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 # the terminal page too (it is served from this folder)
 try { $tp = Join-Path $env:TEMP "kelson-index-latest.html"

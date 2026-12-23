@@ -1,5 +1,5 @@
 // KELSON business knowledge (owner, 2026-12-23: "full knowledge … marketing, finance, accounting, sales, logistics, data analysis, data science,
-// advance business, advance risk management self learning … if phone can't handle put it super admin"): the 65 business questions are found on
+// advance business, advance risk management self learning … if phone can't handle put it super admin"): the 200 business questions are found on
 // the phone (English, Tagalog, Bahasa Indonesia, words shuffled), the chat answers them offline in the asker's language, the phrase notebook
 // keeps a near-guess the owner accepted and forgets it on "mali/wrong", app questions still get the app answer, and KELSON AI (Gemma 4, a
 // fake here) is handed the matching business notes.

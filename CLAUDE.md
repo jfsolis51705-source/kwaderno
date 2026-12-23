@@ -394,6 +394,15 @@
   A bare "how to use" / "tutorial" / "paano gamitin" asks "What would you like to learn about KELSON?" with 7 choices; decks `app`, `pos`, `scan`, `add`, `sales`,
   `credit`, `desktop`. After "Start using KELSON" the tour opens once and plays (`tourAfterSignup`, `kw-tour-after`). Fixed: since PR 139 every helper answer was
   also drawn as the owner's message (a wrong `else` in the chat's `draw`); slides are now kept with the saved chat. Test: `chatslides.js`.
+- **Guided starts, how-to chips, no repeated wording, saved replies by word (owner, 2026-12-23: "what to do / How can I / How"; "in the lower shows how to use pos,
+  barcode scanner, add stocks then random change depend on topic"; "Don't forget what's the sales today"; "Change script all the time … use 20 scripts before going to 1st
+  … random"; "like Jarvis"; "Super Admin question with 10 answer … word by word a trigger … random"; "Gago … there is a save reply for Gago, then you answer"):**
+  a vague start (`VAGUE_RE`) gets choices (store actions + how-to slides). The chat opens with How to use the POS / barcode scanner / add stocks + Sales today?; after
+  an answer one how-to chip that fits the topic is added at random (`HOW_BY`, `howChip`). Every wording list is a shuffled deck (`pick`, `kw-zbag`): each one is used once
+  before any returns. 20 calm, formal openers (`OPEN20`, our own words; no "Right," / "Alright,"); "zero sales today" leads only sales answers, not profit/trend.
+  The Super Admin's saved questions match word by word, any order, rare words weigh more (`netAnsMatch`: 0.6 × share of the saved question + 0.4 × share of the asker's
+  words ≥ 0.55, 2 shared words or 1 for a one-word question); their 10 answers come from the deck. Before/after on 20 wordings + 5 unrelated: 18 → 19 found, 5/5 left
+  alone both. A bad word stays unanswered unless the Super Admin saved a reply for it. "How to use stocks" → the add-stock slide. Tests: `chatslides.js`, `netanswords.js`.
 - **Business know-how in the chat + PDFs (owner, 2026-12-23: "full knowledge … marketing, finance, accounting, sales, logistics, data analysis,
   data science, advance business, advance risk management self learning … if phone can't handle put it super admin"):** `data/kelson-faq/build_bizkb.py`
   → `biz-kb.json` (200 answers in 14 topics, `bizkb_more.py` adds store, food & coffee, barber & salon, staff and rules; EN / TL / ID, general guidance only), embedded as `#kwBizKb` and matched on the phone like the app FAQ

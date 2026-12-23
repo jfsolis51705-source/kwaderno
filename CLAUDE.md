@@ -328,6 +328,17 @@
   English / Tagalog / Taglish words + texting spellings: meaning, type, job). KELSON AI (Gemma 4) gets "KELSON APP FACTS" (top 3) and "READING
   NOTES" (`readNotes`: the question word by word, what kind of question, what it is about) with every question. No second AI model (Qwen) on
   phones: memory and download. Test: `appfaq.js`.
+- **Business know-how in the chat + PDFs (owner, 2026-12-23: "full knowledge … marketing, finance, accounting, sales, logistics, data analysis,
+  data science, advance business, advance risk management self learning … if phone can't handle put it super admin"):** `data/kelson-faq/build_bizkb.py`
+  → `biz-kb.json` (65 answers in 9 topics, EN / TL / ID, general guidance only), embedded as `#kwBizKb` and matched on the phone like the app FAQ
+  (`kbMatch`, shared with `faqMatch`; 65/65 right first in EN, TL, ID and shuffled). "What is cash flow?" (`KB_DEF`) gets the meaning, never the
+  store's numbers. **Phrase notebook** (`kw-zphrases`, ≤300, phone only): a wording the owner carried on from is answered from it next time;
+  "mali / wrong / salah" right after forgets it. Signed-in phones without KELSON AI get "🧠 Deeper answer" (the question only, to the Super Admin
+  desktop's Gemma 4, answer back in the chat); KELSON AI on the phone answers business questions with "BUSINESS KNOW-HOW" notes. **Plain replies**
+  (`metaReply`, owner's video "not smart yet"): "the store is doing fine", "how is your system / latest update / focus on KELSON", "stop using
+  Wikipedia". **The internet only for business and store questions** (`WEB_TOPIC`; owner: "users have their own AI and Google search"). PDFs:
+  `node scripts/kb-pdf/make_pdf.js <out>` (Business Knowledge Pack + English Reading & Reply Guide, `english_guide.json`; outputs outside the repo).
+  Tests: `bizkb.js`, `zweb.js`, `appfaq.js`.
 - **Instant answers from the internet (owner's decision, 2026-12-15):** when the chat isn't sure, it looks the question up at once
   (Wikipedia's free search, no key; only the question's words, names, numbers and links taken out, nothing about the store; Google
   needs a paid key, so it isn't used). KELSON AI on the phone (Gemma 4) writes the answer from what was found; without it the chat gives

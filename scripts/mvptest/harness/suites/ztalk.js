@@ -15,9 +15,9 @@ const { chromium } = require('playwright');
   let r = await ask('Paano po magbenta?'); console.log('tl polite →', r.slice(0, 160)); T(/\bpo\b/.test(r), 'tl: owner says po → helper answers with po');
   r = await ask('pano mag lista ng utang'); console.log('tl shortcut →', r.slice(0, 160));
   const ml = await p.evaluate(() => JSON.parse(localStorage.getItem('kw-mistakes') || '[]')); T(ml.some((x) => x.from === 'pano' && x.to === 'paano'), 'tl: shortcut "pano" logged as paano', JSON.stringify(ml));
-  // barge-in: typing stops the voice
-  const c0 = await p.evaluate(() => window.__cancel); await p.fill('#zIn', 'h'); await p.waitForTimeout(200); const c1 = await p.evaluate(() => window.__cancel); T(c1 > c0, 'barge-in: typing stops the helper voice', `${c0}→${c1}`);
-  const said = await p.evaluate(() => window.__said); T(said.every((x) => x.length <= 140), 'voice spoken in clause-sized chunks', JSON.stringify(said.map((x) => x.length)));
+  // typing does NOT stop the voice (owner, 2026-12-23: "continue talking dont mind if user is typing")
+  const c0 = await p.evaluate(() => window.__cancel); await p.fill('#zIn', 'h'); await p.waitForTimeout(200); const c1 = await p.evaluate(() => window.__cancel); T(c1 === c0, 'typing keeps the helper talking (no cancel)', c0 + ' -> ' + c1);
+  const said = await p.evaluate(() => window.__said); T(said.every((x) => x.length <= 220), 'voice spoken in clause-sized chunks (zClauses: ≤220)', JSON.stringify(said.map((x) => x.length)));
   // style menu cycles
   await p.fill('#zIn', ''); await p.locator('#zPlus').click(); const l0 = await p.locator('#zReg').innerText(); await p.locator('#zReg').click(); const l1 = await p.locator('#zReg').innerText(); console.log('style:', l0, '→', l1);
   T(/Auto/.test(l0) && /po/.test(l1), 'style menu: Auto → Polite');

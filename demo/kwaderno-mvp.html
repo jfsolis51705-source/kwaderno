@@ -11160,7 +11160,20 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     // Remembers the conversation (follow-ups like "kahapon?", "why?", "ano pa?"), small talk in the sign's own character,
     // a short "typing…", suggestions to tap next, and "did you mean" instead of a guess. Answers still come only from
     // KELSON's own brain (Owner AI + the store's records) and the how-to engines.
-    const pick = (a) => a[Math.floor(Math.random() * a.length)];
+    // never the same wording twice (owner, 2026-12-23: "Change script all the time don't repeat … use 20 scripts before going to 1st … make it random"):
+    // every list of wordings is a shuffled deck; each one is used once before any comes back, and a new deck never starts with the last one used.
+    // The decks are kept on the phone (kw-zbag, text hashes only) so a reopened chat carries on where it stopped.
+    const BAGS = (() => { try { return JSON.parse(localStorage.getItem("kw-zbag") || "{}"); } catch { return {}; } })();
+    const bagKey = (a) => { let x = 5381; for (const ch of a.map((v) => typeof v === "string" ? v : JSON.stringify(v)).join("\u0001")) x = ((x * 33) ^ ch.charCodeAt(0)) >>> 0; return a.length + ":" + x.toString(36); };
+    const pick = (a) => { if (!a || !a.length) return undefined; if (a.length === 1) return a[0];
+      const k = bagKey(a); let b = BAGS[k];
+      if (!b || !Array.isArray(b.l) || !b.l.length || b.l.some((i) => i >= a.length)) { const l = a.map((_, i) => i);
+        for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
+        if (b && l[0] === b.z) l.push(l.shift()); b = BAGS[k] = { l, z: b?.z }; }
+      const i = b.l.shift(); b.z = i; b.t = Date.now();
+      const ks = Object.keys(BAGS); if (ks.length > 300) ks.sort((p, q) => (BAGS[p].t || 0) - (BAGS[q].t || 0)).slice(0, ks.length - 300).forEach((x) => delete BAGS[x]);
+      try { localStorage.setItem("kw-zbag", JSON.stringify(BAGS)); } catch {}
+      return a[i]; };
     const ctx = zChat.ctx || (zChat.ctx = { lastQ: "", intent: null, ans: null, more: [], turns: 0 });
     const chipsBox = h("div", { class: "zchips", id: "zChips" });
     const say = (who, text, chips, img) => { const sl = who === "z" && ctx.slide ? ctx.slide : undefined; ctx.slide = null; zChat.push({ who, text, at: Date.now(), img, ...(sl ? { slide: sl } : {}) }); draw(); if (who === "z") { const sp = ctx.sayAs, en = sp ? null : ctx.enVoice, menu = ctx.subjMenu, heard = ctx.viaVoice; ctx.sayAs = null; ctx.subjMenu = false; ctx.viaVoice = false;
@@ -11191,7 +11204,20 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const GO = { "go:checklist": [L3("📋 Buksan ang restock list", "📋 Open restock list", `📋 Buka daftar belanja`), () => { dlg.close(); go("products", "checklist"); }], "go:credit": [L3("📒 Buksan ang Credit", "📒 Open Credit", `📒 Buka Utang`), () => { dlg.close(); go("utang"); }],
       "go:expiry": [L3("⏰ Buksan ang expiry list", "⏰ Open expiry list", `⏰ Buka daftar kedaluwarsa`), () => { dlg.close(); go("products", "expiry"); }] };
     const START = ["sales", "restock", "best", "utang"];
+    // how-to chips at the bottom (owner, 2026-12-23: "in the lower shows how to use pos, how to use barcode scanner, how to add stocks, then random change
+    // depend on topic"): the chat opens with those three; after each answer one how-to chip that fits the topic is added, picked at random
+    const HOWC = () => ({ pos: L3("Paano gamitin ang POS?", "How to use the POS?", "Cara pakai POS?"), scan: L3("Paano gamitin ang barcode scanner?", "How to use the barcode scanner?", "Cara pakai pemindai barcode?"),
+      add: L3("Paano magdagdag ng stock?", "How to add stocks?", "Cara menambah stok?"), sales: L3("Paano tingnan ang benta?", "How to check sales?", "Cara cek penjualan?"),
+      credit: L3("Paano gamitin ang utang?", "How to use credit (utang)?", "Cara pakai utang?"), app: L3("Paano gamitin ang app?", "How to use the app?", "Cara pakai aplikasinya?") });
+    const HOW_BY = { sales: ["sales", "pos"], profit: ["sales"], trend: ["sales"], best: ["sales", "add"], slow: ["sales", "pos"], cash: ["sales", "pos"], expenses: ["sales"],
+      restock: ["add", "scan"], expiry: ["add", "scan"], utang: ["credit", "pos"], bills: ["app"] };
+    let howLast = "";
+    function howChip(shown) { const H = HOWC(), keys = (HOW_BY[ctx.intent] || ["pos", "scan", "add", "sales", "app"]).filter((k) => k !== howLast && !shown.includes(H[k]));
+      if (!keys.length) return null; const k = keys[Math.floor(Math.random() * keys.length)]; howLast = k; return H[k]; }
     function showChips(list) {
+      if (list === START) { const H = HOWC(); list = [H.pos, H.scan, H.add, "sales"]; list.max = 4; }
+      else if (list && !list.max && !ctx.subjMenu && ctx.src !== "vague" && ctx.src !== "app") { const lab = list.slice(0, 3).map((c) => typeof c === "object" ? c.label : INT_LABEL[c] || (GO[c] ? GO[c][0] : c)), hc = howChip(lab);
+        if (hc) { list = [...list.slice(0, 3), hc]; list.max = 4; } }
       const items = (list || []).slice(0, list?.max || 3).map((c) => GO[c] ? h("button", { class: "zchip", onclick: GO[c][1] }, GO[c][0])
         : typeof c === "object" && c.more ? h("button", { class: "zchip", onclick: () => ask(c.label) }, c.label)
         : typeof c === "object" && c.c100 ? h("button", { class: "zchip", onclick: () => { if (ctx.pendingQ) { c100Learn(ctx.pendingQ, c.c100); ctx.pendingQ = null; } ask(c.label); } }, c.label)
@@ -11199,7 +11225,10 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         : INT_LABEL[c] ? h("button", { class: "zchip", onclick: () => ask(INT_LABEL[c], c) }, INT_LABEL[c]) : h("button", { class: "zchip", onclick: () => ask(c) }, c));
       chipsBox.replaceChildren(...items);
     }
-    const el = z[3], OPEN_OF = () => ctx.mood && ctx.mood !== "casual" && ctx.mood !== "exploring" ? [""] : ({ fire: [L3("Sige!", "Alright!", `Baik!`), L3("Tara!", "Let's go!", `Ayo!`), ""], earth: [L3("Okay,", "Okay,", `Oke,`), L3("Heto,", "Here it is:", `Ini dia:`), ""], air: [L3("Uy,", "Ooh,", `Wah,`), L3("Heto ang nakita ko:", "Here's what I found:", `Ini yang saya temukan:`), ""], water: [L3("Siyempre,", "Of course,", `Tentu,`), L3("Heto, para sa'yo:", "Here you go:", `Silakan:`), ""] }[el] || [""]);
+    // 20 openers, used in a shuffled order (pick never repeats one before all 20 are used); the sign's own two lead the list
+    // 20 openers in a calm, formal assistant voice (owner, 2026-12-23: "like Jarvis"; our own words), used in a shuffled order: none repeats before all 20 are used
+    const el = z[3], OPEN20 = () => [L3("Sige po,", "Certainly.", "Baik,"), L3("Heto po:", "Here you are:", "Ini dia:"), L3("Kaagad,", "At once:", "Segera,"), L3("Tiningnan ko na:", "I've checked:", "Sudah saya cek:"), L3("Heto ang kalagayan:", "Current status:", "Status saat ini:"), L3("Ayon sa records mo:", "According to your records:", "Menurut catatanmu:"), L3("Sinuri ko na:", "Analysis complete:", "Analisis selesai:"), L3("Ayon sa hiling mo:", "As requested:", "Sesuai permintaan:"), L3("Handa na:", "Ready:", "Siap:"), L3("Kinuha ko ang numero:", "I've pulled the figures:", "Saya ambil angkanya:"), L3("Ito ang sagot:", "The answer:", "Ini jawabannya:"), L3("Siyempre po,", "Of course.", "Tentu,"), L3("Sandali lang, heto na:", "One moment, here we are:", "Sebentar, ini dia:"), L3("Ganito ang lagay:", "Here's where things stand:", "Begini keadaannya:"), L3("Para sa kaalaman mo:", "For your information:", "Sebagai informasi:"), L3("Naintindihan ko.", "Understood.", "Dimengerti."), L3("Ulat:", "Report:", "Laporan:"), L3("Nakuha ko,", "Noted.", "Dicatat,"), L3("Ang detalye:", "The details:", "Rinciannya:"), L3("Nasa ayos na:", "All in order:", "Semua beres:")],
+      OPEN_OF = () => ctx.mood && ctx.mood !== "casual" && ctx.mood !== "exploring" ? [""] : OPEN20();
     const isFollow = (q) => /^(e |eh |at |and |how about|what about|paano naman|kumusta naman|e ang|eh ang|sa |for )|^(kahapon|ngayon|today|yesterday|this week|last week|this month|last month|ngayong linggo|nakaraang linggo|ngayong buwan|nakaraang buwan|kemarin|hari ini|minggu ini|bulan ini)\??$/i.test(q.trim());
     function smalltalk(q) {
       const t = q.toLowerCase().replace(/[!?.,]/g, " ").replace(/\s+/g, " ").trim();
@@ -11232,9 +11261,9 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       const T = (a) => a.map((x) => L3(...x));
       // parts: an opener (fits the tone), a core line (fits the real numbers), sometimes a tip, then a bridge to the numbers.
       // Many combinations; the last 15 are remembered so the helper never sounds the same twice.
-      const OPEN_POS = T([["Ayos!", "Nice!", "Mantap!"], ["Wow!", "Wow!", "Wah!"], ["Uy!", "Ooh!", "Wih!"], ["Galing!", "Great!", "Hebat!"], ["Yes!", "Yes!", "Yes!"], ["Ang saya!", "Love it!", "Senangnya!"], ["Panalo!", "Winning!", "Juara!"], ["Sabi ko na nga ba!", "I knew it!", "Sudah kuduga!"], ["Astig!", "Awesome!", "Keren!"], ["Grabe!", "No way!", "Gila!"]]);
-      const OPEN_CALM = T([["Sige,", "Sure,", "Oke,"], ["Okay,", "Okay,", "Baik,"], ["Teka,", "Hold on,", "Sebentar,"], ["Hmm,", "Hmm,", "Hmm,"], ["Tingnan natin,", "Let's see,", "Coba kita lihat,"], ["Heto,", "Right,", "Nah,"], ["Ayun,", "Alright,", "Nah ini,"], ["Salamat sa tanong!", "Good question!", "Pertanyaan bagus!"], ["Sandali, sinilip ko,", "I just checked,", "Barusan saya cek,"], ["Ganito,", "So,", "Jadi,"]]);
-      const OPEN_SOFT = T([["Naiintindihan kita.", "I hear you.", "Saya paham."], ["Kapit lang.", "Hang in there.", "Bertahanlah."], ["Huwag mag-alala.", "Don't worry.", "Jangan khawatir."], ["Okay lang 'yan.", "It's okay.", "Tidak apa-apa."], ["Nandito ako.", "I'm here.", "Saya di sini."], ["Hinga muna.", "Breathe.", "Tarik napas dulu."]]);
+      const OPEN_POS = T([["Ayos!", "Excellent.", "Bagus."], ["Magandang balita.", "Good news.", "Kabar baik."], ["Maganda ang takbo.", "Very good.", "Sangat baik."], ["Kahanga-hanga.", "Impressive.", "Mengesankan."], ["Napansin ko na rin.", "I noticed that too.", "Saya juga melihatnya."], ["Tama ka.", "You're quite right.", "Anda benar."], ["Ikinagagalak kong sabihin,", "I'm pleased to report,", "Dengan senang hati saya laporkan,"], ["Kumpirmado.", "Confirmed.", "Terkonfirmasi."], ["Mahusay.", "Well done.", "Kerja bagus."], ["Positibo ang ulat.", "A positive report.", "Laporan yang positif."]]);
+      const OPEN_CALM = T([["Sige po,", "Certainly.", "Baik,"], ["Sandali, sinusuri ko,", "One moment, checking,", "Sebentar, saya periksa,"], ["Heto ang kalagayan:", "Current status:", "Status saat ini:"], ["Tiningnan ko na,", "I've checked,", "Sudah saya cek,"], ["Ayon sa records,", "According to the records,", "Menurut catatan,"], ["Ulat ngayon:", "Today's report:", "Laporan hari ini:"], ["Para sa kaalaman mo,", "For your information,", "Sebagai informasi,"], ["Naintindihan ko.", "Understood.", "Dimengerti."], ["Kaagad,", "Right away.", "Segera,"], ["Sinuri ko ang numero,", "I've run the numbers,", "Saya sudah hitung,"]]);
+      const OPEN_SOFT = T([["Naiintindihan kita.", "I understand.", "Saya paham."], ["Kalma lang, aayusin natin.", "No cause for alarm, we'll sort it out.", "Tenang, kita atasi bersama."], ["Huwag mag-alala.", "Nothing to worry about yet.", "Jangan khawatir."], ["May paraan diyan.", "There's a way through this.", "Ada jalannya."], ["Nandito ako para tumulong.", "I'm here to help.", "Saya siap membantu."], ["Isa-isa natin.", "Let's take it one step at a time.", "Satu per satu saja."]]);
       const CORE = {
         up: T([["malakas nga ang benta ngayon", "sales really are strong today", "penjualan hari ini memang ramai"], ["mas mataas ngayon kaysa karaniwan mong araw", "today beats your usual day", "hari ini lebih tinggi dari biasanya"], ["kita sa numero ang lakas ng benta", "the numbers show it", "angkanya membuktikan"], ["maganda ang takbo ng tindahan ngayon", "the store is doing well today", "toko sedang bagus hari ini"], ["lumalakas ang benta mo", "your sales are picking up", "penjualan Anda naik"], ["mas marami ang pasok ngayon", "more is coming in today", "pemasukan hari ini lebih banyak"]]),
         some: T([["may benta na ngayon", "sales are coming in today", "sudah ada penjualan hari ini"], ["gumagalaw na ang benta", "sales are moving", "penjualan mulai jalan"], ["may pumapasok na ngayon", "money is coming in", "sudah ada pemasukan"], ["tuloy-tuloy lang ang benta", "sales are steady", "penjualan stabil"], ["nasa karaniwan ang benta ngayon", "today is about your usual", "hari ini kira-kira seperti biasa"]]),
@@ -11242,7 +11271,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         none: T([["wala pang naka-record na benta ngayon", "no sales are recorded yet today", "belum ada penjualan tercatat hari ini"], ["zero pa ang benta ngayon sa app", "the app shows zero sales today so far", "aplikasi masih mencatat nol penjualan hari ini"], ["hindi ko pa nakikita ang benta ngayon sa records", "I don't see today's sales in the records yet", "saya belum melihat penjualan hari ini di catatan"], ["wala pang naitalang benta ngayong araw", "nothing has been recorded today yet", "belum ada yang tercatat hari ini"], ["maaga pa, wala pang benta sa records", "it's early, no sales in the records yet", "masih pagi, belum ada penjualan di catatan"]]),
         better: T([["mas maganda pa nga ngayon kaysa karaniwan", "today is actually better than usual", "hari ini malah lebih baik dari biasanya"], ["hindi kasing-sama ng akala mo, mataas pa nga ngayon", "it's not as bad as it feels, today is up", "tidak seburuk yang dirasa, hari ini justru naik"]]) };
       const TIP_NONE = T([["I-tap ang Sell sa bawat benta para makita natin.", "Tap Sell for each sale so we can see it.", "Ketuk Jual tiap ada penjualan agar terlihat."], ["Kapag naitala mo sa Sell, makikita ko agad.", "Once you record it in Sell, I'll see it right away.", "Begitu dicatat di Jual, saya langsung lihat."], ["Baka hindi pa naitala? Gamitin ang Sell sa bawat benta.", "Maybe not recorded yet? Use Sell for every sale.", "Mungkin belum dicatat? Pakai Jual untuk tiap penjualan."], ["Itala sa Sell para tama ang report mo.", "Record them in Sell so your report is right.", "Catat di Jual supaya laporan Anda benar."]]);
-      const BRIDGE = T([["Heto ang records:", "Here are the records:", "Ini catatannya:"], ["Heto ang detalye:", "Here are the details:", "Ini rinciannya:"], ["Silipin natin:", "Take a look:", "Coba lihat:"], ["Heto ang numero:", "Here are the numbers:", "Ini angkanya:"], ["Ito ang nakikita ko:", "Here's what I see:", "Ini yang saya lihat:"], ["Heto ang buong larawan:", "Here's the full picture:", "Ini gambaran lengkapnya:"], ["", "", ""], ["", "", ""]]);
+      const BRIDGE = T([["Heto ang records:", "The records:", "Ini catatannya:"], ["Heto ang detalye:", "The details:", "Ini rinciannya:"], ["Ang buod:", "Summary:", "Ringkasan:"], ["Heto ang numero:", "The figures:", "Ini angkanya:"], ["Ito ang nakikita ko:", "Here is what I see:", "Ini yang saya lihat:"], ["Buong ulat:", "Full report:", "Laporan lengkap:"], ["Ayon sa datos:", "From the data:", "Dari datanya:"], ["Ang mga bilang:", "The numbers:", "Angkanya:"]]);
       const EMO = { up: ["🎉", "💪", "🥳", "👏", "🔥", "🙌", "✨", "🚀"], better: ["😊", "💪", "🌟", "🙌"], some: ["👍", "🙂", "📈", "💼", "🛒", "😊"], down: ["🙏", "💛", "🌱", "🤝", "💪"], none: ["📝", "👀", "🙂", "⏰", "🌅", "🛒"] };
       const cap = (x) => x ? x[0].toUpperCase() + x.slice(1) : x;
       const kind = worried && up ? "better" : up ? "up" : none ? "none" : down ? "down" : "some";
@@ -11658,12 +11687,12 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         if (/^(you'?re|your|ur|you are|u r)\s+(so |really |very )?(funny|hilarious|nakakatawa|kwela|lucu|kocak)\W*$|^(ang )?(kulit|kwela|nakakatawa) mo\W*$|^(kamu|lu|lo) (lucu|kocak)( banget| sekali)?\W*$/i.test(q.trim())) { ctx.src = "small";
           return withLang(lq0, () => [pick([L3("Haha, salamat! Masaya akong napapangiti kita. May maitutulong pa ba ako sa tindahan?", "Haha, thank you! Glad I made you smile. Anything I can help with in the store?", "Haha, makasih! Senang bikin Anda tersenyum. Ada yang bisa saya bantu di toko?"), L3("Hehe, salamat! Pero mas masaya ako kapag lumalakas ang benta mo. Ano ang susunod?", "Hehe, thanks! But I'm happiest when your sales go up. What's next?", "Hehe, makasih! Tapi saya paling senang kalau penjualan Anda naik. Selanjutnya apa?")]), START]); }
         // "how to use KELSON / the POS / add items" → a short slide in the chat (owner, 2026-12-23)
-        { const howW = /\b(how (do i |do we |to |can i |should i )?(use|start( using)?|operate|work|scan|check|see|view|track|record|give|install)|paano (mag-?scan|i-?scan|tingnan|makita|mag-?check|i-?check|magpautang|mag-?install)|cara (pindai|memindai|cek|melihat|lihat|pasang)|paano (gamitin|gumamit|mag ?umpisa|magsimula|gagamitin|mag ?benta|magbenta)|pano (gamitin|gumamit|magbenta)|paano ba gamitin|cara (pakai|menggunakan|pakainya)|bagaimana (cara )?(pakai|menggunakan|memakai)|gimana (cara )?pakai|tutorial|turuan mo ako|ajari saya|show me how|teach me|app tour|kelson tour|tour( of| ng)? (the )?(kelson|app)|lessons?|leksyon|aralin|pelajaran)\b/i.test(q) || /^(tutorial|guide|gabay|panduan|tour)\W*$/i.test(q.trim());
+        { const howW = /\b(how (do i |do we |to |can i |should i )?(use|start( using)?|operate|work|scan|check|see|view|track|record|give|install|sell|charge|pay)|paano (mag-?scan|i-?scan|tingnan|makita|mag-?check|i-?check|magpautang|mag-?install)|cara (pindai|memindai|cek|melihat|lihat|pasang)|paano (gamitin|gumamit|mag ?umpisa|magsimula|gagamitin|mag ?benta|magbenta)|pano (gamitin|gumamit|magbenta)|paano ba gamitin|cara (pakai|menggunakan|pakainya)|bagaimana (cara )?(pakai|menggunakan|memakai)|gimana (cara )?pakai|tutorial|turuan mo ako|ajari saya|show me how|teach me|app tour|kelson tour|tour( of| ng)? (the )?(kelson|app)|lessons?|leksyon|aralin|pelajaran)\b/i.test(q) || /^(tutorial|guide|gabay|panduan|tour)\W*$/i.test(q.trim());
           const howMenu = /^(how (do i |to |can i )?use( it| this)?|how does it work|paano (gamitin|gumamit)( ito)?|pano gamitin|cara pakai(nya)?|bagaimana cara pakai|help me use|turuan mo ako|ajari saya|tutorial|guide|gabay|panduan)\W*$/i.test(q.trim());
           const tgt = howMenu ? "menu" : /\b(desktop|computer|kompyuter|komputer|laptop|pc|windows)\b/i.test(q) ? "desktop" : /\b(scan(ner|ning)?|i-?scan|mag-?scan|pindai|memindai)\b/i.test(q) && !/\b(stocks?|paninda|products?|items?)\b/i.test(q) ? "scan"
             : /\b(sales|benta|penjualan|reports?|ulat|laporan|kita|profit)\b/i.test(q) ? "sales" : /\b(utang|credit|kredit|pautang)\b/i.test(q) ? "credit" :
             /\b(pos|cashier|kahera|kasir|register|magbenta|mag ?benta|sell(ing)?|jualan)\b/i.test(q) ? "pos" : /\b(kelson|app|apps|application|aplikasyon|aplikasi|system|sistema)\b/i.test(q) || /^(tutorial|guide|gabay|panduan|tour|lessons?)\W*$/i.test(q.trim()) || /\b(app tour|lessons?|leksyon|aralin|pelajaran)\b/i.test(q) || /^(how (do i |to )?use( it)?|paano (gamitin|gumamit)( ito)?|cara pakai(nya)?)\W*$/i.test(q.trim()) ? "app" : "";
-          if (!force && howW && tgt) { ctx.src = "app"; ctx.lastQ = q;
+          if (!force && howW && tgt && !(tgt === "pos" && /\b(barcode|bar code|bar-code|kode batang)\b/i.test(q))) { ctx.src = "app"; ctx.lastQ = q;
             const HOW = [["app", L3("Paano gamitin ang app?", "How to use the app?", "Cara pakai aplikasinya?")], ["pos", L3("Paano gamitin ang POS?", "How to use the POS?", "Cara pakai POS?")],
               ["scan", L3("Paano mag-scan?", "How to scan?", "Cara memindai?")], ["add", L3("Paano magdagdag ng paninda?", "How to add products?", "Cara menambah produk?")],
               ["sales", L3("Paano tingnan ang benta?", "How to check sales?", "Cara cek penjualan?")], ["credit", L3("Paano gamitin ang utang?", "How to use credit (utang)?", "Cara pakai utang?")],
@@ -11674,7 +11703,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
             return withLang(lq0, () => [L3("Heto ang maikling slide: ", "Here's a short slide: ", "Ini slide singkatnya: ") + (d ? d.t : "KELSON") + L3(" (swipe o ▶ para pakinggan):", " (swipe, or ▶ to hear it):", " (geser, atau ▶ untuk mendengar):"), more]); } }
         // adding stock and barcodes (owner, 2026-12-23: "It's must promote barcode"; "Paano mag add ng stocks" got the photo answer, "Using barcode?" a generic line):
         // the barcode way first, the photo and typing ways after
-        const stockHow = /(paano|pano|how|cara|gimana|bagaimana|where|saan|steps?)\b.{0,30}\b(mag ?add|add|dagdag|magdagdag|lagay|maglagay|stock ?in|restock|mag ?stock|tambah|input|encode|record)\b.{0,20}\b(stocks?|stoks?|paninda|produkto|products?|items?|barang|delivery|deliveries)/i.test(q) || /\b(stock ?in|add stocks?|mag ?add ng stocks?|magdagdag ng (stock|paninda)|tambah stok)\b\W*$/i.test(q.trim());
+        const stockHow = /(paano|pano|how|cara|gimana|bagaimana|where|saan|steps?)\b.{0,30}\b(mag ?add|add|dagdag|magdagdag|lagay|maglagay|stock ?in|restock|mag ?stock|tambah|input|encode|record|use|using|gamitin|gumamit|manage|track|pakai|kelola)\b.{0,20}\b(stocks?|stoks?|paninda|produkto|products?|items?|barang|delivery|deliveries)/i.test(q) || /\b(stock ?in|add stocks?|mag ?add ng stocks?|magdagdag ng (stock|paninda)|tambah stok)\b\W*$/i.test(q.trim());
         const barQ = /\b(barcode|bar code|bar-code|scanner|i-?scan|scan(ning)?|pindai|kode batang)\b/i.test(q) && q.trim().split(/\s+/).length >= 2 && (q.trim().split(/\s+/).length <= 10 || /(paano|how|cara|gamit|use|using|pakai|magagamit|puwede|can i|bisa)/i.test(q));
         if (!force && (stockHow || barQ)) { ctx.src = "app"; ctx.intent = "restock"; ctx.lastQ = q;
           const posQ = /(sell|benta|pos|cashier|kahera|jual|kasir)/i.test(q) && !stockHow; ctx.slide = posQ ? "pos" : "add";
@@ -11809,7 +11838,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         const head = a.say || a.title || "", body = head && ls.length ? `${head.replace(/[.:!?]$/, "")}:\n• ${ls.slice(0, 3).join("\n• ")}` : [head, ...ls.slice(0, 3)].filter(Boolean).join(" ");
         const tail = () => ctx.more.length ? L3("\n(May iba pa — sabihin lang ang \"ano pa\".)", "\n(There's more — just say \"more\".)", `
 (Masih ada lagi — cukup bilang "lagi".)`) : "";
-        const lead0 = ["sales", "trend", "profit"].includes(ctx.intent) ? withLang(lq, () => salesLead(q)) : null;
+        const lead0 = ctx.intent === "sales" ? withLang(lq, () => salesLead(q)) : null;
         return [`${lead0 || withLang(lq, () => pick(OPEN_OF()))} ${body}${withLang(lq, tail)}`.trim(), NEXT[ctx.intent] || START];
       }
       if (help.kind === "faq" && help.faq) ctx.src = "faq";
@@ -11958,12 +11987,22 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     function recastLine(n, lg) { if (!n.fixes.length) return null; ctx.recastTurn = ctx.recastTurn || 0; if (ctx.turns - ctx.recastTurn < 3 && ctx.recastTurn) return null; ctx.recastTurn = ctx.turns;
       const full = n.text.replace(/\s+/g, " ").trim().replace(/[.!?]*$/, ""); if (full.length > 90) return null;
       return lg === "id" ? `Oh, ${full[0].toLowerCase() + full.slice(1)}?` : lg === "tl" ? `Ah, ${full[0].toLowerCase() + full.slice(1)}?` : null; }
+    const VAGUE_RE = /^(what (to|do i|should i|can i|will i|do we|should we) do( now| next| here| first)?|what now|now what|what next|how( can i| do i| should i| to| do we| can we)?( do (it|this|that))?|paano( ba| po| ko| kaya)?|pano( ba| po)?|ano( ang| na ang)? (gagawin|dapat gawin|dapat kong gawin|pwede kong gawin)( ko)?( ngayon)?|anong gagawin( ko)?( ngayon)?|ano na|ano gagawin ko|apa yang (harus|bisa|perlu) (saya )?(lakukan|kerjakan)( sekarang)?|terus gimana|bagaimana( caranya)?|gimana( caranya)?|caranya)\W*$/i;
     function talk(q, force) { const n = force ? { text: q, fixes: [] } : normalizeQ(q);
       // a one- or two-word "slow sales" ("tumal", "matumal", "sepi", "slow day") is the slow-sales talk, not an unknown word
       if (!force && /^(ang |sobrang |super |lagi |sangat |slow )?(tumal|matumal|mahina|sepi|lesu|slow|walang benta|walang bumibili|no sales|tidak laku|ga laku|gak laku)( (talaga|ngayon|today|hari ini|banget|day|days|ngayong araw))?\W*$/i.test(n.text.trim()))
         n.text = /sepi|lesu|tidak|ga |gak /i.test(n.text) ? "penjualan sepi" : /slow|no sales/i.test(n.text) ? "sales are slow" : "matumal ang benta";
       if (!force && CAN_RE.test(n.text)) { const lg = ctx.lang || detectLang(q) || lang; ctx.src = "can";
         return [withLang(lg, () => L3("Ito ang kaya ng KELSON:", "Here's what KELSON can do:", "Ini yang bisa KELSON lakukan:")) + "\n" + kelsonCanText(lg) + "\n\n" + withLang(lg, () => L3("Tanungin mo ako kung paano gawin ang alinman diyan.", "Ask me how to do any of these.", "Tanya saya cara melakukan yang mana saja.")), START]; }
+      // a vague start (owner, 2026-12-23: "what to do", "How can I", "How"): no guessing; offer what the helper can do, store actions and the how-to slides
+      if (!force && VAGUE_RE.test(n.text.trim())) { const lg = ctx.lang || detectLang(q) || lang; ctx.src = "vague"; ctx.lastQ = q;
+        const todo = /^(what|ano|anong|apa|now what)/i.test(n.text.trim());
+        const act = [L3("Ano ang i-restock?", "What to restock?", "Apa yang perlu distok?"), "I need sales", L3("Benta ngayon?", "Sales today?", "Penjualan hari ini?")];
+        const how = [L3("Paano gamitin ang app?", "How to use the app?", "Cara pakai aplikasinya?"), L3("Paano gamitin ang POS?", "How to use the POS?", "Cara pakai POS?"), L3("Paano mag-scan?", "How to scan?", "Cara memindai?"),
+          L3("Paano magdagdag ng paninda?", "How to add products?", "Cara menambah produk?"), L3("Paano tingnan ang benta?", "How to check sales?", "Cara cek penjualan?")];
+        const ch = withLang(lg, () => todo ? [...act, ...how] : [...how, ...act]); ch.max = 8;
+        return [withLang(lg, () => todo ? L3("Tutulungan kita. Ano ang gusto mong gawin ngayon? Pumili, o i-type ang tanong mo:", "I'll help. What would you like to do now? Pick one, or type your question:", "Saya bantu. Mau melakukan apa sekarang? Pilih satu, atau ketik pertanyaanmu:")
+          : L3("Paano ano? Pumili, at ipapakita ko nang hakbang-hakbang:", "How to do what? Pick one and I'll show you step by step:", "Bagaimana apa? Pilih satu, saya tunjukkan langkah demi langkah:")), ch]; }
       const r = reply(n.text, force); if (!r) return r; if (r[0] === null) return r; let [text, chips] = r; const lg = ctx.lang || lang;
       // a question about the KELSON app itself (icons, screens, systems): its checked answer, unless the store's own numbers were asked
       // …or about running the business (marketing, finance, accounting, sales, logistics, data, strategy, risk): KELSON's own know-how, on the
@@ -12035,7 +12074,11 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         ctx.sorryPre = withLang(ctx.lang || lang, () => L3(`Pasensya na! Tungkol sa "${qs}":`, `Sorry about that! About "${qs}":`, `Maaf ya! Soal "${qs}":`)); void lq; }
       else if (!force && !zIsBad(q) && !zNeedAnswer(q) && q.split(/\s+/).length >= 2) ctx.lastUserQ = q; try { window.__kwHub?.ping?.(); } catch { /* not the phone app */ } chipsBox.replaceChildren(); softBarge();
       const dots = h("div", { class: "zrow zleft zend ztyprow" }, zLogo(z, 28), h("div", { class: "zmsg zfrom ztyping" }, h("i"), h("i"), h("i"))); log.append(dots); log.scrollTop = log.scrollHeight;
-      clearTimeout(typingT); typingT = setTimeout(() => { let [t, chips] = talk(q, force); if (t === null) { dots.remove(); showChips(chips); return; }
+      clearTimeout(typingT); typingT = setTimeout(() => { let [t, chips] = talk(q, force);
+        // a bad word stays unanswered, unless the Super Admin saved a reply for it (owner, 2026-12-23: "Gago ka kc di ka nag iisip … there is a save reply
+        // for Gago, then you answer and understand the conversation"): the saved reply is said and the talk carries on from it
+        if (t === null && !force && zIsBad(q)) { const m = netAnsMatch(q); if (m) { dots.remove(); ctx.src = "saved"; ctx.lastQ = q; say("z", m.a, START); return; } }
+        if (t === null) { dots.remove(); showChips(chips); return; }
         // the Super Admin's saved answer for this question wins over the built-in tips (not over the store's own numbers)
         if (!force && ctx.src !== "numbers") { const m = netAnsMatch(q); if (m && (m.sc >= 0.7 || ctx.src === "unsure")) { dots.remove(); say("z", m.a, START); return; } }
         // KELSON AI on this phone (Gemma 4, offline) answers advice, how-to and open questions; the store's numbers
@@ -12166,13 +12209,22 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         await ref.set({ ...(d.exists ? d.data() : {}), items, updatedAt: new Date().toISOString() }); localStorage.setItem("kw-zask-queue", "[]"); } catch { /* next time */ } }
     const zLearned = () => { try { return JSON.parse(localStorage.getItem("kw-zlearned") || "[]"); } catch { return []; } };
     // the Super Admin's shared answer memory (network/answers): checked first, works offline once synced
-    function netAnsMatch(q) { const qt = new Set(c100Toks(q)); if (qt.size < 1) return null; let best = null; const lg = ctx.lang || lang;
-      for (const x of S.netAns?.items || []) { if (!x?.q || !x?.a || x.off) continue; const xt = c100Toks(x.q); if (!xt.length) continue; const hit = xt.filter((w) => qt.has(w)).length, sc = hit / Math.max(xt.length, qt.size) + (x.lang === lg ? 0.01 : 0);
-        if (sc >= 0.6 && (!best || sc > best.sc)) best = { ...x, sc }; }
-      // up to 10 saved answers for one question (Super Admin, 2026-12-22): a different one each time, never the same twice in a row
-      if (best && Array.isArray(best.alts) && best.alts.length > 1) { const k = "kw-netalt:" + best.id, prev = (() => { try { return Number(localStorage.getItem(k)); } catch { return -1; } })();
-        let i = Math.floor(Math.random() * best.alts.length); if (i === prev) i = (i + 1) % best.alts.length; try { localStorage.setItem(k, String(i)); } catch { /* fine */ } best = { ...best, a: String(best.alts[i] || best.a) }; }
+    // the Super Admin's saved questions (owner, 2026-12-23: "make all questions word by word a trigger to answer 10 answer random"): every word of a saved
+    // question is a trigger, in any order; rare words count more than common ones (weights from all saved questions), and the best question needs
+    // half its weight in the asker's words and a share of the asker's words in it, plus 2 shared words (1 when the saved question is one word)
+    function netAnsMatch(q) { const qt = [...new Set(c100Toks(q))]; if (qt.length < 1) return null; const lg = ctx.lang || lang;
+      const items = (S.netAns?.items || []).filter((x) => x?.q && x?.a && !x.off).map((x) => ({ x, t: new Set(c100Toks(x.q)) })).filter((r) => r.t.size);
+      if (!items.length) return null; const df = new Map(); for (const r of items) for (const w of r.t) df.set(w, (df.get(w) || 0) + 1);
+      const W = (w) => Math.log(1 + (items.length + 1) / ((df.get(w) || 0) + 0.5));
+      const qw = qt.reduce((v, w) => v + W(w), 0) || 1; let best = null;
+      for (const { x, t } of items) { const hitW = qt.filter((w) => t.has(w)), hit = hitW.reduce((v, w) => v + W(w), 0), pw = [...t].reduce((v, w) => v + W(w), 0) || 1;
+        if (hitW.length < Math.min(2, t.size)) continue;
+        const sc = 0.6 * (hit / pw) + 0.4 * (hit / qw) + (x.lang === lg ? 0.01 : 0);
+        if (sc >= 0.55 && (!best || sc > best.sc)) best = { ...x, sc }; }
+      // up to 10 saved answers for one question: shuffled, every one is said once before any comes back (pick's deck), never the same twice in a row
+      if (best && Array.isArray(best.alts) && best.alts.filter(Boolean).length > 1) best = { ...best, a: String(pick(best.alts.filter(Boolean))) };
       return best; }
+    window.__kwNetAnsTest = (q) => { const r = netAnsMatch(q); return r ? { id: r.id, a: r.a, sc: r.sc } : null; };
     function zLearnedMatch(q) { const qt = new Set(c100Toks(q)); if (qt.size < 2) return null; let best = null;
       for (const x of zLearned()) { const xt = c100Toks(x.q); if (!xt.length) continue; const hit = xt.filter((w) => qt.has(w)).length, sc = hit / Math.max(xt.length, qt.size);
         if (sc >= 0.6 && (!best || sc > best.sc)) best = { ...x, sc }; } return best; }

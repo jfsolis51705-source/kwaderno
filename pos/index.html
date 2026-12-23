@@ -90,6 +90,7 @@ img, video { -webkit-user-drag: none; user-drag: none; pointer-events: auto; }
 #dlg[open]:has(#zChat) #dlgBody { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; max-height: none }
 #dlg[open]:has(#zChat) #zChat { flex: 1 1 auto; min-height: 0; display: flex !important; flex-direction: column; width: 100%; max-width: 820px; margin: 0 auto }
 #dlg[open]:has(#zChat) .zlog { flex: 1 1 auto; min-height: 0 !important; max-height: none !important; overflow-y: auto }
+#dlg[open]:has(#zChat) .zchips { flex: 0 0 auto; min-height: max-content; padding: 4px 0 6px } #zChat .zchip { flex: 0 0 auto; line-height: 1.3 }
 .zfield textarea { resize: none; overflow-y: auto; line-height: 1.35; max-height: 150px; font: inherit; color: inherit; align-self: center }
 .zfield input, .zfield textarea { flex: 1; min-width: 0; border: 0 !important; background: transparent !important; padding: 10px 0 !important; font-size: 16px; outline: none; box-shadow: none !important }
 .zfield .zsvg { width: 38px; height: 38px } .zfield .zsvg svg { width: 22px; height: 22px }
@@ -3604,7 +3605,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const cur = TTS_CUR, soft = busy && cur && Date.now() < TTS_SOFT; TTS_SOFT = 0;
     if (soft) { let done = false; const next = () => { if (done) return; done = true; if (tok !== ttsTok) return; try { sy.cancel(); } catch { /* fine */ } KEEP_U.length = 0; KEEP_U.push(...us); setTimeout(go, 90); };
       try { cur.addEventListener("end", next); cur.addEventListener("error", next); } catch { /* fine */ } setTimeout(next, 12000); return; }
-    sy.cancel(); KEEP_U.length = 0; KEEP_U.push(...us);
+    try { window.__kwRealStop?.(); } catch { /* fine */ } sy.cancel(); KEEP_U.length = 0; KEEP_U.push(...us);
     if (busy && !window.KelsonTTS) setTimeout(go, 90); else go(); }
   function voiceInit() {
     if (voice.dict !== undefined || !window.claude?.use) return;
@@ -3776,7 +3777,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (voice.engine === "claude" && voice.tts && !r.device && !voicesNow().length) { // only when this device has no voice of its own
       const tok = ++voice.ttsTok, rl = lang, en0 = lang === "en"; voice.ttsStarted = false;
       voice.using = "KELSON AI · " + voice.claudeVoice; voice.substitute = false;
-      voice.tts.speak(speechText(r), { voice: voice.claudeVoice, rate: 0.95, ...(en0 ? { language: "en" } : {}) }).catch(() => {
+      try { window.__kwRealStop?.(); } catch { /* fine */ } voice.tts.speak(speechText(r), { voice: voice.claudeVoice, rate: 0.95, ...(en0 ? { language: "en" } : {}) }).catch(() => {
         if (tok === voice.ttsTok && !voice.ttsStarted && voice.speaking) withLang(rl, () => speakIn({ ...r, device: true }));
       });
       voice.speaking = true; speakState(); return;
@@ -3806,7 +3807,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       u.onend = u.onerror = () => { voice.speaking = false; speakState(); };
       ttsGo([u]); voice.speaking = true; speakState(); return;
     }
-    if (voice.tts) { voice.tts.speak(text, lang === "en" ? { language: "en" } : {}).catch(() => {}); voice.speaking = true; speakState(); return; }
+    if (voice.tts) { try { window.__kwRealStop?.(); speechSynthesis?.cancel(); } catch { /* fine */ } voice.tts.speak(text, lang === "en" ? { language: "en" } : {}).catch(() => {}); voice.speaking = true; speakState(); return; }
     toast(L("Walang boses sa device na ito", "No voice available on this device"));
   }
   // Reply language: Auto answers in the language the question was asked in; the whole answer card follows it.
@@ -10539,18 +10540,20 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       REAL.tts = t; try { localStorage.setItem("kw-zvreal-got", "1"); } catch { /* fine */ } return t; })().catch((e) => { REAL.err = String(e?.message || e).slice(0, 120); REAL.loading = null; return null; });
     return REAL.loading; }
   window.__kwRealVoice = () => ({ ready: realReady(), loading: !!REAL.loading, rtf: REAL.rtf, err: REAL.err, playing: realBusy(), get: () => realGet(true) });
-  function realStop() { REAL.tok++; REAL.playing = false; REAL.busyUntil = 0; try { REAL.src?.stop(); } catch { /* ended */ } REAL.src = null; }
+  function realStop() { REAL.tok++; REAL.playing = false; REAL.busyUntil = 0; for (const x of REAL.srcs || []) { try { x.stop(); } catch { /* ended */ } } REAL.srcs = []; REAL.src = null; }
+  window.__kwRealStop = realStop; /* the phone voice stops the realistic one first: one voice at a time (owner 2026-12-23: "2 voice") */
   const realBusy = () => REAL.playing || Date.now() < REAL.busyUntil;
   // says English text sentence by sentence: the first sentence plays while the next one is being made
   async function realSay(text) { if (REAL.soft && Date.now() < REAL.soft) { REAL.soft = 0; REAL.tok++; const tk = REAL.tok; while (tk === REAL.tok && Date.now() < REAL.busyUntil) await new Promise((r) => setTimeout(r, 120)); if (tk !== REAL.tok) return false; } REAL.soft = 0;
-    realStop(); const tok = REAL.tok, t = REAL.tts; if (!t) return false;
+    realStop(); try { if (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) { ttsTok++; speechSynthesis.cancel(); } } catch { /* fine */ } try { voice.tts?.stop?.(); } catch { /* fine */ }
+    const tok = REAL.tok, t = REAL.tts; if (!t) return false;
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false; REAL.ac = REAL.ac || new AC(); try { await REAL.ac.resume(); } catch { /* fine */ }
     const parts = sayable(text).split(/(?<=[.!?])\s+/).reduce((o, x) => { if (o.length && (o[o.length - 1] + " " + x).length < 140) o[o.length - 1] += " " + x; else o.push(x); return o; }, []).filter((x) => /[\p{L}\p{N}]/u.test(x));
     REAL.playing = true; voice.speaking = true; speakState?.(); let next = parts.length ? t.generate(parts[0], { voice: realVoiceId() }) : null, at = 0;
     for (let i = 0; i < parts.length && tok === REAL.tok; i++) { let a; try { a = await next; } catch { break; } if (tok !== REAL.tok) break;
       next = i + 1 < parts.length ? t.generate(parts[i + 1], { voice: realVoiceId() }) : null;
       const ac = REAL.ac, buf = ac.createBuffer(1, a.audio.length, a.sampling_rate); buf.copyToChannel(a.audio, 0); const src = ac.createBufferSource(); src.buffer = buf; src.connect(ac.destination);
-      at = Math.max(at, ac.currentTime + 0.02); src.start(at); at += buf.duration + 0.12; REAL.src = src; REAL.busyUntil = Date.now() + (at - ac.currentTime) * 1000; }
+      at = Math.max(at, ac.currentTime + 0.02); src.start(at); at += buf.duration + 0.12; REAL.src = src; (REAL.srcs = REAL.srcs || []).push(src); src.onended = () => { REAL.srcs = (REAL.srcs || []).filter((y) => y !== src); }; REAL.busyUntil = Date.now() + (at - ac.currentTime) * 1000; }
     const wait = () => new Promise((r) => { const chk = () => (tok !== REAL.tok || Date.now() >= REAL.busyUntil ? r() : setTimeout(chk, 120)); chk(); }); await wait();
     if (tok === REAL.tok) { REAL.playing = false; voice.speaking = false; speakState?.(); } return true; }
   // English with the realistic voice when it is ready (else the phone's voice now, and the realistic voice is fetched for next time on Wi-Fi)
@@ -10628,7 +10631,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     // first word (not a recorded clip in another voice)
     if ("speechSynthesis" in window && !voicesNow().length && !opt._waited) { let done = false; const again = () => { if (done) return; done = true; try { speechSynthesis.removeEventListener?.("voiceschanged", again); } catch { /* fine */ } zSpeak(text, z, force, rate, { ...opt, keep: true, _waited: true }); };
       try { speechSynthesis.addEventListener?.("voiceschanged", again); } catch { /* fine */ } setTimeout(again, 1200); return; }
-    if (!voicesNow().length && voice.tts) { try { (ttsTok++, voice.tts.stop?.()); voice.tts.speak(sayable(text).slice(0, 1900), { voice: voice.claudeVoice, ...(textLang(text) === "en" ? { language: "en" } : {}) }).catch(() => {}); } catch { /* fine */ } return; }
+    if (!voicesNow().length && voice.tts) { try { (ttsTok++, realStop(), voice.tts.stop?.()); voice.tts.speak(sayable(text).slice(0, 1900), { voice: voice.claudeVoice, ...(textLang(text) === "en" ? { language: "en" } : {}) }).catch(() => {}); } catch { /* fine */ } return; }
     if (noDeviceVoice()) { if (force || !zClipDone) { zClipDone = true; playClip(lang !== "en" && zVoiceLangSet() === "native" && kwClipHas("z_" + z[0] + "_" + lang) ? "z_" + z[0] + "_" + lang : "z_" + z[0]); } return; }
     try { if (!("speechSynthesis" in window) || !text) return; const us = [];
       const hv0 = helperVoice(), v = opt.lg && voiceLgOf(hv0) !== opt.lg ? (voicesNow().find((x) => voiceLgOf(x) === opt.lg && x.localService !== false) || voicesNow().find((x) => voiceLgOf(x) === opt.lg) || hv0) : hv0; // the one helper voice, the same for every reply in the chat and in Live talk
@@ -10793,6 +10796,107 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       for (const p of ["pinaka", "nakaka", "nagpa", "magpa", "pagka", "mag", "nag"]) if (x.startsWith(p) && x.length - p.length >= 4) { x = x.slice(p.length); break; }
       for (const sf of ["ings", "ing", "es", "s"]) if (x.endsWith(sf) && x.length - sf.length >= 4) { x = x.slice(0, -sf.length); break; }
       out.push(x.slice(0, 6)); } return out; }
+  // 📋 Sales plan from the store's own history (owner, 2026-12-23: "prediction or sales recommendations and business tips … using historical data … better plan
+  // and strategy"): where the store stands, the next 7 days' forecast (storeForecast), what to keep stocked, what to move, when to be ready, then tips.
+  // Worked out on this phone from the store's own sales; nothing is sent. Call inside withLang().
+  function salesPlan() {
+    const now = Date.now(), DAY = 864e5, sales = S.sales.filter((x) => !x.voided), tot = (xs) => xs.reduce((v, x) => v + (Number(x.total) || 0), 0);
+    const inDays = (a0, b0) => sales.filter((x) => { const t = now - new Date(x.at).getTime(); return t >= a0 * DAY && t < b0 * DAY; });
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0); const today = sales.filter((x) => new Date(x.at).getTime() >= d0.getTime());
+    const w1 = tot(inDays(0, 7)), w0 = tot(inDays(7, 14)), m30 = inDays(0, 30), ch = w0 ? Math.round(((w1 - w0) / w0) * 100) : null;
+    const out = [`📊 ${L3("Nasaan ka ngayon:", "Where you are:", "Posisi sekarang:")}`,
+      "• " + L3(`Ngayon: ${peso(tot(today))} (${today.length} benta)`, `Today: ${peso(tot(today))} (${today.length} sale${today.length === 1 ? "" : "s"})`, `Hari ini: ${peso(tot(today))} (${today.length} penjualan)`),
+      "• " + L3(`Huling 7 araw: ${peso(w1)}`, `Last 7 days: ${peso(w1)}`, `7 hari terakhir: ${peso(w1)}`) + (ch == null ? "" : ch >= 0 ? L3(` (tumaas ${ch}% kaysa noong nakaraang linggo)`, ` (up ${ch}% on the week before)`, ` (naik ${ch}% dari minggu lalu)`) : L3(` (bumaba ${-ch}% kaysa noong nakaraang linggo)`, ` (down ${-ch}% on the week before)`, ` (turun ${-ch}% dari minggu lalu)`)),
+      "• " + L3(`Huling 30 araw: ${peso(tot(m30))} (${m30.length} benta)`, `Last 30 days: ${peso(tot(m30))} (${m30.length} sales)`, `30 hari terakhir: ${peso(tot(m30))} (${m30.length} penjualan)`)];
+    const loc = lang === "id" ? "id-ID" : "en-PH", dayN = (t) => { const d = new Date(); d.setDate(d.getDate() + t); return d.toLocaleDateString(loc, { weekday: "long" }); };
+    const f = storeForecast(), plan = [];
+    if (f.ready) {
+      const pr = (x) => x.p?.price || x.price || 0, money7 = f.items.reduce((a, x) => a + x.next.slice(0, 7).reduce((b, v) => b + v, 0) * pr(x), 0);
+      const perDay = Array.from({ length: 7 }, (_, t) => f.items.reduce((a, x) => a + (x.next[t] || 0) * pr(x), 0)), bestT = perDay.indexOf(Math.max(...perDay));
+      out.push("", `📈 ${L3("Tantya sa susunod na 7 araw:", "Next 7 days (forecast):", "Perkiraan 7 hari ke depan:")}`,
+        "• " + L3(`Mga ${peso(Math.round(money7))} na benta`, `About ${peso(Math.round(money7))} in sales`, `Sekitar ${peso(Math.round(money7))} penjualan`) + (w1 ? L3(` (huling 7 araw: ${peso(w1)})`, ` (last 7 days: ${peso(w1)})`, ` (7 hari terakhir: ${peso(w1)})`) : ""),
+        "• " + L3(`Pinakamalakas na araw: ${dayN(bestT)}`, `Strongest day: ${dayN(bestT)}`, `Hari paling ramai: ${dayN(bestT)}`));
+      const cc = storeCountry(), pay = Array.from({ length: 7 }, (_, t) => t).find((t) => { const d = new Date(); d.setDate(d.getDate() + t); return fcPayday(d, cc); });
+      if (pay != null && f.pay > 1.03) out.push("• " + L3(`Sweldo sa ${dayN(pay)}: karaniwang ${Math.round((f.pay - 1) * 100)}% mas malakas ang benta mo sa sweldo`, `Payday on ${dayN(pay)}: your sales are usually ${Math.round((f.pay - 1) * 100)}% higher on paydays`, `Gajian ${dayN(pay)}: penjualan Anda biasanya ${Math.round((f.pay - 1) * 100)}% lebih tinggi saat gajian`));
+      const runOut = f.items.filter((x) => x.order > 0 && (x.stock <= 0 || (x.outIn != null && x.outIn < 7))).sort((a, b) => (a.outIn ?? -1) - (b.outIn ?? -1)).slice(0, 3);
+      if (runOut.length) plan.push(L3("Mag-order na para hindi maubos: ", "Order now so these don't run out: ", "Pesan sekarang supaya tidak habis: ") + runOut.map((x) => `${x.p.name} +${qtyFmt(x.order)}` + (x.stock <= 0 ? L3(" (ubos na)", " (sold out)", " (habis)") : L3(` (mauubos ~${dayN(x.outIn)})`, ` (runs out ~${dayN(x.outIn)})`, ` (habis ~${dayN(x.outIn)})`))).join(", ") + ".");
+      const top = f.items.filter((x) => !runOut.includes(x)).slice(0, 3).map((x) => x.p.name);
+      if (top.length) plan.push(L3(`Ilagay sa harap at laging may stock ang pinakamabenta mo: ${top.join(", ")}.`, `Keep your top sellers up front and always in stock: ${top.join(", ")}.`, `Taruh barang terlaris di depan dan selalu ada stok: ${top.join(", ")}.`));
+      if (pay != null && f.pay > 1.03) plan.push(L3(`Dagdagan ang stock bago ang ${dayN(pay)} (sweldo).`, `Stock up before ${dayN(pay)} (payday).`, `Tambah stok sebelum ${dayN(pay)} (gajian).`));
+    }
+    // slow movers: goods with stock that didn't sell in 14 days (money sitting on the shelf) → bundle with a best seller or a small offer
+    const sold14 = new Set(); for (const x of inDays(0, 14)) for (const l of x.lines || x.items || []) sold14.add(l.productId || l.id);
+    const slow = S.products.filter((p) => !p.archived && !p.menu && !p.svc && !sold14.has(p.id) && stockOf(p.id) > 0).map((p) => ({ p, v: stockOf(p.id) * (p.cost || p.price || 0) })).sort((a, b) => b.v - a.v).slice(0, 3);
+    if (slow.length) plan.push(L3(`Ilipat ang hindi gumagalaw (walang benta sa 14 araw): ${slow.map((x) => x.p.name).join(", ")}. Isama sa bundle ng mabenta o bigyan ng maliit na alok.`, `Move what isn't selling (no sales in 14 days): ${slow.map((x) => x.p.name).join(", ")}. Bundle it with a best seller or give a small offer.`, `Gerakkan barang yang tidak laku (tidak terjual 14 hari): ${slow.map((x) => x.p.name).join(", ")}. Jadikan paket dengan barang terlaris atau beri penawaran kecil.`));
+    // busiest hour (last 30 days)
+    const byH = new Array(24).fill(0); for (const x of m30) { const d = new Date(x.at); if (!isNaN(d)) byH[d.getHours()]++; }
+    const hb = byH.indexOf(Math.max(...byH)), hr = (i) => (i % 12 || 12) + (i < 12 ? "am" : "pm");
+    if (byH[hb] >= 3) plan.push(L3(`Pinakamaraming bumibili ${hr(hb)}–${hr((hb + 1) % 24)}: bukas, puno ang paninda at may barya bago ang oras na iyon.`, `Most buyers come ${hr(hb)}–${hr((hb + 1) % 24)}: be open, fully stocked and with change ready before then.`, `Pembeli paling banyak jam ${hr(hb)}–${hr((hb + 1) % 24)}: buka, stok penuh dan uang kembalian siap sebelum jam itu.`));
+    if (plan.length) out.push("", `✅ ${L3("Plano mo ngayong linggo:", "Your plan this week:", "Rencana minggu ini:")}`, ...plan.map((x, i) => `${i + 1}. ${x}`));
+    if (!f.ready) out.push("", `📈 ${L3(`Kailangan ng 2 linggong benta para sa tantya (mayroon ka nang ${Math.max(0, f.days || 0)} araw). Itala ang bawat benta sa POS.`, `The forecast needs 2 weeks of sales (you have ${Math.max(0, f.days || 0)} day(s)). Record every sale in POS.`, `Perkiraan butuh 2 minggu penjualan (sudah ada ${Math.max(0, f.days || 0)} hari). Catat setiap penjualan di POS.`)}`);
+
+    // 🧾 the POS tools that carry out the plan (owner, 2026-12-23: "We need to promote our pos more")
+    const posT = [L3("Itala ang BAWAT benta sa 🧾 POS: mas maraming naitala, mas tumpak ang tantya at plano ko.", "Record EVERY sale in 🧾 POS: the more you record, the sharper my forecast and plan.", "Catat SETIAP penjualan di 🧾 POS: makin banyak tercatat, makin tepat perkiraan dan rencana saya.")];
+    if (slow.length) posT.push(L3(`Gumawa ng bundle sa POS para sa ${slow[0].p.name} (Products → ✏️ → Bundle, hal. "3 for ₱50"): kusang ilalapat ng POS ang presyo.`, `Make a bundle for ${slow[0].p.name} in POS (Products → ✏️ → Bundle, e.g. "3 for ₱50"): the POS applies the price by itself.`, `Buat paket untuk ${slow[0].p.name} di POS (Produk → ✏️ → Paket, mis. "3 for ₱50"): POS memakai harganya sendiri.`));
+    posT.push(L3("Bigyan ng Suki price ang mga suki (Customer → Presyo): bumabalik sila, at alam ng POS ang presyo nila.", "Give your regulars a Suki price (Customer → Price): they come back, and the POS knows their price.", "Beri harga Langganan untuk pelanggan tetap (Pelanggan → Harga): mereka kembali, dan POS tahu harganya."));
+    if (f.ready) posT.push(L3("Reports → 📈 Next 2 weeks → 📋 Gawing order sa supplier: handa nang ipadala ang listahan.", "Reports → 📈 Next 2 weeks → 📋 Make a supplier order: the list is ready to send.", "Laporan → 📈 2 minggu ke depan → 📋 Jadikan pesanan ke pemasok: daftarnya siap dikirim."));
+    out.push("", `🧾 ${L3("Gamitin ang KELSON POS:", "Put KELSON POS to work:", "Manfaatkan KELSON POS:")}`, ...posT.map((x) => "• " + x));
+    chat100(); const grow = C100.find((x) => x.n === 73), tips = grow ? c100Words(grow, 2, lang) : [];
+    if (tips.length) out.push("", `💡 ${L3("Payo sa negosyo:", "Business tips:", "Tips usaha:")}`, ...tips.map((x) => "• " + x));
+    out.push("", L3("Tantya lang ito mula sa sarili mong benta. Ikaw pa rin ang magpapasya.", "This is an estimate from your own sales. You decide.", "Ini perkiraan dari penjualan Anda sendiri. Anda yang memutuskan."));
+    return out.join("\n"); }
+  window.__kwSalesPlan = () => salesPlan();
+  // 💹 Price movement (owner, 2026-12-23: "product price movement history using product and inventory and stocks, over price or cheap to buy"):
+  // the buying cost of each stock-in (moves: stock_in with cost per piece, supplier) and the selling price on each sale line, over time,
+  // with the stock on hand and how long it lasts → "cheap now: stock up", "high now: buy only what you need", "margin shrinking: check your
+  // price". From the store's own records on this phone; nothing is sent. Call inside withLang().
+  function priceStats(p) {
+    const buys = S.moves.filter((m) => m.productId === p.id && m.kind === "stock_in" && Number(m.cost) > 0 && !m.voided).map((m) => ({ at: m.at, c: Number(m.cost), q: Number(m.qty) || 0, sup: m.supplier || "" })).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    const sells = []; for (const x of S.sales) { if (x.voided) continue; for (const l of x.lines || x.items || []) if (l.productId === p.id && Number(l.price) > 0) sells.push({ at: x.at, pr: Number(l.price), q: Number(l.qty) || 0 }); }
+    sells.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    const wavg = (xs, k) => { const qn = xs.reduce((a, x) => a + (x.q || 1), 0); return qn ? xs.reduce((a, x) => a + x[k] * (x.q || 1), 0) / qn : 0; };
+    const d30 = Date.now() - 30 * 864e5, sold30 = sells.filter((x) => new Date(x.at).getTime() >= d30).reduce((a, x) => a + x.q, 0), stock = stockOf(p.id);
+    const fc = (() => { try { const f = storeForecast(); return f.ready ? f.items.find((x) => x.productId === p.id) : null; } catch { return null; } })();
+    const perDay = fc ? fc.total / 14 : sold30 / 30, cover = perDay > 0 ? Math.floor(stock / perDay) : null;
+    const sup = new Map(); for (const b of buys) if (b.sup) { const o = sup.get(b.sup) || []; o.push(b); sup.set(b.sup, o); }
+    const supBest = [...sup.entries()].map(([n, xs]) => ({ n, c: xs[xs.length - 1].c, at: xs[xs.length - 1].at })).sort((a, b) => a.c - b.c);
+    return { p, buys, sells, last: buys[buys.length - 1] || null, first: buys[0] || null, avg: wavg(buys, "c"), min: buys.length ? Math.min(...buys.map((b) => b.c)) : 0, max: buys.length ? Math.max(...buys.map((b) => b.c)) : 0,
+      sellNow: p.price || (sells[sells.length - 1]?.pr ?? 0), sellFirst: sells[0]?.pr ?? p.price ?? 0, stock, perDay, cover, supBest, sold30 }; }
+  function priceMoveText(p) {
+    const s = priceStats(p), dt = (iso) => new Date(iso).toLocaleDateString(lang === "id" ? "id-ID" : "en-PH", { month: "short", day: "numeric", year: "2-digit" }), pc = (a, b) => (b ? Math.round(((a - b) / b) * 100) : 0);
+    const out = [`💹 ${L3(`Galaw ng presyo: ${p.name}`, `Price movement: ${p.name}`, `Pergerakan harga: ${p.name}`)}`];
+    if (!s.buys.length) out.push(L3("Wala pang stock-in na may puhunan para dito. Gamitin ang Stock-in (o i-scan ang resibo) at ilagay ang puhunan bawat piraso: dito ko makikita kung mura o mahal ang bili mo.", "No stock-in with a cost yet for this one. Use Stock-in (or scan the receipt) and enter the cost per piece: that's how I see if you're buying cheap or high.", "Belum ada stok masuk dengan modal untuk produk ini. Pakai Stok masuk (atau pindai struk) dan isi modal per buah: dari situ saya tahu harga beli murah atau mahal."));
+    else {
+      out.push(`🛒 ${L3("Puhunan (bili):", "Buying cost:", "Harga beli:")}`, ...s.buys.slice(-6).map((b, i, a) => { const prev = i ? a[i - 1].c : (s.buys.length > a.length ? s.buys[s.buys.length - a.length - 1].c : null), ch = prev ? pc(b.c, prev) : 0;
+        return `• ${dt(b.at)}: ${peso(b.c)}${ch ? (ch > 0 ? ` ▲${ch}%` : ` ▼${-ch}%`) : ""}${b.q ? ` × ${qtyFmt(b.q)}` : ""}${b.sup ? ` · ${b.sup}` : ""}`; }));
+      out.push(L3(`Pinakamura ${peso(s.min)} · pinakamahal ${peso(s.max)} · karaniwan ${peso(Math.round(s.avg))}`, `Lowest ${peso(s.min)} · highest ${peso(s.max)} · average ${peso(Math.round(s.avg))}`, `Terendah ${peso(s.min)} · tertinggi ${peso(s.max)} · rata-rata ${peso(Math.round(s.avg))}`));
+    }
+    if (s.sellNow) out.push(`🏷️ ${L3("Presyo mo ngayon:", "Your price now:", "Harga jual sekarang:")} ${peso(s.sellNow)}` + (s.sellFirst && s.sellFirst !== s.sellNow ? L3(` (dati ${peso(s.sellFirst)})`, ` (was ${peso(s.sellFirst)})`, ` (dulu ${peso(s.sellFirst)})`) : "") + (s.last && s.sellNow ? L3(` · tubo ${Math.round(((s.sellNow - s.last.c) / s.sellNow) * 100)}% sa huling bili`, ` · margin ${Math.round(((s.sellNow - s.last.c) / s.sellNow) * 100)}% on the last buy`, ` · margin ${Math.round(((s.sellNow - s.last.c) / s.sellNow) * 100)}% dari beli terakhir`) : ""));
+    out.push(`📦 ${L3("Stock:", "Stock:", "Stok:")} ${qtyFmt(s.stock)}` + (s.cover != null ? L3(` · aabot ng mga ${s.cover} araw`, ` · lasts about ${s.cover} days`, ` · cukup sekitar ${s.cover} hari`) : "") + (s.sold30 ? L3(` · ${qtyFmt(s.sold30)} nabenta sa 30 araw`, ` · ${qtyFmt(s.sold30)} sold in 30 days`, ` · ${qtyFmt(s.sold30)} terjual 30 hari`) : ""));
+    // the verdict: is it cheap or high to buy now?
+    const adv = [];
+    if (s.buys.length >= 2) { const vs = pc(s.last.c, s.avg);
+      if (vs <= -5) adv.push(L3(`MURA ngayon: ${-vs}% mas mababa sa karaniwang bili mo.`, `CHEAP now: ${-vs}% below your average buying cost.`, `MURAH sekarang: ${-vs}% di bawah rata-rata harga beli Anda.`) + (s.cover != null && s.cover < 21 ? L3(" Magandang pagkakataon mag-stock (hanggang 2–3 linggo).", " A good time to stock up (up to 2–3 weeks).", " Saat yang baik untuk menambah stok (sampai 2–3 minggu).") : ""));
+      else if (vs >= 5) adv.push(L3(`MAHAL ngayon: ${vs}% mas mataas sa karaniwang bili mo. Bumili lang ng kailangan`, `HIGH now: ${vs}% above your average buying cost. Buy only what you need`, `MAHAL sekarang: ${vs}% di atas rata-rata harga beli Anda. Beli secukupnya`) + (s.perDay > 0 ? L3(` (mga ${Math.ceil(s.perDay * 7)} para sa 1 linggo)`, ` (about ${Math.ceil(s.perDay * 7)} for 1 week)`, ` (sekitar ${Math.ceil(s.perDay * 7)} untuk 1 minggu)`) : "") + L3(" at maghanap ng ibang supplier.", " and check other suppliers.", " dan cek pemasok lain."));
+      else adv.push(L3("Normal ang presyo ngayon (malapit sa karaniwan mo).", "The price is normal now (close to your average).", "Harga normal sekarang (dekat rata-rata Anda)."));
+      const up = pc(s.last.c, s.first.c), sellUp = pc(s.sellNow, s.sellFirst);
+      if (up >= 8 && sellUp < up - 3 && s.sellNow) { const keep = s.first.c && s.sellFirst ? (s.sellFirst - s.first.c) / s.sellFirst : 0.15, sug = Math.ceil(s.last.c / (1 - Math.max(0.08, keep)) / 25) * 25;
+        adv.push(L3(`Tumaas ng ${up}% ang puhunan pero ${sellUp}% lang ang presyo mo: lumiliit ang tubo. Para sa dating tubo, mga ${peso(sug)}.`, `Your cost went up ${up}% but your price only ${sellUp}%: your margin is shrinking. To keep your old margin: about ${peso(sug)}.`, `Modal naik ${up}% tapi harga jual hanya ${sellUp}%: margin menyusut. Untuk margin lama: sekitar ${peso(sug)}.`)); } }
+    if (s.supBest.length >= 2) adv.push(L3(`Pinakamurang supplier sa huling bili: ${s.supBest[0].n} (${peso(s.supBest[0].c)}) vs ${s.supBest[s.supBest.length - 1].n} (${peso(s.supBest[s.supBest.length - 1].c)}).`, `Cheapest supplier on the last buy: ${s.supBest[0].n} (${peso(s.supBest[0].c)}) vs ${s.supBest[s.supBest.length - 1].n} (${peso(s.supBest[s.supBest.length - 1].c)}).`, `Pemasok termurah di pembelian terakhir: ${s.supBest[0].n} (${peso(s.supBest[0].c)}) vs ${s.supBest[s.supBest.length - 1].n} (${peso(s.supBest[s.supBest.length - 1].c)}).`));
+    if (s.cover != null && s.cover <= 3 && s.perDay > 0) adv.push(L3(`Malapit nang maubos (${s.cover} araw).`, `Running out soon (${s.cover} days).`, `Hampir habis (${s.cover} hari).`));
+    if (adv.length) out.push("", `✅ ${L3("Payo:", "Advice:", "Saran:")}`, ...adv.map((x) => "• " + x));
+    out.push("", L3("Mula sa sarili mong stock-in at benta, dito sa phone. Ilagay ang puhunan sa bawat Stock-in para tumpak ito.", "From your own stock-ins and sales, on this phone. Enter the cost on every Stock-in to keep this sharp.", "Dari stok masuk dan penjualan Anda sendiri, di HP ini. Isi modal di setiap Stok masuk supaya akurat."));
+    return out.join("\n"); }
+  // no product named: the products whose buying cost moved most (last buy vs their average), up and down
+  function priceMovers() {
+    const rows = S.products.filter((p) => !p.archived && !p.menu && !p.svc).map((p) => priceStats(p)).filter((s) => s.buys.length >= 2).map((s) => ({ s, ch: Math.round(((s.last.c - s.avg) / s.avg) * 100) })).filter((r) => Math.abs(r.ch) >= 3);
+    if (!rows.length) return L3("Wala pang sapat na stock-in na may puhunan para makita ang galaw ng presyo. Ilagay ang puhunan sa bawat Stock-in (o i-scan ang resibo), tapos itanong ulit, hal. \"price history ng Coke 1.5L\".", "Not enough stock-ins with a cost yet to see price movement. Enter the cost on every Stock-in (or scan the receipt), then ask again, e.g. \"price history of Coke 1.5L\".", "Belum cukup stok masuk dengan modal untuk melihat pergerakan harga. Isi modal di setiap Stok masuk (atau pindai struk), lalu tanya lagi, mis. \"riwayat harga Coke 1.5L\".");
+    const up = rows.filter((r) => r.ch > 0).sort((a, b) => b.ch - a.ch).slice(0, 5), dn = rows.filter((r) => r.ch < 0).sort((a, b) => a.ch - b.ch).slice(0, 5);
+    return [`💹 ${L3("Galaw ng presyo ng bili (huling bili vs karaniwan):", "Buying price movement (last buy vs your average):", "Pergerakan harga beli (beli terakhir vs rata-rata):")}`,
+      ...(dn.length ? ["", `🟢 ${L3("MURA ngayon (magandang mag-stock):", "CHEAP now (good time to stock up):", "MURAH sekarang (saat baik menambah stok):")}`, ...dn.map((r) => `• ${r.s.p.name}: ${peso(r.s.last.c)} ▼${-r.ch}%` + (r.s.cover != null ? L3(` · stock ${r.s.cover} araw`, ` · stock ${r.s.cover} days`, ` · stok ${r.s.cover} hari`) : ""))] : []),
+      ...(up.length ? ["", `🔴 ${L3("MAHAL ngayon (bumili lang ng kailangan):", "HIGH now (buy only what you need):", "MAHAL sekarang (beli secukupnya):")}`, ...up.map((r) => `• ${r.s.p.name}: ${peso(r.s.last.c)} ▲${r.ch}%` + (r.s.cover != null ? L3(` · stock ${r.s.cover} araw`, ` · stock ${r.s.cover} days`, ` · stok ${r.s.cover} hari`) : ""))] : []),
+      "", L3("Itanong ang isang produkto para sa buong kasaysayan, hal. \"price history ng Coke 1.5L\".", "Ask about one product for its full history, e.g. \"price history of Coke 1.5L\".", "Tanyakan satu produk untuk riwayat lengkap, mis. \"riwayat harga Coke 1.5L\".")].join("\n"); }
+  window.__kwPriceMove = (name) => { const p = S.products.find((x) => x.name === name); return p ? priceMoveText(p) : priceMovers(); };
   let C100IX = null;
   // what the chat learned on this phone: a phrasing the owner used, and which of the 100 questions they picked for it
   const c100Learned = () => { try { return JSON.parse(localStorage.getItem("kw-c100-learn") || "[]"); } catch { return []; } };
@@ -11217,6 +11321,57 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       const xs = S.sales.filter((x) => !x.voided && new Date(x.at).getTime() >= a && new Date(x.at).getTime() < b0), t = xs.reduce((v, x) => v + (x.total || 0), 0);
       return withLang(lq, () => xs.length ? L3(`Benta kahapon: ${peso(t)} (${xs.length} benta).`, `Sales yesterday: ${peso(t)} (${xs.length} sale${xs.length === 1 ? "" : "s"}).`, `Penjualan kemarin: ${peso(t)} (${xs.length} penjualan).`) : L3("Walang naitalang benta kahapon.", "No sales were recorded yesterday.", `Tidak ada penjualan tercatat kemarin.`));
     }
+    // "yesterday?", "2 days ago?", "kamakalawa?" (owner's screenshots 2026-12-23: the follow-up repeated the 30-day list or got a random tip):
+    // one calendar day of the store's own sales, for best sellers or sales
+    const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, isa: 1, isang: 1, dalawa: 2, dalawang: 2, tatlo: 3, tatlong: 3, apat: 4, apat_: 4, lima: 5, limang: 5, anim: 6, pito: 7, satu: 1, dua: 2, tiga: 3, empat: 4, lima_: 5, enam: 6, tujuh: 7 };
+    // a period in the question: one day ("yesterday", "3 days ago"), a week, month or year ("last week", "2 months ago", "this year"),
+    // or a rolling window ("last 6 months", "past 2 years"); EN / TL / ID (owner, 2026-12-23: "Days weeks months yrs data to answer")
+    const NUM_RE = "(\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|twelve|isang?|dalawan?g?|tatlon?g?|apat na|apat|liman?g?|anim na|anim|pitong?|walong?|siyam na|sampung?|satu|dua|tiga|empat|enam|tujuh|delapan|sembilan|sepuluh|dua belas)";
+    const UNIT = { days: "d", day: "d", araw: "d", hari: "d", weeks: "w", week: "w", linggo: "w", minggu: "w", months: "m", month: "m", buwan: "m", bulan: "m", years: "y", year: "y", yrs: "y", yr: "y", taon: "y", tahun: "y" };
+    const UNIT_RE = "(days?|araw|hari|weeks?|linggo|minggu|months?|buwan|bulan|years?|yrs?|taon|tahun)";
+    function numOf(w) { if (/^\d+$/.test(w)) return +w; w = w.replace(/ na$/, "").replace(/(ng|g)$/, (m) => (["isang", "dalawang", "tatlong", "limang", "pitong", "walong", "sampung"].includes(w) ? "" : m));
+      return { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, isa: 1, dalawa: 2, tatlo: 3, apat: 4, lima: 5, anim: 6, pito: 7, walo: 8, siyam: 9, sampu: 10, satu: 1, dua: 2, tiga: 3, empat: 4, enam: 6, tujuh: 7, delapan: 8, sembilan: 9, sepuluh: 10, "dua belas": 12 }[w] ?? null; }
+    function periodRange(q) { const t = " " + q.toLowerCase().replace(/[?!.,]/g, " ").replace(/\s+/g, " ") + " ", now = new Date(), d0 = new Date(now); d0.setHours(0, 0, 0, 0);
+      const day = (n) => { const a = new Date(d0); a.setDate(a.getDate() - n); const b = new Date(a); b.setDate(b.getDate() + 1); return { a, b, u: "d", n, span: 1 }; };
+      const wk = (n) => { const a = new Date(d0); a.setDate(a.getDate() - ((a.getDay() + 6) % 7) - 7 * n); const b = new Date(a); b.setDate(b.getDate() + 7); return { a, b: n ? b : now, u: "w", n, span: 7 }; };
+      const mo = (n) => { const a = new Date(d0.getFullYear(), d0.getMonth() - n, 1), b = new Date(d0.getFullYear(), d0.getMonth() - n + 1, 1); return { a, b: n ? b : now, u: "m", n, span: 30 }; };
+      const yr = (n) => { const a = new Date(d0.getFullYear() - n, 0, 1), b = new Date(d0.getFullYear() - n + 1, 0, 1); return { a, b: n ? b : now, u: "y", n, span: 365 }; };
+      const at = { d: day, w: wk, m: mo, y: yr };
+      if (/ (day before yesterday|kamakalawa|kemarin lusa) /.test(t)) return day(2);
+      let m = t.match(new RegExp(" (last|past|previous|nakaraang|huling|nitong|sa loob ng|dalam|selama) " + NUM_RE + " " + UNIT_RE + " "));
+      if (m) { const n = numOf(m[2]), u = UNIT[m[3]]; if (n) { const a = new Date(d0); if (u === "d") a.setDate(a.getDate() - n + 1); else if (u === "w") a.setDate(a.getDate() - 7 * n + 1); else if (u === "m") a.setMonth(a.getMonth() - n); else a.setFullYear(a.getFullYear() - n); return { a, b: now, u, n, roll: true, span: u === "d" ? n : u === "w" ? 7 * n : u === "m" ? 30 * n : 365 * n }; } }
+      m = t.match(new RegExp(" " + NUM_RE + " " + UNIT_RE + " (ago|na ang nakaraan|nakaraan|ang nakalipas|nakalipas|yang lalu|lalu|before) "));
+      if (m) { const n = numOf(m[1]), u = UNIT[m[2]]; if (n && n <= (u === "d" ? 400 : u === "w" ? 104 : u === "m" ? 36 : 5)) return at[u](n); }
+      if (/ (yesterday|kahapon|kemarin) /.test(t)) return day(1);
+      if (/ (this week|ngayong linggo|nitong linggo|minggu ini) /.test(t)) return wk(0);
+      if (/ (last week|nakaraang linggo|noong isang linggo|minggu lalu) /.test(t)) return wk(1);
+      if (/ (this month|ngayong buwan|nitong buwan|bulan ini) /.test(t)) return mo(0);
+      if (/ (last month|nakaraang buwan|noong isang buwan|bulan lalu) /.test(t)) return mo(1);
+      if (/ (this year|ngayong taon|nitong taon|tahun ini) /.test(t)) return yr(0);
+      if (/ (last year|nakaraang taon|noong isang taon|tahun lalu) /.test(t)) return yr(1);
+      return null; }
+    window.__kwPeriod = (q) => { const r = periodRange(q); return r && { u: r.u, n: r.n, roll: !!r.roll, a: r.a.toISOString(), b: new Date(r.b).toISOString(), name: periodName(r) }; }; // reads only the words (tests)
+    function periodName(r) { const loc = lang === "id" ? "id-ID" : "en-PH", n = r.n;
+      if (r.roll) return { d: L3(`nitong huling ${n} araw`, `in the last ${n} days`, `${n} hari terakhir`), w: L3(`nitong huling ${n} linggo`, `in the last ${n} weeks`, `${n} minggu terakhir`), m: L3(`nitong huling ${n} buwan`, `in the last ${n} months`, `${n} bulan terakhir`), y: L3(`nitong huling ${n} taon`, `in the last ${n} years`, `${n} tahun terakhir`) }[r.u];
+      if (r.u === "d") return (n === 1 ? L3("kahapon", "yesterday", "kemarin") : L3(`${n} araw na ang nakaraan`, `${n} days ago`, `${n} hari lalu`)) + ` (${r.a.toLocaleDateString(loc, { weekday: "long", month: "short", day: "numeric" })})`;
+      if (r.u === "w") return (n === 0 ? L3("ngayong linggo", "this week", "minggu ini") : n === 1 ? L3("noong nakaraang linggo", "last week", "minggu lalu") : L3(`${n} linggo na ang nakaraan`, `${n} weeks ago`, `${n} minggu lalu`)) + ` (${r.a.toLocaleDateString(loc, { month: "short", day: "numeric" })}–${new Date(r.b - 1).toLocaleDateString(loc, { month: "short", day: "numeric" })})`;
+      if (r.u === "m") return (n === 0 ? L3("ngayong buwan", "this month", "bulan ini") : n === 1 ? L3("noong nakaraang buwan", "last month", "bulan lalu") : L3(`${n} buwan na ang nakaraan`, `${n} months ago`, `${n} bulan lalu`)) + ` (${r.a.toLocaleDateString(loc, { month: "long", year: "numeric" })})`;
+      return (n === 0 ? L3("ngayong taon", "this year", "tahun ini") : n === 1 ? L3("noong nakaraang taon", "last year", "tahun lalu") : L3(`${n} taon na ang nakaraan`, `${n} years ago`, `${n} tahun lalu`)) + ` (${r.a.getFullYear()})`; }
+    // the store's own sales in that period: best sellers or sales (+ the period before it for weeks/months/years). One day is open like
+    // today's report; a week, month or year needs the owner PIN, like Reports (Reports → 🔒).
+    function periodList(r, lq, kind) { return withLang(lq, () => { const when = periodName(r);
+      if (r.span > 1 && !repOpen()) return L3(`Kailangan ng owner PIN ang report ${when}. Buksan ang Reports at pindutin ang 🔒, saka itanong ulit dito.`, `The report ${when} needs the owner PIN. Open Reports, tap 🔒 and enter it, then ask me again here.`, `Laporan ${when} perlu PIN pemilik. Buka Laporan, ketuk 🔒, lalu tanya lagi di sini.`);
+      const inR = (a, b) => S.sales.filter((x) => { if (x.voided) return false; const t = new Date(x.at).getTime(); return t >= a.getTime() && t < b.getTime(); });
+      const xs = inR(r.a, r.b), t = xs.reduce((v, x) => v + (x.total || 0), 0);
+      const by = new Map(); for (const x of xs) for (const l of x.lines || x.items || []) { const k = l.productId || l.name; const o = by.get(k) || { name: l.name || productById(l.productId)?.name || "?", qty: 0, rev: 0 }; o.qty += Number(l.qty) || 0; o.rev += (Number(l.qty) || 0) * (Number(l.price) || 0); by.set(k, o); }
+      const top = [...by.values()].sort((x, y) => y.rev - x.rev || y.qty - x.qty).slice(0, 5);
+      if (!xs.length) return L3(`Walang naitalang benta ${when}. Itala ang bawat benta sa 🧾 POS para masagot ko ito.`, `No sales were recorded ${when}. Record every sale in 🧾 POS so I can answer this.`, `Tidak ada penjualan tercatat ${when}. Catat setiap penjualan di 🧾 POS supaya saya bisa menjawab.`);
+      const tot = L3(`${peso(t)} (${xs.length} benta)`, `${peso(t)} (${xs.length} sale${xs.length === 1 ? "" : "s"})`, `${peso(t)} (${xs.length} penjualan)`);
+      let cmp = ""; if (r.u !== "d" && !r.roll && r.n >= 1) { const len = r.b - r.a, pa = new Date(r.a.getTime() - len), pt = inR(pa, r.a).reduce((v, x) => v + (x.total || 0), 0);
+        if (pt > 0) { const c = Math.round(((t - pt) / pt) * 100); cmp = "\n" + (c >= 0 ? L3(`Tumaas nang ${c}% kaysa sa naunang panahon (${peso(pt)}).`, `Up ${c}% on the period before (${peso(pt)}).`, `Naik ${c}% dari periode sebelumnya (${peso(pt)}).`) : L3(`Bumaba nang ${-c}% kaysa sa naunang panahon (${peso(pt)}).`, `Down ${-c}% on the period before (${peso(pt)}).`, `Turun ${-c}% dari periode sebelumnya (${peso(pt)}).`)); } }
+      const days = Math.max(1, Math.round((Math.min(r.b.getTime(), Date.now()) - r.a.getTime()) / 864e5)), avg = r.span > 1 ? "\n" + L3(`Karaniwan: ${peso(Math.round(t / days))} kada araw.`, `Average: ${peso(Math.round(t / days))} a day.`, `Rata-rata: ${peso(Math.round(t / days))} per hari.`) : "";
+      if (kind === "best") return `${L3(`Pinakamabenta ${when}:`, `Best sellers ${when}:`, `Terlaris ${when}:`)}\n• ${top.map((o, i) => `${i + 1}. ${o.name}: ${qtyFmt(o.qty)} pcs · ${peso(Math.round(o.rev))}`).join("\n• ")}\n${L3("Kabuuan:", "Total:", "Total:")} ${tot}`;
+      return `${L3(`Benta ${when}:`, `Sales ${when}:`, `Penjualan ${when}:`)} ${tot}${avg}${cmp}\n${L3("Pinakamabenta:", "Top:", "Terlaris:")} ${top.slice(0, 3).map((o) => o.name).join(", ")}`; }); }
     const generic = (a) => !a || ["none", "offtopic", "smalltalk", "faq", "kb", "human"].includes(a.kind);
     // ---------- reading the room: frustrated, serious, sad, casual or exploring; remembered for a couple of turns ----------
     // a reaction, not a question ("Potek", "haha", "ok", "bobo mo", "?"): answer like a person would, in the same language
@@ -11376,7 +11531,32 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
           return withLang(lq0, () => [pick([L3("Naku, pasensya ka na at ganyan ang nararamdaman mo. Nandito lang ako. Gusto mo bang ikuwento kung ano ang nangyari?", "I'm sorry you're feeling this way. I'm right here. Do you want to tell me what happened?", "Aduh, maaf ya Anda merasa begitu. Saya di sini. Mau cerita apa yang terjadi?"),
             L3("Mabigat talaga ang ganyang araw. Huminga ka muna nang malalim, hindi ka nag-iisa. Ano ang bumabagabag sa iyo?", "Days like this are heavy. Take a deep breath, you're not alone. What's on your mind?", "Hari seperti ini memang berat. Tarik napas dulu, Anda tidak sendiri. Apa yang sedang dipikirkan?")]),
             [L3("Kumusta ang benta ngayon?", "How are sales today?", "Bagaimana penjualan hari ini?"), L3("Pahinga muna", "I'll take a break", "Istirahat dulu")]]); }
+        // "you're funny" (owner's screenshot 2026-12-23: got "I don't know that one yet"): a person's reply
+        if (/^(you'?re|your|ur|you are|u r)\s+(so |really |very )?(funny|hilarious|nakakatawa|kwela|lucu|kocak)\W*$|^(ang )?(kulit|kwela|nakakatawa) mo\W*$|^(kamu|lu|lo) (lucu|kocak)( banget| sekali)?\W*$/i.test(q.trim())) { ctx.src = "small";
+          return withLang(lq0, () => [pick([L3("Haha, salamat! Masaya akong napapangiti kita. May maitutulong pa ba ako sa tindahan?", "Haha, thank you! Glad I made you smile. Anything I can help with in the store?", "Haha, makasih! Senang bikin Anda tersenyum. Ada yang bisa saya bantu di toko?"), L3("Hehe, salamat! Pero mas masaya ako kapag lumalakas ang benta mo. Ano ang susunod?", "Hehe, thanks! But I'm happiest when your sales go up. What's next?", "Hehe, makasih! Tapi saya paling senang kalau penjualan Anda naik. Selanjutnya apa?")]), START]); }
+        // adding stock and barcodes (owner, 2026-12-23: "It's must promote barcode"; "Paano mag add ng stocks" got the photo answer, "Using barcode?" a generic line):
+        // the barcode way first, the photo and typing ways after
+        const stockHow = /(paano|pano|how|cara|gimana|bagaimana|where|saan|steps?)\b.{0,30}\b(mag ?add|add|dagdag|magdagdag|lagay|maglagay|stock ?in|restock|mag ?stock|tambah|input|encode|record)\b.{0,20}\b(stocks?|stoks?|paninda|produkto|products?|items?|barang|delivery|deliveries)/i.test(q) || /\b(stock ?in|add stocks?|mag ?add ng stocks?|magdagdag ng (stock|paninda)|tambah stok)\b\W*$/i.test(q.trim());
+        const barQ = /\b(barcode|bar code|bar-code|scanner|i-?scan|scan(ning)?|pindai|kode batang)\b/i.test(q) && (q.trim().split(/\s+/).length <= 10 || /(paano|how|cara|gamit|use|using|pakai|magagamit|puwede|can i|bisa)/i.test(q));
+        if (!force && (stockHow || barQ)) { ctx.src = "app"; ctx.intent = "restock"; ctx.lastQ = q;
+          const posQ = /(sell|benta|pos|cashier|kahera|jual|kasir)/i.test(q) && !stockHow;
+          return withLang(lq0, () => [posQ ? L3("🔖 Magbenta gamit ang barcode (pinakamabilis):\n1. Buksan ang 🧾 POS.\n2. I-scan ang barcode ng produkto (camera ng phone, o USB / Bluetooth na barcode scanner). Bawat scan, +1 sa benta.\n3. Bayad → Tapos. Kusang nababawas ang stock.\n\n✅ Walang typing, walang maling presyo, mabilis ang pila, at tumpak ang report at tantya ko.",
+              "🔖 Sell with barcodes (fastest):\n1. Open 🧾 POS.\n2. Scan the product's barcode (phone camera, or a USB / Bluetooth barcode scanner). Each scan adds 1 to the sale.\n3. Pay → Done. Stock goes down by itself.\n\n✅ No typing, no wrong prices, a faster line, and sharper reports and forecasts.",
+              "🔖 Jual dengan barcode (paling cepat):\n1. Buka 🧾 POS.\n2. Pindai barcode produk (kamera HP, atau pemindai barcode USB / Bluetooth). Setiap pindai +1 ke penjualan.\n3. Bayar → Selesai. Stok berkurang sendiri.\n\n✅ Tanpa mengetik, tanpa salah harga, antrean lebih cepat, laporan dan perkiraan lebih tepat.")
+            : L3("📦 Magdagdag ng stock gamit ang BARCODE (pinakamabilis at walang mali):\n1. Stock → Stock in.\n2. Pindutin ang \"I-scan ang barcode\": bawat scan +1 piraso. I-scan nang sunod-sunod ang buong delivery (camera ng phone, o USB / Bluetooth na barcode scanner).\n3. Bagong barcode? Bubukas ang form ng bagong produkto: ilagay ang pangalan at presyo, isang beses lang.\n4. Ilagay ang puhunan bawat piraso at ang supplier, tapos I-save.\n\n✅ Sa POS, i-scan lang din ang barcode para magbenta: walang typing, walang maling presyo, at kusang nababawas ang stock.\n🧾 May resibo? I-scan ang resibo sa Stock in. Walang barcode? 📸 Quick add (litrato) o i-type ang pangalan.",
+              "📦 Add stock with BARCODES (fastest, no mistakes):\n1. Stock → Stock in.\n2. Tap \"Scan barcodes\": each scan adds 1 piece. Scan the whole delivery one after another (phone camera, or a USB / Bluetooth barcode scanner).\n3. New barcode? The new product form opens: enter the name and price, once.\n4. Enter the cost per piece and the supplier, then Save.\n\n✅ In POS, just scan the barcode to sell too: no typing, no wrong prices, and stock goes down by itself.\n🧾 Have a receipt? Scan the receipt in Stock in. No barcode? 📸 Quick add (photo) or type the name.",
+              "📦 Tambah stok pakai BARCODE (paling cepat, tanpa salah):\n1. Stok → Stok masuk.\n2. Ketuk \"Pindai barcode\": setiap pindai +1 buah. Pindai seluruh kiriman berturut-turut (kamera HP, atau pemindai barcode USB / Bluetooth).\n3. Barcode baru? Form produk baru terbuka: isi nama dan harga, sekali saja.\n4. Isi modal per buah dan pemasok, lalu Simpan.\n\n✅ Di POS, cukup pindai barcode untuk menjual: tanpa mengetik, tanpa salah harga, dan stok berkurang sendiri.\n🧾 Ada struk? Pindai struk di Stok masuk. Tidak ada barcode? 📸 Tambah cepat (foto) atau ketik namanya."),
+            [L3("Magbenta gamit ang barcode", "Sell with a barcode", "Jual pakai barcode"), L3("Ano ang dapat i-restock?", "What to restock?", "Apa yang perlu diisi ulang?"), L3("Galaw ng presyo", "Price movement", "Pergerakan harga")]]); }
         { const sp = withLang(lq0, () => zSubjPick(q)) || withLang(lq0, () => zSubjMenu(q)); if (sp) { ctx.lang = ansLock() || lq0; if (ctx.src !== "app") ctx.src = "subj"; return sp; } }
+        // "price history of Coke", "mahal ba ang bigas?", "cheap to buy?", "price movement" (owner, 2026-12-23): buying cost over time + stock → cheap or high to buy now
+        if (q.trim().split(/\s+/).length <= 14 && /(price (movement|history|trend|changes?|went up|increase)|cost (history|movement|trend)|over ?priced|overprice|cheap(er)? to buy|good (time|price) to buy|buy (now|more)\??$|presyo ng puhunan|galaw ng presyo|kasaysayan ng presyo|tumaas (ang )?(presyo|puhunan)|mahal ba|mura ba|bibili na ba|riwayat harga|pergerakan harga|harga (naik|turun)|mahal (gak|nggak|tidak)|murah (gak|nggak|tidak))/i.test(q)) {
+          ctx.src = "numbers"; ctx.intent = "restock"; ctx.lastQ = q; const pp = findProduct(toks(q));
+          return withLang(lq0, () => [pp ? priceMoveText(pp) : priceMovers(), [L3("Ano ang dapat i-restock?", "What to restock?", "Apa yang perlu diisi ulang?"), L3("Plano sa benta", "Sales plan", "Rencana penjualan")]]); }
+        // "I need sales", "sales plan", "strategy", "forecast" (owner's screenshots 2026-12-23): a plan from the store's own history, not the bare numbers
+        if (q.trim().split(/\s+/).length <= 14 && /(\b(i )?(really )?need (more |some )?(sales|customers|buyers|income|benta)\b|\bwant (more )?sales\b|help me (sell|get sales|increase)|sales (plan|strategy|forecast|prediction|recommendations?)|business (plan|strategy)|(plan|strategy) (for|to) (sell|sales|my store|grow)|\bforecast\b|\bpredict(ion)?s?\b|kailangan (ko |namin )?(ng )?(benta|customer|kita|mamimili)|gusto ko (ng )?(mas )?(maraming |malaking )?benta|plano (sa|para sa) (benta|tindahan|negosyo)|diskarte (sa|para sa) (benta|tindahan|negosyo)|tantya (ng|sa) benta|butuh (penjualan|pembeli|pelanggan)|rencana (penjualan|usaha|toko)|strategi (penjualan|usaha|toko)|prediksi penjualan|perkiraan penjualan)/i.test(q) || (S.sales.some((x) => !x.voided) && /(grow|increase|boost|improve|raise|get more|more) (my |the |our )?(store'?s? )?(sales|benta)\b|\b(palakihin|palakasin|lumakas|dagdagan|itaas) (ang )?(benta|kita)|(naikkan|tingkatkan|menaikkan) penjualan/i.test(q))) {
+          const sadB = prevMood === "sad" || m0 === "sad"; ctx.src = "numbers"; ctx.intent = "sales"; ctx.lastQ = q; chat100(); ctx.c100 = C100.find((x) => x.n === 73) || null;
+          return withLang(lq0, () => [`${sadB ? L3("Naiintindihan kita. Gawin nating plano gamit ang sarili mong benta:", "I understand. Let's turn this into a plan from your own sales:", "Saya mengerti. Mari kita buat rencana dari penjualan Anda sendiri:") : L3("Heto ang plano mula sa kasaysayan ng benta mo:", "Here's a plan from your store's sales history:", "Ini rencana dari riwayat penjualan toko Anda:")}\n\n${salesPlan()}`,
+            [L3("Ano ang dapat i-restock?", "What to restock?", "Apa yang perlu diisi ulang?"), L3("Pinakamabenta", "Best sellers", "Barang terlaris"), { label: L3("Ano pa?", "More tips?", "Tips lain?"), more: true }]]); }
         // worried about low sales (owner's screenshot 2026-12-23 "need comfort"): comfort first, then real steps, never a bare "no sales recorded"
         if (q.trim().split(/\s+/).length <= 12 && /(low sales|slow sales|no sales|bad sales|sales (are |is )?(low|slow|down|bad)|few customers|no customers|nobody (is )?buying|walang benta|wala(ng)? (pang )?bumibili|walang customer|mahina (ang )?benta|matumal|tumal|kaunti (ang )?benta|konti (ang )?benta|sepi|penjualan (turun|sepi|sedikit)|jualan sepi|tidak ada (yang )?beli|sedikit pembeli)/i.test(q)) { ctx.src = "feel"; ctx.mood = "sad"; ctx.moodLeft = 2;
           const sadB = prevMood === "sad" || m0 === "sad";
@@ -11445,6 +11625,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         return withLang(lq3, () => { chat100(); const grow = C100.find((x) => x.n === 73), tips = grow ? c100Words(grow, 2, lq3) : [];
           ctx.c100 = grow || null; ctx.intent = "sales"; ctx.src = "advice"; ctx.lastQ = q;
           if (!tips.length) return null;
+          if (S.sales.some((x) => !x.voided)) return [`${L3("Heto ang ilang paraan para lumakas ang benta, mula sa sarili mong benta:", "Here are a few ways to sell more, from your own sales:", "Ini beberapa cara supaya penjualan naik, dari penjualan Anda sendiri:")}\n\n${salesPlan()}`, ["best", "slow", { label: L3("Ano pa?", "More tips?", "Tips lain?"), more: true }]];
           return [`${L3("Heto ang ilang paraan para lumakas ang benta:", "Here are a few ways to sell more:", "Ini beberapa cara supaya penjualan naik:")}\n• ${tips.join("\n• ")}`, ["best", "slow", { label: L3("Ano pa?", "More tips?", "Tips lain?"), more: true }]]; }); }
       // 3) small talk, in the sign's character
       if (!force) { const tw = toks(q), sl = tw.some((w) => TL_W.has(w) || EN_W.has(w)) ? detectLang(q) : /\b(salamat|kumusta|kamusta|musta|paalam|magandang|sino ka|ano ka|biro|patawa|pagod|malungkot|galing|hirap)\b/i.test(q) ? "tl" : /\b(terima kasih|makasih|apa kabar|selamat|siapa|lucu|capek|lelah|bagus|mantap)\b/i.test(q) ? "id" : ctx.lang || lang;
@@ -11455,6 +11636,9 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       if (!force) { const dx = withLang(ctx.lang, () => zDirect(q)); if (dx) { ctx.src = "numbers"; ctx.intent = dx.intent || ctx.intent; ctx.lastQ = q; return [dx.t, (dx.intent && NEXT[dx.intent]) || null]; } }
       const it = force ? null : intentOf(q.replace(FOLLOW_LEAD, "")), follow = !force && !it && ctx.intent && !HOWTO.test(" " + toks(q).join(" ") + " ") && (isFollow(q) || (q.trim().split(/\s+/).length <= 4 && new RegExp(TIME_RE.source, "i").test(q)));
       const topic = force || it || (follow ? ctx.intent : null);
+      { const pr = force ? null : periodRange(q), short = q.trim().split(/\s+/).length <= 7, bestQ = /best|top|mabenta|terlaris|laris|pinakamabili/i.test(q);
+        if (pr && (bestQ || topic === "best" || (ctx.intent === "best" && short))) { ctx.intent = "best"; ctx.src = "numbers"; ctx.lastQ = q; return [periodList(pr, lq, "best"), NEXT.best || null]; }
+        if (pr && !(pr.u === "d" && pr.n === 1 && !pr.roll) && (topic === "sales" || (ctx.intent === "sales" && short) || (!topic && /benta|sales|penjualan|kita|income|revenue/i.test(q)))) { ctx.intent = "sales"; ctx.src = "numbers"; ctx.lastQ = q; return [periodList(pr, lq, "sales"), NEXT.sales]; } }
       if (!force && /\b(kahapon|yesterday|kemarin)\b/i.test(q) && (topic === "sales" || (!topic && /benta|sales|penjualan/i.test(q)))) { ctx.intent = "sales"; ctx.src = "numbers"; return [yesterdaySales(lq), NEXT.sales]; }
       let a = brain(q, force);
       if (!force && topic && (generic(a) || follow)) { const q2 = follow ? ctx.lastQ.replace(TIME_RE, " ").replace(/\s+/g, " ").trim() + " " + q.replace(FOLLOW_LEAD, "") : q; const a2 = brain(q2, topic); if (!generic(a2)) a = a2; }

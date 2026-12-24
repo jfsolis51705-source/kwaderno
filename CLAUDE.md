@@ -413,6 +413,15 @@
   lines) or Indonesia (Rp, "Omzet (penjualan kotor)"). It only gives the store's own data for the owner's records: **never name any government office or
   what the data may be used for in the app, code, commits or PRs** (owner's decision). A weekly scheduled task (Mondays 10:17 Manila, "KELSON transaction report weekly rules check") checks
   PH/ID record and receipt rules and updates the report only when they change. Test: `txnreport.js`.
+- **📒 Income summary + small-store income tips (owner, 2026-12-24: "help Philippines set up for income tax report"; "promote no tax law for small
+  business under micro entrepreneur tips how to do it"; "always check to professional"):** Reports → `incomeCard` (owner PIN): Q1–Q4 and the year
+  (`incomeRows`: sales count, gross sales, discounts, net sales, cost of goods sold, gross income, expenses, net income; voided left out), 📋 Copy,
+  ⬇ text and CSV, "have an accountant check it". The chat's tax/permit tips (built-in KB, Business Knowledge Pack, the 100 questions) name no revenue
+  office: register the business for taxes, ₱250,000 yearly taxable income = 0%, the 8% option (gross sales ≤ ₱3M), the BMBE (assets ≤ ₱3M, free at
+  the DTI Negosyo Center, 2 years: no income tax on store income) with how-to steps. `bizLocal` keeps only the store's country in a "Philippines: …
+  Indonesia: …" answer and adds "Always check with an accountant or a lawyer" to tax, permit and law answers; `TAX_Q` keeps "income tax" questions
+  away from the profit numbers. The privacy notice says "We do not give your data away" (no office named). The Super Admin discount rules keep their
+  legal basis (owner's choice). Test: `incometax.js`.
 - **Taglish word list in the everyday chat (owner, 2026-12-23: "Add Taglish to chat"; "does dictionary help the chat?"):** `tglExpand` reads `#kwTaglish`:
   a Tagalog, texting or other-word noun / verb / state / time word ("sukli", "iscan", "tanggalin", "item", "delete", "wifi") also counts as its English meaning.
   App FAQ, business know-how and learned answers add the meaning beside the word; the Super Admin's saved answers swap words for meanings on both sides and

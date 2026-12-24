@@ -211,7 +211,7 @@
   screenshot showed an empty box):** the basic reader (`pageLetters` kind `text`) finds the paper first (`paperCrop`), reads at ≤1800 px,
   keeps every line with a sure word (3+ letters/digits at 60%+) or 55%+ average and trims speck words at the line ends; the plain photo is read
   too only when the first look found little and < 6 s passed. Owner's 5 receipts (offline, test computer): 9-37 clean lines each in 3.5-9.1 s
-  (before: 38-82 lines, mostly specks from the table, 4.4-12.9 s). Not timed on a real phone. Tests: `handwrite.js`, `askletters.js`, `notebook.js`.
+  (before: 38-82 lines, mostly specks from the table, 4.4-12.9 s). Not timed on a real phone. In every edition (site v204: app/, demo/, pos/, pos-demo/; the APKs and the Demo APK take it from `update.json`, no new APK). Tests: `handwrite.js`, `askletters.js`, `notebook.js`.
 - **Text Scan: notes are read by Gemma 4 only, never by Claude (owner's decisions, 2026-12-14; Notebook Scan above is the 2026-12-24 exception):** Text Scan never uses Claude
   (no own key or claude.ai reading for text). Order: KELSON AI on the phone (Gemma 4); else, for a signed-in phone, after the
   one-time notice and with `kw-scanai` on, KELSON's own Gemma 4 reading server (`kwReadServer.read`, `kind:"text"`); else the

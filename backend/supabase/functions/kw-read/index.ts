@@ -55,6 +55,7 @@ Deno.serve(async (req) => {
   const claude = false; // never Claude for store accounts
   const { data: desk } = await admin.rpc("kw_desktop_online"); // the Super Admin terminal is open and reading
   const desktop = desk === true;
+  console.log("kw-read readers", JSON.stringify({ desktop, google, gemma }));
   if (!gemma && !desktop && !google) return out(503, { error: "not_set" });
 
   let prompt = "", images: { mime: string; data: string }[] = [], json = false, kind = "";
@@ -106,6 +107,7 @@ Deno.serve(async (req) => {
               ...images.map((i) => ({ inline_data: { mime_type: i.mime, data: i.data } })),
               { text: SYSTEM + "\n\n" + prompt + (json ? "\n\nAnswer with JSON only." : "") } ] }] }) }).finally(() => clearTimeout(tm));
         st = r.status;
+        if (!r.ok) console.log("kw-read google", model, r.status, (await r.text().catch(() => "")).slice(0, 300)); // status only, never the photo or the key
         if (r.ok) {
           const j = await r.json(), c = j?.candidates?.[0];
           const text = (c?.content?.parts || []).filter((x: { thought?: boolean }) => !x?.thought).map((x: { text?: string }) => x?.text || "").join("");
@@ -113,8 +115,8 @@ Deno.serve(async (req) => {
           if (text.trim()) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: true, p_ms: Date.now() - t0, p_tokens: tokens });
             return out(200, { text, truncated: c?.finishReason === "MAX_TOKENS", by: "gemma", where: "google" }); }
         }
-      }
-    } catch { /* timed out or unreachable: the next reader below */ }
+      } else console.log("kw-read google: no Gemma 4 model for this key");
+    } catch (e) { console.log("kw-read google failed", String((e as Error)?.name || e).slice(0, 80)); /* the next reader below */ }
     if (!gemma && !(claude && !noClaude)) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 });
       return out(st === 429 ? 503 : 502, { error: st === 429 ? "busy" : st === 400 || st === 401 || st === 403 ? "bad_key" : "error" }); }
   }
@@ -127,6 +129,7 @@ Deno.serve(async (req) => {
           messages: [{ role: "system", content: SYSTEM }, { role: "user", content: [
             ...images.map((i) => ({ type: "image_url", image_url: { url: `data:${i.mime};base64,${i.data}` } })),
             { type: "text", text: prompt + (json ? "\n\nAnswer with JSON only." : "") } ] }] }) }).finally(() => clearTimeout(tm));
+      if (!r.ok) console.log("kw-read space", r.status);
       if (r.ok) {
         const j = await r.json(), text = String(j?.choices?.[0]?.message?.content || "");
         const tokens = (j?.usage?.prompt_tokens || 0) + (j?.usage?.completion_tokens || 0);
@@ -134,7 +137,7 @@ Deno.serve(async (req) => {
           return out(200, { text, truncated: j?.choices?.[0]?.finish_reason === "length", by: "gemma" }); }
       } else if (r.status === 503 && !(claude && !noClaude)) { // the free Space is waking up (after 48 h asleep)
         await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 }); return out(503, { error: "waking" }); }
-    } catch { /* timed out or unreachable: Claude below for receipts and bills, else an error */ }
+    } catch (e) { console.log("kw-read space failed", String((e as Error)?.name || e).slice(0, 80)); }
     if (!(claude && !noClaude)) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 }); return out(502, { error: "error" }); }
   }
   await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 }); return out(502, { error: "error" });

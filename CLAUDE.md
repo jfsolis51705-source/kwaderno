@@ -99,6 +99,14 @@
   bedsheet or table is cut away), and when the lines still don't add up the plain photo is read too, keeping the reading that adds up or the
   reader is surer of (`conf`); "of items" ends the product list. Owner's receipt: 6 junk lines → 4 lines, 3 prices right, ~10 s on the test computer.
   The Super Admin terminal is unchanged. Tests: `scanai.js` (now: nothing sent to Claude), `expscan.js`, `notebook.js`.
+  **Receipts for Stock in, Expenses and Reports (owner's 5 receipts, 2026-12-24: "test it on offline"; "compatible to what KELSON app data need"):** the
+  phone's receipt reader now drops VAT marks after prices ("65.00N", "55.00V"), senior/PWD discount and "Less VAT" lines, item counts and "Amount due" lines;
+  takes the column quantity ("NAME 1 65.00 65.00", only when qty × price = amount); reads misread totals ("TOIAL", "fount. Due") and picks the total that
+  matches the lines (`rcTotals`/`rcTotalIn(lines, sum)`), plus `due` = what was paid (Expenses); the date printed with a time, never the till's "Date issued";
+  the store name only from real words (`rcNameOk`/`rcName`). Expenses → 📷 Scan reads a receipt first (amount paid, store, date) and the bill reader when the
+  receipt's lines don't add up. Stock in's confirm already writes the purchase expense, so Reports get it. Before → after on the owner's 5 receipts (offline,
+  photos kept outside the repo): lines right 1 → 3 receipts (bread 3/3, food 4/4 with the PWD prices, water 1/1); Expenses amount 2 → 4 of 5 (the 5th has a
+  pen signature across its numbers); the crumpled purple supermarket receipt still reads 1 of 4 lines (an earlier photo of it reads 3 of 4). 6-20 s a photo.
 
 - **Offline and on-device first.** Network use is limited to one-time downloads of pinned reader files (Tesseract in
   the offline edition; KELSON AI's Gemma files from huggingface.co at the pinned `REV` in `KelsonAI.java`, SHA-256

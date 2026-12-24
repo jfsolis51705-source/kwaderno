@@ -92,7 +92,8 @@
   Claude parts below. `kw-read` never calls Claude for any kind (receipt, bill, text, notebook, shelf): only the Gemma 4 readers (Super Admin
   desktop, Google-hosted Gemma, the HF Space); none set → `not_set` and the phone reads offline. The claude.ai preview never reads with Claude
   (`scanAiOn` needs `window.kwReadServer`; Notebook Scan there says to use the KELSON app or Text Scan). **Offline first:** Receipt Scan reads
-  on the phone first (seconds) and asks KELSON AI online only when the phone found no lines; Bills Scan only when the amount wasn't read.
+  on the phone first (seconds); when the phone's reading is unsure (no lines, no total, or lines ≠ printed total by more than ₱1) the KELSON apps
+  read it again online with KELSON's Gemma 4 reader (owner: "it was working before"), else the phone's reading stays; the reader starts loading when Stock in opens; Bills Scan only when the amount wasn't read.
   The Super Admin terminal is unchanged. Tests: `scanai.js` (now: nothing sent to Claude), `expscan.js`, `notebook.js`.
 
 - **Offline and on-device first.** Network use is limited to one-time downloads of pinned reader files (Tesseract in

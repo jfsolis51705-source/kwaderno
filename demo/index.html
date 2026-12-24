@@ -4546,7 +4546,16 @@ Return JSON: {"text": string}`;
     for (let i = 0; i < g.length; i++) { const v = Math.max(0, Math.min(255, ((g[i] - lo) / sp) * 255)); d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; } x.putImageData(im, 0, 0); }
   const cropUrl = (cv, b, pad, h) => { const x0 = Math.max(0, b.x0 - pad), y0 = Math.max(0, b.y0 - pad), w = Math.min(cv.width - x0, b.x1 - b.x0 + 2 * pad), hh = Math.min(cv.height - y0, b.y1 - b.y0 + 2 * pad);
     const c = document.createElement("canvas"), k = h / Math.max(1, hh); c.width = Math.max(1, Math.round(w * k)); c.height = h; const x = c.getContext("2d"); x.drawImage(cv, x0, y0, w, hh, 0, 0, c.width, c.height); stretchCanvas(c); return c.toDataURL("image/png"); };
-  const rcTotalIn = (lines) => { for (const l of [...lines].reverse()) { const m = /\b(?:grand\s*)?total\b|kabuuan|jumlah/i.test(l) && String(l).replace(/,/g, "").match(/(\d+\.\d{2})\s*$/); if (m) return Math.round(Number(m[1]) * 100); } return 0; };
+  // the receipt's total in centavos. Misread words count too ("TOIAL", "GRO TOTAL", "fount. Due"; owner's receipts 2026-12-24). With the
+  // lines' sum (sumC), the total that matches it wins (a "SUB TOTAL 213.71" over a misread "GRAND TOTAL 28.11"); else the last one printed.
+  const RC_TOT = /\b(?:sub\s*)?t[o0][t1il][a@4][l1i]\b|\b(?:a?m?ount|fount|mount)\.?\s*due\b|kabuuan|jumlah/i, RC_DUE = /\b(?:a?m?ount|fount|mount)\.?\s*due\b|grand|\bgr\w{0,2}\s*t[o0]tal|total\s*bayar/i;
+  const rcTotals = (lines) => { const out = []; for (const l of lines) { if (!RC_TOT.test(l) || /\bitems?\b|\bvat\s*ex|zero/i.test(l)) continue;
+      const m = [...String(l).matchAll(MONEY_RE)].pop(), v = m ? money2(m[0]) : null; if (v > 0 && /[\d.,]\s*[A-Za-z]{0,2}\s*[^\dA-Za-z]{0,6}$/.test(String(l).slice(m.index))) out.push({ c: Math.round(v * 100), sub: /sub\s*t/i.test(l), due: RC_DUE.test(l) }); } return out; };
+  const rcTotalIn = (lines, sumC) => { const t = rcTotals(lines); if (!t.length) return 0;
+    if (sumC > 0) { const hit = t.find((x) => Math.abs(x.c - sumC) <= 100); if (hit) return hit.c; }
+    return (t.filter((x) => !x.sub).pop() || t[t.length - 1]).c; };
+  // what was paid (for Expenses): an "Amount due" / "Grand total" line, else the total
+  const rcDueIn = (lines) => { const t = rcTotals(lines); return (t.filter((x) => x.due).pop() || t.filter((x) => !x.sub).pop() || t[t.length - 1] || { c: 0 }).c; };
   /** ❌ Wrong → every letter, one at a time ("What is this letter?"), until the text is right; then KELSON reads it again and checks it. */
   async function askLetters(kind, back) { // back: reopen what the questions replaced (the bill check)
     const file = lastScanFile[kind], box = h("div", { class: "grid", id: "askBox" });
@@ -7092,7 +7101,16 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const expForm = { amount: "", cat: "power", method: "cash", note: "", date: "" };
   async function expScan(file) {
     if (!file || expForm.scanning) return; expForm.scanning = true; expForm.scanNote = ""; render(); const t0 = Date.now();
-    let r = null; try { r = await readBillPhoto(file, true); } catch { r = null; }
+    // a store receipt or a bill (owner's receipts, 2026-12-24), offline. The receipt reader first: when its lines add up to its printed total,
+    // its amount paid, store and date are used; else the bill reader (power, water…), and the receipt's amount when the bill reader finds none.
+    let r = null, q = null; try { q = await readReceiptOffline(file); } catch { q = null; }
+    const qSum = q ? q.items.reduce((a, i) => a + Math.round((i.total ?? (i.qty || 1) * (i.unitCost || 0)) * 100), 0) : 0, qOk = !!(q && q.items.length && q.total && Math.abs(qSum - q.total) <= 100);
+    if (!qOk) { try { r = await readBillPhoto(file, true); } catch { r = null; } }
+    // paid: the "amount due" line, unless it is far under the total (a misread; senior/PWD discounts take off about a third at most)
+    const qAmt = q ? ((q.due && (!q.total || q.due >= q.total * 0.6) ? q.due : q.total) || q.due || 0) / 100 : 0;
+    if (qOk || (!(Number(r?.amount) > 0) && qAmt > 0)) r = { ...(r || {}), amount: qAmt, biller: rcName(q.supplier) || rcName(r?.biller) || "", by: "phone" };
+    else if (r) r = { ...r, biller: rcName(r.biller) || rcName(q?.supplier) || "" };
+    if (q?.date && /^\d{4}-\d{2}-\d{2}$/.test(q.date) && q.date <= todayKey() && !expForm.date) expForm.date = q.date;
     expForm.scanning = false; const sec = ((Date.now() - t0) / 1000).toFixed(1);
     const amount = Number(r?.amount) > 0 ? Number(r.amount) : null, cats = new Set(EXP_CATS.map(([k]) => k)), name = String(r?.biller || "").replace(/\s+/g, " ").trim().slice(0, 60);
     if (!r || r.by === "none" || (!amount && !name)) { expForm.scanNote = L3(`Hindi nabasa ang litrato (${sec} s). I-type ang halaga.`, `The photo couldn't be read (${sec} s). Type the amount.`, `Foto tidak terbaca (${sec} d). Ketik jumlahnya.`); render(); return; }
@@ -9069,6 +9087,12 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
   const si = { supplier: "", ref: "", unmatched: [], added: [], rTotal: 0, reading: false, note: "", pay: "cash", dueDays: "7", orderId: null };
   // ---------- RECEIPT, read on the phone (offline): the phone's own reader and the product matcher ----------
   const RC_SKIP = /\b(sub ?total|total|vat|vatable|tax|change|cash|amount due|tendered|discount|balance|items?\s*sold|no\.? of items|of\s*items|thank|official receipt|sales invoice|tin|permit|min|serial|cashier|terminal|card|gcash|maya|exempt|zero.rated|\w?ero.rated|rated sales|atm|debit|auth ?code|approval|order id|trans|bagger|tunai|kembali|kembalian|jumlah|ppn|pajak|diskon|potongan|bayar|kasir|terima kasih|npwp|jl)\b/i;
+  // more lines that are never products: the item count ("Ho. of Itemsy" misread), "Amount due", senior/PWD discounts ("PWD(20%)", read "PHD")
+  const RC_SKIP2 = /\b[nh]o\.?\s*of\s*it|\bof\s*items|\bdue\b|\b[pf][wh]d\b|\b[pf]hd\d|\bsenior\b|\bless\b|\(\s*\d{1,2}\s?%\s*\)/i;
+  const rcTrim = (l) => { const t = String(l || "").split(/\s+/).filter(Boolean); while (t.length && !/[A-Za-z]{3,}/.test(t[0])) t.shift(); while (t.length && !/[A-Za-z]{3,}|^&$/.test(t[t.length - 1])) t.pop(); return t; };
+  function rcNameOk(l) { const t = rcTrim(l), w = t.filter((x) => /^[A-Za-z&'.,()-]{3,}$/.test(x));
+    return t.length > 0 && w.length >= Math.max(1, t.length * 0.6) && w.some((x) => /^[A-Z]/.test(x) && x.replace(/[^A-Za-z]/g, "").length >= 5) && !/serial|invoice|receipt|cashier|terminal|sales|vat\s*reg/i.test(t.join(" ")) && !/\b(city|ncr|district|avenue|ave\.?|street|barangay|brgy|road|floor|mall|tin|vat)\b/i.test(t.join(" ")); }
+  const rcName = (l) => (l && rcNameOk(l) ? rcTrim(l).join(" ").replace(/[|§©“”"]+/g, "").trim().slice(0, 80) : null);
   // amounts: pesos "1,234.50" / "18.50", rupiah "120.000" / "3.000" (dots or commas between thousands, no decimals)
   const MONEY_RE = /\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{2})?\b|\d{1,6}[.,]\d{2}\b/g;
   const money2 = (t) => { const v = String(t).trim();
@@ -9077,21 +9101,29 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
   /** One printed receipt line → {description, qty, unitCost, total}; null for headers, totals and blank lines. */
   const RC_END = /\b(sub ?total|total|amount due|grand|of\s*items|\d+\s*items?\b|items?\s*\(s\)|item\(s\)|items? sold|bagger|tendered|change|jumlah|total bayar|kembali)/i;
   function parseReceiptLine(raw) {
-    let t = String(raw || "").replace(/[₱Pp](?=\s?\d)/g, " ").replace(/\s+/g, " ").trim();
-    if (!t || RC_SKIP.test(t)) return null;
+    let t = String(raw || "").replace(/[₱Pp](?=\s?\d)/g, " ").replace(/(\d[.,]\d{2})[A-Za-z]{1,2}\b/g, "$1 ").replace(/\s+/g, " ").trim(); // "65.00N", "55.00V": VAT marks after the amount
+    if (!t || RC_SKIP.test(t) || RC_SKIP2.test(t) || RC_TOT.test(t)) return null;
+    if (/[-~]\s?\d{1,6}[.,]\d{2}\b/.test(t) && !t.replace(/[-~]\s?\d{1,6}[.,]\d{2}\b/g, " ").match(MONEY_RE)) return null; // a discount line: only a minus amount
     let qty = null, unit = null;
     const qx = t.match(/(\d{1,4})\s*(?:x|X|@|pcs?\.?|pc|pk|cs|bx|ea|bks|btl|dus)\s*@?\s*(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{2})?|\d{1,6}[.,]\d{2})?(?!\d)/);
     if (qx) { qty = Number(qx[1]); if (qx[2]) unit = money2(qx[2]); t = t.replace(qx[0], " "); }
+    // a column receipt "NAME  QTY  PRICE  AMOUNT": the small number just before the first price is the quantity ("GOLDEN FLOSS 1 65.00 65.00")
+    // (kept only when it agrees with the price × qty = amount; "1@" misread as "10" does not)
+    let colQ = false; if (qty == null) { const cq = t.match(/\s(\d{1,2})\s+(?=\d{1,6}[.,]\d{2}\b)/), rest = cq ? t.slice(cq.index + cq[0].length) : "", am = [...rest.matchAll(MONEY_RE)].map((m) => money2(m[0])).filter((v) => v != null);
+      if (cq && Number(cq[1]) > 0 && (am.length < 2 || Math.abs(Number(cq[1]) * am[am.length - 2] - am[am.length - 1]) <= Math.max(1, am[am.length - 1] * 0.01))) {
+        qty = Number(cq[1]); colQ = true; t = t.slice(0, cq.index) + " " + t.slice(cq.index + cq[0].length); } }
+    if (colQ) t = t.replace(/^\s*\d\s+(?=[A-Za-z]{3})/, " "); // a speck read as a digit in the margin ("5 GOLDEN FLOSS")
     const amounts = [...t.matchAll(MONEY_RE)].map((m) => money2(m[0])).filter((v) => v != null);
     t = t.replace(MONEY_RE, " ");
-    if (qty == null) { const lead = t.match(/^\s*(\d{1,3})\s+(?=[A-Za-z])/); if (lead) { qty = Number(lead[1]); t = t.replace(lead[0], " "); } }
-    const description = t.replace(/\s+/g, " ").replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9)]+$/g, "").trim();
+    if (qty == null) { const lead = t.match(/^\s*(\d{1,3})\s+(?=[*#]?\s?[A-Za-z])/); if (lead) { qty = Number(lead[1]); t = t.replace(lead[0], " "); } }
+    const description = t.replace(/\s+/g, " ").replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9)]+$/g, "").trim()
+      .replace(/^[a-z]\s+(?=[A-Z]{2})/, "").replace(/([A-Z]{2,}[^a-z]*)\s+[a-z]{1,2}$/, "$1"); // specks read as "i" before or "po" after a printed (capital) name
     const total = amounts.length ? amounts[amounts.length - 1] : null;
     if (unit == null && amounts.length >= 2) unit = amounts[amounts.length - 2];
     if (qty == null && unit && total) { const r = total / unit; if (Math.abs(r - Math.round(r)) < 0.02 && Math.round(r) >= 1) qty = Math.round(r); }
     if (unit == null && total != null) unit = qty ? Math.round((total / qty) * 100) / 100 : total;
     if (qx && qx[2] && !amounts.length) return { description: t.replace(/\s+/g, " ").replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9)]+$/g, "").trim(), qty, unitCost: unit, total: null, letters: /[A-Za-z]{2,}/.test(t) };
-    return { description, qty: qty && qty > 0 ? qty : null, unitCost: unit, total, letters: /[A-Za-z]{2,}/.test(description) };
+    return { description, qty: qty && qty > 0 ? qty : null, unitCost: unit, total, letters: /[A-Za-z]{2,}/.test(description) && (description.match(/[A-Za-z]/g) || []).length >= 3 }; // "oo" is a smudge, not a name
   }
   // cross-check: when qty × unit cost doesn't give the printed line total, trust total ÷ qty (a misread digit in the unit cost is the usual cause)
   const rcFix = (it) => { if (it.qty && it.unitCost != null && it.total != null && Math.abs(it.qty * it.unitCost - it.total) > Math.max(1, it.total * 0.01)) return { ...it, unitCost: Math.round((it.total / it.qty) * 100) / 100, fixed: true }; return it; };
@@ -9100,16 +9132,19 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
     const all = lines.map((l) => String(l || "").trim()).filter(Boolean);
     // a receipt number has a digit in it ("INVOICE" alone is not "OICE")
     const ref = (all.join(" ").match(/\b(?:OR|SI|DR|INV(?:OICE)?|RECEIPT|REF|NOTA|STRUK|FAKTUR)\b\.?\s*(?:NO\b\.?|#)?\s*[:#]?\s*([A-Z0-9-]*\d[A-Z0-9-]*)\b/i) || [])[1]?.replace(/^-+/, "") || null;
-    const dm = all.join(" ").match(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})\b/), date = dm ? (() => { let [a, b2] = [Number(dm[1]), Number(dm[2])]; if (a > 12 || storeCountry() === "ID") [a, b2] = [b2, a]; return `${dm[3].length === 2 ? "20" + dm[3] : dm[3]}-${String(a).padStart(2, "0")}-${String(b2).padStart(2, "0")}`; })() : null;
+    // the sale's date: one printed with a time ("12/17/26 18:16"); else the first date not on an "issued / valid until" line (the till's permit)
+    const DT = /\b(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})\b/, dm = (all.find((l) => /\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b\D{0,12}\d{1,2}:\d{2}/.test(l)) || all.find((l) => DT.test(l) && !/ssue|valid|until|ntil|effectiv|accred|permit|ptu/i.test(l)) || "").match(DT), date = dm ? (() => { let [a, b2] = [Number(dm[1]), Number(dm[2])]; if (a > 12 || storeCountry() === "ID") [a, b2] = [b2, a]; return `${dm[3].length === 2 ? "20" + dm[3] : dm[3]}-${String(a).padStart(2, "0")}-${String(b2).padStart(2, "0")}`; })() : null;
+    // (a line of real words: specks at its ends trimmed; most words 3+ letters, one 5+; not an address line)
     // a supplier name is printed like a name: a capitalised word, 5+ letters, mostly letters (a stray "more" is not a supplier)
     // a company line near the top wins ("ACME TRADING CORPORATION" over a branch name like "NORTH")
-    const supplier = all.slice(0, 8).find((l) => /\b(corp(oration)?|inc|co\.|company|marketing|trading|enterprises?|wholesale|distributors?|supermarket|mart|market|grocery|store|pt|cv|toko)\b/i.test(l) && l.replace(/[^A-Za-z]/g, "").length >= 6 && !/\d{3,}/.test(l) && !RC_SKIP.test(l))
-      || all.slice(0, 4).find((l) => /\b[A-Z][A-Za-z&'.]{2,}/.test(l) && l.replace(/[^A-Za-z]/g, "").length >= 5 && l.replace(/[^A-Za-z]/g, "").length >= l.replace(/\s/g, "").length * 0.6 && !RC_SKIP.test(l) && !/\d{2,}[.,]\d{2}/.test(l) && !/^\s*(?:OR|SI|NOTA|STRUK|FAKTUR|INV)/i.test(l)) || null;
+    const supplier0 = all.slice(0, 8).find((l) => /\b(corp(oration)?|inc|co\.|company|marketing|trading|enterprises?|wholesale|distributors?|supermarket|mart|market|grocery|store|pt|cv|toko)\b/i.test(l) && l.replace(/[^A-Za-z]/g, "").length >= 6 && !/\d{3,}/.test(l) && !RC_SKIP.test(l))
+      || all.slice(0, 4).find((l) => /\b[A-Z][A-Za-z&'.]{2,}/.test(l) && l.replace(/[^A-Za-z]/g, "").length >= 5 && l.replace(/[^A-Za-z]/g, "").length >= l.replace(/\s/g, "").length * 0.6 && !RC_SKIP.test(l) && !/\d{2,}[.,]\d{2}/.test(l) && !/^\s*(?:OR|SI|NOTA|STRUK|FAKTUR|INV)/i.test(l) && rcNameOk(l)) || null;
+    const supplier = supplier0 ? rcName(supplier0) || rcTrim(supplier0).join(" ").slice(0, 80) || null : null;
     const items = [];
     let pending = null;
     for (const l of all) {
       // the products end at the item count or the total: payment, card and tax lines below it are never products ("BDO ATM", "AuthCode", "Zero-Rated Sales")
-      if (items.length && RC_END.test(l)) break;
+      if (items.length && (RC_END.test(l) || RC_TOT.test(l))) break;
       const p = parseReceiptLine(l);
       if (!p) { pending = null; continue; }
       if (p.letters && p.total == null && p.unitCost == null) { pending = p; continue; } // a name line; its numbers follow
@@ -9120,7 +9155,9 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
       if (p.letters && p.total != null) items.push(p);
       pending = null;
     }
-    return { supplier: supplier && items.some((i) => i.description === supplier) ? null : supplier, ref, date, total: rcTotalIn(all), items: items.filter((i) => i.description && i.description !== supplier).map(rcFix) };
+    const its = items.filter((i) => i.description && i.description !== supplier && i.description !== supplier0).map(rcFix), sumC = its.reduce((a, i) => a + Math.round((i.total ?? (i.qty || 1) * (i.unitCost || 0)) * 100), 0);
+    // total: what the lines add up to (Stock in checks it); due: what was paid (Expenses); both in centavos
+    return { supplier: supplier && items.some((i) => i.description === supplier) ? null : supplier, ref, date, total: rcTotalIn(all, sumC), due: rcDueIn(all), items: its };
   }
   function fillOffline(off) { // lines read on the phone → stock-in lines (matched) or lines for the owner to decide
     if (off.supplier && !si.supplier) si.supplier = String(off.supplier).slice(0, 120);

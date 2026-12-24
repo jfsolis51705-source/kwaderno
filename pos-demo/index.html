@@ -4503,13 +4503,26 @@ Return JSON: {"text": string}`;
   }
   /** the page's letters in reading order, with their boxes (the basic reader, on the phone) */
   async function pageLetters(file, kind) {
-    const w = await loadOcr(), cv = await prepImage(file, false, DEV.photoMax, kind === "text");
-    const { data } = await withTimeout(w.recognize(cv, {}, { text: true, blocks: true }), window.__OCR_TIMEOUT || 90000);
-    const lines = (data.blocks || []).flatMap((b) => (b.paragraphs || []).flatMap((pg) => pg.lines || [])).map((l) => (l.words || []).map((wd) => ({ text: wd.text, box: wd.bbox,
-      syms: [...(wd.symbols || [])].map((sy) => ({ t: sy.text, conf: sy.confidence, box: sy.bbox })) })).filter((wd) => wd.syms.length));
-    const L = lines.filter((l) => l.length), show = document.createElement("canvas"); show.width = cv.width; show.height = cv.height;
-    try { show.getContext("2d").drawImage(await createImageBitmap(file), 0, 0, cv.width, cv.height); } catch { show.getContext("2d").drawImage(cv, 0, 0); }
-    inkMark(cv, L); return { cv, show, lines: L, text: String(data.text || "") };
+    const w = await loadOcr(), t0 = Date.now(), text = kind === "text";
+    // Text Scan (owner, 2026-12-24: "read text first, all of it, make it text, 10 seconds, offline"): find the paper in the photo first, so a
+    // table or bedsheet isn't read as letters; read every line of the paper; drop lines that are only specks; a second look (the plain photo)
+    // only when the first found little, and only inside ~10 s.
+    const src = text ? (await paperCrop(file, w)) || file : file;
+    const look = async (f, max) => { const cv = await prepImage(f, false, max, text);
+      const { data } = await withTimeout(w.recognize(cv, {}, { text: true, blocks: true }), window.__OCR_TIMEOUT || 90000);
+      const raw = (data.blocks || []).flatMap((b) => (b.paragraphs || []).flatMap((pg) => pg.lines || [])).map((l) => (l.words || []).map((wd) => ({ text: wd.text, box: wd.bbox, conf: wd.confidence,
+        syms: [...(wd.symbols || [])].map((sy) => ({ t: sy.text, conf: sy.confidence, box: sy.bbox })) })).filter((wd) => wd.syms.length)).filter((l) => l.length);
+      // a real line has a sure word (3+ letters or digits, read with 60%+) or reads 55%+ on average; specks and cloth patterns don't
+      const sure = (wd) => wd.conf >= 60 && (String(wd.text).match(/[\p{L}\p{N}]/gu) || []).length >= 3;
+      const L = text ? raw.filter((l) => l.some(sure) || l.reduce((a, wd) => a + wd.conf, 0) / l.length >= 55)
+          .map((l) => { let a = 0, b = l.length; while (a < b && l[a].conf < 45 && !sure(l[a])) a++; while (b > a && l[b - 1].conf < 45 && !sure(l[b - 1])) b--; return l.slice(a, b); }).filter((l) => l.length) : raw;
+      const score = L.flat().filter(sure).reduce((a, wd) => a + String(wd.text).length, 0);
+      return { cv, f, L, score, text: text ? L.map((l) => l.map((wd) => wd.text).join(" ")).join("\n") : String(data.text || "") }; };
+    let r = await look(src, text ? Math.min(DEV.photoMax, 1800) : DEV.photoMax);
+    if (text && r.score < 40 && Date.now() - t0 < 6000) { const r2 = await look(file, Math.min(DEV.photoMax, 1600)); if (r2.score > r.score) r = r2; }
+    const { cv, L } = r, show = document.createElement("canvas"); show.width = cv.width; show.height = cv.height;
+    try { show.getContext("2d").drawImage(await createImageBitmap(r.f), 0, 0, cv.width, cv.height); } catch { show.getContext("2d").drawImage(cv, 0, 0); }
+    inkMark(cv, L); return { cv, show, lines: L, text: r.text };
   }
   /** paper grain and specks are not letters: a letter needs real dark ink against the paper around it and a letter-like size.
       Each letter or number gets sy.ink (true/false); punctuation is left alone. */

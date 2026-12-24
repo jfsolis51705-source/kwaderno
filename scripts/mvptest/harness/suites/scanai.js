@@ -26,4 +26,13 @@ im.save('rcpt-ai.png')`]);
   const [fn] = await Promise.all([p.waitForEvent('filechooser'), p.click('#nbPick')]); await fn.setFiles('rcpt-ai.png');
   await p.waitForFunction(() => /KELSON app/.test(document.querySelector('.view')?.innerText || ''), null, { timeout: 20000 }).catch(() => {});
   T(/Notebooks are read in the KELSON app/.test(await p.locator('.view').first().innerText()) && await p.evaluate(() => window.__asked.length) === 0, 'notebook: not sent to Claude, points to the KELSON app and Text Scan', (await p.locator('.view').first().innerText()).slice(0, 300));
+  // KELSON app (window.kwReadServer = KELSON's Gemma 4 server): the phone's reading has no total to check, so it is read again online
+  await p.evaluate((pk) => { window.kwReadServer = { status: () => 'ready', check: async () => true }; localStorage.setItem('kw-scanai-ok', '1'); window.__asked = [];
+    window.__sample = Object.assign(async () => ({ text: '' }), { json: async (pr) => { window.__asked.push(pr.slice(0, 40));
+      return { supplier: 'MART', lines: [{ description: pk[0].name, qty: 24, unitCost: 18.5, productId: pk[0].id, sure: true }, { description: pk[1].name, qty: 2, unitCost: 45, productId: pk[1].id, sure: true }] }; } }); }, pick);
+  await p.evaluate(() => { location.hash = 'products'; }); await p.waitForTimeout(300); await p.evaluate(() => { location.hash = 'products-stockin'; }); await p.waitForTimeout(800);
+  const [fc2] = await Promise.all([p.waitForEvent('filechooser'), p.locator('button:visible', { hasText: /receipt|resibo/i }).first().click()]); await fc2.setFiles('rcpt-ai.png');
+  await p.waitForTimeout(500); await p.waitForFunction(() => !/Reading|Binabasa|checking/.test(document.getElementById('siRead')?.innerText || ''), null, { timeout: 200000 });
+  const b2 = await p.locator('.view').first().innerText();
+  T(await p.evaluate(() => window.__asked.length) === 1 && /KELSON AI/.test(b2) && b2.includes(pick[0].name), 'KELSON app: unsure phone reading → read again online by KELSON\'s reader (once)', b2.slice(0, 300));
   T(errs.length === 0, 'no page errors', errs.join(' | ')); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); await b.close(); process.exit(fails ? 1 : 0); })();

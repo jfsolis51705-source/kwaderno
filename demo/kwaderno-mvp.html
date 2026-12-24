@@ -2768,6 +2768,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
   const camIcon = () => svgIcon("M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z");
   async function askClaudeJson(prompt, images) {
+    if (!window.kwReadServer) throw { code: "unavailable" }; // no Claude for store accounts (owner, 2026-12-24): only the KELSON app's own Gemma 4 readers
     const sample = await window.claude?.use?.("sample");
     if (!sample) throw { code: "unavailable" };
     return sample.json(prompt, { images, modelTier: "default" });
@@ -2776,7 +2777,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // Each scan keeps a private study note (owner only, no photo): what KELSON AI read, what the phone read, what the person confirmed,
   // and KELSON AI's reading ideas, so the offline reader can learn to read like it. Off, offline or not allowed: the phone reader alone.
   const scanAiPref = () => { try { return localStorage.getItem("kw-scanai") || "on"; } catch { return "on"; } };
-  const scanAiOn = () => !!window.claude?.use && scanAiPref() === "on" && navigator.onLine !== false;
+  // owner, 2026-12-24: "Remove Claude ai to all KELSON account": online reading only in the KELSON apps (KELSON's Gemma 4 readers or the
+  // owner's own key); the claude.ai preview never reads with Claude, it reads on the phone
+  const scanAiOn = () => !!window.kwReadServer && !!window.claude?.use && scanAiPref() === "on" && navigator.onLine !== false;
   const scanAiReady = async () => { if (!scanAiOn()) return false; try { return !!(await window.claude.use("sample")); } catch { return false; } };
   const SCAN_RULES = `Rules for 100% reliable reading:
 - Read every line exactly as written or printed. Never invent a line, product, quantity or price; use null when unreadable.
@@ -4713,19 +4716,20 @@ Transcribe all the writing on the page from top to bottom as plain text.
     try { nb.preview = await fileUrl(await nbShrink(file, 1100)); } catch { nb.preview = ""; }
     render(); readNotebook.tick = setInterval(() => { const el = document.getElementById("nbSecs"); if (nb.stage !== "reading" || !el) return clearInterval(readNotebook.tick); el.textContent = Math.floor((Date.now() - nb.t0) / 1000) + " s"; }, 500);
     const fail = (msg, d) => { clearInterval(readNotebook.tick); if (nb.stage !== "reading") return; Object.assign(nb, { stage: "text", err: msg, errDetail: d || "" }); render(); };
+    if (!window.kwReadServer) return fail(L3("Sa KELSON app binabasa ang kuwaderno. Dito, gamitin ang Text Scan (offline).", "Notebooks are read in the KELSON app. Here, use Text Scan (offline).", "Buku catatan dibaca di aplikasi KELSON. Di sini, pakai Text Scan (offline).")); // no Claude here
     if (scanAiPref() !== "on") return fail(L3("Naka-off ang online na pagbasa (Settings → Pag-aaral ng scan). Gamitin ang Text Scan para sa offline.", "Online reading is off (Settings → Scan study). Use Text Scan to read offline.", "Baca online mati (Settings → Studi scan). Pakai Text Scan untuk offline."));
     if (navigator.onLine === false) return fail(L3("Walang internet. Kailangan ng internet ang Notebook Scan; ang Text Scan ay gumagana offline.", "No internet. Notebook Scan needs the internet; Text Scan works offline.", "Tidak ada internet. Notebook Scan perlu internet; Text Scan bisa offline."));
     if (!(await scanAiAsk())) return fail(L3("Phone lang ang pinili mo. Gamitin ang Text Scan para sa offline.", "You chose phone only. Use Text Scan to read offline.", "Anda memilih ponsel saja. Pakai Text Scan untuk offline."));
     try { const img = await nbShrink(file), RS = window.kwReadServer; let t = "";
       if (RS?.notebook && (await RS.check?.().catch(() => false)) !== false && RS.status() === "ready") { t = String((await RS.notebook(NB_PROMPT, img))?.text || ""); nb.by = "server"; }
-      else { const sample = RS ? null : await window.claude?.use?.("sample"); if (!sample) throw { code: "unavailable" }; // phone app: KELSON's server only
-        t = String((await sample(NB_PROMPT, { images: [img], cache: false }))?.text || ""); nb.by = "ai"; }
+      else throw { code: RS ? "unavailable" : "app_only" }; // no Claude: KELSON's own reading server in the KELSON app only
       t = t.replace(/^```\w*\n?|```$/g, "").trim(); clearInterval(readNotebook.tick); if (nb.stage !== "reading") return;
       if (!t || /^NONE$/i.test(t)) return fail(L3("Walang nabasang sulat sa litratong ito. Kunan nang mas malapit at maliwanag.", "No writing found in this photo. Take it closer and in brighter light.", "Tidak ada tulisan di foto ini. Foto lebih dekat dan terang."));
       Object.assign(nb, { stage: "text", text: t, raw: t, ms: Date.now() - nb.t0 }); render();
     } catch (e) { const c = e?.code || "";
       fail(c === "rate_limited" ? L3("Naabot na ang dami ng basa ngayong araw. Subukan bukas.", "Today's reads are used up. Try tomorrow.", "Jatah baca hari ini habis. Coba besok.")
         : /^(off|not_set)$/.test(String(e?.message || c)) ? L3("Naka-off ngayon ang online na pagbasa ng KELSON para sa kuwaderno. Subukan ulit mamaya; ang Text Scan ay gumagana pa offline.", "KELSON's online notebook reading is turned off right now. Try again later; Text Scan still works offline.", "Pembacaan buku online KELSON sedang dimatikan. Coba lagi nanti; Text Scan tetap bekerja offline.")
+        : c === "app_only" ? L3("Sa KELSON app binabasa ang kuwaderno. Dito, gamitin ang Text Scan (offline).", "Notebooks are read in the KELSON app. Here, use Text Scan (offline).", "Buku catatan dibaca di aplikasi KELSON. Di sini, pakai Text Scan (offline).")
         : c === "unavailable" ? L3("Hindi maabot ang KELSON AI online. Mag-sign in sa KELSON account o subukan muli.", "KELSON AI online can't be reached. Sign in to your KELSON account or try again.", "KELSON AI online tidak terjangkau. Masuk ke akun KELSON atau coba lagi.")
         : L3("Hindi nabasa ang pahina. Subukan muli.", "The page couldn't be read. Try again.", "Halaman tidak terbaca. Coba lagi."), /^(off|not_set)$/.test(String(e?.message || c)) ? "" : String(e?.message || c || "").slice(0, 80)); }
   }
@@ -5090,15 +5094,17 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (window.kwAI?.ready?.()) { // KELSON AI on this phone, offline
       try { const r = jsonIn(await window.kwAI.ask({ user: BILL_PROMPT + learnHints("bill"), image: await fileUrl(file), max: 300, timeout: 180000 }));
         if (r && (r.amount || r.due || r.biller)) return { ...tidyBill(r), by: "phoneai" }; } catch { /* the usual reader below */ } }
-    if (!offline && !window.kwAI?.ready?.() && (await scanAiReady()) && (await scanAiAsk())) { try { const r = await askClaudeJson(BILL_PROMPT, [file]); if (r && (r.amount || r.due || r.biller)) return { ...tidyBill(r), by: "ai" }; } catch { /* the usual reader below */ } }
+    const online = async () => { if (offline || window.kwAI?.ready?.() || !(await scanAiReady()) || !(await scanAiAsk())) return null; // only when the phone couldn't read the amount
+      try { const r = await askClaudeJson(BILL_PROMPT, [file]); if (r && (r.amount || r.due || r.biller)) return { ...tidyBill(r), by: "ai" }; } catch { /* keep the phone's reading */ } return null; };
     try { // a bill is a full page in columns: read it sharper (2400 px) as columns first; a second, single-block pass only when something is missing
       const w = await loadOcr(), img = await prepImage(file, false, Math.max(DEV.photoMax, 2400)), T = window.__OCR_TIMEOUT || 90000;
       let text = "", r = null;
       try { await w.setParameters({ tessedit_pageseg_mode: "3" }); text = (await withTimeout(w.recognize(img), T)).data.text; r = billFromText(text);
         if (!r.amount || !r.due || !r.account) { await w.setParameters({ tessedit_pageseg_mode: "6" }); text += "\n" + (await withTimeout(w.recognize(img), T)).data.text; r = billFromText(text); } }
       finally { await w.setParameters({ tessedit_pageseg_mode: "6" }).catch(() => {}); }
-      return { ...tidyBill(r, text), by: "phone" };
-    } catch { return { by: "none" }; }
+      const mine = { ...tidyBill(r, text), by: "phone" };
+      return mine.amount ? mine : (await online()) || mine;
+    } catch { return (await online()) || { by: "none" }; }
   }
   async function scanBill(file) {
     scanHub.reading = "bill"; lastScanFile.bill = file; render();
@@ -9233,7 +9239,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   }
   // the read button counts the seconds, so a slow read never looks stuck
   function readTick() { clearInterval(readTick.t); readTick.t = setInterval(() => { const b = document.getElementById("siRead"); if (!si.reading || !b) { clearInterval(readTick.t); return; }
-    const s = Math.round((Date.now() - si.t0) / 1000); b.lastChild.textContent = (si.slow ? L3("Binabasa ng KELSON AI sa phone (mas matagal, 1–3 minuto)…", "KELSON AI is reading on your phone (slower, 1–3 min)…", "KELSON AI membaca di ponsel (lebih lama, 1–3 menit)…") : L("Binabasa ang resibo sa phone mo…", "Reading the receipt on your phone…")) + ` ${s} s`; }, 1000); }
+    const s = Math.round((Date.now() - si.t0) / 1000); b.lastChild.textContent = (si.online ? L3("Hindi nabasa ng phone; binabasa online ng KELSON AI…", "The phone couldn't read it; KELSON AI is reading it online…", "Ponsel tidak bisa membaca; KELSON AI membaca online…") : si.slow ? L3("Binabasa ng KELSON AI sa phone (mas matagal, 1–3 minuto)…", "KELSON AI is reading on your phone (slower, 1–3 min)…", "KELSON AI membaca di ponsel (lebih lama, 1–3 menit)…") : L("Binabasa ang resibo sa phone mo…", "Reading the receipt on your phone…")) + ` ${s} s`; }, 1000); }
   // the basic reader's lines are replaced by KELSON AI's reading on this phone (offline, slower); if it reads nothing, they stay
   async function readReceiptMore() {
     const file = lastScanFile.receipt, before = si.more; if (!file || !before || si.reading) return;
@@ -9251,14 +9257,16 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     if (!file) return;
     si.reading = true; si.t0 = Date.now(); si.note = ""; si.by = ""; si.more = null; si.fbKey = Date.now(); lastScanFile.receipt = file; render(); readTick();
     const phoneAI = !!window.kwAI?.ready?.();
-    // 0) only when the phone has no KELSON AI: KELSON AI online (study mode / reading server), when it is on and allowed
-    if (!phoneAI && (await scanAiReady()) && (await scanAiAsk())) { si.reading = true; render(); if (await readReceiptAI(file)) { si.reading = false; render(); return; } }
+    // offline first (owner, 2026-12-24: "Very slow"; "for now offline"): the phone reads it in seconds; KELSON AI online is asked only
+    // when the phone found no lines (step 2 below), never before
     // 1) on the phone, offline, fast (a few seconds): the basic reader. KELSON AI on this phone reads better but takes minutes on a
     //    phone's processor, so it is a button ("Read again with KELSON AI"), and is used by itself only when the basic reader found nothing.
     const before = { lines: stockLines.map((x) => ({ ...x })), unmatched: [...si.unmatched], rTotal: si.rTotal };
     let off = null;
     try { off = await readReceiptOffline(file); } catch { off = null; }
     if (!(off && off.items.length) && phoneAI) { si.slow = true; render(); const ok = await readReceiptPhoneAI(file); si.slow = false; if (ok) { si.reading = false; render(); return; } }
+    // 2) the phone found nothing and has no KELSON AI: KELSON AI online, when it is on and allowed
+    if (!(off && off.items.length) && !phoneAI && (await scanAiReady()) && (await scanAiAsk())) { si.online = true; render(); const ok = await readReceiptAI(file); si.online = false; if (ok) { si.reading = false; render(); return; } }
     if (off && off.items.length) {
       const matched = fillOffline(off); if (phoneAI) { si.more = before; rcptNamesAI(); }
       si.by = "phone"; si.note = L(`Binasa sa phone mo (offline, walang AI): ${off.items.length} linya, ${matched} tugma sa mga produkto mo${si.unmatched.length ? `, ${si.unmatched.length} kailangan ng desisyon mo` : ""}. Suriin ang dami at puhunan bago kumpirmahin.`,
@@ -9487,7 +9495,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       si.orderId ? h("div", { class: "note", style: "display:flex;gap:8px;align-items:center;justify-content:space-between;background:var(--accent-soft);color:var(--fg)" }, h("b", { text: L("📥 Tinatanggap ang order — ayusin ang dami kung kulang ang dumating.", "📥 Receiving an order — change amounts if less arrived.") }),
         h("button", { class: "btn sm", onclick: () => { si.orderId = null; stockLines.length = 0; go("products", "orders"); } }, L("Kanselahin", "Cancel"))) : null,
       h("div", { class: "card grid", style: "gap:12px" },
-        h("button", { class: "btn primary", id: "siRead", disabled: si.reading, onclick: readReceipt }, camIcon(), h("span", { text: si.reading ? (si.slow ? L3("Binabasa ng KELSON AI sa phone (mas matagal, 1–3 minuto)…", "KELSON AI is reading on your phone (slower, 1–3 min)…", "KELSON AI membaca di ponsel (lebih lama, 1–3 menit)…") : L("Binabasa ang resibo sa phone mo…", "Reading the receipt on your phone…")) : L("Basahin ang litrato ng resibo", "Read receipt photo") })),
+        h("button", { class: "btn primary", id: "siRead", disabled: si.reading, onclick: readReceipt }, camIcon(), h("span", { text: si.reading ? (si.online ? L3("Hindi nabasa ng phone; binabasa online ng KELSON AI…", "The phone couldn't read it; KELSON AI is reading it online…", "Ponsel tidak bisa membaca; KELSON AI membaca online…") : si.slow ? L3("Binabasa ng KELSON AI sa phone (mas matagal, 1–3 minuto)…", "KELSON AI is reading on your phone (slower, 1–3 min)…", "KELSON AI membaca di ponsel (lebih lama, 1–3 menit)…") : L("Binabasa ang resibo sa phone mo…", "Reading the receipt on your phone…")) : L("Basahin ang litrato ng resibo", "Read receipt photo") })),
         si.note ? h("div", { class: "banner", text: si.note }) : null,
         si.naming ? h("div", { class: "muted small", id: "siNaming", text: L3(`🤖 Pinapangalanan ng KELSON AI ang ${si.naming} item (sa phone, offline)…`, `🤖 KELSON AI is naming ${si.naming} item(s) on your phone (offline)…`, `🤖 KELSON AI sedang menamai ${si.naming} item di ponsel (offline)…`) }) : null,
         si.more && !si.reading ? h("button", { class: "btn", id: "siMore", type: "button", onclick: readReceiptMore }, L3("✨ Basahin muli gamit ang KELSON AI (mas tumpak, 1–3 minuto, offline)", "✨ Read again with KELSON AI (more exact, 1–3 min, offline)", "✨ Baca ulang dengan KELSON AI (lebih tepat, 1–3 menit, offline)")) : null,

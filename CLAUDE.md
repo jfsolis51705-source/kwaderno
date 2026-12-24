@@ -207,6 +207,11 @@
   phone, nothing sent; Claude never sees the store's data): 📦 Stock in (stock-in lines to check), 🧾 POS sale (matched products in the cart), 💡 Bill
   (`billDialog` prefilled), 📊 Report (text + Copy + CSV). A product written in full keeps its own numbers ("555", "155g"). Text Scan's offline text has the same buttons (`nbFormats(text, "ts")`). Sentences work too (owner: "even if sentence text"): number words → digits, the verb sorts each line into sale / stock in / bill / credit (`NB_KIND`; credit lines are listed, adding them to Credit automatically is Next), "at 30 each", "tig-25", "bayad 1,250" read as price or amount, small words dropped from the name (`NB_SMALL`); each button takes only its kind's lines when the text has any. A refused read (`off` / `not_set`:
   the Claude AI switch off or no key) says so in plain words. Tests: `notebook.js`, `hwreader.js`.
+- **Text Scan reads all the text, offline, ~10 s (owner, 2026-12-24: "read text first, all of it, make it text, 10 seconds, offline"; his
+  screenshot showed an empty box):** the basic reader (`pageLetters` kind `text`) finds the paper first (`paperCrop`), reads at ≤1800 px,
+  keeps every line with a sure word (3+ letters/digits at 60%+) or 55%+ average and trims speck words at the line ends; the plain photo is read
+  too only when the first look found little and < 6 s passed. Owner's 5 receipts (offline, test computer): 9-37 clean lines each in 3.5-9.1 s
+  (before: 38-82 lines, mostly specks from the table, 4.4-12.9 s). Not timed on a real phone. Tests: `handwrite.js`, `askletters.js`, `notebook.js`.
 - **Text Scan: notes are read by Gemma 4 only, never by Claude (owner's decisions, 2026-12-14; Notebook Scan above is the 2026-12-24 exception):** Text Scan never uses Claude
   (no own key or claude.ai reading for text). Order: KELSON AI on the phone (Gemma 4); else, for a signed-in phone, after the
   one-time notice and with `kw-scanai` on, KELSON's own Gemma 4 reading server (`kwReadServer.read`, `kind:"text"`); else the

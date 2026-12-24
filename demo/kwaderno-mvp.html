@@ -10093,6 +10093,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     } catch { toast(L("Hindi mabasa ang code — subukan ulit o i-type ang petsa", "Couldn't read the code — try again or type the date")); return false; }
   }
   function expiryCapture(productId, gs1) {
+    skuBaseLoad().then(() => { if (document.getElementById("exProd") && !document.getElementById("exLife")) document.getElementById("exProd").dispatchEvent(new Event("change")); });
     const st = { productId: productId || "", prodPhoto: null, labelPhoto: null, date: gs1?.exp || "", batch: gs1?.batch || "", fromCode: !!gs1?.exp, qty: gs1?.count ? String(gs1.count) : "", busy: false, reading: false };
     const body = h("div", { class: "grid" });
     const draw = () => {
@@ -10121,6 +10122,14 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
             st.reading = false; draw();
           } }, st.reading ? "Reading…" : "Read the date with KELSON AI"),
           h("label", { class: "f" }, "Expiry date (as printed)", h("input", { type: "date", id: "exDate", value: st.date, oninput: (e) => { st.date = e.target.value; } })),
+          (() => { // offline guide from KELSON's product list: how long this kind of product usually lasts (owner, 2026-12-24)
+            const lf = st.productId && !st.fromCode ? lifeOf(productById(st.productId)) : null; if (!lf) return null;
+            const est = new Date(Date.now() + lf.days * 864e5).toISOString().slice(0, 10);
+            return h("div", { class: "card", id: "exLife", style: "display:grid;gap:6px;padding:10px" },
+              h("div", { class: "small", text: L(`📦 Karaniwang tumatagal ang ${lf.sku ? "produktong ito" : "ganitong produkto"} nang mga ${lifeText(lf.days)}${lf.typical ? " (karaniwan sa ganitong uri)" : ""}. Ang petsa sa pakete pa rin ang susundin.`,
+                `📦 ${lf.sku ? "This product" : "This kind of product"} usually lasts about ${lifeText(lf.days)}${lf.typical ? " (typical for its kind)" : ""}. The date printed on the pack is the real one.`) }),
+              h("button", { class: "btn sm", id: "exEstimate", type: "button", onclick: () => { st.date = est; draw(); toast(L(`Tantiya: ${est} — tingnan ang petsa sa pakete`, `Estimate: ${est} — check the date on the pack`)); } },
+                L(`📅 Gamitin ang tantiya (${est}) kung wala kang makitang petsa`, `📅 Use the estimate (${est}) if you can't find a date`))); })(),
           h("label", { class: "f" }, L("Batch / lot (opsyonal)", "Batch / lot (optional)"), h("input", { type: "text", id: "exBatch", maxlength: 20, value: st.batch || "", oninput: (e) => { st.batch = e.target.value.trim(); } })),
           h("label", { class: "f" }, "How many have this date? (optional)", h("input", { type: "text", inputmode: "decimal", id: "exQty", value: st.qty, oninput: (e) => { st.qty = e.target.value; } })),
           h("button", { class: "btn primary big", disabled: st.busy, onclick: async () => {
@@ -10707,7 +10716,10 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     for (const s of ok) { const at = new Date(s.at).getTime(); if (at < t30) continue;
       for (const l of s.lines || []) { s30.set(l.productId, (s30.get(l.productId) || 0) + Number(l.qty || 0)); r30.set(l.productId, (r30.get(l.productId) || 0) + Math.round(Number(l.qty || 0) * l.price)); if (at >= t7) s7.set(l.productId, (s7.get(l.productId) || 0) + Number(l.qty || 0)); } }
     const items = prods.slice(0, 300).map((p) => ({ k: normName(p.name), name: p.name.slice(0, 80), cat: p.category || null, price: p.price, cost: p.cost || 0,
-      stock: Math.max(0, stockOf(p.id)), reorder: p.reorder || 0, s30: s30.get(p.id) || 0, s7: s7.get(p.id) || 0, r30: r30.get(p.id) || 0, bc: (p.barcodes || [])[0] || null }));
+      stock: Math.max(0, stockOf(p.id)), reorder: p.reorder || 0, s30: s30.get(p.id) || 0, s7: s7.get(p.id) || 0, r30: r30.get(p.id) || 0, bc: (p.barcodes || [])[0] || null,
+      // a copy for the Super Admin's SKU universe (owner, 2026-12-24: "if kelson users add details add stock add photo super admin will get a copy too"):
+      // size and a picture of the pack (the photo's link, or a 64 px copy of a photo kept on the phone). Only with "Help KELSON learn" (shareFilter).
+      size: p.size || null, ph: sumPhoto(p) }));
     const events = [
       ...ok.map((s) => ({ at: s.at, kind: "sale", text: `Sale ${peso(s.total)} · ${s.method === "credit" ? "credit" : s.method === "gcash" ? "e-wallet" : "cash"}` })),
       ...S.sales.filter((s) => s.voided && s.voidedAt).map((s) => ({ at: s.voidedAt, kind: "void", text: `Voided a sale of ${peso(s.total)}` })),
@@ -10771,9 +10783,22 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const t = todayKey(), d = body.days || [], sum = (n) => d.slice(-n).reduce((a, x) => a + (x.t || 0), 0);
     return { name: body.name, today: d.find((x) => x.d === t)?.t || 0, d7: sum(7), d30: sum(30), n30: d.reduce((a, x) => a + (x.n || 0), 0), products: body.products, lowStock: body.lowStock, utang: body.utang, stockValue: body.stockValue, lastActiveAt: body.lastActiveAt, at: new Date().toISOString() };
   }
+  // pack pictures for the store summary: an online photo goes as its link; a photo kept on the phone as a 64 px JPEG (~2 KB), newest
+  // 40 products only. Made before the summary, and only when the owner agreed to "Help KELSON learn".
+  const sumThumbs = new Map();
+  function sumPhoto(p) { const u = p.photo?.url; if (!u || !shareOf(S.store).learn) return null;
+    if (/^(https:\/\/|\/_blob\/)/.test(u)) return u.slice(0, 300); return sumThumbs.get(p.id + "|" + (p.photo.id || u.length)) || null; }
+  async function makeSumThumbs() { if (!shareOf(S.store).learn) return;
+    const want = activeProducts().filter((p) => String(p.photo?.url || "").startsWith("data:image/")).sort((a, b) => String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || ""))).slice(0, 40);
+    for (const p of want) { const k = p.id + "|" + (p.photo.id || p.photo.url.length); if (sumThumbs.has(k)) continue;
+      try { const im = new Image(); im.src = p.photo.url; await im.decode(); const c = document.createElement("canvas"), z = 64, sc = Math.min(1, z / Math.max(im.width, im.height));
+        c.width = Math.max(1, Math.round(im.width * sc)); c.height = Math.max(1, Math.round(im.height * sc)); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+        sumThumbs.set(k, c.toDataURL("image/jpeg", 0.6)); } catch { sumThumbs.set(k, null); } }
+    const keep = new Set(want.map((p) => p.id + "|" + (p.photo.id || p.photo.url.length))); for (const k of [...sumThumbs.keys()]) if (!keep.has(k)) sumThumbs.delete(k); }
   async function writeSummary() {
     if (window.__kwDemoApp) return; // made-up demo data never goes into the account's store summary
     if (S.store?.sharingStopped && !S.owner) return; // the owner asked KELSON to delete their data: nothing more is sent
+    await makeSumThumbs().catch(() => {});
     const body = buildSummary(); const key = (S.branch || "main") + JSON.stringify(body);
     if (key === lastSummary) return;
     try {
@@ -15265,9 +15290,43 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
     ["Young's Town", "Sardines", "in Tomato Sauce", "155g", "Canned goods"], ["Saba", "Sardines", "in Tomato Sauce", "155g", "Canned goods"], ["Family's", "Sardines", "in Tomato Sauce", "155g", "Canned goods"],
     ["Emperador", "Brandy", "Light", "", "Drinks"], ["Club Mix", "Flavored Alcoholic Drink", "", "", "Drinks"]];
   const skuFull = (s) => [s.brand, s.name, s.variant, s.size].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+  // GS1 barcode check (owner, 2026-12-24: "use super admin for gs1 sku universe and expiration"): the last digit of an EAN/UPC/GTIN is a
+  // check digit, and the first digits name the GS1 member country that gave the number (not where it was made). Worked out offline.
+  const GS1_LAND = [["480", "Philippines"], ["899", "Indonesia"], ["955", "Malaysia"], ["888", "Singapore"], ["885", "Thailand"], ["893", "Vietnam"], ["489", "Hong Kong"],
+    ["471", "Taiwan"], ["880", "South Korea"], ["45", "Japan"], ["49", "Japan"], ["69", "China"], ["93", "Australia"], ["94", "New Zealand"], ["0", "USA / Canada"], ["1", "USA / Canada"]];
+  function gs1Check(code) { code = String(code || "").replace(/\D/g, ""); if (!/^\d{8}$|^\d{12,14}$/.test(code)) return code ? { ok: false, why: "8, 12, 13 or 14 digits" } : null;
+    if (!gtinOk(code.padStart(14, "0"))) return { ok: false, why: "check digit is wrong (a digit was typed or read wrong)" };
+    const g13 = code.length === 8 ? "" : code.padStart(14, "0").slice(1), hit = g13 && GS1_LAND.find(([pf]) => g13.startsWith(pf));
+    return { ok: true, land: /^2/.test(g13) ? "store's own code" : hit ? hit[1] : "" }; }
+  // shelf life: how long this product usually lasts from when it's made ("18m", "90d", "2y", "6w"; a bare number = months), kept in days
+  function lifeParse(v) { const m = String(v || "").trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*(d|days?|araw|hari|w|wks?|weeks?|linggo|minggu|m|mos?|months?|buwan|bulan|y|yrs?|years?|taon|tahun)?$/);
+    if (!m) return null; const n = Number(m[1]), u = (m[2] || "m")[0], k = { d: 1, a: 1, h: 1, w: 7, l: 7, b: 30.4, t: 365 }[u] ?? (u === "m" && /^min/.test(m[2] || "") ? 7 : u === "m" ? 30.4 : u === "y" ? 365 : 30.4);
+    const days = Math.round(n * k); return days >= 1 && days <= 3650 ? days : null; }
+  const lifeText = (d) => !d ? "" : d >= 365 && d % 365 < 15 ? `${Math.round(d / 365)} yr` : d >= 56 ? `${Math.round(d / 30.4)} mo` : d % 7 === 0 && d >= 14 ? `${d / 7} wk` : `${d} d`;
   const skuStarter = () => SKU_STARTER.map(([brand, name, variant, size, cat], i) => ({ id: "st" + i, brand, name, variant, size, cat, code: "", alias: [], ok: false, starter: true }));
   const skuDoc = () => ({ v: 1, items: [], ...(S.netSkus || {}) });
-  const skuAll = () => { const d = skuDoc(); return d.items.length ? d.items : skuStarter(); };
+  const skuAll = () => { const d = skuDoc(); return d.items.length ? d.items : skuStarter(); }; // Shelf Scan's list (unchanged)
+  // ----- Philippine GS1 base list (owner, 2026-12-24: "build sku universe using philippine gs1 … sync to kelson app and desktop and terminal";
+  // "store phones can read offline … add offline expiration date every sku"): gs1/ph-skus.json ships with every edition (built by
+  // scripts/open-products/build_skus.py from KELSON's Open Food Facts copy: 480 barcodes, check digit verified), kept on the phone after
+  // the first load. Each SKU has a TYPICAL shelf life for its kind (a guide; the pack's printed date is the real one). The Super Admin's
+  // checks and edits (network/skus, synced to every store and kept offline) take the place of a base item with the same barcode.
+  const SKU_BASE_V = 1798112074; // raise with every build_skus.py run (the phone keeps the file until this changes)
+  let skuBaseP = null;
+  function skuBaseLoad() { return (skuBaseP ??= cachedJson(new URL(`gs1/ph-skus.json?v=${SKU_BASE_V}`, location.href).href).then((j) => {
+    S.skuBase = (j?.items || []).map(([code, brand, name, size, cat, life]) => ({ id: code ? "g" + code : "n" + fold(name).replace(/ /g, "-"), brand, name, variant: "", size, cat, code, life, lifeTyp: true, alias: [], ok: false, base: true }));
+    S.skuTypical = j?.typical || {}; if (view === "admin") render(); return S.skuBase; }).catch(() => { skuBaseP = null; return []; })); }
+  /** the Super Admin's list + the Philippine GS1 base list, without base items the Super Admin edited (same barcode) or hid */
+  // a base item is replaced by the Super Admin's item with the same barcode (or, with no barcode, the same name); hide holds barcodes or "n…" ids
+  function skuUniverse() { const d = skuDoc(), net = d.items || [], have = new Set(net.map((x) => x.code).filter(Boolean)), names = new Set(net.map((x) => fold(skuFull(x)))), hide = new Set(d.hide || []);
+    return [...net, ...(S.skuBase || []).filter((x) => !hide.has(x.code || x.id) && (x.code ? !have.has(x.code) : !names.has(fold(skuFull(x)))))]; }
+  const skuByCode = (code) => { const k = normCode(code || ""); if (!/^\d{8,14}$/.test(k)) return null; return skuUniverse().find((x) => x.code && normCode(x.code) === k) || null; };
+  /** a store product → its SKU (barcode first, then the name) and how long that kind of product usually lasts */
+  function skuForProduct(p) { if (!p) return null; for (const c of p.barcodes || []) { const x = skuByCode(c); if (x) return x; }
+    const want = fold(p.name); return skuUniverse().find((x) => fold(skuFull(x)) === want) || null; }
+  const lifeOf = (p) => { const x = skuForProduct(p); if (x?.life) return { days: x.life, typical: !!x.lifeTyp, sku: x };
+    const t = S.skuTypical?.[p?.category]; return t ? { days: t, typical: true, sku: null } : null; };
+  setTimeout(() => { skuBaseLoad(); }, 12000); // keep the list on the phone (offline from then on); a cached copy needs no internet
   /** the SKU a name refers to: same words as its full name or one of its other spellings (one-letter typos forgiven) */
   function skuFind(name) {
     const want = fold(name).split(" ").filter((w) => w.length > 1); if (!want.length) return null; let best = null;
@@ -15297,33 +15356,77 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
     const dup = []; for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) { const a = fold(skuFull(items[i])), b = fold(skuFull(items[j]));
       if (a !== b && lev(a, b) <= 2) dup.push([items[i], items[j]]); if (dup.length > 30) break; }
     return { typo, dup }; }
-  async function skuSave(items, msg) { items = items.slice(0, 3000);
-    try { await S.db.doc("network/skus").set({ v: Date.now(), items, at: new Date().toISOString(), by: S.me || null }); S.netSkus = { v: Date.now(), items }; toast(msg || "Saved for all stores"); render(); }
+  async function skuSave(items, msg, hide) { items = items.slice(0, 3000); hide = (hide || S.netSkus?.hide || []).slice(-5000); // hide: Philippine GS1 base barcodes the Super Admin took out
+    try { await S.db.doc("network/skus").set({ v: Date.now(), items, hide, at: new Date().toISOString(), by: S.me || null }); S.netSkus = { v: Date.now(), items, hide }; toast(msg || "Saved for all stores"); render(); }
     catch (e) { toast("Could not save: " + (e?.code || "try again")); } }
   const skuUiState = { q: "", show: 60 };
   function viewSkus() {
     watchLearnReview();
+    skuBaseLoad();
     const d = skuDoc(), items = d.items.length ? d.items : [], sug = skuFromStores(), { typo, dup } = skuChecks(items);
-    const q = fold(skuUiState.q), shown = items.filter((s) => !q || fold(skuFull(s) + " " + (s.alias || []).join(" ") + " " + (s.code || "")).includes(q));
+    const all = skuUniverse(), baseN = all.length - items.length;
+    // a Philippine GS1 base row becomes the Super Admin's own (synced) item the first time it is checked or changed
+    const upd = (s, patch, msg) => s.base ? skuSave([...items, { ...s, ...patch, id: uid(), base: false, lifeTyp: patch.life !== undefined ? false : s.lifeTyp }], msg)
+      : skuSave(items.map((x) => x.id === s.id ? { ...x, ...patch } : x), msg);
+    const kindOk = { all: () => true, gs1: (x) => gs1Check(x.code)?.ok, none: (x) => !x.code, check: (x) => !x.ok, ok: (x) => x.ok }[skuUiState.kind || "all"] || (() => true);
+    const q = fold(skuUiState.q), shown = all.filter(kindOk).filter((s) => !q || fold(skuFull(s) + " " + (s.alias || []).join(" ") + " " + (s.code || "")).includes(q));
     const toCheck = items.filter((s) => !s.ok).length;
     const inp = (v, ph, w) => h("input", { value: v || "", placeholder: ph, style: `width:${w}` });
-    const row = (s) => { const f = { brand: inp(s.brand, "Brand", "110px"), name: inp(s.name, "Product", "150px"), variant: inp(s.variant, "Variant", "120px"), size: inp(s.size, "Size", "70px"), code: inp(s.code, "Barcode", "120px") };
-      const bad = fold(skuFull(s)).split(" ").filter((w) => typo.has(w));
+    const row = (s) => { const f = { brand: inp(s.brand, "Brand", "110px"), name: inp(s.name, "Product", "150px"), variant: inp(s.variant, "Variant", "120px"), size: inp(s.size, "Size", "70px"), code: inp(s.code, "Barcode", "120px"), life: inp(lifeText(s.life), "Shelf life", "84px") };
+      f.life.title = "How long it usually lasts from when it's made: 18m, 90d, 2y, 6w (a number alone = months). Stores see it as a guide in Track expiry.";
+      const bad = fold(skuFull(s)).split(" ").filter((w) => typo.has(w)), gc = gs1Check(s.code);
       return h("li", { class: "skuRow", style: "flex-wrap:wrap;gap:6px" },
-        h("span", { class: "pill", text: s.ok ? "✅ checked" : "👀 to check" }), f.brand, f.name, f.variant, f.size, f.code,
+        h("span", { class: "pill", text: s.ok ? "✅ checked" : "👀 to check" }), s.base ? h("span", { class: "pill skuBase", title: "From KELSON's Philippine GS1 list (Open Food Facts, ODbL). Check it to make it your own.", text: "📦 PH GS1" }) : null,
+        s.lifeTyp && s.life ? h("span", { class: "muted small", text: "typical" }) : null,
+        typeof s.ph === "string" && photoUrlOk(s.ph) ? h("img", { src: s.ph, alt: "", style: "width:32px;height:32px;object-fit:cover;border-radius:4px" }) : null, f.brand, f.name, f.variant, f.size, f.code, f.life,
+        gc ? h("span", { class: "small skuGs1", style: gc.ok ? "" : "color:var(--warn)", text: gc.ok ? `✓ GS1${gc.land ? " · " + gc.land : ""}` : "⚠ Barcode: " + gc.why }) : null,
         h("select", { "aria-label": "Category" }, CATS.map((c) => h("option", { value: c, selected: c === s.cat || null, text: c }))),
         bad.length ? h("span", { class: "small", style: "color:var(--warn)", text: "Spelling? " + bad.map((w) => `“${w}” → “${typo.get(w)}”`).join(", ") }) : null,
         (s.alias || []).length ? h("span", { class: "muted small", text: "Also written: " + s.alias.join(" · ") }) : null,
-        h("button", { class: "btn sm primary skuOk", onclick: (e) => { const li = e.currentTarget.closest("li"), [b, n, v, z, c] = [...li.querySelectorAll("input")].map((x) => x.value.trim()), cat = li.querySelector("select").value;
+        h("button", { class: "btn sm primary skuOk", onclick: (e) => { const li = e.currentTarget.closest("li"), [b, n, v, z, c, lf] = [...li.querySelectorAll("input")].map((x) => x.value.trim()), cat = li.querySelector("select").value;
           if (!b && !n) return toast("Write the product name");
-          skuSave(items.map((x) => x.id === s.id ? { ...x, brand: b, name: n, variant: v, size: z, code: /^\d{8,14}$/.test(c) ? c : "", cat, ok: true, checkedBy: S.me || null, checkedAt: new Date().toISOString() } : x), "Checked and saved"); } }, "✓ Correct"),
+          const cc = gs1Check(c); if (cc && !cc.ok && !confirm(`Barcode ${c}: ${cc.why}. Save it anyway?`)) return;
+          const life = lf ? lifeParse(lf) : null; if (lf && !life) return toast("Shelf life like 18m, 90d, 2y or 6w");
+          upd(s, { brand: b, name: n, variant: v, size: z, code: /^\d{8,14}$/.test(c) ? c : "", life: life || null, lifeTyp: life && life === s.life ? !!s.lifeTyp : false, cat, ok: true, checkedBy: S.me || null, checkedAt: new Date().toISOString() }, "Checked and saved"); } }, "✓ Correct"),
         h("button", { class: "btn sm skuEm", title: "Photo fingerprint: KELSON's photo reader turns a pack photo into numbers on this computer; only the numbers are saved, never the photo. Every phone then knows this pack.", onclick: async () => {
           const f = await pickPhoto(false); if (!f) return; toast("Reading the photo on this computer…"); const e = await pfEmbed(await squareJpeg(f, 320).catch(() => f)); if (!e) return toast("The photo reader could not load");
-          skuSave(items.map((x) => x.id === s.id ? { ...x, ems: [...(x.ems || []).filter((b) => emDec(b)?.length === e.length), emText(e)].slice(-5), emAt: new Date().toISOString() } : x), "Photo fingerprint saved for all stores"); } }, `📷 Fingerprint${(s.ems || []).length ? " (" + s.ems.filter((b) => emDec(b)?.length === 960).length + ")" : ""}`),
+          upd(s, { ems: [...(s.ems || []).filter((b) => emDec(b)?.length === e.length), emText(e)].slice(-5), emAt: new Date().toISOString() }, "Photo fingerprint saved for all stores"); } }, `📷 Fingerprint${(s.ems || []).length ? " (" + s.ems.filter((b) => emDec(b)?.length === 960).length + ")" : ""}`),
         (s.ems || []).length ? h("button", { class: "btn sm", onclick: () => skuSave(items.map((x) => x.id === s.id ? { ...x, ems: [] } : x), "Photo fingerprints removed") }, "Clear 📷") : null,
-        h("button", { class: "btn sm skuDel", onclick: () => { if (confirm(`Delete “${skuFull(s)}” for all stores?`)) skuSave(items.filter((x) => x.id !== s.id), "Deleted"); } }, "Delete")); };
+        h("button", { class: "btn sm skuDel", onclick: () => { if (!confirm(`Delete “${skuFull(s)}” for all stores?`)) return;
+          if (s.base) skuSave(items, "Hidden for all stores", [...new Set([...(d.hide || []), s.code || s.id])]); else skuSave(items.filter((x) => x.id !== s.id), "Deleted"); } }, "Delete")); };
     const addNew = () => { const n = prompt("New product (Brand Product Variant Size):"); if (!n || !n.trim()) return; const [brand, ...rest] = n.trim().split(/\s+/);
       skuSave([...items, { id: uid(), brand, name: rest.join(" "), variant: "", size: "", cat: "Others", code: "", alias: [], ok: false }], "Added (to check)"); };
+    // paste a product list (a spreadsheet's columns copied, or comma-separated): brand, product, variant, size, barcode, shelf life, category.
+    // A barcode already in the list fills that product's empty fields; a new one is added "to check". Nothing reaches stores until Save.
+    const pasteList = () => { const ta = h("textarea", { id: "skuPasteText", rows: 8, style: "width:100%", placeholder: "Brand, Product, Variant, Size, Barcode, Shelf life, Category\nArgentina, Corned Beef, , 150g, 4800110000001, 3y, Canned goods" });
+      const note = h("div", { class: "muted small", id: "skuPasteNote" });
+      const parse = () => { const rows = ta.value.split(/\r?\n/).map((l) => l.split(/\t|,/).map((x) => x.trim())).filter((r) => r.some(Boolean) && !/^brand$/i.test(r[0]));
+        let next = items.slice(), add = 0, upd = 0, bad = [];
+        for (const [brand = "", name = "", variant = "", size = "", code0 = "", lf = "", cat0 = ""] of rows.slice(0, 3000)) { if (!brand && !name) continue;
+          const code = code0.replace(/\D/g, ""), gc = gs1Check(code); if (gc && !gc.ok) bad.push(`${brand} ${name} (${code0}): ${gc.why}`);
+          const life = lifeParse(lf), cat = CATS.find((c) => fold(c) === fold(cat0)) || "", full = fold([brand, name, variant, size].filter(Boolean).join(" "));
+          const i = next.findIndex((x) => (code && gc?.ok && x.code === code) || fold(skuFull(x)) === full);
+          if (i >= 0) { const x = next[i]; next[i] = { ...x, brand: x.brand || brand, name: x.name || name, variant: x.variant || variant, size: x.size || size,
+            code: x.code || (gc?.ok ? code : ""), life: x.life || life || null, cat: x.cat && x.cat !== "Others" ? x.cat : cat || x.cat || "Others" }; upd++; }
+          else { next.push({ id: uid(), brand, name, variant, size, code: gc?.ok ? code : "", life: life || null, cat: cat || "Others", alias: [], ok: false }); add++; } }
+        return { next, add, upd, bad }; };
+      const show = () => { const r = parse(); note.textContent = `${r.add} new (to check), ${r.upd} filled in` + (r.bad.length ? ` · ${r.bad.length} barcode(s) not saved: ${r.bad.slice(0, 5).join("; ")}` : ""); };
+      ta.oninput = show;
+      openDialog("Paste a product list", h("div", { class: "grid" }, h("p", { class: "muted small", style: "margin:0", text: "One product a line: Brand, Product, Variant, Size, Barcode, Shelf life (18m, 90d, 2y), Category. Copy columns from a spreadsheet or type them with commas. Barcodes are checked (GS1 check digit); a wrong one isn't saved. New products are added as “to check”." }),
+        ta, note, h("button", { class: "btn primary", id: "skuPasteSave", onclick: () => { const r = parse(); if (!r.add && !r.upd) return toast("Nothing to add"); dlg.close(); skuSave(r.next, `Saved: ${r.add} new, ${r.upd} filled in`); } }, "Save for all stores"))); };
+    // 📥 products the stores added (with "Help KELSON learn"): name, barcode, size, category, pack picture, how many stores and pieces in stock
+    const known = new Set(all.map((x) => fold(skuFull(x)))), knownCode = new Set(all.map((x) => x.code && normCode(x.code)).filter(Boolean));
+    const fromStores = (() => { const m = new Map();
+      for (const st of S.storesAll || S.stores || []) { if (st.sample || !Array.isArray(st.items)) continue;
+        for (const it of st.items) { const code = normCode(it.bc || ""), name = String(it.name || "").trim(); if (!name || /\d{7,}.*\d{4}|@|https?:/i.test(name)) continue;
+          if ((code && knownCode.has(code)) || known.has(fold(name))) continue;
+          const k = code && /^\d{8,14}$/.test(code) ? "c" + code : "n" + fold(name), x = m.get(k) || { k, name, code: /^\d{8,14}$/.test(code) ? code : "", cat: it.cat || "Others", size: it.size || "", ph: null, stores: new Set(), stock: 0, sold: 0 };
+          x.stores.add(st.id); x.stock += Number(it.stock) || 0; x.sold += Number(it.s30) || 0; if (!x.ph && typeof it.ph === "string" && photoUrlOk(it.ph)) x.ph = it.ph; m.set(k, x); } }
+      return [...m.values()].map((x) => ({ ...x, n: x.stores.size })).sort((a, b) => b.n - a.n || b.sold - a.sold); })();
+    const addFromStore = (list) => { const add = list.map((x) => { const words = x.name.split(/\s+/), gc = gs1Check(x.code);
+        return { id: uid(), brand: words[0], name: words.slice(1).join(" "), variant: "", size: x.size, cat: CATS.includes(x.cat) ? x.cat : "Others", code: gc?.ok ? x.code : "", ph: x.ph || null,
+          life: S.skuTypical?.[x.cat] || null, lifeTyp: !!S.skuTypical?.[x.cat], alias: [], ok: false, from: "stores" }; });
+      skuSave([...items, ...add], `Added ${add.length} from stores (to check)`); };
     const approve = (x, to) => { to = to.trim(); if (!to) return; const hit = items.find((s) => fold(skuFull(s)) === fold(to));
       const next = hit ? items.map((s) => s === hit ? { ...s, alias: [...new Set([...(s.alias || []), ...(x.from && fold(x.from) !== fold(to) ? [x.from] : [])])].slice(-20), code: s.code || x.code } : s)
         : [...items, { id: uid(), brand: to.split(" ")[0], name: to.split(" ").slice(1).join(" "), variant: "", size: "", cat: "Others", code: x.code, alias: x.from && fold(x.from) !== fold(to) ? [x.from] : [], ok: true, checkedBy: S.me || null }];
@@ -15335,11 +15438,24 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
     return h("div", { class: "grid", id: "skuAdmin" },
       h("div", { class: "card grid" },
         h("p", { class: "muted small", style: "margin:0", text: "One checked list of products for every store. KELSON AI picks names from it (Shelf Scan, receipts), so spelling matters: a person checks each product. Store owners' corrections arrive below (only from stores that chose “Help KELSON learn”: product names only)." }),
-        h("div", { class: "pills" }, h("b", { class: "pill", id: "skuCount", text: `${items.length} products` }), h("b", { class: "pill", id: "skuToCheck", text: `${toCheck} to check` }),
-          h("b", { class: "pill", id: "skuSugCount", text: `${sug.length} corrections from stores` }), h("b", { class: "pill", text: `${typo.size} spelling question(s)` })),
+        h("div", { class: "pills" }, h("b", { class: "pill", id: "skuCount", text: `${items.length} products` }),
+          h("b", { class: "pill", id: "skuBaseCount", title: "KELSON's Philippine GS1 list (Open Food Facts, ODbL; 480 barcodes, check digit verified), on every phone offline. A typical shelf life for each kind of product.", text: S.skuBase ? `+ ${baseN} from the Philippine GS1 list` : "Loading the Philippine GS1 list…" }), h("b", { class: "pill", id: "skuToCheck", text: `${toCheck} to check` }),
+          h("b", { class: "pill", id: "skuSugCount", text: `${sug.length} corrections from stores` }), h("b", { class: "pill", text: `${typo.size} spelling question(s)` }),
+          h("b", { class: "pill", id: "skuGs1Count", text: `${items.filter((x) => gs1Check(x.code)?.ok).length} with a GS1 barcode` }),
+          h("b", { class: "pill", id: "skuBadCode", style: items.some((x) => gs1Check(x.code)?.ok === false) ? "color:var(--warn)" : "", text: `${items.filter((x) => gs1Check(x.code)?.ok === false).length} barcode problem(s)` }),
+          h("b", { class: "pill", id: "skuLifeCount", text: `${items.filter((x) => x.life).length} with shelf life` })),
         h("div", { style: "display:flex;gap:8px;flex-wrap:wrap" },
           !items.length ? h("button", { class: "btn primary", id: "skuStarter", onclick: () => skuSave(skuStarter().map((s) => ({ ...s, id: uid() })), "Starter list added: check each one") }, `Start with the starter list (${SKU_STARTER.length}, all to check)`) : null,
-          h("button", { class: "btn", id: "skuAdd", onclick: addNew }, "+ Add product"))),
+          h("button", { class: "btn", id: "skuAdd", onclick: addNew }, "+ Add product"),
+          h("button", { class: "btn", id: "skuPaste", onclick: pasteList }, "📋 Paste a list"))),
+      h("div", { class: "card", id: "skuFromStores" }, h("h2", { text: `📥 Products the stores added (${fromStores.length})` }),
+        h("p", { class: "muted small", style: "margin:0 0 6px", text: "A copy of what store owners add (name, barcode, size, category, stock, pack picture), only from stores that agreed to “Help KELSON learn”. Never customers, never names of people. Add one to the SKU universe as “to check”." }),
+        fromStores.length ? h("div", { class: "grid" }, fromStores.length > 1 ? h("button", { class: "btn sm", id: "skuFromAll", onclick: () => { if (confirm(`Add all ${Math.min(500, fromStores.length)} as “to check”?`)) addFromStore(fromStores.slice(0, 500)); } }, `Add all (${Math.min(500, fromStores.length)})`) : null,
+          h("ul", { class: "list" }, fromStores.slice(0, 100).map((x) => h("li", { class: "skuFromRow", style: "gap:8px" },
+            x.ph ? h("img", { src: x.ph, alt: "", style: "width:44px;height:44px;object-fit:cover;border-radius:6px;border:1px solid var(--line)" }) : h("div", { style: "width:44px;height:44px;border-radius:6px;background:var(--line)" }),
+            h("div", { class: "grow" }, h("b", { text: x.name }), h("div", { class: "muted small", text: [x.size, x.cat, x.code ? (gs1Check(x.code)?.ok ? "GS1 " + x.code : "code " + x.code + " (not GS1)") : "no barcode", `${x.n} store(s)`, `${x.stock} in stock`, x.sold ? `${x.sold} sold in 30 days` : ""].filter(Boolean).join(" · ") })),
+            h("button", { class: "btn sm primary skuFromAdd", onclick: () => addFromStore([x]) }, "Add")))))
+          : h("div", { class: "empty", text: "Nothing new from stores yet." })),
       h("div", { class: "card" }, h("h2", { text: "Corrections from store owners" }),
         sug.length ? h("ul", { class: "list", id: "skuSug" }, sug.slice(0, 100).map((x) => { const box = h("input", { value: x.to, style: "width:240px", "aria-label": "Correct spelling" });
           return h("li", { style: "flex-wrap:wrap;gap:6px" }, h("div", { class: "grow" }, h("div", { text: x.from ? `“${x.from}” → ` : "New: " }), h("div", { class: "muted small", text: `${x.n} store(s)${x.code ? " · barcode " + x.code : ""} · fix the spelling before approving` })),
@@ -15348,7 +15464,11 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
       dup.length ? h("div", { class: "card" }, h("h2", { text: "Look-alikes: same product twice?" }), h("ul", { class: "list", id: "skuDup" }, dup.map(([a, b]) => h("li", {},
         h("div", { class: "grow", text: `${skuFull(a)}  ·  ${skuFull(b)}` }), h("button", { class: "btn sm", onclick: () => merge(a, b) }, "Merge"))))) : null,
       h("div", { class: "card" }, h("h2", { text: "All products" }),
+        h("select", { id: "skuKind", "aria-label": "Show", style: "margin-bottom:8px", onchange: (e) => { skuUiState.kind = e.target.value; skuUiState.show = 60; render(); } },
+          [["all", `All products (${all.length})`], ["gs1", `With a GS1 barcode (${all.filter((x) => gs1Check(x.code)?.ok).length})`], ["none", `No barcode (${all.filter((x) => !x.code).length})`],
+            ["check", `To check (${all.filter((x) => !x.ok).length})`], ["ok", `Checked (${all.filter((x) => x.ok).length})`]].map(([v, t]) => h("option", { value: v, selected: (skuUiState.kind || "all") === v || null, text: t }))),
         h("input", { id: "skuSearch", placeholder: "Search name, other spelling or barcode", value: skuUiState.q, style: "width:100%;margin-bottom:8px", oninput: (e) => { skuUiState.q = e.target.value; clearTimeout(viewSkus.t); viewSkus.t = setTimeout(render, 300); } }),
+        h("div", { class: "muted small", style: "margin-bottom:6px", text: "Philippine GS1 list: product data © Open Food Facts contributors (ODbL). Shelf life marked “typical” is a guide for that kind of product; the date printed on the pack is the real one." }),
         shown.length ? h("ul", { class: "list", id: "skuList" }, shown.slice(0, skuUiState.show).map(row)) : h("div", { class: "empty", text: items.length ? "No match." : "The list is empty. Start with the starter list." }),
         shown.length > skuUiState.show ? h("button", { class: "btn sm", onclick: () => { skuUiState.show += 100; render(); } }, `Show more (${shown.length - skuUiState.show})`) : null));
   }

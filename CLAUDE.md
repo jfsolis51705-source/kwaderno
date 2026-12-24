@@ -844,6 +844,18 @@
   names only, never numbers, emails or links). Shelf Scan hands KELSON AI the store's products plus universe products, matches misspelled
   reads (`skuFind`), shows counts as "~N" with a note that they are **only an estimate** for the owner to count and correct, and ✏️ fixes a
   name (renames the store's product on Save). Tests: `skuuniverse.js`, `shelfscan.js`.
+- **SKU universe of every product + offline shelf life (owner, 2026-12-24: "build sku universe using philippine gs1 add to super admin sync to kelson
+  app and desktop and terminal"; "store phones can read offline … add offline expiration date every sku"; "all gs1 and non gs1 product"; "if kelson users
+  add details add stock add photo super admin will get a copy too"; "hands off on the scanner"):** `scripts/open-products/build_skus.py` →
+  `demo/gs1/ph-skus.json` (6,606: every product sold in the PH in our Open Food Facts copy with a right GS1 check digit, local 480 and imported, plus
+  common products with no barcode, `NON_GS1`; each with a category and a TYPICAL shelf life in days for its kind). It ships with every edition
+  (`build.py` → `app/gs1/`, also the MVP artifact's `gs1/`) and stays on the phone (`skuBaseLoad`, Cache Storage; raise `SKU_BASE_V` on each rebuild).
+  The Super Admin's edits (`network/skus`: items + `hide`) sit on top (`skuUniverse`; a checked base row becomes their own synced item). Super Admin →
+  SKU universe: 📦 PH GS1 rows, GS1 check digit + country (`gs1Check`), shelf life (`lifeParse`: 18m, 90d, 2y), filter (GS1 / no barcode / to check /
+  checked), 📋 Paste a list, 📥 Products the stores added (from store summaries `items`: name, barcode, size, category, stock, pack picture `ph`: the
+  photo link or a 64 px copy, `makeSumThumbs`; only with "Help KELSON learn", `shareFilter`). Track expiry shows the product's usual shelf life and
+  "📅 Use the estimate" (fills the date; the printed date is the real one; nothing saved without the owner). Shelf Scan's `skuAll`/`skuFind` are
+  unchanged. Data © Open Food Facts contributors (ODbL). Test: `skugs1.js` (copy `demo/gs1` to the harness as `gs1/`).
 - **Shelf Audit reads with Gemma 4 first (owner's decision, 2026-12-15):** the Super Admin's "Count facings (AI)" / "Read N photos"
   (`scanAuditPhoto`) uses Gemma 4 on this computer (127.0.0.1:8080), else the desktop through the admin-only hub doc `admin/link-app`
   (the terminal's `deskServe` answers it into `admin/link-desk`, photos up to 1200 answer tokens), else the online reader. Gemma 4 reads in

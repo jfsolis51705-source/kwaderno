@@ -33,6 +33,7 @@ cp(os.path.join(ROOT, "vendor/tesseract-5.1.1/lang/eng.traineddata.gz"), "cdn/@t
 cp(os.path.join(ROOT, "vendor/zxing-0.21.3/zxing-library-0.21.3.min.js"), "cdn/@zxing/library@0.21.3/umd/index.min.js")  # the barcode reader, kept beside the app
 cp(os.path.join(ROOT, "vendor/zxing-0.21.3/zxing-library.LICENSE"), "cdn/@zxing/library@0.21.3/LICENSE")
 for cc in ["ph", "id"]: cp(os.path.join(ROOT, f"demo/gs1/{cc}.json"), f"gs1/{cc}.json")
+cp(os.path.join(ROOT, "demo/gs1/ph-skus.json"), "gs1/ph-skus.json")  # the Philippine SKU universe base list (with typical shelf life), kept offline on phones
 for f in ["kelson-meaning.json", "kelson-owner.json"]: cp(os.path.join(ai_dir, f), "ai/" + f)
 seed = {}
 rules = os.path.join(seed_dir, "network/rules.json")

@@ -212,6 +212,20 @@
   keeps every line with a sure word (3+ letters/digits at 60%+) or 55%+ average and trims speck words at the line ends; the plain photo is read
   too only when the first look found little and < 6 s passed. Owner's 5 receipts (offline, test computer): 9-37 clean lines each in 3.5-9.1 s
   (before: 38-82 lines, mostly specks from the table, 4.4-12.9 s). Not timed on a real phone. In every edition (site v204: app/, demo/, pos/, pos-demo/; the APKs and the Demo APK take it from `update.json`, no new APK). Tests: `handwrite.js`, `askletters.js`, `notebook.js`.
+- **3 readers, each where it fits (owner, 2026-12-24: "Use 3 kind of scanner with definition where to use"; "Don't touch bar code scanner"):** the
+  scanner page names them (`#scReaders`, store wording without vendor names). **Printed text and neat writing → KELSON text reader** = PP-OCRv3 (PaddleOCR
+  models, Apache-2.0; ONNX copies from RapidOCR 1.2.3, Apache-2.0) on ONNX Runtime Web 1.17.3 (MIT), on the phone (`ppoLoad`/`ppoRead`: finds each line,
+  straightens a tilted one, reads it). Files: `scripts/ppocr/fetch.py <out>` (pinned PyPI/npm downloads + LICENSE/NOTICE, SHA-256 checked) → gh-pages `ai/ppocr/`
+  (github.io first, Cloudflare second; ~24 MB once: only the engine file the phone uses), SHA-256 checked again in the app (`PPO.sha`), cached in `kw-engine`.
+  Receipt Scan reads with it first and keeps it when the lines add up to the total (within ₱1), else the basic reader reads too and the reading that adds up
+  wins; Text Scan keeps it when it is sure (average ≥ 0.75; printed text kept as read, no handwriting word fixes), else the basic reader with the handwriting
+  memory; Bills Scan keeps it when it found amount, due date and account, else the basic reader fills what is missing. `kw-ppocr` = "off" turns it off;
+  any failure → the basic reader. **Messy notebooks → KELSON AI (Gemma 4) on the phone** (strong phones, offline) first in Notebook Scan, then KELSON's online
+  reader. **Product photos and unsure letters → KELSON photo reader** (TensorFlow.js: Shelf Scan quick check, photo find, `hwGuess`). The barcode scanner is unchanged.
+  Before → after on the owner's 5 receipts (offline, test computer, photos outside the repo): product lines right 8 → 12 of 13 (receipts right 3 → 4 of 5;
+  the crumpled supermarket receipt 0 → 4 of 4), 5 s when the text reader's reading adds up, 14–16 s when both read, 30 s when neither adds up (before:
+  8–20 s). Text Scan on the receipts: clean lines (22–36) where the basic reader gave mostly garbled bits, 5.5–7.4 s. Not timed on a real phone.
+  Tests: `ppocr.js` (PPOCR=<fetch.py output> for the reading checks), `handwrite.js` (keeps the text reader off: it tests the handwriting path).
 - **Text Scan: notes are read by Gemma 4 only, never by Claude (owner's decisions, 2026-12-14; Notebook Scan above is the 2026-12-24 exception):** Text Scan never uses Claude
   (no own key or claude.ai reading for text). Order: KELSON AI on the phone (Gemma 4); else, for a signed-in phone, after the
   one-time notice and with `kw-scanai` on, KELSON's own Gemma 4 reading server (`kwReadServer.read`, `kind:"text"`); else the

@@ -4279,7 +4279,7 @@ Return JSON: {"text": string}`;
     return h("div", { class: "banner small grid", id: "tsAiSetup" }, ...kids); }
   async function readFullPage(file, opt = {}) {
     if (!file) return; lastScanFile.text = file;
-    Object.assign(ts, { stage: "fullreading", full: "", fullRaw: "", fixes: [], fullBy: "", srvGemma: false, srvReading: false, fbV: "", err: "", errDetail: "", aiFail: "", waiting: false, t0: Date.now() });
+    Object.assign(ts, { stage: "fullreading", full: "", fullRaw: "", fixes: [], fullBy: "", reader: "", srvGemma: false, srvReading: false, fbV: "", err: "", errDetail: "", aiFail: "", waiting: false, t0: Date.now() });
     try { const small = document.createElement("canvas"), bmp = await createImageBitmap(file), k = Math.min(1, 1100 / Math.max(bmp.width, bmp.height));
       small.width = Math.round(bmp.width * k); small.height = Math.round(bmp.height * k); small.getContext("2d").drawImage(bmp, 0, 0, small.width, small.height); ts.preview = small.toDataURL("image/jpeg", 0.8); } catch { ts.preview = ""; }
     render();
@@ -4310,6 +4310,13 @@ Return JSON: {"text": string}`;
           : e?.code === "rate_limited" ? L3("Naabot na ang dami ng basa ngayong araw.", "Today's reads are used up.", "Jatah baca hari ini habis.") : String(e?.message || e || "").slice(0, 80); }
       }
       // notes and notebooks never go to Claude (owner's decision): KELSON AI on this phone, KELSON's Gemma 4 server, else the phone's basic reader
+      // printed text and neat writing (owner, 2026-12-24): KELSON's text reader, when it is sure of its lines (≥ 0.75 on average);
+      // messy writing: the basic reader below, with the owner's handwriting memory and the photo reader's guesses for unsure letters
+      if (ppoOn()) { try { const R = await ppoRead(file), cf = R.lines.length ? R.lines.reduce((a, l) => a + l.conf, 0) / R.lines.length : 0;
+          if (ts.stage !== "fullreading") return;
+          if (R.lines.length && cf >= 0.75) { // printed text is kept as read: the handwriting word fixes once turned "CORNER" into "Corned"
+            Object.assign(ts, { stage: "fulltext", full: R.text, fullRaw: R.text, fixes: [], penN: 0, fullBy: "phone", reader: "ppocr", ms: Date.now() - ts.t0 }); render(); return; } }
+        catch { /* the basic reader below */ } }
       const P = await pageLetters(file, "text");
       if (ts.stage !== "fullreading") return;
       const pen = penApply(P), raw = joinStrayLines(pen.text ?? P.text), fx = handFixApp(raw); // unsure letters checked against the owner's own handwriting
@@ -4694,13 +4701,14 @@ Return JSON: {"text": string}`;
       h("div", { style: "font-weight:700", text: L("Binabasa ang buong pahina…", "Reading the whole page…") }),
       ts.srvReading ? h("div", { class: "small muted", id: "tsSrvWait", text: L3("Binabasa ng KELSON AI sa reading server ng KELSON. Mga 20–60 segundo (hanggang 2 minuto kung kagigising lang).", "KELSON AI is reading it on KELSON's reading server. About 20–60 seconds (up to 2 minutes if it was asleep).", "KELSON AI membacanya di server baca KELSON. Sekitar 20–60 detik (hingga 2 menit jika baru bangun).") }) : null,
       h("button", { class: "btn", onclick: () => { Object.assign(ts, { stage: "fulltext", full: "", err: L("Kinansela.", "Cancelled.") }); render(); } }, L("Kanselahin", "Cancel"))));
-    const by = ts.fullBy === "ai" ? (ts.srvGemma ? L3("Binasa ng KELSON AI (reading server ng KELSON)", "Read by KELSON AI (KELSON's reading server)", "Dibaca KELSON AI (server baca KELSON)") : L("Binasa ng KELSON AI", "Read by KELSON AI")) : ts.fullBy === "phoneai" ? L("Binasa ng KELSON AI sa phone (offline)", "Read by KELSON AI on this phone (offline)") : ts.fullBy === "phone" ? L("Binasa ng phone (offline) — suriing mabuti", "Read by the phone (offline) — check it carefully") : "";
+    const by = ts.fullBy === "ai" ? (ts.srvGemma ? L3("Binasa ng KELSON AI (reading server ng KELSON)", "Read by KELSON AI (KELSON's reading server)", "Dibaca KELSON AI (server baca KELSON)") : L("Binasa ng KELSON AI", "Read by KELSON AI")) : ts.fullBy === "phoneai" ? L("Binasa ng KELSON AI sa phone (offline)", "Read by KELSON AI on this phone (offline)") : ts.fullBy === "phone" && ts.reader === "ppocr" ? L3("Binasa ng KELSON text reader sa phone na ito (offline) — suriin", "Read by the KELSON text reader on this phone (offline) — check it", "Dibaca pembaca teks KELSON di ponsel ini (offline) — cek")
+      : ts.fullBy === "phone" ? L("Binasa ng phone (offline) — suriing mabuti", "Read by the phone (offline) — check it carefully") : "";
     return h("div", { class: "view" }, head,
       ts.err ? h("div", { class: "note" }, ts.err, ts.errDetail ? h("div", { class: "small", style: "opacity:.75;margin-top:4px", text: ts.errDetail }) : null) : null,
       ts.preview ? h("details", { class: "card", id: "tsFullPhoto", open: true }, h("summary", { style: "cursor:pointer;font-weight:600", text: L("Ang papel", "The paper") }), h("img", { src: ts.preview, alt: L("Litrato ng pahina", "Page photo"), style: "width:100%;max-height:45vh;object-fit:contain;background:#000;margin-top:8px;border-radius:10px;border:1px solid var(--line)" })) : null,
       h("div", { class: "card grid" },
         h("div", { class: "toolbar" }, h("h2", { text: L("Ang nabasa", "What it reads"), style: "margin-right:auto" }), by ? h("span", { class: "muted small", text: by + (ts.ms ? ` · ${(ts.ms / 1000).toFixed(1)} s` : "") }) : null),
-        ts.fullBy === "phone" ? h("div", { class: "small", id: "tsFullWhyBasic", style: "border-left:3px solid var(--accent);padding-left:8px", text: basicWhy() }) : null,
+        ts.fullBy === "phone" && ts.reader !== "ppocr" ? h("div", { class: "small", id: "tsFullWhyBasic", style: "border-left:3px solid var(--accent);padding-left:8px", text: basicWhy() }) : null,
         h("p", { class: "muted small", style: "margin:0", text: L("Ang [?] ay salitang hindi mabasa. Puwede mong itama ang teksto.", "[?] marks a word that couldn't be read. You can edit the text.") }),
         ts.fullBy === "phone" && ts.penN ? h("div", { class: "small", id: "tsPen", text: L3(`Ginamit ng KELSON ang natutunan sa sulat-kamay mo sa ${ts.penN} letra.`, `KELSON used what it learned of your handwriting for ${ts.penN} letter${ts.penN > 1 ? "s" : ""}.`, `KELSON memakai yang dipelajari dari tulisan Anda untuk ${ts.penN} huruf.`) }) : null,
         ts.fullBy === "phone" && ts.fixes?.length ? h("details", { class: "small", id: "tsFixes" },
@@ -4738,6 +4746,12 @@ Transcribe all the writing on the page from top to bottom as plain text.
     try { nb.preview = await fileUrl(await nbShrink(file, 1100)); } catch { nb.preview = ""; }
     render(); readNotebook.tick = setInterval(() => { const el = document.getElementById("nbSecs"); if (nb.stage !== "reading" || !el) return clearInterval(readNotebook.tick); el.textContent = Math.floor((Date.now() - nb.t0) / 1000) + " s"; }, 500);
     const fail = (msg, d) => { clearInterval(readNotebook.tick); if (nb.stage !== "reading") return; Object.assign(nb, { stage: "text", err: msg, errDetail: d || "" }); render(); };
+    // messy notebooks (owner, 2026-12-24: "Messy notebooks: Gemma 4 on strong phones"): KELSON AI on this phone first (offline, nothing sent;
+    // only phones strong enough download it); else KELSON's online reader below
+    if (window.kwAI?.ready?.()) { try { const t = String(await window.kwAI.ask({ user: NB_PROMPT + learnHints("text"), image: await fileUrl(await nbShrink(file)), max: 900, timeout: 240000 }) || "").replace(/^```\w*\n?|```$/g, "").trim();
+        if (nb.stage !== "reading") return;
+        if (t && !/^NONE$/i.test(t)) { clearInterval(readNotebook.tick); Object.assign(nb, { stage: "text", text: t, raw: t, by: "phoneai", ms: Date.now() - nb.t0 }); render(); return; } }
+      catch { /* KELSON's online reader below */ } }
     if (!window.kwReadServer) return fail(L3("Sa KELSON app binabasa ang kuwaderno. Dito, gamitin ang Text Scan (offline).", "Notebooks are read in the KELSON app. Here, use Text Scan (offline).", "Buku catatan dibaca di aplikasi KELSON. Di sini, pakai Text Scan (offline).")); // no Claude here
     if (scanAiPref() !== "on") return fail(L3("Naka-off ang online na pagbasa (Settings → Pag-aaral ng scan). Gamitin ang Text Scan para sa offline.", "Online reading is off (Settings → Scan study). Use Text Scan to read offline.", "Baca online mati (Settings → Studi scan). Pakai Text Scan untuk offline."));
     if (navigator.onLine === false) return fail(L3("Walang internet. Kailangan ng internet ang Notebook Scan; ang Text Scan ay gumagana offline.", "No internet. Notebook Scan needs the internet; Text Scan works offline.", "Tidak ada internet. Notebook Scan perlu internet; Text Scan bisa offline."));
@@ -4886,7 +4900,7 @@ Transcribe all the writing on the page from top to bottom as plain text.
       h("div", { style: "font-weight:700" }, L3("Binabasa ng KELSON AI… ", "KELSON AI is reading… ", "KELSON AI membaca… "), h("span", { id: "nbSecs", text: "0 s" })),
       h("div", { class: "small muted", text: L3("Mga 15 segundo.", "About 15 seconds.", "Sekitar 15 detik.") }),
       h("button", { class: "btn", onclick: () => { clearInterval(readNotebook.tick); Object.assign(nb, { stage: "start" }); render(); } }, L("Kanselahin", "Cancel"))));
-    const by = nb.by ? L3("Binasa ng KELSON AI (online)", "Read by KELSON AI (online)", "Dibaca KELSON AI (online)") + (nb.ms ? ` · ${(nb.ms / 1000).toFixed(1)} s` : "") : "";
+    const by = nb.by ? (nb.by === "phoneai" ? L3("Binasa ng KELSON AI sa phone na ito (offline)", "Read by KELSON AI on this phone (offline)", "Dibaca KELSON AI di ponsel ini (offline)") : L3("Binasa ng KELSON AI (online)", "Read by KELSON AI (online)", "Dibaca KELSON AI (online)")) + (nb.ms ? ` · ${(nb.ms / 1000).toFixed(1)} s` : "") : "";
     return h("div", { class: "view" }, head,
       nb.err ? h("div", { class: "note", id: "nbErr" }, nb.err, nb.errDetail ? h("div", { class: "small", style: "opacity:.75;margin-top:4px", text: nb.errDetail }) : null) : null,
       nb.preview ? h("details", { class: "card", id: "nbPhoto", open: true }, h("summary", { style: "cursor:pointer;font-weight:600", text: L("Ang papel", "The paper") }), h("img", { src: nb.preview, alt: L("Litrato ng pahina", "Page photo"), style: "width:100%;max-height:340px;object-fit:contain;border-radius:12px;margin-top:8px" })) : null,
@@ -5118,15 +5132,20 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         if (r && (r.amount || r.due || r.biller)) return { ...tidyBill(r), by: "phoneai" }; } catch { /* the usual reader below */ } }
     const online = async () => { if (offline || window.kwAI?.ready?.() || !(await scanAiReady()) || !(await scanAiAsk())) return null; // only when the phone couldn't read the amount
       try { const r = await askClaudeJson(BILL_PROMPT, [file]); if (r && (r.amount || r.due || r.biller)) return { ...tidyBill(r), by: "ai" }; } catch { /* keep the phone's reading */ } return null; };
+    // printed bills: KELSON's text reader first (owner, 2026-12-24); kept at once when it found the amount, due date and account number,
+    // else the basic reader reads too and fills what is missing
+    let pb = null;
+    if (ppoOn()) { try { const R = await ppoRead(file, 1600), r = billFromText(R.text); pb = { ...tidyBill(r, R.text), by: "phone" }; if (pb.amount && pb.due && pb.account) return pb; } catch { pb = null; } }
+    const fill = (m) => { if (pb) for (const k of ["amount", "due", "account", "biller", "category"]) if (!m[k] && pb[k]) m[k] = pb[k]; return m; };
     try { // a bill is a full page in columns: read it sharper (2400 px) as columns first; a second, single-block pass only when something is missing
       const w = await loadOcr(), img = await prepImage(file, false, Math.max(DEV.photoMax, 2400)), T = window.__OCR_TIMEOUT || 90000;
       let text = "", r = null;
       try { await w.setParameters({ tessedit_pageseg_mode: "3" }); text = (await withTimeout(w.recognize(img), T)).data.text; r = billFromText(text);
         if (!r.amount || !r.due || !r.account) { await w.setParameters({ tessedit_pageseg_mode: "6" }); text += "\n" + (await withTimeout(w.recognize(img), T)).data.text; r = billFromText(text); } }
       finally { await w.setParameters({ tessedit_pageseg_mode: "6" }).catch(() => {}); }
-      const mine = { ...tidyBill(r, text), by: "phone" };
+      const mine = fill({ ...tidyBill(r, text), by: "phone" });
       return mine.amount ? mine : (await online()) || mine;
-    } catch { return (await online()) || { by: "none" }; }
+    } catch { return pb?.amount ? pb : (await online()) || pb || { by: "none" }; }
   }
   async function scanBill(file) {
     scanHub.reading = "bill"; lastScanFile.bill = file; render();
@@ -5165,6 +5184,13 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           async () => { const f = await pick(); if (!f) return; go("home", "textscan"); readFullPage(f); })),
       h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "scGallery", checked: scanHub.gallery, onchange: (e) => { scanHub.gallery = e.target.checked; } }),
         L3("Pumili mula sa gallery imbes na camera", "Choose from the gallery instead of the camera", "Pilih dari galeri, bukan kamera")),
+      // the 3 readers and where each is used (owner, 2026-12-24: "Use 3 kind of scanner with definition where to use")
+      h("div", { class: "card", id: "scReaders", style: "padding:12px 14px" }, h("b", {}, L3("Paano nagbabasa ang KELSON", "How KELSON reads", "Cara KELSON membaca")),
+        ...[["🔤", L3("Naka-print at malinis na sulat", "Printed text and neat writing", "Teks cetak dan tulisan rapi"), L3("KELSON text reader, sa bawat phone, offline", "KELSON text reader, on every phone, offline", "Pembaca teks KELSON, di setiap ponsel, offline"), "Receipt Scan, Bills Scan, Text Scan"],
+          ["✍️", L3("Magulong sulat sa kuwaderno", "Messy notebooks", "Buku catatan berantakan"), L3("KELSON AI sa phone (malalakas na phone, offline)", "KELSON AI on the phone (strong phones, offline)", "KELSON AI di ponsel (ponsel kuat, offline)"), "Notebook Scan"],
+          ["📷", L3("Litrato ng produkto at di-siguradong letra", "Product photos and unsure letters", "Foto produk dan huruf yang ragu"), L3("KELSON photo reader, offline", "KELSON photo reader, offline", "Pembaca foto KELSON, offline"),
+            L3("Shelf Scan (mabilis na check), hanap sa litrato, di-siguradong letra sa sulat-kamay", "Shelf Scan (quick check), find by photo, unsure handwritten letters", "Shelf Scan (cek cepat), cari lewat foto, huruf tulisan tangan yang ragu")]]
+          .map(([ic, what, who, where]) => h("div", { class: "small", style: "margin-top:8px;line-height:1.4" }, `${ic} `, h("b", {}, what), ` → ${who}`, h("div", { class: "muted" }, L3("Ginagamit sa: ", "Used in: ", "Dipakai di: ") + where)))),
       readerTip());
   }
   // ---------- 📷 SHELF SCAN (owner's request, 2026-12-15): a shelf photo → the store's products on it, with lime squares,
@@ -9221,7 +9247,99 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
       return await new Promise((res) => out.toBlob((b) => res(b), "image/jpeg", 0.92));
     } catch { return null; } finally { await w.setParameters({ tessedit_pageseg_mode: "6" }).catch(() => {}); }
   }
+  // KELSON's text reader for printed text and neat writing (owner, 2026-12-24: "Printed text and neat writing: PP-OCR"): PP-OCRv3
+  // (PaddleOCR models, Apache-2.0; ONNX copies from RapidOCR 1.2.3, Apache-2.0) run by ONNX Runtime Web 1.17.3 (MIT), all on the phone.
+  // One download (~24 MB) from KELSON's site ai/ppocr/ (made by scripts/ppocr/fetch.py, LICENSE files beside them), every file SHA-256
+  // checked, kept in the cache kw-engine, then offline. It finds each text line, then reads the line (no letter boxes). Any failure → the
+  // basic reader (Tesseract). localStorage kw-ppocr = "off" turns it off. Not timed on a real phone yet.
+  const PPO = { src: ["https://jfsolis51705-source.github.io/kwaderno/ai/ppocr/", "https://shop.kelsonstore.workers.dev/ai/ppocr/"],
+    sha: {"det.onnx": "3439588c030faea393a54515f51e983d8e155b19a2e8aba7891934c1cf0de526", "rec.onnx": "897a3ededb38fee0dae2c1ccee38241f37df202c9509e3abca02e9217c5ee615", "keys.txt": "28b2362ad4ab2dc38769aa72feb535e3a9ddb3fd2a7585a05920e6393b1dc7f7", "ort.wasm.min.js": "654435ead2d823e56d5893ec53be49f6ddb7e827096561aae63501071470cf23", "ort-wasm-simd.wasm": "6783fcd6647ce1b426a527c31412a9c40894552faa609e9c931b3239a3438071", "ort-wasm.wasm": "969afd00c79afead28a90b6acd01bd64abe4b5ac8bc9650c3dee3aefc6e0cea6"} };
+  let ppoEng = null, ppoLoading = null;
+  const ppoOn = () => { try { return localStorage.getItem("kw-ppocr") !== "off" && !window.__kwPpoOff; } catch { return !window.__kwPpoOff; } };
+  async function ppoFile(base, f) { const b = await pfBytes(base + f); if (pfHex(await crypto.subtle.digest("SHA-256", b)) !== PPO.sha[f]) throw new Error("text reader file changed: refused"); return b; }
+  function ppoLoad() { if (ppoEng) return Promise.resolve(ppoEng); return (ppoLoading ||= (async () => {
+    const bases = window.__kwPpoBase ? [window.__kwPpoBase] : PPO.src; let err = null;
+    for (const base of bases) { try {
+      if (!window.ort?.InferenceSession) { const js = await ppoFile(base, "ort.wasm.min.js"), u = URL.createObjectURL(new Blob([js], { type: "text/javascript" }));
+        await new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = u; sc.onload = res; sc.onerror = () => rej(new Error("text reader didn't load")); document.head.appendChild(sc); }); }
+      const ort = window.ort, wasm = {};
+      let simd = false; try { simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])); } catch { simd = false; }
+      const wf = simd ? "ort-wasm-simd.wasm" : "ort-wasm.wasm"; wasm[wf] = URL.createObjectURL(new Blob([await ppoFile(base, wf)], { type: "application/wasm" })); // only the one this phone uses
+      Object.assign(ort.env.wasm, { wasmPaths: wasm, numThreads: 1, proxy: false });
+      const opt = { executionProviders: ["wasm"], graphOptimizationLevel: "all" };
+      const det = await ort.InferenceSession.create(new Uint8Array(await ppoFile(base, "det.onnx")), opt);
+      const rec = await ort.InferenceSession.create(new Uint8Array(await ppoFile(base, "rec.onnx")), opt);
+      const keys = ["", ...new TextDecoder().decode(await ppoFile(base, "keys.txt")).split("\n"), " "]; // CTC: 0 = blank, last = space
+      return (ppoEng = { ort, det, rec, keys }); }
+      catch (e) { err = e; if (/refused/.test(e.message)) break; } }
+    throw err || new Error("text reader unavailable");
+  })().catch((e) => { ppoLoading = null; throw e; })); }
+  // read a photo → { text, lines: [{ text, conf, box }], ms }. max = longest side used to find the lines (each line is read from the full photo)
+  async function ppoRead(file, max) {
+    const t0 = Date.now(), E = await ppoLoad(), bmp = await createImageBitmap(file), OW = bmp.width, OH = bmp.height;
+    max = max || (DEV.tier === "light" ? 960 : 1280);
+    const k = Math.min(1, max / Math.max(OW, OH)), W = Math.max(32, Math.round((OW * k) / 32) * 32), H = Math.max(32, Math.round((OH * k) / 32) * 32);
+    const c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(bmp, 0, 0, W, H);
+    const px = g.getImageData(0, 0, W, H).data, N = W * H, x = new Float32Array(3 * N);
+    for (let i = 0; i < N; i++) { const o = i * 4; x[i] = (px[o + 2] / 255 - 0.485) / 0.229; x[N + i] = (px[o + 1] / 255 - 0.456) / 0.224; x[2 * N + i] = (px[o] / 255 - 0.406) / 0.225; } // BGR, as the models were trained
+    const dout = await E.det.run({ [E.det.inputNames[0]]: new E.ort.Tensor("float32", x, [1, 3, H, W]) }), P = dout[E.det.outputNames[0]].data;
+    // text map → boxes: threshold 0.3, grown by one pixel, touching pixels joined, kept when the map is sure (≥ 0.5 on average), widened like PP-OCR (1.6)
+    const on = new Uint8Array(N);
+    for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) { const i = y * W + xx; if (P[i] > 0.3 || (xx > 0 && P[i - 1] > 0.3) || (y > 0 && P[i - W] > 0.3) || (xx > 0 && y > 0 && P[i - W - 1] > 0.3)) on[i] = 1; }
+    // each patch of text → its tilted box (main direction of its pixels, like PP-OCR's smallest box), so a slanted receipt line is read straight
+    const seen = new Uint8Array(N), st = new Int32Array(N), pix = new Int32Array(N), boxes = [], sx = OW / W, sy = OH / H;
+    for (let i0 = 0; i0 < N; i0++) { if (!on[i0] || seen[i0]) continue; let sp = 0, np = 0, mx = 0, my = 0; st[sp++] = i0; seen[i0] = 1;
+      while (sp) { const i = st[--sp], yy = (i / W) | 0, xx = i - yy * W; pix[np++] = i; mx += xx; my += yy;
+        if (xx > 0 && on[i - 1] && !seen[i - 1]) { seen[i - 1] = 1; st[sp++] = i - 1; }
+        if (xx < W - 1 && on[i + 1] && !seen[i + 1]) { seen[i + 1] = 1; st[sp++] = i + 1; }
+        if (yy > 0 && on[i - W] && !seen[i - W]) { seen[i - W] = 1; st[sp++] = i - W; }
+        if (yy < H - 1 && on[i + W] && !seen[i + W]) { seen[i + W] = 1; st[sp++] = i + W; } }
+      if (np < 9) continue; mx /= np; my /= np; let cxx = 0, cyy = 0, cxy = 0;
+      for (let q = 0; q < np; q++) { const i = pix[q], dy = ((i / W) | 0) - my, dx = (i % W) - mx; cxx += dx * dx; cyy += dy * dy; cxy += dx * dy; }
+      let a = 0.5 * Math.atan2(2 * cxy, cxx - cyy); if (a > Math.PI / 4) a -= Math.PI / 2; else if (a < -Math.PI / 4) a += Math.PI / 2; // text runs left to right
+      const ca = Math.cos(a), sa = Math.sin(a); let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+      for (let q = 0; q < np; q++) { const i = pix[q], dy = ((i / W) | 0) - my, dx = (i % W) - mx, u = dx * ca + dy * sa, v = -dx * sa + dy * ca; if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v; }
+      u0 -= 0.5; u1 += 0.5; v0 -= 0.5; v1 += 0.5; const bl = u1 - u0, bh = v1 - v0; if (Math.min(bl, bh) < 3) continue;
+      // sure enough? the map's average inside the tilted box
+      let ps = 0, pn = 0; const r = Math.ceil(Math.hypot(bl, bh) / 2) + 1, cxp = mx + ((u0 + u1) / 2) * ca - ((v0 + v1) / 2) * sa, cyp = my + ((u0 + u1) / 2) * sa + ((v0 + v1) / 2) * ca;
+      for (let yy = Math.max(0, Math.floor(cyp - r)); yy <= Math.min(H - 1, Math.ceil(cyp + r)); yy++) for (let xx = Math.max(0, Math.floor(cxp - r)); xx <= Math.min(W - 1, Math.ceil(cxp + r)); xx++) {
+        const dx = xx - mx, dy = yy - my, u = dx * ca + dy * sa, v = -dx * sa + dy * ca; if (u >= u0 && u <= u1 && v >= v0 && v <= v1) { ps += P[yy * W + xx]; pn++; } }
+      if (!pn || ps / pn < 0.5) continue;
+      const d = (bl * bh * 1.6) / (2 * (bl + bh)); if (Math.min(bl, bh) + 2 * d < 5) continue;
+      const U0 = u0 - d, V0 = v0 - d, corner = (u, v) => [(mx + u * ca - v * sa) * sx, (my + u * sa + v * ca) * sy];
+      const p0 = corner(U0, V0), p1 = corner(u1 + d, V0), p3 = corner(U0, v1 + d), w = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), h = Math.hypot(p3[0] - p0[0], p3[1] - p0[1]);
+      if (w > 3 && h > 3) { const xs = [p0[0], p1[0], p3[0], p1[0] + p3[0] - p0[0]], ys = [p0[1], p1[1], p3[1], p1[1] + p3[1] - p0[1]];
+        boxes.push({ p0, ang: Math.atan2(p1[1] - p0[1], p1[0] - p0[0]), w, h, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }); } }
+    // read each line: straightened, 48 px high, in batches of 6 of similar width, cut from the full photo
+    const order = boxes.map((b, i) => [b.w / b.h, i]).sort((a, b) => a[0] - b[0]), out = new Array(boxes.length);
+    const rc = document.createElement("canvas"), rg = rc.getContext("2d", { willReadFrequently: true });
+    for (let s = 0; s < order.length; s += 6) {
+      const grp = order.slice(s, s + 6), IW = Math.max(8, Math.ceil(48 * Math.max(...grp.map((q) => q[0])))), n = grp.length, A = 48 * IW, t = new Float32Array(n * 3 * A);
+      rc.width = IW; rc.height = 48;
+      grp.forEach(([r, bi], m) => { const b = boxes[bi], w = Math.min(IW, Math.ceil(48 * r)); rg.setTransform(1, 0, 0, 1, 0, 0); rg.fillStyle = "#000"; rg.fillRect(0, 0, IW, 48);
+        rg.save(); rg.beginPath(); rg.rect(0, 0, w, 48); rg.clip(); rg.scale(w / b.w, 48 / b.h); rg.rotate(-b.ang); rg.translate(-b.p0[0], -b.p0[1]); rg.drawImage(bmp, 0, 0); rg.restore();
+        const d = rg.getImageData(0, 0, IW, 48).data, base = m * 3 * A;
+        for (let i = 0; i < A; i++) { if (i % IW >= w) continue; const o = i * 4; t[base + i] = d[o + 2] / 127.5 - 1; t[base + A + i] = d[o + 1] / 127.5 - 1; t[base + 2 * A + i] = d[o] / 127.5 - 1; } });
+      const r = await E.rec.run({ [E.rec.inputNames[0]]: new E.ort.Tensor("float32", t, [n, 3, 48, IW]) }), o = r[E.rec.outputNames[0]], T = o.dims[1], C = o.dims[2], pr = o.data;
+      for (let m = 0; m < n; m++) { let txt = "", last = 0, sum = 0, cnt = 0;
+        for (let tt = 0; tt < T; tt++) { let bi = 0, bv = -1; const off = (m * T + tt) * C; for (let cc = 0; cc < C; cc++) { const v = pr[off + cc]; if (v > bv) { bv = v; bi = cc; } }
+          if (bi && bi !== last) { txt += E.keys[bi] || ""; sum += bv; cnt++; } last = bi; }
+        const bb = boxes[grp[m][1]]; out[grp[m][1]] = { text: txt.trim(), conf: cnt ? sum / cnt : 0, box: { x0: bb.x0, y0: bb.y0, x1: bb.x1, y1: bb.y1 } }; } }
+    // pieces → lines: sorted by height on the page, pieces whose middles are on the same line joined left to right
+    const items = out.filter((l) => l && l.text && l.conf >= 0.5).map((l) => ({ ...l, y: (l.box.y0 + l.box.y1) / 2, h: l.box.y1 - l.box.y0 })).sort((a, b) => a.y - b.y), rows = [];
+    for (const it of items) { const R = rows[rows.length - 1]; if (R && Math.abs(R.y - it.y) < Math.max(8, it.h * 0.5)) R.parts.push(it); else rows.push({ y: it.y, parts: [it] }); }
+    const lines = rows.map((l) => { const ps = l.parts.sort((a, b) => a.box.x0 - b.box.x0); return { text: ps.map((p) => p.text).join(" "), conf: ps.reduce((a, p) => a + p.conf, 0) / ps.length,
+      box: { x0: Math.min(...ps.map((p) => p.box.x0)), y0: Math.min(...ps.map((p) => p.box.y0)), x1: Math.max(...ps.map((p) => p.box.x1)), y1: Math.max(...ps.map((p) => p.box.y1)) } }; });
+    return { text: lines.map((l) => l.text).join("\n"), lines, ms: Date.now() - t0 };
+  }
   async function readReceiptOffline(file) {
+    // KELSON's text reader first (printed text, owner 2026-12-24): kept at once when its lines add up to the printed total (within ₱1);
+    // else the basic reader reads too and the reading that adds up wins (owner's 5 receipts: 8 → 12 of 13 lines right, see CLAUDE.md)
+    const addsUp = (x) => x.items.length && x.total && Math.abs(Math.round(x.items.reduce((a, i) => a + (i.total ?? (i.qty || 1) * (i.unitCost || 0)), 0) * 100) - x.total) <= 100;
+    let pp = null;
+    if (ppoOn()) { try { const P = await ppoRead(file), x = parseReceipt(P.lines.map((l) => l.text));
+        const cf = P.lines.filter((l) => x.items.some((i) => i.description && l.text.includes(i.description.slice(0, 6)))).map((l) => l.conf * 100);
+        pp = { ...x, conf: cf.length ? cf.reduce((a, b) => a + b, 0) / cf.length : 0, reader: "ppocr" }; if (addsUp(pp)) return pp; } catch { pp = null; } }
     const w = await loadOcr();
     file = (await paperCrop(file, w)) || file;
     const read = async (cv) => { const { data } = await withTimeout(w.recognize(cv, {}, { text: true, blocks: true }), window.__OCR_TIMEOUT || 60000);
@@ -9247,6 +9365,9 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
       const p = await read(c), good = (x) => (x.total && x.items.length && off(x) <= 100 ? 2 : 0) + (x.total ? 1 : 0);
       if (p.items.length && (good(p) > good(r) || (good(p) === good(r) && (p.conf > r.conf + 5 || (Math.abs(p.conf - r.conf) <= 5 && p.items.length > r.items.length))))) r = { ...p, supplier: p.supplier || r.supplier, ref: p.ref || r.ref };
     } catch {} }
+    if (pp?.items.length) { const good = (x) => (addsUp(x) ? 2 : 0) + (x.total ? 1 : 0); // the text reader's reading, when it adds up better
+      if (good(pp) > good(r) || (good(pp) === good(r) && !r.items.length)) r = { ...pp, supplier: pp.supplier || r.supplier, ref: pp.ref || r.ref, date: pp.date || r.date };
+      else if (!r.date && pp.date) r = { ...r, date: pp.date }; }
     return r;
   }
   const receiptPrompt = (study) => { const catalog = activeProducts().map((p) => `${p.id}\t${p.name}`).join("\n").slice(0, 60000);

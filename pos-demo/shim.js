@@ -340,7 +340,7 @@ try { window.__kwDemoApp = window.__kwWebEdition === "demo" || !!(window.KelsonA
     if (navigator.onLine === false) throw aiErr("unavailable", "offline");
     const prompt = msgs.filter((m) => m.role !== "assistant").map((m) => String(m.content ?? "")).join("\n\n");
     const images = []; for (const img of opts.images.slice(0, 2)) { const x = await shrink(img); images.push({ mime: x.mime_type, data: x.data }); }
-    const kind = /^(text|receipt|bill)$/.test(String(opts.kind || "")) ? opts.kind : "";
+    const kind = /^(text|receipt|bill|notebook)$/.test(String(opts.kind || "")) ? opts.kind : "";
     let r, j; try { ({ r, j } = await srvFetch({ prompt, images, json, kind })); } catch (e) { throw aiErr(e?.code === "signed_out" ? "unavailable" : "unavailable", "network"); }
     if (!r.ok) { if (j.error === "not_set" || j.error === "off") { srv.st = j.error; srv.at = Date.now(); }
       throw aiErr(j.error === "waking" ? "waking" : r.status === 429 ? "rate_limited" : j.error === "refused" ? "refused" : r.status === 401 ? "unavailable" : "error", j.error || String(r.status)); }
@@ -353,7 +353,9 @@ try { window.__kwDemoApp = window.__kwWebEdition === "demo" || !!(window.KelsonA
     limits: async () => ({ images: true }) });
   // gemma(): KELSON's own Gemma 4 server is on, so notes may be read there too (never by Claude); read(): notes only, Gemma 4 only
   window.kwReadServer = { status: () => srv.st, gemma: () => srv.st === "ready" && srv.gemma, gemmaReady: async () => (await srvReady()) && srv.gemma, check: async () => { srv.at = 0; return srvReady(); },
-    read: async (prompt, image, kind) => { if (!(await srvReady()) || !srv.gemma) throw aiErr("unavailable"); return srvCall(prompt, { images: [image], kind }); } };
+    read: async (prompt, image, kind) => { if (!(await srvReady()) || !srv.gemma) throw aiErr("unavailable"); return srvCall(prompt, { images: [image], kind }); },
+    // 📒 Notebook Scan (owner's decision 2026-12-24): KELSON's reading server reads messy handwriting with Claude, ~15 s
+    notebook: async (prompt, image) => { if (!(await srvReady())) throw aiErr("unavailable"); return srvCall(prompt, { images: [image], kind: "notebook" }); } };
   const caps = { db: { doc, collection }, user, assets, downloads };
   window.claude = { use: async (name) => (name === "sample" ? ((await keyStore("get", AIK)) ? sample : (await srvReady()) ? srvSample : null) : caps[name] || null) };
   window.__KELSON_OFFLINE_EDITION = true;

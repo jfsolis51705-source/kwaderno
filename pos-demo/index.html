@@ -1693,7 +1693,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   // ---------- shell ----------
   function navLinks(container, withIcons) {
-    const navSub = view === "home" && (sub === "branches" || sub === "textscan" || sub === "scanner") ? sub : view === "home" && sub === "shelfscan" ? "scanner" : null;
+    const navSub = view === "home" && (sub === "branches" || sub === "textscan" || sub === "scanner") ? sub : view === "home" && sub === "notebook" ? "scanner" : view === "home" && sub === "shelfscan" ? "scanner" : null;
     container.replaceChildren(...NAV_ITEMS().map(([k, label, d, cls]) => {
       const subKey = k.startsWith("home-") ? k.slice(5) : null, cur = subKey ? navSub === subKey : view === k && !(k === "home" && navSub);
       if (k === "scan") return h("a", { href: "#sell", class: (cls || "") + " nav-scan", "aria-label": L("Mabilis na scan", "Quick scan"), onclick: (e) => { e.preventDefault(); quickScan(); } }, withIcons ? svgIcon(d) : null, L("I-scan", "Scan"));
@@ -4000,6 +4000,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (sub === "history") return viewHistory();
     if (sub === "cash") return viewCash();
     if (sub === "textscan") return viewTextScan();
+    if (sub === "notebook") return viewNotebook();
     if (sub === "scanner") return viewScanner();
     if (sub === "shelfscan") return viewShelfScan();
     if (sub === "settings") return viewStoreSettings();
@@ -4685,6 +4686,95 @@ Return JSON: {"text": string}`;
           h("button", { class: "btn primary", id: "tsFullCopy", onclick: () => (saveHandPair(), navigator.clipboard?.writeText(ts.full)).then(() => toast(L("Nakopya", "Copied")), () => toast(L("Hindi makopya dito", "Couldn't copy here"))) }, L("Kopyahin", "Copy text"))),
         h("button", { class: "btn", onclick: () => { Object.assign(ts, { stage: "start", full: "", preview: "", err: "" }); render(); } }, L("Ibang litrato", "Another photo"))));
   }
+  // ---------- 📒 NOTEBOOK SCAN (owner's decision, 2026-12-24): a notebook page with messy handwriting → text in about 15 s.
+  // KELSON's reading server reads it with Claude (kind "notebook": no Gemma first, low effort, 25 s limit); the claude.ai app
+  // reads it with its own KELSON AI. Same one-time notice and Settings switch (kw-scanai) as the other online reads; the photo
+  // is shrunk to 1600 px and never kept. Nothing is saved: the text is for the owner to check, edit and copy.
+  // Teaching: when the owner confirms the text (✅ Correct, or Copy after checking it), the phone's basic reader reads the same
+  // photo and every letter it found is matched to the confirmed words; the letter shapes (16×16 ink maps, never the photo) go
+  // into the phone's handwriting memory (kw-penmem, owner only), which Text Scan's basic reader uses offline.
+  const nb = { stage: "start", text: "", raw: "", preview: "", err: "", by: "", ms: 0, t0: 0, file: null, taught: -1, teaching: false };
+  const NB_PROMPT = `The photo shows a page from a small store's notebook (kuwaderno / buku catatan): messy handwriting, maybe with crossed-out words, arrows and ruled lines, in English, Filipino (Tagalog), Bahasa Indonesia or a mix (Taglish).
+Transcribe all the writing on the page from top to bottom as plain text.
+- Keep each written line on its own line, in the writer's own words and spelling. Do not translate, summarize, explain or add headings. No Markdown.
+- Read each number carefully (1/7, 4/9, 5/S, 0/O, 2/Z, 6/b) and check it against the line: quantities are small whole numbers, prices are pesos/rupiah. Never change a number.
+- Skip crossed-out words. Write [?] for a word you truly cannot read.
+- If there is no writing, answer NONE.`;
+  async function nbShrink(file, max = 1600) {
+    try { const bmp = await createImageBitmap(file), k = Math.min(1, max / Math.max(bmp.width, bmp.height)), c = document.createElement("canvas");
+      c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+      return await new Promise((res) => c.toBlob((b) => res(b || file), "image/jpeg", 0.85)); } catch { return file; } }
+  async function readNotebook(file) {
+    if (!file) return; clearInterval(readNotebook.tick);
+    Object.assign(nb, { stage: "reading", text: "", raw: "", err: "", by: "", ms: 0, t0: Date.now(), file, taught: -1, teaching: false });
+    try { nb.preview = await fileUrl(await nbShrink(file, 1100)); } catch { nb.preview = ""; }
+    render(); readNotebook.tick = setInterval(() => { const el = document.getElementById("nbSecs"); if (nb.stage !== "reading" || !el) return clearInterval(readNotebook.tick); el.textContent = Math.floor((Date.now() - nb.t0) / 1000) + " s"; }, 500);
+    const fail = (msg, d) => { clearInterval(readNotebook.tick); if (nb.stage !== "reading") return; Object.assign(nb, { stage: "text", err: msg, errDetail: d || "" }); render(); };
+    if (scanAiPref() !== "on") return fail(L3("Naka-off ang online na pagbasa (Settings → Pag-aaral ng scan). Gamitin ang Text Scan para sa offline.", "Online reading is off (Settings → Scan study). Use Text Scan to read offline.", "Baca online mati (Settings → Studi scan). Pakai Text Scan untuk offline."));
+    if (navigator.onLine === false) return fail(L3("Walang internet. Kailangan ng internet ang Notebook Scan; ang Text Scan ay gumagana offline.", "No internet. Notebook Scan needs the internet; Text Scan works offline.", "Tidak ada internet. Notebook Scan perlu internet; Text Scan bisa offline."));
+    if (!(await scanAiAsk())) return fail(L3("Phone lang ang pinili mo. Gamitin ang Text Scan para sa offline.", "You chose phone only. Use Text Scan to read offline.", "Anda memilih ponsel saja. Pakai Text Scan untuk offline."));
+    try { const img = await nbShrink(file), RS = window.kwReadServer; let t = "";
+      if (RS?.notebook && (await RS.check?.().catch(() => false)) !== false && RS.status() === "ready") { t = String((await RS.notebook(NB_PROMPT, img))?.text || ""); nb.by = "server"; }
+      else { const sample = RS ? null : await window.claude?.use?.("sample"); if (!sample) throw { code: "unavailable" }; // phone app: KELSON's server only
+        t = String((await sample(NB_PROMPT, { images: [img], cache: false }))?.text || ""); nb.by = "ai"; }
+      t = t.replace(/^```\w*\n?|```$/g, "").trim(); clearInterval(readNotebook.tick); if (nb.stage !== "reading") return;
+      if (!t || /^NONE$/i.test(t)) return fail(L3("Walang nabasang sulat sa litratong ito. Kunan nang mas malapit at maliwanag.", "No writing found in this photo. Take it closer and in brighter light.", "Tidak ada tulisan di foto ini. Foto lebih dekat dan terang."));
+      Object.assign(nb, { stage: "text", text: t, raw: t, ms: Date.now() - nb.t0 }); render();
+    } catch (e) { const c = e?.code || "";
+      fail(c === "rate_limited" ? L3("Naabot na ang dami ng basa ngayong araw. Subukan bukas.", "Today's reads are used up. Try tomorrow.", "Jatah baca hari ini habis. Coba besok.")
+        : c === "unavailable" ? L3("Hindi maabot ang KELSON AI online. Mag-sign in sa KELSON account o subukan muli.", "KELSON AI online can't be reached. Sign in to your KELSON account or try again.", "KELSON AI online tidak terjangkau. Masuk ke akun KELSON atau coba lagi.")
+        : L3("Hindi nabasa ang pahina. Subukan muli.", "The page couldn't be read. Try again.", "Halaman tidak terbaca. Coba lagi."), String(e?.message || c || "").slice(0, 80)); }
+  }
+  // the basic reader's words lined up with the confirmed words (in order, a few words of slack); same-length pairs teach their letters
+  function nbAlign(P, text) {
+    const norm = (w) => String(w || "").replace(/[^\p{L}\p{N}]/gu, ""), conf = text.split(/\s+/).map(norm).filter((w) => w && w !== "?");
+    const lev = (a, b) => { const d = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1].toLowerCase() === b[j - 1].toLowerCase() ? 0 : 1)); p = t; } } return d[b.length]; };
+    const out = []; let j = 0;
+    for (const wd of P.lines.flat()) { const syms = wd.syms.filter((sy) => /[\p{L}\p{N}]/u.test(sy.t)), rw = syms.map((sy) => sy.t).join(""); if (rw.length < 2) continue;
+      let best = -1, bd = 99; for (let k = j; k < Math.min(conf.length, j + 6); k++) { if (conf[k].length !== rw.length) continue; const dd = lev(rw, conf[k]); if (dd < bd) { bd = dd; best = k; } }
+      if (best < 0 || bd > Math.ceil(rw.length / 2)) continue; j = best + 1; const cw = [...conf[best]];
+      syms.forEach((sy, i) => { if (sy.ink !== false && cw[i]) out.push({ t: cw[i], box: sy.box }); }); }
+    return out;
+  }
+  async function nbTeach() {
+    if (nb.taught >= 0 || nb.teaching || !nb.file || !nb.text.trim()) return; nb.teaching = true; render();
+    try { const P = await pageLetters(nb.file, "text"), pairs = nbAlign(P, nb.text).slice(0, 300), samples = [];
+      for (const x of pairs) { const hx = glyphVec(P.cv, x.box); if (hx) samples.push([x.t, hx]); }
+      if (samples.length) penAdd(samples); nb.taught = samples.length;
+      toast(samples.length ? L3(`Natuto ang KELSON ng ${samples.length} letra ng sulat mo (sa phone lang)`, `KELSON learned ${samples.length} letters of your handwriting (on this phone only)`, `KELSON belajar ${samples.length} huruf tulisan Anda (di ponsel ini saja)`)
+        : L3("Walang letrang natutunan sa litratong ito", "No letters could be learned from this photo", "Tidak ada huruf yang bisa dipelajari dari foto ini"));
+    } catch { nb.taught = 0; } nb.teaching = false; render();
+  }
+  function viewNotebook() {
+    const head = h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home", "scanner") }, "‹ Scanner"), h("h1", { text: "📒 Notebook Scan", style: "margin-top:8px" })));
+    const take = (camera) => h("button", { class: "btn " + (camera ? "primary" : ""), id: camera ? "nbTake" : "nbPick", onclick: async () => readNotebook(await pickPhoto(camera)) }, camera ? camIcon() : null,
+      camera ? L3("Kunan ang pahina", "Take the page", "Foto halaman") : L3("Mula sa gallery", "From the gallery", "Dari galeri"));
+    if (nb.stage === "start") return h("div", { class: "view" }, head, h("div", { class: "card grid", id: "nbCard" },
+      h("p", { style: "margin:0", text: L3("Kunan ang pahina ng kuwaderno: kahit magulo ang sulat, babasahin ito ng KELSON AI online sa mga 15 segundo. Ikaw ang magsusuri; walang sine-save.", "Take a notebook page: even messy handwriting is read by KELSON AI online in about 15 seconds. You check it; nothing is saved.", "Foto halaman buku: tulisan berantakan pun dibaca KELSON AI online dalam ~15 detik. Anda yang cek; tidak ada yang disimpan.") }),
+      h("p", { class: "muted small", style: "margin:0", text: L3("Kapag kinumpirma mo ang teksto, natututo ang phone sa hugis ng sulat mo para mas tama ang Text Scan offline. Ang hugis ng letra lang ang naiipon, hindi ang litrato.", "When you confirm the text, the phone learns the shapes of your writing so Text Scan reads it better offline. Only letter shapes are kept, never the photo.", "Saat Anda mengonfirmasi teks, ponsel belajar bentuk tulisan Anda agar Text Scan lebih tepat offline. Hanya bentuk huruf yang disimpan, bukan fotonya.") }),
+      h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" }, take(true), take(false)),
+      h("div", { class: "small muted", id: "nbMem", text: L3(`Natutunang letra ng sulat mo: ${penLoad().length}`, `Letters of your handwriting learned: ${penLoad().length}`, `Huruf tulisan Anda yang dipelajari: ${penLoad().length}`) })));
+    if (nb.stage === "reading") return h("div", { class: "view" }, head, h("div", { class: "card grid", id: "nbReading", style: "text-align:center" },
+      nb.preview ? h("img", { src: nb.preview, alt: "", style: "width:100%;max-height:300px;object-fit:contain;border-radius:12px" }) : null,
+      h("div", { style: "font-weight:700" }, L3("Binabasa ng KELSON AI… ", "KELSON AI is reading… ", "KELSON AI membaca… "), h("span", { id: "nbSecs", text: "0 s" })),
+      h("div", { class: "small muted", text: L3("Mga 15 segundo.", "About 15 seconds.", "Sekitar 15 detik.") }),
+      h("button", { class: "btn", onclick: () => { clearInterval(readNotebook.tick); Object.assign(nb, { stage: "start" }); render(); } }, L("Kanselahin", "Cancel"))));
+    const by = nb.by ? L3("Binasa ng KELSON AI (online)", "Read by KELSON AI (online)", "Dibaca KELSON AI (online)") + (nb.ms ? ` · ${(nb.ms / 1000).toFixed(1)} s` : "") : "";
+    return h("div", { class: "view" }, head,
+      nb.err ? h("div", { class: "note", id: "nbErr" }, nb.err, nb.errDetail ? h("div", { class: "small", style: "opacity:.75;margin-top:4px", text: nb.errDetail }) : null) : null,
+      nb.preview ? h("details", { class: "card", id: "nbPhoto", open: true }, h("summary", { style: "cursor:pointer;font-weight:600", text: L("Ang papel", "The paper") }), h("img", { src: nb.preview, alt: L("Litrato ng pahina", "Page photo"), style: "width:100%;max-height:340px;object-fit:contain;border-radius:12px;margin-top:8px" })) : null,
+      nb.text || !nb.err ? h("div", { class: "card grid" },
+        h("div", { class: "toolbar" }, h("h2", { text: L("Ang nabasa", "What it reads"), style: "margin-right:auto" }), by ? h("span", { class: "muted small", id: "nbBy", text: by }) : null),
+        h("p", { class: "muted small", style: "margin:0", text: L3("Suriin sa litrato. Ang [?] ay salitang hindi mabasa. Puwede mong itama.", "Check it against the photo. [?] marks a word that couldn't be read. You can edit it.", "Cek dengan foto. [?] = kata yang tak terbaca. Bisa Anda ubah.") }),
+        nb.text ? verdictBar("text", "ai", { id: "nbVerdict", onOk: () => nbTeach(), onWrong: () => document.getElementById("nbText")?.focus(), onEdit: () => document.getElementById("nbText")?.focus() }) : null,
+        h("textarea", { id: "nbText", rows: 14, "aria-label": L("Teksto ng pahina", "Page text"), style: "width:100%;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:10px;border-radius:10px", oninput: (e) => { nb.text = e.target.value; } }, nb.text),
+        nb.teaching ? h("div", { class: "small", id: "nbTeaching", text: L3("Tinuturuan ang phone sa sulat mo…", "Teaching the phone your handwriting…", "Mengajari ponsel tulisan Anda…") })
+          : nb.taught >= 0 ? h("div", { class: "small", id: "nbTaught", text: L3(`✅ Natuto ang phone ng ${nb.taught} letra (kabuuan: ${penLoad().length}).`, `✅ The phone learned ${nb.taught} letters (total: ${penLoad().length}).`, `✅ Ponsel belajar ${nb.taught} huruf (total: ${penLoad().length}).`) }) : null,
+        h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" },
+          h("button", { class: "btn primary", id: "nbCopy", onclick: () => { nbTeach(); (navigator.clipboard?.writeText(nb.text) || Promise.reject()).then(() => toast(L("Nakopya", "Copied")), () => toast(L("Hindi makopya dito", "Couldn't copy here"))); } }, L3("📋 Kopyahin", "📋 Copy", "📋 Salin")),
+          h("button", { class: "btn", id: "nbTeach", disabled: nb.taught >= 0 || nb.teaching || !nb.text.trim(), onclick: () => nbTeach() }, L3("✅ Tama na, turuan ang phone", "✅ Right, teach the phone", "✅ Benar, ajari ponsel")))) : null,
+      h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" }, take(true), take(false)));
+  }
   /** Receipt, bill and text photos: which reader will read it, the KELSON AI download right here (phone app), and how to take the photo. */
   function readerTip() {
     const A = window.kwAI, gb = (n) => (n / 1e9).toFixed(1) + " GB", box = h("div", { class: "banner small grid", id: "readerTip" });
@@ -4938,6 +5028,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           async () => { const f = await pick(); if (!f) return; go("products", "stockin"); readReceipt(f); }),
         tile("scBill", IC.bill, "var(--warn)", "Bills Scan", L3("Kuryente, tubig, internet, upa → bayarin na may paalala", "Power, water, internet, rent → a bill with a reminder", "Listrik, air, internet, sewa → tagihan dengan pengingat"),
           async () => { const f = await pick(); if (f) scanBill(f); }),
+        tile("scNotebook", IC.docscan, "#a855f7", "📒 Notebook Scan", L3("Magulong sulat-kamay sa kuwaderno → teksto sa ~15 segundo (KELSON AI online), at natututo ang phone sa sulat mo", "Messy notebook handwriting → text in ~15 seconds (KELSON AI online), and the phone learns your writing", "Tulisan tangan berantakan di buku → teks dalam ~15 detik (KELSON AI online), dan ponsel belajar tulisan Anda"),
+          async () => { const f = await pick(); if (!f) return; go("home", "notebook"); readNotebook(f); }),
         tile("scText", IC.docscan, "var(--s2)", "Text Scan", L3("Anumang pahina → teksto na kokopyahin (inaayos pa ang sulat-kamay)", "Any page → text to copy (handwriting is still being improved)", "Halaman apa pun → teks untuk disalin (tulisan tangan masih diperbaiki)"),
           async () => { const f = await pick(); if (!f) return; go("home", "textscan"); readFullPage(f); })),
       h("label", { class: "small", style: "display:flex;gap:8px;align-items:center" }, h("input", { type: "checkbox", id: "scGallery", checked: scanHub.gallery, onchange: (e) => { scanHub.gallery = e.target.checked; } }),

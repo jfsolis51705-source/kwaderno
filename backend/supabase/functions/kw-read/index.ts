@@ -1,7 +1,6 @@
 // KELSON reading server: reads a receipt, bill or text photo with KELSON AI and sends the text back to the phone.
 // Owner's decision (see CLAUDE.md): phones without the on-phone reader can ask this server instead.
-// - First reader: the Super Admin terminal open on the owner's computer (owner's request, 2026-12-14): the photo waits in
-//   private.kw_read_jobs until Gemma 4 on that computer reads it (up to 75 s), then it is wiped (migration 0011).
+// - The Super Admin desktop reader is not used for phone reads (owner, 2026-12-24: "dont use desktop use phone app").
 // - Next reader: Gemma 4 hosted by Google (owner's decision, 2026-12-21), when the project secret GOOGLE_AI_KEY is set
 //   (a Google AI Studio key, set by the owner in the Supabase dashboard). No server to run, never asleep. The photo is sent
 //   to Google for the read and nothing is kept here; on Google's free tier Google may use what is sent, so real stores need
@@ -56,8 +55,7 @@ Deno.serve(async (req) => {
   const uid = who?.user?.id;
   if (!uid) return out(401, { error: "sign_in" });
   const claude = false; // never Claude for store accounts
-  const { data: desk } = await admin.rpc("kw_desktop_online"); // the Super Admin terminal is open and reading
-  const desktop = desk === true;
+  const desktop = false; // phones never wait for the Super Admin's computer (owner, 2026-12-24: "dont use desktop use phone app")
   console.log("kw-read readers", JSON.stringify({ desktop, google, gemma }));
   if (!gemma && !desktop && !google) return out(503, { error: "not_set" });
 

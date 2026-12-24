@@ -36,6 +36,25 @@ const { chromium } = require('playwright'); const path = require('path');
   T(/learned \d+ letters/.test(taught) && n1 > n0, `confirming teaches the phone's handwriting memory (${n0} → ${n1} letter shapes)`, taught);
   const labels = await p.evaluate(() => (JSON.parse(localStorage.getItem('kw-penmem') || '{"s":[]}').s || []).map((x) => x[0]).join(''));
   T(/U/.test(labels) && /12/.test(labels) && !/[^A-Za-z0-9]/.test(labels), 'the shapes are labelled with the confirmed letters only', labels);
+  const score = await p.evaluate(() => JSON.parse(localStorage.getItem('kw-hwscore') || '[]'));
+  T(score.length === 1 && score[0].acc >= 0 && score[0].acc <= 100 && /offline reading of this page: \d+% right/.test(taught), `the phone scores its own offline reading of the page before learning it (${score[0]?.acc}%)`, taught);
+  // 📒 → store formats, offline: Stock in, POS sale, Bill, Report (nothing sent; the owner checks each screen)
+  const prods = await p.evaluate(() => [...window.__store.entries()].filter(([k, v]) => /^products\/[^/]+$/.test(k) && !v.archived && !v.menu && v.name && v.name.length > 3).slice(0, 2).map(([k, v]) => ({ id: k.split('/')[1], name: v.name })));
+  const note = `${prods[0].name} 3 x 15\n${prods[1].name} 2 @ 22.50\nKuryente bayad = 1250`;
+  await p.fill('#nbText', note); await p.locator('#nbText').dispatchEvent('input'); await p.waitForTimeout(700);
+  const calls0 = await p.evaluate(() => window.__nbCalls.length);
+  const parsed = await p.evaluate((t) => window.__kwNbParse ? window.__kwNbParse(t) : null, note);
+  T(parsed && parsed.length === 3 && parsed[0].qty === 3 && parsed[0].price === 15 && parsed[0].pid === prods[0].id && parsed[1].qty === 2 && parsed[1].price === 22.5 && parsed[1].pid === prods[1].id && parsed[2].amount === 1250, 'the text is split into name, quantity, price and amount and matched to the store\'s products', JSON.stringify(parsed));
+  T(await p.locator('#nbFormats').count() === 1 && /3 line\(s\) with numbers, 2 matched/.test(await p.locator('#nbFound').innerText().catch(() => '')), '"Use this text as…" shows Stock in, POS sale, Bill, Report with what matched', await p.locator('#nbFound').innerText().catch(() => ''));
+  await p.click('#nbToReport'); await p.waitForSelector('#nbReport');
+  const rep = await p.locator('#nbReport').innerText();
+  T(rep.includes(prods[0].name) && /\| 3 \|/.test(rep) && /Total:/.test(rep) && await p.locator('#nbRepCsv').count() === 1, 'Report: a text report with a total, Copy and CSV', rep);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  await p.click('#nbToPos'); await p.waitForTimeout(800);
+  const cart = await p.evaluate(() => window.__kwCart ? window.__kwCart() : null);
+  T(cart && cart.some((l) => l.productId === prods[0].id && l.qty === '3') && cart.some((l) => l.productId === prods[1].id && l.qty === '2') && /#sell|pos/i.test(await p.evaluate(() => location.hash + document.querySelector('.view')?.className)), 'POS sale: matched products go into the sale for the owner to charge', JSON.stringify(cart));
+  await p.evaluate(() => { location.hash = '#home-notebook'; }); await p.waitForSelector('#nbPick', { timeout: 8000 }).catch(() => {});
+  T(await p.evaluate(() => window.__nbCalls.length) === calls0, 'converting sends nothing: Claude never sees the store\'s data');
   // online reading switched off: nothing sent, a clear message
   await p.evaluate(() => { localStorage.setItem('kw-scanai', 'off'); window.__nbCalls = []; });
   await p.click('#nbPick').catch(() => {}); [fc] = await Promise.all([p.waitForEvent('filechooser', { timeout: 8000 }).catch(() => null), p.click('#nbPick')]); if (fc) await fc.setFiles(NOTE);

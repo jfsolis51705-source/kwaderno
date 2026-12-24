@@ -162,9 +162,10 @@
   (`kw-penmem`, `penAdd`/`penGuess`) and backed up only to the owner's own store data (`store/penmanship`); Text Scan's basic
   reader uses them for letters it is unsure of (`penApply`; it keeps the reader's upper/lower case). Only letters with real ink are asked
   (`inkMark`: paper grain and specks are skipped), each shown boxed in its line (`letterInLine`) with "Not a letter"; when too few
-  clear letters are found, it asks for a closer, brighter photo instead. Shapes never go to the Super
-  Admin or other stores: the summary carries counts only (`learned.pen`), and confirmed single-letter mix-ups go the usual
-  `learned.glyph` way. Test: `askletters.js`.
+  clear letters are found, it asks for a closer, brighter photo instead. Shapes go to the Super
+  Admin only with "Help KELSON learn" (owner's decision 2026-12-24, the store owner's data privacy consent; single letters as ink dots, never photos,
+  for the TensorFlow handwriting reader, see Notebook Scan) and never to other stores; without it the summary carries counts only (`learned.pen`).
+  Confirmed single-letter mix-ups go the usual `learned.glyph` way. Test: `askletters.js`.
 - **📒 Notebook Scan reads with Claude (owner's decision, 2026-12-24: "add notebook scanner it will use claude ai to scan the photo of notebook to
   read messy hand written … make it fast 15 seconds"; "kelson ai teach … to read messy hand writing"):** Scanner → 📒 Notebook Scan (`viewNotebook`,
   `readNotebook`, `home/notebook`). The phone app sends the photo (shrunk to 1600 px JPEG) only to KELSON's reading server (`kwReadServer.notebook` →
@@ -174,6 +175,18 @@
   teach the phone" (`nbTeach`) runs the basic reader on the same photo, lines its words up with the confirmed words (`nbAlign`: in order, same length,
   ≤ half the letters different; one-letter words skipped) and adds those letter shapes to `kw-penmem` (≤300 a page), which Text Scan's basic reader uses
   offline. Not timed on a real phone or the real server yet (the 15 s is the target). Test: `notebook.js`.
+  **Can the phone read messy handwriting offline yet? (owner, 2026-12-24: "super admin to know if the tensor flow already knows"; "all messy handwriting
+  will be direct to super admin data then update the tensorflow … offline"; "as long as they agree on data privacy"):** before teaching, `nbTeach` reads the
+  page with the phone's own offline reader and scores it against the confirmed text (`hwAcc`, letters right %, `kw-hwscore` ≤60). With "Help KELSON learn"
+  (the owner's consent) the summary carries `learned.hw` (pages, first-5 / last-5 averages) and `learned.penS` (≤400 confirmed single letters as 16×16 ink dots:
+  never photos, words, names or numbers in context); without it nothing leaves the phone. Super Admin → AI data → "📒 Messy handwriting reader (TensorFlow,
+  offline)" (`hwReaderCard`): a verdict (Not yet / Getting there / Yes = reader ≥90% on unseen letters, 2000+ letters, 3+ stores, phones ≥90% on pages), each
+  store's page scores, and 🧠 Train (`hwTrain`: TensorFlow.js in that browser, 256 → 48 → letters, shifted copies, 15% kept aside to test) → `network/hwmodel`;
+  phones keep it offline and run it in plain JavaScript (`hwGuess`, ≥0.8 sure) after their own handwriting memory in `penApply`. Claude never trains it.
+  **Notebook → store formats (owner: "convert to stock format, pos format, bill format, report format"):** "Use this text as…" (`nbFormats`/`nbParse`, on the
+  phone, nothing sent; Claude never sees the store's data): 📦 Stock in (stock-in lines to check), 🧾 POS sale (matched products in the cart), 💡 Bill
+  (`billDialog` prefilled), 📊 Report (text + Copy + CSV). A product written in full keeps its own numbers ("555", "155g"). A refused read (`off` / `not_set`:
+  the Claude AI switch off or no key) says so in plain words. Tests: `notebook.js`, `hwreader.js`.
 - **Text Scan: notes are read by Gemma 4 only, never by Claude (owner's decisions, 2026-12-14; Notebook Scan above is the 2026-12-24 exception):** Text Scan never uses Claude
   (no own key or claude.ai reading for text). Order: KELSON AI on the phone (Gemma 4); else, for a signed-in phone, after the
   one-time notice and with `kw-scanai` on, KELSON's own Gemma 4 reading server (`kwReadServer.read`, `kind:"text"`); else the

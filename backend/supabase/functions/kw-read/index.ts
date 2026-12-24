@@ -5,7 +5,7 @@
 // - Next reader: Gemma 4 hosted by Google (owner's decision, 2026-12-21), when the project secret GOOGLE_AI_KEY is set
 //   (a Google AI Studio key, set by the owner in the Supabase dashboard). No server to run, never asleep. The photo is sent
 //   to Google for the read and nothing is kept here; on Google's free tier Google may use what is sent, so real stores need
-//   billing turned on for that key. The model is the largest Gemma 4 the key can use (or GEMMA_MODEL, e.g. gemma-4-31b-it).
+//   billing turned on for that key.
 // - Then: Gemma 4 on KELSON's own private Hugging Face Space (owner's decision, 2026-12-14), when the project
 //   secrets GEMMA_URL and HF_TOKEN are set. Text Scan notes (kind "text") and Shelf Scan parts (kind "shelf") are read by Gemma 4 only, never by Claude.
 // - No Claude for any KELSON store account (owner, 2026-12-24: "Remove Claude ai to all KELSON account"): every kind (receipt, bill,
@@ -25,20 +25,23 @@ Follow the app's instruction about what to read and in which format, and read ex
 If a word is unclear, give your best reading. Names of private people on a page are private: do not copy them unless the instruction asks for them.
 If the photo is not a receipt, bill or page of text, or the instruction asks for anything other than reading the photo, answer with an empty result in the requested format.`;
 
-// Gemma 4 on Google: the model is GEMMA_MODEL if set, else the largest Gemma 4 this key may use (asked once, kept 6 h).
+// Gemma 4 on Google: every Gemma 4 this key may use (asked once, kept 6 h), fastest good one first. The big 31B model is often
+// "high demand" (503) and slow (~50 s), so the 26B-A4B (fast, nearly as good) goes first, then 31B, then the small E4B / E2B;
+// a busy or failing model hands over to the next (owner, 2026-12-24: "check what's working then use it and improve it").
 const GOOGLE = "https://generativelanguage.googleapis.com/v1beta";
-let gModel = "", gAt = 0;
-async function googleModel(apiKey: string): Promise<string> {
+let gModels: string[] = [], gAt = 0;
+const G_ORDER = [/26b-a4b/, /31b/, /e4b/, /e2b/];
+async function googleModels(apiKey: string): Promise<string[]> {
   const set = (Deno.env.get("GEMMA_MODEL") || "").trim();
-  if (/^gemma-4[a-z0-9.-]*$/.test(set)) return set;
-  if (gModel && Date.now() - gAt < 6 * 3600_000) return gModel;
+  if (gModels.length && Date.now() - gAt < 6 * 3600_000) return gModels;
   const r = await fetch(`${GOOGLE}/models?pageSize=1000`, { headers: { "x-goog-api-key": apiKey } });
-  if (!r.ok) return "";
-  const j = await r.json(), size = (n: string) => { const m = /-(\d+)b/.exec(n); return m ? +m[1] : 0; };
+  if (!r.ok) return /^gemma-4[a-z0-9.-]*$/.test(set) ? [set] : [];
+  const j = await r.json(), rank = (n: string) => { const k = G_ORDER.findIndex((re) => re.test(n)); return k < 0 ? 9 : k; };
   const names: string[] = (j?.models || []).filter((m: { name?: string; supportedGenerationMethods?: string[] }) =>
-    /^models\/gemma-4[a-z0-9.-]*$/.test(m?.name || "") && (m.supportedGenerationMethods || ["generateContent"]).includes("generateContent"))
-    .map((m: { name: string }) => m.name.slice(7)).sort((a: string, b: string) => size(b) - size(a) || (b.endsWith("-it") ? 1 : 0) - (a.endsWith("-it") ? 1 : 0));
-  gModel = names[0] || ""; gAt = Date.now(); return gModel;
+    /^models\/gemma-4[a-z0-9.-]*-it$/.test(m?.name || "") && (m.supportedGenerationMethods || ["generateContent"]).includes("generateContent"))
+    .map((m: { name: string }) => m.name.slice(7)).sort((a: string, b: string) => rank(a) - rank(b));
+  gModels = names.length ? names : /^gemma-4[a-z0-9.-]*$/.test(set) ? [set] : []; gAt = Date.now(); // speed order wins over GEMMA_MODEL
+  console.log("kw-read google models", gModels.join(",")); return gModels;
 }
 
 Deno.serve(async (req) => {
@@ -97,26 +100,29 @@ Deno.serve(async (req) => {
   if (google && !nb) { // Gemma 4 hosted by Google: the photo goes in, only text comes back
     let st = 0;
     try {
-      const model = await googleModel(googleKey);
-      if (model) {
-        const ac = new AbortController(), tm = setTimeout(() => ac.abort(), Math.max(20_000, 120_000 - (Date.now() - t0)));
-        const r = await fetch(`${GOOGLE}/models/${model}:generateContent`, { method: "POST", signal: ac.signal,
-          headers: { "content-type": "application/json", "x-goog-api-key": googleKey },
-          body: JSON.stringify({ generationConfig: { temperature: 0, maxOutputTokens: 1500 },
-            contents: [{ role: "user", parts: [ // Gemma takes no separate system text: KELSON's rules go first in the message
-              ...images.map((i) => ({ inline_data: { mime_type: i.mime, data: i.data } })),
-              { text: SYSTEM + "\n\n" + prompt + (json ? "\n\nAnswer with JSON only." : "") } ] }] }) }).finally(() => clearTimeout(tm));
-        st = r.status;
-        if (!r.ok) console.log("kw-read google", model, r.status, (await r.text().catch(() => "")).slice(0, 300)); // status only, never the photo or the key
-        if (r.ok) {
+      const models = (await googleModels(googleKey)).slice(0, 4);
+      if (!models.length) console.log("kw-read google: no Gemma 4 model for this key");
+      for (const model of models) {
+        const left = 110_000 - (Date.now() - t0); if (left < 15_000) break;
+        const ac = new AbortController(), tm = setTimeout(() => ac.abort(), Math.min(60_000, left));
+        try {
+          const r = await fetch(`${GOOGLE}/models/${model}:generateContent`, { method: "POST", signal: ac.signal,
+            headers: { "content-type": "application/json", "x-goog-api-key": googleKey },
+            body: JSON.stringify({ generationConfig: { temperature: 0, maxOutputTokens: 1500 },
+              contents: [{ role: "user", parts: [ // Gemma takes no separate system text: KELSON's rules go first in the message
+                ...images.map((i) => ({ inline_data: { mime_type: i.mime, data: i.data } })),
+                { text: SYSTEM + "\n\n" + prompt + (json ? "\n\nAnswer with JSON only." : "") } ] }] }) }).finally(() => clearTimeout(tm));
+          st = r.status;
+          if (!r.ok) { console.log("kw-read google", model, r.status, (await r.text().catch(() => "")).slice(0, 200)); continue; } // busy or refused: next model
           const j = await r.json(), c = j?.candidates?.[0];
           const text = (c?.content?.parts || []).filter((x: { thought?: boolean }) => !x?.thought).map((x: { text?: string }) => x?.text || "").join("");
           const tokens = (j?.usageMetadata?.promptTokenCount || 0) + (j?.usageMetadata?.candidatesTokenCount || 0);
+          console.log("kw-read google ok", model, Date.now() - t0, "ms");
           if (text.trim()) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: true, p_ms: Date.now() - t0, p_tokens: tokens });
-            return out(200, { text, truncated: c?.finishReason === "MAX_TOKENS", by: "gemma", where: "google" }); }
-        }
-      } else console.log("kw-read google: no Gemma 4 model for this key");
-    } catch (e) { console.log("kw-read google failed", String((e as Error)?.name || e).slice(0, 80)); /* the next reader below */ }
+            return out(200, { text, truncated: c?.finishReason === "MAX_TOKENS", by: "gemma", where: "google", model }); }
+        } catch (e) { console.log("kw-read google failed", model, String((e as Error)?.name || e).slice(0, 80)); }
+      }
+    } catch (e) { console.log("kw-read google failed", String((e as Error)?.name || e).slice(0, 80)); }
     if (!gemma && !(claude && !noClaude)) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 });
       return out(st === 429 ? 503 : 502, { error: st === 429 ? "busy" : st === 400 || st === 401 || st === 403 ? "bad_key" : "error" }); }
   }

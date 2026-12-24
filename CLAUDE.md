@@ -762,6 +762,9 @@
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.
+- **📷 Scan in Expenses (owner, 2026-12-24: "Add scanner here"):** Expenses → Add expense → 📷 Scan receipt / bill or From the gallery (`expScan`):
+  `readBillPhoto(file, true)` reads on the phone only (KELSON AI on the phone, else the basic reader; never online), then fills the amount, kind and
+  name (note) for the owner to check; nothing is saved until Save. Test: `expscan.js`.
 - **Free database stays awake (owner's decision, 2026-12-14):** the Supabase project stays on the free plan. Signed-in phones'
   sync keeps it active; using the chat in the phone app also sends one tiny public read at most once a day (`__kwHub.ping` → `rpc/kw_ping`,
   migration 0011: reads no table, returns true; no sign-in, no store data); the Super Admin terminal calls it when it opens and every 6 h; and `.github/workflows/keepalive.yml` calls it every

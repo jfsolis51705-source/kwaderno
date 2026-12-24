@@ -5086,11 +5086,11 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const who = billerIn(String(r.biller || "") + "\n" + (text || "")) || (r.biller ? { name: String(r.biller), cat: null } : null);
     return { ...r, biller: who?.name || null, account: acctClean(r.account), category: who?.cat || r.category };
   }
-  async function readBillPhoto(file) {
+  async function readBillPhoto(file, offline) { // offline: the phone only (KELSON AI on the phone, else the basic reader), nothing sent
     if (window.kwAI?.ready?.()) { // KELSON AI on this phone, offline
       try { const r = jsonIn(await window.kwAI.ask({ user: BILL_PROMPT + learnHints("bill"), image: await fileUrl(file), max: 300, timeout: 180000 }));
         if (r && (r.amount || r.due || r.biller)) return { ...tidyBill(r), by: "phoneai" }; } catch { /* the usual reader below */ } }
-    if (!window.kwAI?.ready?.() && (await scanAiReady()) && (await scanAiAsk())) { try { const r = await askClaudeJson(BILL_PROMPT, [file]); if (r && (r.amount || r.due || r.biller)) return { ...tidyBill(r), by: "ai" }; } catch { /* the usual reader below */ } }
+    if (!offline && !window.kwAI?.ready?.() && (await scanAiReady()) && (await scanAiAsk())) { try { const r = await askClaudeJson(BILL_PROMPT, [file]); if (r && (r.amount || r.due || r.biller)) return { ...tidyBill(r), by: "ai" }; } catch { /* the usual reader below */ } }
     try { // a bill is a full page in columns: read it sharper (2400 px) as columns first; a second, single-block pass only when something is missing
       const w = await loadOcr(), img = await prepImage(file, false, Math.max(DEV.photoMax, 2400)), T = window.__OCR_TIMEOUT || 90000;
       let text = "", r = null;
@@ -7084,6 +7084,17 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const EXP_CATS = [["stock", "Paninda (stock)"], ["power", "Kuryente"], ["water", "Tubig"], ["rent", "Upa · Rent"], ["transport", "Pamasahe"], ["load", "Load / Internet"], ["supplies", "Supplies"], ["salary", "Sahod"], ["other", "Other"]];
   const expCat = (k) => tx(EXP_CATS.find(([c]) => c === k)?.[1] || "Other");
   const expForm = { amount: "", cat: "power", method: "cash", note: "", date: "" };
+  async function expScan(file) {
+    if (!file || expForm.scanning) return; expForm.scanning = true; expForm.scanNote = ""; render(); const t0 = Date.now();
+    let r = null; try { r = await readBillPhoto(file, true); } catch { r = null; }
+    expForm.scanning = false; const sec = ((Date.now() - t0) / 1000).toFixed(1);
+    const amount = Number(r?.amount) > 0 ? Number(r.amount) : null, cats = new Set(EXP_CATS.map(([k]) => k)), name = String(r?.biller || "").replace(/\s+/g, " ").trim().slice(0, 60);
+    if (!r || r.by === "none" || (!amount && !name)) { expForm.scanNote = L3(`Hindi nabasa ang litrato (${sec} s). I-type ang halaga.`, `The photo couldn't be read (${sec} s). Type the amount.`, `Foto tidak terbaca (${sec} d). Ketik jumlahnya.`); render(); return; }
+    if (amount) expForm.amount = amount.toFixed(2);
+    if (cats.has(r.category)) expForm.cat = r.category;
+    if (name && !expForm.note) expForm.note = name;
+    expForm.scanNote = L3(`Binasa sa phone na ito (offline, ${sec} s)${amount ? "" : "; hindi nabasa ang halaga"}. Suriin bago i-save.`, `Read on this phone (offline, ${sec} s)${amount ? "" : "; the amount wasn't read"}. Check it before saving.`, `Dibaca di ponsel ini (offline, ${sec} d)${amount ? "" : "; jumlah tidak terbaca"}. Periksa sebelum menyimpan.`);
+    render(); }
   function viewExpenses() {
     const t = todayKey(), month = t.slice(0, 8) + "01";
     const list = expensesOn("0000").sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at));
@@ -7100,7 +7111,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       if (saving) return; saving = true;
       try {
         await write("expenses/" + uid(), { amount, category: expForm.cat, method: expForm.method, note: expForm.note.trim().slice(0, 120), date: expForm.date || t, at: new Date().toISOString(), by: S.me || null, deleted: false, kind: "expense" });
-        Object.assign(expForm, { amount: "", note: "", date: "" }); toast("Expense saved"); render();
+        Object.assign(expForm, { amount: "", note: "", date: "", scanNote: "" }); toast("Expense saved"); render();
       } catch (e) { toast("Could not save: " + (e?.code || e?.message || "try again")); } finally { saving = false; }
     };
     const del = (e) => openDialog("Delete this expense?", h("div", { class: "grid" }, h("p", { text: `${expCat(e.category)} · ${peso(e.amount)} on ${e.date}` }),
@@ -7114,6 +7125,11 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         h("div", { class: "card kpi" }, h("div", { class: "label", text: "This month" }), h("div", { class: "value num", text: peso(tot(monthList)) }), top ? h("div", { class: "muted small", text: `Most: ${expCat(top[0])} ${peso(top[1])}` }) : null),
         h("div", { class: "card kpi" }, h("div", { class: "label", text: "Net profit this month" }), h("div", { class: "value num", style: `color:var(${net < 0 ? "--bad" : "--good"})`, text: speso(net) }), h("div", { class: "muted small", text: "Sales − cost of goods − expenses" }))),
       h("div", { class: "card grid" }, h("h2", { text: "Add expense" }),
+        // 📷 scan a receipt or bill into the form (owner, 2026-12-24: "Add scanner here"): read on this phone only, offline, nothing sent
+        h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" },
+          h("button", { class: "btn", id: "expScan", disabled: !!expForm.scanning, onclick: async () => expScan(await pickPhoto(true)) }, expForm.scanning ? L3("Binabasa…", "Reading…", "Membaca…") : L3("📷 I-scan ang resibo", "📷 Scan receipt / bill", "📷 Pindai struk")),
+          h("button", { class: "btn", id: "expScanPick", disabled: !!expForm.scanning, onclick: async () => expScan(await pickPhoto(false)) }, L3("Mula sa gallery", "From the gallery", "Dari galeri"))),
+        expForm.scanNote ? h("div", { class: "note small", id: "expScanNote", text: expForm.scanNote }) : null,
         h("label", { class: "f" }, "Amount ₱", h("input", { type: "text", inputmode: "decimal", id: "expAmt", placeholder: "0.00", value: expForm.amount, oninput: (e) => { expForm.amount = e.target.value; } })),
         h("div", { class: "cats", role: "radiogroup", "aria-label": "Category", style: "flex-wrap:wrap" }, EXP_CATS.map(([k, l]) => h("button", { role: "radio", "aria-checked": String(expForm.cat === k), "aria-pressed": String(expForm.cat === k), onclick: () => { expForm.cat = k; render(); } }, l))),
         h("div", { class: "methods", style: "grid-template-columns:1fr 1fr", role: "radiogroup", "aria-label": "Paid with" }, [["cash", "Cash"], ["gcash", "E-wallet"]].map(([m, l]) => h("button", { role: "radio", "aria-checked": String(expForm.method === m), onclick: () => { expForm.method = m; render(); } }, l))),

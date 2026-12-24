@@ -675,7 +675,7 @@
   **⚡ Shelf check (TF.js #3, cheap phones):** Shelf Scan → ⚡ Quick check (`shelfReadPhoto`), also used by itself when the phone has no KELSON AI and no
   online reading: windows 0.45 and 0.7 of a row's height, step 0.15, compared with the store's photos, confirmed views and SKU universe fingerprints
   (`shelfCatalog`); a window names a product at ≥ 0.80 and ≥ 0.03 ahead of the next (one window alone ≥ 0.85); neighbours merge into one box; counts
-  are an estimate; nothing saved until Save. Made-up shelves from the 80 packs (store sells 40): v4 21/31 found, 3 wrong names vs MobileNet v1 20/31,
+  are an estimate; nothing saved until Save. **Shelf Scan never uses Claude (owner, 2026-12-24: "Super slow"; "No don't use Claude"):** without KELSON AI on the phone, the parts go only to KELSON's Gemma 4 readers (`kwReadServer.shelf` → `kw-read` kind `shelf`, Gemma only like `text`), 3 at a time (6 parts ≈ the time of 2); the claude.ai app, no reader, or no answer → the offline ⚡ Quick check. Test: `shelfonline.js`. Made-up shelves from the 80 packs (store sells 40): v4 21/31 found, 3 wrong names vs MobileNet v1 20/31,
   12 wrong; 8 shelves: 37/56 found, 6 wrong. Only finds products with a photo. ~40-50 s a 4-row shelf on the 4-core test computer (no graphics chip);
   not timed on a real phone. Test: `pfind.js` (PACKS=<pack photos> MODEL=<convert_mnv4.py output>, both outside the repo). `auditgemma.js` already
   failed 5 checks before this change.

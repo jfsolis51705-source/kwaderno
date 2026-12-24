@@ -5269,9 +5269,12 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     for (const w of keep) { const g = groups[groups.length - 1]; if (g && g.r === w.r && g.c === w.c && w.x0 - g.x1 < 0.5 * rh) { g.x1 = w.x1; g.n++; g.s = Math.max(g.s, w.s); } else groups.push({ r: w.r, c: w.c, x0: w.x0, x1: w.x1, y0: w.y0, h: w.h, n: 1, s: w.s }); }
     return groups.filter((g) => g.n > 1 || g.s >= PFM.shelf1).map((g, i) => { const name = g.c.p ? g.c.p.name : skuFull(g.c.sku);
       return { key: "pf:" + i, p: g.c.p || null, sku: g.c.sku || null, name, read: name, facings: g.n, count: g.n, boxes: [[g.x0 / W, g.y0 / H, (g.x1 - g.x0) / W, g.h / H]], score: g.s }; }); }
+  // never Claude (owner, 2026-12-24: "No don't use Claude"): online parts go only to KELSON's Gemma 4 readers (kwReadServer.shelf);
+  // the claude.ai app and phones without that reader use the offline quick check
+  const shelfSrvOk = async () => !!window.kwReadServer?.shelf && scanAiPref() !== "off" && navigator.onLine !== false && (await window.kwReadServer.check?.().catch(() => false)) !== false && (await scanAiAsk());
   async function shelfRead(file, quick) {
-    const phone = !!window.kwAI?.ready?.();
-    if (quick || (!phone && !((await scanAiReady()) && (await scanAiAsk())) && (photoCount() || (S.netSkus?.items || []).some((x) => (x.ems || []).length)))) {
+    const phone = !!window.kwAI?.ready?.(), srvOk = !phone && !quick && (await shelfSrvOk());
+    if (quick || (!phone && !srvOk && (photoCount() || (S.netSkus?.items || []).some((x) => (x.ems || []).length)))) {
       if (shelfScan.url) URL.revokeObjectURL(shelfScan.url);
       Object.assign(shelfScan, { stage: "reading", items: [], url: URL.createObjectURL(file), part: 0, parts: 0, t0: Date.now(), by: "photo", err: "", saved: false }); render();
       let its = null; try { its = await shelfReadPhoto(file); } catch { its = null; }
@@ -5280,7 +5283,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       if (!its.length && !(await shelfCatalog()).length) { Object.assign(shelfScan, { stage: "start", err: L("Kailangan ng mabilis na check ang larawan ng mga produkto mo (Products → 📸).", "The quick check needs photos of your products (Products → 📸).") }); render(); return; }
       for (const it of its) { it.stock = it.p ? stockOf(it.p.id) : null; it.on = !!it.p; }
       Object.assign(shelfScan, { stage: "done", items: its, ms: Date.now() - shelfScan.t0 }); render(); return; }
-    if (!phone && !((await scanAiReady()) && (await scanAiAsk()))) {
+    if (!phone && !srvOk) {
       Object.assign(shelfScan, { stage: "start", err: window.kwAI ? L("Dina-download pa ang KELSON AI sa phone na ito. Subukan ulit pagkatapos.", "KELSON AI is still getting ready on this phone. Try again when it is done.")
         : L("Kailangan ng Shelf Scan ang KELSON AI sa phone (KELSON Android app → Settings → KELSON AI).", "Shelf Scan needs KELSON AI on the phone (KELSON Android app → Settings → KELSON AI).") }); render(); return; }
     const own = activeProducts().slice(0, 150), ownN = new Set(own.map((p) => fold(p.name)));
@@ -5294,10 +5297,22 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       Object.assign(shelfScan, { stage: "done", items: its, ms: Date.now() - shelfScan.t0 }); render(); return; }
     shelfScan.unit = "part";
     const parts = await shelfParts(file, shelfScan.rows), found = []; shelfScan.parts = parts.length;
+    // online (owner, 2026-12-24: "super slow"): the parts are read 3 at a time instead of one after another; on the phone's own KELSON AI still one by one
+    const res = new Array(parts.length).fill(null); let next = 0, done = 0;
+    const worker = async () => { while (next < parts.length && shelfScan.stage === "reading") { const i = next++, pt = parts[i];
+      try { res[i] = phone ? listIn(await window.kwAI.ask({ user: prompt, image: pt.url, max: 900, timeout: 240000 })) : listIn(await window.kwReadServer.shelf(prompt, pt.blob)); } catch { res[i] = null; }
+      done++; if (shelfScan.stage === "reading") { shelfScan.part = Math.min(parts.length, done + 1); render(); } } };
+    shelfScan.part = 1; render(); await Promise.all(Array.from({ length: phone ? 1 : Math.min(3, parts.length) }, worker));
+    if (shelfScan.stage !== "reading") return;
+    if (!phone && res.every((r) => r == null)) { // KELSON's Gemma 4 reader didn't answer: the offline quick check instead
+      let its = null; try { shelfScan.by = "photo"; render(); its = await shelfReadPhoto(file); } catch { its = null; }
+      if (shelfScan.stage !== "reading") return;
+      if (!its) { Object.assign(shelfScan, { stage: "start", err: L("Hindi nabasa ang istante ngayon. Subukan ulit mamaya.", "The shelf couldn't be read right now. Try again later.") }); render(); return; }
+      for (const it of its) { it.stock = it.p ? stockOf(it.p.id) : null; it.on = !!it.p; }
+      Object.assign(shelfScan, { stage: "done", items: its, ms: Date.now() - shelfScan.t0 }); render(); return; }
     for (const [i, pt] of parts.entries()) {
-      if (shelfScan.stage !== "reading") return; shelfScan.part = i + 1; render();
-      let arr = null;
-      try { arr = phone ? listIn(await window.kwAI.ask({ user: prompt, image: pt.url, max: 900, timeout: 240000 })) : listIn(await askClaudeJson(prompt, [pt.blob])); } catch { arr = null; }
+      if (shelfScan.stage !== "reading") return;
+      const arr = res[i];
       for (const x of arr || []) {
         const name = String(x?.name || "").replace(/\s+/g, " ").trim().slice(0, 80), n = Number(x?.n) || 0, f = Math.max(1, Math.min(60, Math.round(Number(x?.facings) || 1)));
         let p = n >= 1 && n <= list.length ? list[n - 1] : null, sku = null; if (p?.sku) { sku = p.sku; p = null; }

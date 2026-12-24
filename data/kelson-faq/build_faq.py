@@ -206,7 +206,7 @@ A("security", "staff qr card code hash", "How are staff QR card codes stored?", 
   "Only salted hashes are saved; the codes are shown once.", "Salted hash lang ang naka-save; isang beses lang ipinapakita ang code.")
 A("backup", "backup encrypted safe ligtas", "Are backups encrypted?", "Naka-encrypt ba ang backup?",
   "Yes.", "Oo.")
-A("privacy", "ads sell data advertising", "Does KELSON sell store data or show ads?", "Nagbebenta ba ng data o may ads ang KELSON?",
+A("privacy", "ads advertising", "Does KELSON show ads?", "May ads ba ang KELSON?",
   "No.", "Hindi.")
 A("privacy", "online photo reading off settings", "Can online photo reading be turned off?", "Puwede bang i-off ang online na pagbasa ng litrato?",
   "Yes, in Settings.", "Oo, sa Settings.")

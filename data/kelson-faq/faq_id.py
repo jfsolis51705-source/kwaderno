@@ -76,7 +76,7 @@ ID = {
 "F073": ("Apa yang dihapus saat keluar sepenuhnya?", "PIN yang terbuka, kunci POS dan POS yang terbuka. Data tidak dihapus."),
 "F074": ("Bagaimana kode kartu QR staf disimpan?", "Hanya hash bergaram yang disimpan; kodenya ditampilkan sekali."),
 "F075": ("Apakah cadangan dienkripsi?", "Ya."),
-"F076": ("Apakah KELSON menjual data toko atau menampilkan iklan?", "Tidak."),
+"F076": ("Apakah KELSON menampilkan iklan?", "Tidak."),
 "F077": ("Apakah pembacaan foto online bisa dimatikan?", "Bisa, di Pengaturan."),
 "F078": ("Bagaimana KELSON di HP murah?", "KELSON mengecek kekuatan HP dan mematikan efek berat di perangkat ringan."),
 "F079": ("Apa yang belum dibuat?", "Berikutnya: siaran live dari aplikasi, pelacakan per pesanan online, DataMatrix di situs scanner, dan cari foto yang lebih pintar untuk HP murah."),

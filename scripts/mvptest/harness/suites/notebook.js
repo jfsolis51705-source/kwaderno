@@ -46,6 +46,9 @@ const { chromium } = require('playwright'); const path = require('path');
   const parsed = await p.evaluate((t) => window.__kwNbParse ? window.__kwNbParse(t) : null, note);
   T(parsed && parsed.length === 3 && parsed[0].qty === 3 && parsed[0].price === 15 && parsed[0].pid === prods[0].id && parsed[1].qty === 2 && parsed[1].price === 22.5 && parsed[1].pid === prods[1].id && parsed[2].amount === 1250, 'the text is split into name, quantity, price and amount and matched to the store\'s products', JSON.stringify(parsed));
   T(await p.locator('#nbFormats').count() === 1 && /3 line\(s\) with numbers, 2 matched/.test(await p.locator('#nbFound').innerText().catch(() => '')), '"Use this text as…" shows Stock in, POS sale, Bill, Report with what matched', await p.locator('#nbFound').innerText().catch(() => ''));
+  const sent = await p.evaluate((n) => window.__kwNbParse(`Sold three ${n[0]} at 30 each. Dumating ang 12 ${n[1]} tig-25\nBayad kuryente 1,250\nUtang ni Ana 2 ${n[0]}`), prods.map((x) => x.name));
+  T(sent.length === 4 && sent[0].kind === 'sale' && sent[0].qty === 3 && sent[0].price === 30 && sent[0].pid === prods[0].id && sent[1].kind === 'stock' && sent[1].qty === 12 && sent[1].price === 25 && sent[1].pid === prods[1].id
+    && sent[2].kind === 'bill' && sent[2].amount === 1250 && !sent[2].pid && sent[3].kind === 'credit' && sent[3].qty === 2, 'sentences too: each becomes a sale, stock in, bill or credit with its count and price', JSON.stringify(sent));
   await p.click('#nbToReport'); await p.waitForSelector('#nbReport');
   const rep = await p.locator('#nbReport').innerText();
   T(rep.includes(prods[0].name) && /\| 3 \|/.test(rep) && /Total:/.test(rep) && await p.locator('#nbRepCsv').count() === 1, 'Report: a text report with a total, Copy and CSV', rep);

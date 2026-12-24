@@ -2767,8 +2767,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     else if (r) { toast("Saving photo…"); await setProductPhoto(p, r); }
   }
   const camIcon = () => svgIcon("M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z");
-  async function askClaudeJson(prompt, images) {
-    if (!window.kwReadServer) throw { code: "unavailable" }; // no Claude for store accounts (owner, 2026-12-24): only the KELSON app's own Gemma 4 readers
+  async function askClaudeJson(prompt, images, admin) { // admin: the Super Admin's own tools (owner-only), not store reads
+    if (!admin && !window.kwReadServer) throw { code: "unavailable" }; // no Claude for store accounts (owner, 2026-12-24): only the KELSON app's own Gemma 4 readers
     const sample = await window.claude?.use?.("sample");
     if (!sample) throw { code: "unavailable" };
     return sample.json(prompt, { images, modelTier: "default" });
@@ -9068,14 +9068,14 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
   const rcptVerdict = {}; // one bar per read, kept across re-renders
   const si = { supplier: "", ref: "", unmatched: [], added: [], rTotal: 0, reading: false, note: "", pay: "cash", dueDays: "7", orderId: null };
   // ---------- RECEIPT, read on the phone (offline): the phone's own reader and the product matcher ----------
-  const RC_SKIP = /\b(sub ?total|total|vat|vatable|tax|change|cash|amount due|tendered|discount|balance|items?\s*sold|no\.? of items|thank|official receipt|sales invoice|tin|permit|min|serial|cashier|terminal|card|gcash|maya|exempt|zero.rated|\w?ero.rated|rated sales|atm|debit|auth ?code|approval|order id|trans|bagger|tunai|kembali|kembalian|jumlah|ppn|pajak|diskon|potongan|bayar|kasir|terima kasih|npwp|jl)\b/i;
+  const RC_SKIP = /\b(sub ?total|total|vat|vatable|tax|change|cash|amount due|tendered|discount|balance|items?\s*sold|no\.? of items|of\s*items|thank|official receipt|sales invoice|tin|permit|min|serial|cashier|terminal|card|gcash|maya|exempt|zero.rated|\w?ero.rated|rated sales|atm|debit|auth ?code|approval|order id|trans|bagger|tunai|kembali|kembalian|jumlah|ppn|pajak|diskon|potongan|bayar|kasir|terima kasih|npwp|jl)\b/i;
   // amounts: pesos "1,234.50" / "18.50", rupiah "120.000" / "3.000" (dots or commas between thousands, no decimals)
   const MONEY_RE = /\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{2})?\b|\d{1,6}[.,]\d{2}\b/g;
   const money2 = (t) => { const v = String(t).trim();
     let m = v.match(/^(\d{1,3}(?:[.,]\d{3})+)$/); if (m) return Number(m[1].replace(/[.,]/g, ""));
     m = v.match(/^(\d{1,3}(?:[.,]\d{3})*|\d{1,6})[.,](\d{2})$/); return m ? Number(m[1].replace(/[.,]/g, "") + "." + m[2]) : null; };
   /** One printed receipt line → {description, qty, unitCost, total}; null for headers, totals and blank lines. */
-  const RC_END = /\b(sub ?total|total|amount due|grand|\d+\s*items?\b|items?\s*\(s\)|item\(s\)|items? sold|bagger|tendered|change|jumlah|total bayar|kembali)/i;
+  const RC_END = /\b(sub ?total|total|amount due|grand|of\s*items|\d+\s*items?\b|items?\s*\(s\)|item\(s\)|items? sold|bagger|tendered|change|jumlah|total bayar|kembali)/i;
   function parseReceiptLine(raw) {
     let t = String(raw || "").replace(/[₱Pp](?=\s?\d)/g, " ").replace(/\s+/g, " ").trim();
     if (!t || RC_SKIP.test(t)) return null;
@@ -9137,12 +9137,49 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
     }
     return matched;
   }
+  // find the receipt in the photo (owner's crumpled receipt on a bedsheet, 2026-12-24: the reader read the cloth as letters and the
+  // paper's text came out too small). A quick low-resolution look finds the confident words; the photo is cropped around them.
+  async function paperCrop(file, w) {
+    try {
+      const bmp = await createImageBitmap(file), k = Math.min(1, 1100 / Math.max(bmp.width, bmp.height)), W = Math.round(bmp.width * k), H = Math.round(bmp.height * k);
+      const c = document.createElement("canvas"); c.width = W; c.height = H; c.getContext("2d").drawImage(bmp, 0, 0, W, H);
+      await w.setParameters({ tessedit_pageseg_mode: "11" }); // sparse text: words anywhere on the photo
+      const { data } = await withTimeout(w.recognize(c, {}, { blocks: true }), 30000);
+      const words = (data.blocks || []).flatMap((b) => (b.paragraphs || []).flatMap((pg) => (pg.lines || []).flatMap((l) => l.words || [])))
+        .filter((x) => x.confidence >= 70 && /[A-Za-z0-9]{3,}/.test(x.text || ""));
+      if (words.length < 6) return null;
+      const q = (arr, f) => { const v = arr.slice().sort((a, b) => a - b); return v[Math.min(v.length - 1, Math.max(0, Math.floor(f * (v.length - 1))))]; };
+      const x0 = q(words.map((x) => x.bbox.x0), 0.03), x1 = q(words.map((x) => x.bbox.x1), 0.97), y0 = q(words.map((x) => x.bbox.y0), 0.02), y1 = q(words.map((x) => x.bbox.y1), 0.98);
+      // grow from the words out to the paper's edges: keep going while the next strip is mostly as bright as the paper
+      // paper = the colour around the words (its tint, not only its brightness: crumple shadows darken paper but keep its tint)
+      const g = c.getContext("2d").getImageData(0, 0, W, H).data, L = (x, y) => { const o = (y * W + x) * 4; return 0.299 * g[o] + 0.587 * g[o + 1] + 0.114 * g[o + 2]; };
+      const T = (x, y) => { const o = (y * W + x) * 4; return g[o + 2] - g[o]; }; // blue minus red
+      const inL = [], inT = []; for (let y = y0; y < y1; y += 3) for (let x = x0; x < x1; x += 3) { const X = Math.round(x), Y = Math.round(y); inL.push(L(X, Y)); inT.push(T(X, Y)); }
+      const paper = q(inL, 0.75), tint = q(inT, 0.5), lo = paper - 60;
+      const isPaper = (x, y) => L(x, y) >= lo && Math.abs(T(x, y) - tint) <= 14;
+      const bright = (xa, xb, ya, yb) => { let n = 0, b = 0; for (let y = ya; y <= yb; y += 2) for (let x = xa; x <= xb; x += 2) { n++; if (isPaper(x, y)) b++; } return n ? b / n : 0; };
+      let a0 = Math.max(0, Math.round(x0)), a1 = Math.min(W - 1, Math.round(x1)), b0 = Math.max(0, Math.round(y0)), b1 = Math.min(H - 1, Math.round(y1));
+      for (let grew = true, n = 0; grew && n < 400; n++) { grew = false;
+        if (a0 > 0 && bright(a0 - 3, a0 - 1, b0, b1) > 0.5) { a0 -= 3; grew = true; }
+        if (a1 < W - 1 && bright(a1 + 1, Math.min(W - 1, a1 + 3), b0, b1) > 0.5) { a1 += 3; grew = true; }
+        if (b0 > 0 && bright(a0, a1, b0 - 3, b0 - 1) > 0.5) { b0 -= 3; grew = true; }
+        if (b1 < H - 1 && bright(a0, a1, b1 + 1, Math.min(H - 1, b1 + 3)) > 0.5) { b1 += 3; grew = true; } }
+      const cx0 = Math.max(0, a0 - 8), cy0 = Math.max(0, b0 - 8), cx1 = Math.min(W, a1 + 8), cy1 = Math.min(H, b1 + 8);
+      if ((cx1 - cx0) * (cy1 - cy0) > 0.7 * W * H || cx1 - cx0 < W * 0.15) return null; // the receipt already fills the photo, or too little was found
+      const out = document.createElement("canvas"), sw = (cx1 - cx0) / k, sh = (cy1 - cy0) / k; out.width = Math.round(sw); out.height = Math.round(sh);
+      out.getContext("2d").drawImage(bmp, cx0 / k, cy0 / k, sw, sh, 0, 0, out.width, out.height);
+      return await new Promise((res) => out.toBlob((b) => res(b), "image/jpeg", 0.92));
+    } catch { return null; } finally { await w.setParameters({ tessedit_pageseg_mode: "6" }).catch(() => {}); }
+  }
   async function readReceiptOffline(file) {
     const w = await loadOcr();
+    file = (await paperCrop(file, w)) || file;
     const read = async (cv) => { const { data } = await withTimeout(w.recognize(cv, {}, { text: true, blocks: true }), window.__OCR_TIMEOUT || 60000);
-      let lines = (data.blocks || []).flatMap((b) => (b.paragraphs || []).flatMap((pg) => pg.lines || [])).map((l) => l.text);
+      const ls = (data.blocks || []).flatMap((b) => (b.paragraphs || []).flatMap((pg) => pg.lines || []));
+      let lines = ls.map((l) => l.text);
       if (!lines.length) lines = String(data.text || "").split("\n");
-      return parseReceipt(lines); };
+      const r = parseReceipt(lines), cf = ls.filter((l) => r.items.some((i) => i.description && l.text.includes(i.description.slice(0, 6)))).map((l) => l.confidence || 0);
+      return { ...r, conf: cf.length ? cf.reduce((a, b) => a + b, 0) / cf.length : 0 }; }; // how sure the reader was of its product lines
     let r = await read(await prepImage(file, true));
     const sum = (x) => Math.round(x.items.reduce((a, i) => a + (i.total ?? (i.qty || 1) * (i.unitCost || 0)), 0) * 100);
     const off = (x) => x.total ? Math.abs(sum(x) - x.total) : 0;
@@ -9152,6 +9189,14 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
       else if (off(r) > 100 && g.items.length) { // one line at a time: take the other reading's amount where it makes the lines match the total
         const T = r.total || g.total; for (let i = 0; i < r.items.length && T; i++) { const it = r.items[i], o = g.items.find((x) => x.qty === it.qty && x.total != null && x.total !== it.total && nameMatchScore(x.description, it.description) > 0.4);
           if (o && Math.abs(sum(r) - Math.round((it.total - o.total) * 100) - T) <= 100) { r.items[i] = { ...it, total: o.total, unitCost: Math.round((o.total / (it.qty || 1)) * 100) / 100, fixed: true }; break; } } } }
+    // still not adding up: read the photo as it is, no clean-up (a crumpled receipt's folds turn into black blotches in the
+    // black & white copy; owner's crumpled receipt, 2026-12-24). Keep whichever reading adds up best.
+    if (!r.items.length || !r.total || off(r) > 100) { try {
+      const bmp = await createImageBitmap(file), k = Math.min(2, DEV.photoMax / Math.max(bmp.width, bmp.height)), c = document.createElement("canvas");
+      c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+      const p = await read(c), good = (x) => (x.total && x.items.length && off(x) <= 100 ? 2 : 0) + (x.total ? 1 : 0);
+      if (p.items.length && (good(p) > good(r) || (good(p) === good(r) && (p.conf > r.conf + 5 || (Math.abs(p.conf - r.conf) <= 5 && p.items.length > r.items.length))))) r = { ...p, supplier: p.supplier || r.supplier, ref: p.ref || r.ref };
+    } catch {} }
     return r;
   }
   const receiptPrompt = (study) => { const catalog = activeProducts().map((p) => `${p.id}\t${p.name}`).join("\n").slice(0, 60000);
@@ -9474,8 +9519,6 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     inp.value = ""; stockAddCodes([v]);
   }
   function stockIn() {
-    // start the phone's receipt reader while the owner gets the photo ready, so the first read doesn't wait for it to load (owner, 2026-12-24: "Super slow")
-    if (!stockIn.warm) { stockIn.warm = 1; setTimeout(() => { if (location.hash.includes("stockin")) loadOcr().catch(() => { stockIn.warm = 0; }); }, 1200); }
     const prods = activeProducts();
     const pick = h("select", { id: "siPick", onchange: (e) => { const p = productById(e.target.value); if (p && !stockLines.find((l) => l.productId === p.id)) stockLines.push({ productId: p.id, qty: "1", cost: (p.cost / 100).toFixed(2) }); e.target.value = ""; render(); } },
       h("option", { value: "", text: "Add a product to this delivery…" }), prods.map((p) => h("option", { value: p.id, text: p.name })));
@@ -14842,7 +14885,7 @@ Rules:
 Network facts (anonymous totals from all stores): ${networkFacts()}
 Existing answers (do not duplicate; if one already covers it, write a better version of that one): ${kbAll().map((e) => e.q).slice(0, 80).join(" | ")}
 Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": one of ${JSON.stringify(KB_CATS)}, "keywords": ["words owners might type, Tagalog and English"], "bullets": ["..."], "steps": ["..."], "link": one of ${JSON.stringify(LINKS.map(([v]) => v))}, "say": "...", "en": {"q": "...", "say": "...", "bullets": ["..."], "steps": ["..."]}, "ur": {"say": "..."}}`;
-    const r = await askClaudeJson(prompt);
+    const r = await askClaudeJson(prompt, undefined, true);
     if (r?.offtopic) return { offtopic: true };
     const arr = (x, n) => (Array.isArray(x) ? x.map(String).map((y) => y.trim()).filter(Boolean).slice(0, n) : []);
     return { q: String(r?.q || question).slice(0, 160), cat: KB_CATS.includes(r?.cat) ? r.cat : "Paglago", kw: arr(r?.keywords, 30).join(" ").slice(0, 400), bullets: arr(r?.bullets, 8), steps: arr(r?.steps, 4),
@@ -16418,7 +16461,7 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
     const rows = []; toast(`Reading ${files.length} photo(s)…`);
     for (const f of files.slice(0, 20)) {
       const jpg = await squareJpeg(f, 640); let ai = null, err = null;
-      try { ai = await askClaudeJson('This is a photo of one retail product package (Philippine sari-sari store / grocery). Read the package. Reply JSON only: {"brand": string|null, "name": string (product name with variant, no brand), "size": string|null (e.g. "155g", "1L", "10pcs"), "barcode": string|null (digits printed under the barcode, only if clearly readable)}. If it is not a product package, reply {"name": null}.', [jpg]); }
+      try { ai = await askClaudeJson('This is a photo of one retail product package (Philippine sari-sari store / grocery). Read the package. Reply JSON only: {"brand": string|null, "name": string (product name with variant, no brand), "size": string|null (e.g. "155g", "1L", "10pcs"), "barcode": string|null (digits printed under the barcode, only if clearly readable)}. If it is not a product package, reply {"name": null}.', [jpg], true); }
       catch (e) { err = claudeError(e); }
       const aiName = ai?.name ? [ai.brand, ai.name, ai.size].filter(Boolean).join(" ").replace(/\s+/g, " ").trim().slice(0, 80) : "";
       const code = String(ai?.barcode || "").replace(/\D/g, ""); let best = null, sc = 0;

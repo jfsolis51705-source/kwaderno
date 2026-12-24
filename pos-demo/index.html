@@ -1517,7 +1517,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   const offKeep = (key, v) => { try { LDB.doc("offcache/" + key).set({ v: v == null ? null : JSON.parse(JSON.stringify(v)), at: new Date().toISOString() }); } catch { /* storage full or blocked */ } };
   async function offRestore() {
     const apply = { library: (v) => { if (!S.library.length && Array.isArray(v)) { S.library = v; libIdx = null; } }, rules: (v) => { if (!S.rules && v) S.rules = v; },
-      skus: (v) => { if (!S.netSkus && v) S.netSkus = v; },
+      skus: (v) => { if (!S.netSkus && v) S.netSkus = v; }, hwmodel: (v) => { if (!S.hwModel && v) { S.hwModel = v; hwNet = null; } },
       ocr: (v) => { if (!(S.ocrDict.entries || []).length && v) S.ocrDict = { entries: [], ...v }; }, learned: (v) => { if (!S.netLearn && v) { S.netLearn = v; netPack = null; learnRx = null; } }, kb: (v) => { if (!S.kbDb.length && Array.isArray(v)) { S.kbDb = v; kbIdx = null; bizSet = null; } }, insights: (v) => { if (!S.insights && v) S.insights = v; }, answers: (v) => { if (!S.netAns && v) S.netAns = v; } };
     for (const [k, fn] of Object.entries(apply)) { try { const d = await LDB.doc("offcache/" + k).get(); if (d.exists) fn(d.data().v); } catch { /* none saved yet */ } }
     render();
@@ -1548,6 +1548,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     db.doc("network/rules").onSnapshot((d) => { S.rules = d.exists ? d.data() : null; offKeep("rules", S.rules); render(); }, () => {});
     db.doc("network/learned").onSnapshot((d) => { S.netLearn = d.exists ? d.data() : null; netPack = null; learnRx = null; offKeep("learned", S.netLearn); if (view === "admin") render(); }, () => {});
     db.doc("network/skus").onSnapshot((d) => { S.netSkus = d.exists ? d.data() : null; offKeep("skus", S.netSkus); if (view === "admin") render(); }, () => {}); // the SKU universe, every store
+    db.doc("network/hwmodel").onSnapshot((d) => { S.hwModel = d.exists ? d.data() : null; hwNet = null; offKeep("hwmodel", S.hwModel); if (view === "admin") render(); }, () => {}); // 📒 the TensorFlow handwriting reader, every store, kept offline
     db.doc("network/answers").onSnapshot((d) => { S.netAns = d.exists ? d.data() : null; offKeep("answers", S.netAns); }, () => {}); // the Super Admin's answer memory, every store
     db.doc("network/ocr").onSnapshot((d) => { S.ocrDict = d.exists ? { entries: [], ...d.data() } : { entries: [] }; offKeep("ocr", S.ocrDict); if (view === "admin") render(); }, () => {});
     rootRef("store/penmanship").onSnapshot((d) => { if (d.exists) penMerge(d.data()?.s); }, () => {});
@@ -4524,8 +4525,9 @@ Return JSON: {"text": string}`;
   }
   /** the basic reader's text with unsure letters checked against the owner's handwriting memory */
   function penApply(P) {
-    if (penLoad().length < 10) return { text: null, n: 0 }; let n = 0;
-    const text = P.lines.map((l) => l.map((wd) => wd.syms.map((sy) => { if (sy.conf >= (window.__PEN_CONF ?? 90) || sy.ink === false) return sy.t; const g = penGuess(glyphVec(P.cv, sy.box)); if (g && g.t !== sy.t && g.t.toLowerCase() !== sy.t.toLowerCase()) { n++; return g.t; } return sy.t; }).join("")).join(" ")).join("\n");
+    if (penLoad().length < 10 && !S.hwModel?.w1) return { text: null, n: 0 }; let n = 0;
+    // the owner's own handwriting memory first, then the TensorFlow reader trained by the Super Admin on every sharing store
+    const text = P.lines.map((l) => l.map((wd) => wd.syms.map((sy) => { if (sy.conf >= (window.__PEN_CONF ?? 90) || sy.ink === false) return sy.t; const hx = glyphVec(P.cv, sy.box), g = penGuess(hx) || hwGuess(hx); if (g && g.t !== sy.t && g.t.toLowerCase() !== sy.t.toLowerCase()) { n++; return g.t; } return sy.t; }).join("")).join(" ")).join("\n");
     return { text, n };
   }
   /** the letter in its place: a piece of the line around it, with a box drawn round the letter */
@@ -4681,7 +4683,8 @@ Return JSON: {"text": string}`;
           h("div", { id: "tsFixList", text: ts.fixes.slice(0, 40).map(([a, b]) => `${a} → ${b}`).join(" · ") }),
           h("button", { class: "btn sm", id: "tsFixUndo", style: "margin-top:6px", onclick: () => { Object.assign(ts, { full: ts.fullRaw, fixes: [] }); render(); } }, L("Ibalik ang orihinal na basa", "Undo: show what the phone read"))) : null,
         ts.full ? verdictBar("text", ts.fullBy, { id: "tsVerdict", defer: true, onOk: () => { ts.fbV = "ok"; }, onWrong: () => { ts.fbV = "wrong"; askLetters("text"); }, onEdit: () => { ts.fbV = "edit"; document.getElementById("tsFull")?.focus(); } }) : null,
-        (() => { const t = h("textarea", { id: "tsFull", rows: 14, "aria-label": L("Teksto ng pahina", "Page text"), style: "width:100%;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:10px;border-radius:10px", oninput: (e) => { ts.full = e.target.value; } }); t.value = ts.full || ""; return t; })(),
+        (() => { const t = h("textarea", { id: "tsFull", rows: 14, "aria-label": L("Teksto ng pahina", "Page text"), style: "width:100%;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:10px;border-radius:10px", oninput: (e) => { ts.full = e.target.value; clearTimeout(ts.ft); ts.ft = setTimeout(() => { const o = document.getElementById("tsFormats"); if (o) o.replaceWith(nbFormats(ts.full || "", "ts")); }, 400); } }); t.value = ts.full || ""; return t; })(),
+        nbFormats(ts.full || "", "ts"),
         h("div", { class: "grid" },
           h("button", { class: "btn primary", id: "tsFullCopy", onclick: () => (saveHandPair(), navigator.clipboard?.writeText(ts.full)).then(() => toast(L("Nakopya", "Copied")), () => toast(L("Hindi makopya dito", "Couldn't copy here"))) }, L("Kopyahin", "Copy text"))),
         h("button", { class: "btn", onclick: () => { Object.assign(ts, { stage: "start", full: "", preview: "", err: "" }); render(); } }, L("Ibang litrato", "Another photo"))));
@@ -4722,9 +4725,31 @@ Transcribe all the writing on the page from top to bottom as plain text.
       Object.assign(nb, { stage: "text", text: t, raw: t, ms: Date.now() - nb.t0 }); render();
     } catch (e) { const c = e?.code || "";
       fail(c === "rate_limited" ? L3("Naabot na ang dami ng basa ngayong araw. Subukan bukas.", "Today's reads are used up. Try tomorrow.", "Jatah baca hari ini habis. Coba besok.")
+        : /^(off|not_set)$/.test(String(e?.message || c)) ? L3("Naka-off ngayon ang online na pagbasa ng KELSON para sa kuwaderno. Subukan ulit mamaya; ang Text Scan ay gumagana pa offline.", "KELSON's online notebook reading is turned off right now. Try again later; Text Scan still works offline.", "Pembacaan buku online KELSON sedang dimatikan. Coba lagi nanti; Text Scan tetap bekerja offline.")
         : c === "unavailable" ? L3("Hindi maabot ang KELSON AI online. Mag-sign in sa KELSON account o subukan muli.", "KELSON AI online can't be reached. Sign in to your KELSON account or try again.", "KELSON AI online tidak terjangkau. Masuk ke akun KELSON atau coba lagi.")
-        : L3("Hindi nabasa ang pahina. Subukan muli.", "The page couldn't be read. Try again.", "Halaman tidak terbaca. Coba lagi."), String(e?.message || c || "").slice(0, 80)); }
+        : L3("Hindi nabasa ang pahina. Subukan muli.", "The page couldn't be read. Try again.", "Halaman tidak terbaca. Coba lagi."), /^(off|not_set)$/.test(String(e?.message || c)) ? "" : String(e?.message || c || "").slice(0, 80)); }
   }
+  // 📒 how well the phone reads messy handwriting by itself (offline): each confirmed notebook page, read by the phone's own reader
+  // before it learns that page, compared letter by letter with the confirmed text. Kept on the phone (kw-hwscore, scores only);
+  // with "Help KELSON learn" the counts go to the Super Admin (learned.hw).
+  const hwNorm = (t) => String(t || "").toLowerCase().replace(/\[\?\]/g, "").replace(/\s+/g, " ").trim();
+  function hwAcc(mine, truth) { const a = hwNorm(mine).slice(0, 1500), b = hwNorm(truth).slice(0, 1500); if (!b) return 0;
+    const d = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } }
+    return Math.max(0, Math.round((1 - d[b.length] / Math.max(a.length, b.length)) * 100)); }
+  const hwScores = () => { try { const v = JSON.parse(localStorage.getItem("kw-hwscore") || "[]"); return Array.isArray(v) ? v.filter((x) => x && Number.isFinite(x.acc)) : []; } catch { return []; } };
+  function hwScoreAdd(acc) { const l = [...hwScores(), { at: new Date().toISOString().slice(0, 10), acc, mem: penLoad().length, m: S.hwModel?.v || 0 }].slice(-60);
+    try { localStorage.setItem("kw-hwscore", JSON.stringify(l)); } catch { /* full */ } try { queueSummary(); } catch { /* not signed in */ } }
+  const hwAvg = (l) => (l.length ? Math.round(l.reduce((a, x) => a + x.acc, 0) / l.length) : null);
+  // 📒 the TensorFlow reader trained by the Super Admin (network/hwmodel): a small network, 256 ink dots → 1 hidden layer → the letter.
+  // Phones run it in plain JavaScript (no download, offline); it is asked only for letters the basic reader was unsure of and the
+  // owner's own handwriting memory couldn't name.
+  let hwNet = null;
+  function hwGuess(hx) { const M = S.hwModel; if (!M?.w1 || !hx) return null;
+    if (!hwNet) { const H = M.h | 0, C = M.classes.length; hwNet = { H, C, w1: Float32Array.from(M.w1), b1: Float32Array.from(M.b1), w2: Float32Array.from(M.w2), b2: Float32Array.from(M.b2) }; }
+    const { H, C, w1, b1, w2, b2 } = hwNet, x = hexBits(hx), on = []; for (let k = 0; k < 256; k++) if ((x[k >> 5] >>> (k & 31)) & 1) on.push(k);
+    const hid = new Float32Array(H); for (let j = 0; j < H; j++) { let v = b1[j]; for (const k of on) v += w1[k * H + j]; hid[j] = v > 0 ? v : 0; }
+    let best = -1, bv = -1e9, sum = 0; const o = new Float32Array(C); for (let c = 0; c < C; c++) { let v = b2[c]; for (let j = 0; j < H; j++) v += hid[j] * w2[j * C + c]; o[c] = v; if (v > bv) { bv = v; best = c; } }
+    for (let c = 0; c < C; c++) sum += Math.exp(o[c] - bv); const pr = 1 / sum; return pr >= (M.min || 0.8) ? { t: M.classes[best], p: pr } : null; }
   // the basic reader's words lined up with the confirmed words (in order, a few words of slack); same-length pairs teach their letters
   function nbAlign(P, text) {
     const norm = (w) => String(w || "").replace(/[^\p{L}\p{N}]/gu, ""), conf = text.split(/\s+/).map(norm).filter((w) => w && w !== "?");
@@ -4739,11 +4764,85 @@ Transcribe all the writing on the page from top to bottom as plain text.
   async function nbTeach() {
     if (nb.taught >= 0 || nb.teaching || !nb.file || !nb.text.trim()) return; nb.teaching = true; render();
     try { const P = await pageLetters(nb.file, "text"), pairs = nbAlign(P, nb.text).slice(0, 300), samples = [];
+      // how well the phone reads this page by itself, offline, before it learns it (the honest score)
+      try { const pen = penApply(P), mine = handFixApp(joinStrayLines(pen.text ?? P.text)).text; nb.score = hwAcc(mine, nb.text); hwScoreAdd(nb.score); } catch { nb.score = null; }
       for (const x of pairs) { const hx = glyphVec(P.cv, x.box); if (hx) samples.push([x.t, hx]); }
       if (samples.length) penAdd(samples); nb.taught = samples.length;
       toast(samples.length ? L3(`Natuto ang KELSON ng ${samples.length} letra ng sulat mo (sa phone lang)`, `KELSON learned ${samples.length} letters of your handwriting (on this phone only)`, `KELSON belajar ${samples.length} huruf tulisan Anda (di ponsel ini saja)`)
         : L3("Walang letrang natutunan sa litratong ito", "No letters could be learned from this photo", "Tidak ada huruf yang bisa dipelajari dari foto ini"));
     } catch { nb.taught = 0; } nb.teaching = false; render();
+  }
+  // 📒 → store formats, on the phone, offline (owner's decision, 2026-12-24: "convert to stock format, pos format, bill format, report format").
+  // The confirmed text is split into lines (name, quantity, price, amount) and matched to the store's own products here; nothing goes
+  // online and Claude never sees the store's data. Each format opens the usual screen for the owner to check before anything is saved.
+  // sentences too (owner, 2026-12-24: "even if sentence text it will convert to what KELSON app data need"): "Sold 3 Tuna Adobo at 30 each",
+  // "Dumating ang 12 Coke tig-15", "Bayad kuryente 1,250": number words become digits, the verb says where the line belongs
+  // (sale, stock in, bill, credit), and the small words are dropped from the product name.
+  const NB_NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, dozen: 12, isa: 1, dalawa: 2, tatlo: 3, apat: 4, lima: 5, anim: 6, pito: 7, walo: 8, siyam: 9, sampu: 10, satu: 1, dua: 2, tiga: 3, empat: 4, enam: 6, tujuh: 7, delapan: 8, sembilan: 9, sepuluh: 10, lusin: 12 };
+  const NB_KIND = [["sale", /\b(sold|sell|sale|sales|nabenta|nabili ni|benta|binenta|terjual|jual|laku)\b/i], ["stock", /\b(bought|buy|purchased|delivered|delivery|arrived|restock|stock in|binili|bumili|dumating|deliver|dibeli|beli|datang|masuk|stok)\b/i],
+    ["bill", /\b(bill|bills|kuryente|tubig|meralco|electric|electricity|water|internet|wifi|rent|upa|renta|listrik|air|sewa|tagihan|bayarin)\b/i], ["credit", /\b(utang|credit|owes|hutang|ngutang|pautang)\b/i]];
+  const NB_SMALL = /\b(i|we|today|yesterday|this|morning|afternoon|ang|ng|ni|si|mga|na|sa|po|kanina|kahapon|ngayon|ako|kami|tapos|at|each|per|piece|pieces|for|of|the|a|an|and|to|ke|utang|hutang|credit|owes|ngutang|yang|di|dan|hari|ini|tadi|kemarin|tig|tag|sold|sell|nabenta|benta|binenta|terjual|jual|laku|bought|buy|purchased|delivered|arrived|restock|binili|bumili|dumating|dibeli|beli|datang|masuk|stock|in|total|worth|pcs?|piraso|buah|bayad|paid|pay)\b/gi;
+  function nbParse(text) {
+    const out = [];
+    for (const raw0 of String(text || "").split(/\n|(?<=[a-z0-9])[.;!](?:\s+|$)/i)) { const raw = raw0.replace(/\[\?\]/g, " ").replace(/\s+/g, " ").trim(); if (!raw || !/[\p{L}]{2,}/u.test(raw)) continue;
+      const kind = (NB_KIND.find(([, re]) => re.test(raw)) || [null])[0];
+      let t = " " + raw.replace(/,(?=\d{3}\b)/g, "").replace(/\b[a-z]+\b/gi, (w) => (NB_NUM[w.toLowerCase()] != null ? String(NB_NUM[w.toLowerCase()]) : w)) + " ", qty = null, price = null, amount = null, m;
+      if ((m = t.match(/\b(?:tig|tag)-?\s*(?:₱|P|Rp\.?)?\s*(\d+(?:\.\d{1,2})?)/i)) || (m = t.match(/(?:₱|\bP|Rp\.?\s?)?\s*(\d+(?:\.\d{1,2})?)\s*(?:each|apiece|per piece|isa|per pc|bawat isa|satunya)\b/i)) || (m = t.match(/\b(?:at|sa halagang)\s+(?:₱|P|Rp\.?)?\s*(\d+(?:\.\d{1,2})?)\b/i))) { price = +m[1]; t = t.replace(m[0], " "); }
+      if ((m = t.match(/\b(?:total|worth|for|bayad|paid|sebesar|harga)\s*(?:of\s*)?(?:₱|P|Rp\.?)?\s*(\d+(?:\.\d{1,2})?)\b/i))) { amount = +m[1]; t = t.replace(m[0], " "); }
+      // a product name written in full (its own numbers, like "555" or "155g", stay part of the name)
+      const low = t.toLowerCase(), full = activeProducts().filter((x) => x.name && x.name.length > 3 && low.includes(x.name.toLowerCase())).sort((a, b) => b.name.length - a.name.length)[0] || null;
+      if (full) { const i = low.indexOf(full.name.toLowerCase()); t = t.slice(0, i) + " " + t.slice(i + full.name.length); }
+      if ((m = t.match(/=\s*(?:₱|P|Rp\.?)?\s*(\d+(?:\.\d{1,2})?)/i))) { amount = +m[1]; t = t.replace(m[0], " "); }
+      if ((m = t.match(/(?:@|₱|\bP(?=\d)|Rp\.?\s?)\s*(\d+(?:\.\d{1,2})?)/i))) { price = +m[1]; t = t.replace(m[0], " "); }
+      if ((m = t.match(/(?:\bx\s*(\d{1,4})\b|\b(\d{1,4})\s*(?:x\b|pcs?\b|piraso\b|pc\.|bks\b|buah\b|kg\b|kilo\b|sachets?\b|packs?\b|bote\b|botol\b))/i))) { qty = +(m[1] || m[2]); t = t.replace(m[0], " "); }
+      const nums = [...t.matchAll(/\b\d+(?:\.\d{1,2})?\b/g)].map((x) => +x[0]);
+      if (qty == null && nums.length >= 2 && Number.isInteger(nums[0]) && nums[0] <= 999) { qty = nums.shift(); }
+      if (kind && kind !== "bill" && qty == null && price == null && nums.length === 1 && Number.isInteger(nums[0]) && nums[0] <= 999) qty = nums.shift(); // "Utang ni Ana 2 Tuna": a count
+      if (price == null && nums.length) price = nums.pop();
+      if (qty == null && nums.length && Number.isInteger(nums[0]) && nums[0] <= 999) qty = nums.shift();
+      qty = qty || 1; if (amount == null && price != null) amount = Math.round(qty * price * 100) / 100;
+      if (price == null && amount != null) price = Math.round((amount / qty) * 100) / 100;
+      const name = full ? full.name : t.replace(/\b\d+(?:\.\d{1,2})?\b/g, " ").replace(NB_SMALL, " ").replace(/[-–:=@#*•,₱]+/g, " ").replace(/\s+/g, " ").trim();
+      if (!name) continue; const pm = full || (kind === "bill" ? null : ocrMatch(name)?.p) || null;
+      out.push({ raw, name, qty, price, amount, kind, p: pm && !pm.archived ? pm : null }); }
+    return out;
+  }
+  const nbKindName = (k) => ({ sale: L3("Benta", "Sale", "Penjualan"), stock: L3("Stock in", "Stock in", "Stok masuk"), bill: L3("Bayarin", "Bill", "Tagihan"), credit: L3("Utang", "Credit", "Utang") })[k] || k;
+  const nbMoney = (n) => (n == null ? "" : peso(Math.round(n * 100)));
+  function nbReportText(items) { const tot = items.reduce((a, x) => a + (x.amount || 0), 0);
+    return [`${L3("Ulat mula sa kuwaderno", "Notebook report", "Laporan dari buku")} · ${new Date().toLocaleDateString()}`, "",
+      ...items.map((x, i) => `${i + 1}. ${x.kind ? `[${nbKindName(x.kind)}] ` : ""}${x.p?.name || x.name} | ${x.qty} | ${nbMoney(x.price)} | ${nbMoney(x.amount)}`), "", `${L3("Kabuuan", "Total", "Total")}: ${nbMoney(tot)} · ${items.length} ${L3("linya", "lines", "baris")}`].join("\n"); }
+  function nbUse(kind, src) {
+    const text = src ?? nb.text, all = nbParse(text), want = { stock: "stock", pos: "sale", bill: "bill" }[kind], items = want && all.some((x) => x.kind === want) ? all.filter((x) => x.kind === want) : all.filter((x) => !x.kind || kind === "report" || x.kind === want); if (!items.length) return toast(L3("Walang linyang may pangalan at numero", "No lines with a name and numbers", "Tidak ada baris dengan nama dan angka"));
+    if (kind === "stock") { stockLines.length = 0; si.unmatched = []; si.rTotal = 0;
+      const f = fillReceipt({ lines: items.map((x) => ({ description: x.p?.name || x.name, qty: x.qty, unitCost: x.price, amount: x.amount })) });
+      si.by = "notebook"; si.note = L3(`Mula sa sulat: ${f.lines.length} linya, ${f.matched} tugma sa mga produkto mo. Suriin ang dami at puhunan bago kumpirmahin.`, `From your written note: ${f.lines.length} line(s), ${f.matched} matched to your products. Check quantities and costs before confirming.`, `Dari catatan: ${f.lines.length} baris, ${f.matched} cocok dengan produk Anda. Periksa jumlah dan modal sebelum konfirmasi.`);
+      return go("products", "stockin"); }
+    if (kind === "pos") { const ok = items.filter((x) => x.p); if (!ok.length) return toast(L3("Walang tumugma sa mga produkto mo", "None matched your products", "Tidak ada yang cocok dengan produk Anda"));
+      for (const x of ok) { const i = cart.lines.findIndex((l) => l.productId === x.p.id); if (i >= 0) cart.lines[i].qty = String((Number(cart.lines[i].qty) || 0) + x.qty); else cart.lines.push({ productId: x.p.id, qty: String(x.qty) }); }
+      toast(L3(`${ok.length} produkto sa benta${items.length > ok.length ? `; ${items.length - ok.length} hindi tumugma` : ""}. Suriin bago singilin.`, `${ok.length} product(s) in the sale${items.length > ok.length ? `; ${items.length - ok.length} didn't match` : ""}. Check before charging.`, `${ok.length} produk di penjualan${items.length > ok.length ? `; ${items.length - ok.length} tidak cocok` : ""}. Periksa sebelum menagih.`));
+      return go("sell"); }
+    if (kind === "bill") { const t = text, dm = t.match(/\b(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/) || null, dm2 = !dm && t.match(/\b(\d{1,2})[/.-](\d{1,2})[/.-](20\d{2}|\d{2})\b/);
+      const due = dm ? `${dm[1]}-${dm[2].padStart(2, "0")}-${dm[3].padStart(2, "0")}` : dm2 ? `${dm2[3].length === 2 ? "20" + dm2[3] : dm2[3]}-${dm2[1].padStart(2, "0")}-${dm2[2].padStart(2, "0")}` : null;
+      const amount = Math.max(0, ...items.map((x) => x.amount || 0)) || null;
+      return billDialog({ name: items[0]?.name.slice(0, 60) || "", amount, due: due && !isNaN(new Date(due)) ? due : null, by: null,
+        note: L3("Mula sa sulat. Suriin ang pangalan, halaga at due date bago i-save.", "From your written note. Check the name, amount and due date before saving.", "Dari catatan. Periksa nama, jumlah dan jatuh tempo sebelum menyimpan.") }); }
+    if (kind === "report") { const txt = nbReportText(items), csv = ["item,matched_product,qty,price,amount", ...items.map((x) => [x.name, x.p?.name || "", x.qty, x.price ?? "", x.amount ?? ""].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))].join("\n");
+      return openDialog(L3("📊 Ulat", "📊 Report", "📊 Laporan"), h("div", { class: "grid" },
+        h("pre", { id: "nbReport", style: "white-space:pre-wrap;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:0;max-height:50vh;overflow:auto", text: txt }),
+        h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" },
+          h("button", { class: "btn primary", id: "nbRepCopy", onclick: () => (navigator.clipboard?.writeText(txt) || Promise.reject()).then(() => toast(L("Nakopya", "Copied")), () => toast(L("Hindi makopya dito", "Couldn't copy here"))) }, L3("📋 Kopyahin", "📋 Copy", "📋 Salin")),
+          h("button", { class: "btn", id: "nbRepCsv", onclick: () => saveText(`notebook-${new Date().toISOString().slice(0, 10)}.csv`, csv, "text/csv") }, "⬇ CSV")))); }
+  }
+  window.__kwNbParse = (t) => nbParse(t).map(({ p, ...x }) => ({ ...x, pid: p?.id || null })); window.__kwCart = () => cart.lines.map((l) => ({ ...l }));
+  function nbFormats(src, pre = "nb") { // pre "ts": Text Scan's offline text uses the same formats
+    const text = src ?? nb.text, items = text ? nbParse(text) : [], m = items.filter((x) => x.p).length, kinds = ["sale", "stock", "bill", "credit"].map((k) => [k, items.filter((x) => x.kind === k).length]).filter(([, n]) => n), b = (id, k, t) => h("button", { class: "btn", id: id.replace(/^nb/, pre), onclick: () => nbUse(k, text) }, t);
+    return h("div", { class: "card grid", id: pre + "Formats" }, h("h3", { text: L3("Gamitin ang teksto bilang…", "Use this text as…", "Pakai teks ini sebagai…"), style: "margin:0" }),
+      h("div", { class: "small muted", id: pre + "Found", text: L3(`${items.length} linya na may numero, ${m} tugma sa mga produkto mo. Ginagawa sa phone (offline); walang ipinapadala.`, `${items.length} line(s) with numbers, ${m} matched to your products. Done on this phone (offline); nothing is sent.`, `${items.length} baris berangka, ${m} cocok dengan produk Anda. Dikerjakan di ponsel ini (offline); tidak ada yang dikirim.`) }),
+      h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" }, b("nbToStock", "stock", L3("📦 Stock in", "📦 Stock in", "📦 Stok masuk")), b("nbToPos", "pos", L3("🧾 Benta sa POS", "🧾 POS sale", "🧾 Penjualan POS")),
+        b("nbToBill", "bill", L3("💡 Bayarin", "💡 Bill", "💡 Tagihan")), b("nbToReport", "report", L3("📊 Ulat", "📊 Report", "📊 Laporan"))),
+      kinds.length ? h("div", { class: "small", id: pre + "Kinds", text: L3("Nakita sa mga pangungusap: ", "Found in the sentences: ", "Ditemukan di kalimat: ") + kinds.map(([k, n]) => `${nbKindName(k)} ${n}`).join(" · ")
+        + (kinds.some(([k]) => k === "credit") ? L3(". Ang utang: ilagay sa Credit (awtomatiko: Next).", ". Credit lines: add them in Credit (automatic: Next).", ". Utang: catat di Credit (otomatis: Next).") : "") }) : null);
   }
   function viewNotebook() {
     const head = h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home", "scanner") }, "‹ Scanner"), h("h1", { text: "📒 Notebook Scan", style: "margin-top:8px" })));
@@ -4753,6 +4852,8 @@ Transcribe all the writing on the page from top to bottom as plain text.
       h("p", { style: "margin:0", text: L3("Kunan ang pahina ng kuwaderno: kahit magulo ang sulat, babasahin ito ng KELSON AI online sa mga 15 segundo. Ikaw ang magsusuri; walang sine-save.", "Take a notebook page: even messy handwriting is read by KELSON AI online in about 15 seconds. You check it; nothing is saved.", "Foto halaman buku: tulisan berantakan pun dibaca KELSON AI online dalam ~15 detik. Anda yang cek; tidak ada yang disimpan.") }),
       h("p", { class: "muted small", style: "margin:0", text: L3("Kapag kinumpirma mo ang teksto, natututo ang phone sa hugis ng sulat mo para mas tama ang Text Scan offline. Ang hugis ng letra lang ang naiipon, hindi ang litrato.", "When you confirm the text, the phone learns the shapes of your writing so Text Scan reads it better offline. Only letter shapes are kept, never the photo.", "Saat Anda mengonfirmasi teks, ponsel belajar bentuk tulisan Anda agar Text Scan lebih tepat offline. Hanya bentuk huruf yang disimpan, bukan fotonya.") }),
       h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" }, take(true), take(false)),
+      h("div", { class: "small muted", id: "nbShare", text: shareOf(S.store).learn ? L3("Naka-on ang \"Tulungang matuto ang KELSON\": ang hugis ng mga letra (hindi ang litrato, pangalan o numero) ay ipinapadala sa KELSON para sanayin ang offline na pambasa ng sulat-kamay ng lahat ng tindahan.", "\"Help KELSON learn\" is on: the letter shapes (never the photo, names or numbers) go to KELSON to train the offline handwriting reader for every store.", "\"Bantu KELSON belajar\" aktif: bentuk huruf (bukan foto, nama atau angka) dikirim ke KELSON untuk melatih pembaca tulisan tangan offline semua toko.")
+        : L3("Sa phone mo lang natututo ang KELSON. Buksan ang \"Tulungang matuto ang KELSON\" sa Settings kung payag kang ibahagi ang hugis ng letra (hindi litrato).", "KELSON learns on this phone only. Turn on \"Help KELSON learn\" in Settings if you agree to share letter shapes (never photos).", "KELSON belajar di ponsel ini saja. Aktifkan \"Bantu KELSON belajar\" di Settings jika setuju berbagi bentuk huruf (bukan foto).") }),
       h("div", { class: "small muted", id: "nbMem", text: L3(`Natutunang letra ng sulat mo: ${penLoad().length}`, `Letters of your handwriting learned: ${penLoad().length}`, `Huruf tulisan Anda yang dipelajari: ${penLoad().length}`) })));
     if (nb.stage === "reading") return h("div", { class: "view" }, head, h("div", { class: "card grid", id: "nbReading", style: "text-align:center" },
       nb.preview ? h("img", { src: nb.preview, alt: "", style: "width:100%;max-height:300px;object-fit:contain;border-radius:12px" }) : null,
@@ -4767,12 +4868,14 @@ Transcribe all the writing on the page from top to bottom as plain text.
         h("div", { class: "toolbar" }, h("h2", { text: L("Ang nabasa", "What it reads"), style: "margin-right:auto" }), by ? h("span", { class: "muted small", id: "nbBy", text: by }) : null),
         h("p", { class: "muted small", style: "margin:0", text: L3("Suriin sa litrato. Ang [?] ay salitang hindi mabasa. Puwede mong itama.", "Check it against the photo. [?] marks a word that couldn't be read. You can edit it.", "Cek dengan foto. [?] = kata yang tak terbaca. Bisa Anda ubah.") }),
         nb.text ? verdictBar("text", "ai", { id: "nbVerdict", onOk: () => nbTeach(), onWrong: () => document.getElementById("nbText")?.focus(), onEdit: () => document.getElementById("nbText")?.focus() }) : null,
-        h("textarea", { id: "nbText", rows: 14, "aria-label": L("Teksto ng pahina", "Page text"), style: "width:100%;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:10px;border-radius:10px", oninput: (e) => { nb.text = e.target.value; } }, nb.text),
+        h("textarea", { id: "nbText", rows: 14, "aria-label": L("Teksto ng pahina", "Page text"), style: "width:100%;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:10px;border-radius:10px", oninput: (e) => { nb.text = e.target.value; clearTimeout(nb.ft); nb.ft = setTimeout(() => { const o = document.getElementById("nbFormats"); if (o && nb.text) o.replaceWith(nbFormats()); }, 400); } }, nb.text),
         nb.teaching ? h("div", { class: "small", id: "nbTeaching", text: L3("Tinuturuan ang phone sa sulat mo…", "Teaching the phone your handwriting…", "Mengajari ponsel tulisan Anda…") })
-          : nb.taught >= 0 ? h("div", { class: "small", id: "nbTaught", text: L3(`✅ Natuto ang phone ng ${nb.taught} letra (kabuuan: ${penLoad().length}).`, `✅ The phone learned ${nb.taught} letters (total: ${penLoad().length}).`, `✅ Ponsel belajar ${nb.taught} huruf (total: ${penLoad().length}).`) }) : null,
+          : nb.taught >= 0 ? h("div", { class: "small", id: "nbTaught", text: L3(`✅ Natuto ang phone ng ${nb.taught} letra (kabuuan: ${penLoad().length}).`, `✅ The phone learned ${nb.taught} letters (total: ${penLoad().length}).`, `✅ Ponsel belajar ${nb.taught} huruf (total: ${penLoad().length}).`)
+            + (nb.score != null ? " " + L3(`Ang offline na pagbasa ng phone sa pahinang ito: ${nb.score}% tama.`, `The phone's own offline reading of this page: ${nb.score}% right.`, `Bacaan offline ponsel untuk halaman ini: ${nb.score}% benar.`) : "") }) : null,
         h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" },
           h("button", { class: "btn primary", id: "nbCopy", onclick: () => { nbTeach(); (navigator.clipboard?.writeText(nb.text) || Promise.reject()).then(() => toast(L("Nakopya", "Copied")), () => toast(L("Hindi makopya dito", "Couldn't copy here"))); } }, L3("📋 Kopyahin", "📋 Copy", "📋 Salin")),
           h("button", { class: "btn", id: "nbTeach", disabled: nb.taught >= 0 || nb.teaching || !nb.text.trim(), onclick: () => nbTeach() }, L3("✅ Tama na, turuan ang phone", "✅ Right, teach the phone", "✅ Benar, ajari ponsel")))) : null,
+      nb.text ? nbFormats() : null,
       h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" }, take(true), take(false)));
   }
   /** Receipt, bill and text photos: which reader will read it, the KELSON AI download right here (phone app), and how to take the photo. */
@@ -4903,7 +5006,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     res.held = res.worse > res.better; res.ms = Date.now() - t0; return res;
   }
   const learnTestLast = () => { try { return JSON.parse(localStorage.getItem("kw-learn-test") || "null"); } catch { return null; } };
-  window.kwLearn = { test: (p) => learnTest(cleanPack(p)), fix: (t) => handFixApp(t), testLast: () => learnTestLast(), fb: () => ({ list: scanFb(), counts: scanFbCounts(), bill: (pre) => billDialog(pre), pen: () => penLoad().length }), penRead: async () => penApply(await pageLetters(lastScanFile.text, "text")), now: () => fetchLearnPack(true), pack: () => learnPack, all: () => packAll(), hints: (k) => learnHints(k) };
+  window.kwLearn = { hw: (hx) => hwGuess(hx), hwAcc: (a, b) => hwAcc(a, b), test: (p) => learnTest(cleanPack(p)), fix: (t) => handFixApp(t), testLast: () => learnTestLast(), fb: () => ({ list: scanFb(), counts: scanFbCounts(), bill: (pre) => billDialog(pre), pen: () => penLoad().length }), penRead: async () => penApply(await pageLetters(lastScanFile.text, "text")), now: () => fetchLearnPack(true), pack: () => learnPack, all: () => packAll(), hints: (k) => learnHints(k) };
   setTimeout(() => { fetchLearnPack().catch(() => {}); }, 8000);
   try { addEventListener("online", () => { fetchLearnPack().catch(() => {}); }); } catch { /* fine */ }
   /** What KELSON AI on the phone is handed with each read: KELSON's pack plus this store's own fixes (on the phone only). */
@@ -5166,9 +5269,12 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     for (const w of keep) { const g = groups[groups.length - 1]; if (g && g.r === w.r && g.c === w.c && w.x0 - g.x1 < 0.5 * rh) { g.x1 = w.x1; g.n++; g.s = Math.max(g.s, w.s); } else groups.push({ r: w.r, c: w.c, x0: w.x0, x1: w.x1, y0: w.y0, h: w.h, n: 1, s: w.s }); }
     return groups.filter((g) => g.n > 1 || g.s >= PFM.shelf1).map((g, i) => { const name = g.c.p ? g.c.p.name : skuFull(g.c.sku);
       return { key: "pf:" + i, p: g.c.p || null, sku: g.c.sku || null, name, read: name, facings: g.n, count: g.n, boxes: [[g.x0 / W, g.y0 / H, (g.x1 - g.x0) / W, g.h / H]], score: g.s }; }); }
+  // never Claude (owner, 2026-12-24: "No don't use Claude"): online parts go only to KELSON's Gemma 4 readers (kwReadServer.shelf);
+  // the claude.ai app and phones without that reader use the offline quick check
+  const shelfSrvOk = async () => !!window.kwReadServer?.shelf && scanAiPref() !== "off" && navigator.onLine !== false && (await window.kwReadServer.check?.().catch(() => false)) !== false && (await scanAiAsk());
   async function shelfRead(file, quick) {
-    const phone = !!window.kwAI?.ready?.();
-    if (quick || (!phone && !((await scanAiReady()) && (await scanAiAsk())) && (photoCount() || (S.netSkus?.items || []).some((x) => (x.ems || []).length)))) {
+    const phone = !!window.kwAI?.ready?.(), srvOk = !phone && !quick && (await shelfSrvOk());
+    if (quick || (!phone && !srvOk && (photoCount() || (S.netSkus?.items || []).some((x) => (x.ems || []).length)))) {
       if (shelfScan.url) URL.revokeObjectURL(shelfScan.url);
       Object.assign(shelfScan, { stage: "reading", items: [], url: URL.createObjectURL(file), part: 0, parts: 0, t0: Date.now(), by: "photo", err: "", saved: false }); render();
       let its = null; try { its = await shelfReadPhoto(file); } catch { its = null; }
@@ -5177,7 +5283,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       if (!its.length && !(await shelfCatalog()).length) { Object.assign(shelfScan, { stage: "start", err: L("Kailangan ng mabilis na check ang larawan ng mga produkto mo (Products → 📸).", "The quick check needs photos of your products (Products → 📸).") }); render(); return; }
       for (const it of its) { it.stock = it.p ? stockOf(it.p.id) : null; it.on = !!it.p; }
       Object.assign(shelfScan, { stage: "done", items: its, ms: Date.now() - shelfScan.t0 }); render(); return; }
-    if (!phone && !((await scanAiReady()) && (await scanAiAsk()))) {
+    if (!phone && !srvOk) {
       Object.assign(shelfScan, { stage: "start", err: window.kwAI ? L("Dina-download pa ang KELSON AI sa phone na ito. Subukan ulit pagkatapos.", "KELSON AI is still getting ready on this phone. Try again when it is done.")
         : L("Kailangan ng Shelf Scan ang KELSON AI sa phone (KELSON Android app → Settings → KELSON AI).", "Shelf Scan needs KELSON AI on the phone (KELSON Android app → Settings → KELSON AI).") }); render(); return; }
     const own = activeProducts().slice(0, 150), ownN = new Set(own.map((p) => fold(p.name)));
@@ -5191,10 +5297,22 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       Object.assign(shelfScan, { stage: "done", items: its, ms: Date.now() - shelfScan.t0 }); render(); return; }
     shelfScan.unit = "part";
     const parts = await shelfParts(file, shelfScan.rows), found = []; shelfScan.parts = parts.length;
+    // online (owner, 2026-12-24: "super slow"): the parts are read 3 at a time instead of one after another; on the phone's own KELSON AI still one by one
+    const res = new Array(parts.length).fill(null); let next = 0, done = 0;
+    const worker = async () => { while (next < parts.length && shelfScan.stage === "reading") { const i = next++, pt = parts[i];
+      try { res[i] = phone ? listIn(await window.kwAI.ask({ user: prompt, image: pt.url, max: 900, timeout: 240000 })) : listIn(await window.kwReadServer.shelf(prompt, pt.blob)); } catch { res[i] = null; }
+      done++; if (shelfScan.stage === "reading") { shelfScan.part = Math.min(parts.length, done + 1); render(); } } };
+    shelfScan.part = 1; render(); await Promise.all(Array.from({ length: phone ? 1 : Math.min(3, parts.length) }, worker));
+    if (shelfScan.stage !== "reading") return;
+    if (!phone && res.every((r) => r == null)) { // KELSON's Gemma 4 reader didn't answer: the offline quick check instead
+      let its = null; try { shelfScan.by = "photo"; render(); its = await shelfReadPhoto(file); } catch { its = null; }
+      if (shelfScan.stage !== "reading") return;
+      if (!its) { Object.assign(shelfScan, { stage: "start", err: L("Hindi nabasa ang istante ngayon. Subukan ulit mamaya.", "The shelf couldn't be read right now. Try again later.") }); render(); return; }
+      for (const it of its) { it.stock = it.p ? stockOf(it.p.id) : null; it.on = !!it.p; }
+      Object.assign(shelfScan, { stage: "done", items: its, ms: Date.now() - shelfScan.t0 }); render(); return; }
     for (const [i, pt] of parts.entries()) {
-      if (shelfScan.stage !== "reading") return; shelfScan.part = i + 1; render();
-      let arr = null;
-      try { arr = phone ? listIn(await window.kwAI.ask({ user: prompt, image: pt.url, max: 900, timeout: 240000 })) : listIn(await askClaudeJson(prompt, [pt.blob])); } catch { arr = null; }
+      if (shelfScan.stage !== "reading") return;
+      const arr = res[i];
       for (const x of arr || []) {
         const name = String(x?.name || "").replace(/\s+/g, " ").trim().slice(0, 80), n = Number(x?.n) || 0, f = Math.max(1, Math.min(60, Math.round(Number(x?.facings) || 1)));
         let p = n >= 1 && n <= list.length ? list[n - 1] : null, sku = null; if (p?.sku) { sku = p.sku; p = null; }
@@ -10561,7 +10679,11 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const glyph = glyphList(true).slice(0, 30); // single letters only, confirmed by a matching total or the owner's yes
     const pm = penLoad(), pen = pm.length ? { letters: pm.length, kinds: new Set(pm.map((x) => x[0])).size } : null; // counts only, never the shapes
     const sku = skuSugs().slice(-40); // product name fixes only: [wrong, right, barcode]
-    return receipt.length || billers.length || hand.length || test || scan || glyph.length || pen || sku.length ? { receipt: receipt.slice(-40), billers, hand, test, scan, glyph, pen, sku } : null;
+    // 📒 owner's decision 2026-12-24: with "Help KELSON learn" (the owner's data privacy consent) the confirmed letter shapes go to the
+    // Super Admin to train KELSON's TensorFlow handwriting reader: single letters as 16×16 ink dots, never photos, words, names or numbers in context
+    const hl = hwScores(), hw = hl.length ? { pages: hl.length, first: hwAvg(hl.slice(0, 5)), recent: hwAvg(hl.slice(-5)), mem: pm.length, m: hl[hl.length - 1].m || 0 } : null;
+    const penS = pm.slice(-400);
+    return receipt.length || billers.length || hand.length || test || scan || glyph.length || pen || sku.length || hw ? { receipt: receipt.slice(-40), billers, hand, test, scan, glyph, pen, sku, hw, penS } : null;
   }
   function shareFilter(sh, b) {
     const out = { ...b };
@@ -15233,10 +15355,60 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
           ...(d.words || []).map(([f, t]) => h("li", {}, h("div", { class: "grow", text: `“${f}” → ${t}` }), h("button", { class: "btn sm", onclick: () => learnUnshare("word", f, t) }, "Remove"))))
           : h("div", { class: "empty", text: "Nothing shared yet." }),
         h("button", { class: "btn sm", id: "learnExport", style: "margin-top:8px", onclick: exportPack }, "⬇ Download for the site's learning pack (phones without an account)")),
-      handStudyCard(), nextVersionCard());
+      handStudyCard(), hwReaderCard(), nextVersionCard());
   }
   /** Super Admin: how new learning tested on stores' phones, what is approved but not yet in the downloadable app, and the hand-off to Claude,
    *  which merges it, runs the app's tests and publishes the next version (phones and the APK update themselves from the site). */
+  // 📒 Can KELSON read messy handwriting offline yet? (owner's decision, 2026-12-24.) Stores with "Help KELSON learn" send the letter
+  // shapes their owners confirmed (16×16 ink dots, never photos) and how well their phone reads confirmed notebook pages by itself.
+  // "Train" builds a small TensorFlow.js network here, in this browser, from every store's shapes (15% kept aside to test it) and
+  // publishes it to network/hwmodel; every phone keeps it and uses it offline in Text Scan's basic reader.
+  const HW = { busy: false, msg: "" };
+  function hwPool() { const seen = new Set(), X = []; let stores = 0;
+    for (const st of S.storesAll || S.stores || []) { const L = st.learned?.penS; if (!Array.isArray(L) || st.sample) continue; let any = false;
+      for (const x of L) if (Array.isArray(x) && typeof x[0] === "string" && /^[\p{L}\p{N}]$/u.test(x[0]) && /^[0-9a-f]{64}$/.test(x[1]) && !seen.has(x[0] + x[1])) { seen.add(x[0] + x[1]); X.push(x); any = true; }
+      if (any) stores++; }
+    return { X, stores }; }
+  function hwVerdict(M, rows) { const acc = M?.acc ?? null, recent = rows.filter((r) => r.pages >= 3).map((r) => r.recent);
+    const phone = recent.length ? Math.round(recent.reduce((a, b) => a + b, 0) / recent.length) : null;
+    if (!M && phone == null) return ["⏳ Not enough data yet", "No store has confirmed notebook pages with “Help KELSON learn” on, and no reader has been trained."];
+    if ((acc ?? 0) >= 90 && (M?.n || 0) >= 2000 && (M?.stores || 0) >= 3 && (phone ?? 0) >= 90) return ["✅ Yes: it reads messy handwriting offline", `TensorFlow reader ${acc}% right on letters it never saw; phones ${phone}% right on whole pages.`];
+    if ((acc ?? 0) >= 75 || (phone ?? 0) >= 75) return ["🟡 Getting there", `TensorFlow reader ${acc ?? "—"}% on unseen letters; phones ${phone ?? "—"}% on whole pages. Goal: 90% on both, from 2000+ letters and 3+ stores.`];
+    return ["❌ Not yet", `TensorFlow reader ${acc ?? "not trained"}${acc != null ? "%" : ""} on unseen letters; phones ${phone ?? "—"}${phone != null ? "%" : ""} on whole pages. It needs more confirmed notebook pages from more stores.`]; }
+  async function hwTrain() {
+    const { X, stores } = hwPool(), classes = [...new Set(X.map((x) => x[0]))].sort(), C = classes.length;
+    if (X.length < 200 || C < 5) { HW.msg = `Need at least 200 letters of 5 kinds (have ${X.length} of ${C}).`; render(); return; }
+    HW.busy = true; HW.msg = "Training the TensorFlow reader…"; render();
+    try { const tf = await ensureTf(), H = 48, bits = (hx) => { const b = hexBits(hx), a = new Float32Array(256); for (let k = 0; k < 256; k++) a[k] = (b[k >> 5] >>> (k & 31)) & 1; return a; };
+      const shift = (a, dx, dy) => { const o = new Float32Array(256); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const X2 = x - dx, Y2 = y - dy; if (X2 >= 0 && X2 < 16 && Y2 >= 0 && Y2 < 16) o[y * 16 + x] = a[Y2 * 16 + X2]; } return o; };
+      const idx = X.map((_, i) => i).sort(() => Math.random() - 0.5), nTest = Math.max(20, Math.round(X.length * 0.15)), test = idx.slice(0, nTest), train = idx.slice(nTest);
+      const xs = [], ys = []; for (const i of train) { const a = bits(X[i][1]), c = classes.indexOf(X[i][0]); for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { xs.push(shift(a, dx, dy)); ys.push(c); } }
+      const m = tf.sequential(); m.add(tf.layers.dense({ inputShape: [256], units: H, activation: "relu" })); m.add(tf.layers.dropout({ rate: 0.2 })); m.add(tf.layers.dense({ units: C, activation: "softmax" }));
+      m.compile({ optimizer: tf.train.adam(0.003), loss: "sparseCategoricalCrossentropy", metrics: ["accuracy"] });
+      const tx = tf.tensor2d(xs.flatMap((a) => [...a]), [xs.length, 256]), ty = tf.tensor1d(ys, "float32");
+      await m.fit(tx, ty, { epochs: 25, batchSize: 64, shuffle: true, verbose: 0 }); tx.dispose(); ty.dispose();
+      const ex = tf.tensor2d(test.flatMap((i) => [...bits(X[i][1])]), [test.length, 256]), pr = m.predict(ex), am = await pr.argMax(1).data(); ex.dispose(); pr.dispose();
+      const acc = Math.round((test.filter((i, k) => classes[am[k]] === X[i][0]).length / test.length) * 100);
+      const [w1, b1, w2, b2] = m.getWeights().map((w) => [...w.dataSync()].map((v) => Math.round(v * 1000) / 1000)); m.dispose();
+      const doc = { v: Date.now(), at: new Date().toISOString(), classes, h: H, w1, b1, w2, b2, acc, n: X.length, stores, min: 0.8, by: S.me || null };
+      await S.db.doc("network/hwmodel").set(doc); S.hwModel = doc; hwNet = null;
+      HW.msg = `Trained on ${X.length} letters from ${stores} store${stores > 1 ? "s" : ""}: ${acc}% right on ${test.length} letters it never saw. Sent to every phone (used offline).`;
+    } catch (e) { HW.msg = "Training stopped: " + String(e?.message || e?.code || e).slice(0, 120); }
+    HW.busy = false; render(); }
+  function hwReaderCard() {
+    const rows = (S.storesAll || S.stores || []).filter((x) => x.learned?.hw && !x.sample).map((x) => ({ id: x.id, name: String(x.name || x.storeName || x.id || "").slice(0, 28), ...x.learned.hw, sent: (x.learned.penS || []).length }));
+    const M = S.hwModel, pool = hwPool(), [head, why] = hwVerdict(M, rows);
+    return h("div", { class: "card grid", id: "hwReader" }, h("h2", { text: "📒 Messy handwriting reader (TensorFlow, offline)" }),
+      h("div", { class: "note", id: "hwVerdict" }, h("b", { text: head }), h("div", { class: "small", text: why })),
+      h("p", { class: "muted small", style: "margin:0", text: "Stores with “Help KELSON learn” (the owner's data privacy consent) send the letter shapes their owners confirmed in Notebook Scan and Text Scan: single letters as 16×16 ink dots, never photos, names or numbers in context. Each phone also scores itself: every confirmed notebook page is first read by the phone alone, offline, and compared with the confirmed text." }),
+      h("div", { class: "pills" }, h("b", { class: "pill", id: "hwPool", text: `${pool.X.length} letters from ${pool.stores} store${pool.stores === 1 ? "" : "s"}` }),
+        h("b", { class: "pill", id: "hwModelPill", text: M ? `Reader #${String(M.v).slice(-5)}: ${M.acc}% on unseen letters · ${M.classes.length} kinds · ${when(M.at)}` : "No reader trained yet" })),
+      rows.length ? h("table", { class: "small", id: "hwRows", style: "width:100%" }, h("tr", {}, ...["Store", "Pages", "First 5", "Last 5", "Letters"].map((t) => h("th", { text: t, style: "text-align:left" }))),
+        ...rows.map((r) => h("tr", {}, ...[r.name, r.pages, r.first != null ? r.first + "%" : "—", r.recent != null ? r.recent + "%" : "—", r.sent].map((t) => h("td", { text: String(t) })))))
+        : h("div", { class: "empty", text: "No store has confirmed a notebook page with “Help KELSON learn” on yet." }),
+      h("button", { class: "btn primary", id: "hwTrain", disabled: HW.busy, onclick: () => hwTrain() }, HW.busy ? "Training…" : "🧠 Train the reader and send it to every phone"),
+      HW.msg ? h("div", { class: "small", id: "hwMsg", text: HW.msg }) : null);
+  }
   function nextVersionCard() {
     const d = netLearnDoc(), site = learnPack || { billers: [], words: [], hand: { fixes: [] } };
     const inSite = { b: new Set(site.billers.map((b) => fold(b.name))), w: new Set(site.words.map(([f, t]) => f + "|" + t)), h: new Set((site.hand?.fixes || []).map(([f, t]) => f + "|" + t)) };

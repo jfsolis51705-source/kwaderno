@@ -7,7 +7,7 @@
 //   to Google for the read and nothing is kept here; on Google's free tier Google may use what is sent, so real stores need
 //   billing turned on for that key. The model is the largest Gemma 4 the key can use (or GEMMA_MODEL, e.g. gemma-4-31b-it).
 // - Then: Gemma 4 on KELSON's own private Hugging Face Space (owner's decision, 2026-12-14), when the project
-//   secrets GEMMA_URL and HF_TOKEN are set. Text Scan notes (kind "text") are read by Gemma 4 only, never by Claude.
+//   secrets GEMMA_URL and HF_TOKEN are set. Text Scan notes (kind "text") and Shelf Scan parts (kind "shelf") are read by Gemma 4 only, never by Claude.
 // - 📒 Notebook Scan (kind "notebook", owner's decision 2026-12-24): messy handwriting goes straight to Claude (no Gemma
 //   first), Claude Opus 5.6 on low effort with a 25 s limit, so the text is back on the phone in about 15 s. Same switch, limits and log.
 // - Backup for receipts and bills only: Claude, when ANTHROPIC_API_KEY is set and the Super Admin's "Claude AI" switch is on.
@@ -72,7 +72,8 @@ Deno.serve(async (req) => {
   if (images.some((i) => !MIMES.has(i.mime) || !i.data || i.data.length > 5_600_000)) return out(400, { error: "image" });
   if (!prompt.trim() || prompt.length > 12000) return out(400, { error: "prompt" });
 
-  const { data: ok, error: rlErr } = await admin.rpc("kw_read_allowed", { p_uid: uid, p_claude: kind === "notebook" || (!gemma && !desktop && !google) });
+  const noClaude = kind === "text" || kind === "shelf"; // notes and shelves: Gemma 4 only, never Claude (owner, 2026-12-24: "No don't use Claude")
+  const { data: ok, error: rlErr } = await admin.rpc("kw_read_allowed", { p_uid: uid, p_claude: kind === "notebook" || (!noClaude && !gemma && !desktop && !google) });
   if (rlErr) return out(500, { error: "server" });
   if (ok === "off") return out(503, { error: "off" });
   if (ok !== "ok") return out(429, { error: ok === "cap" ? "busy" : "too_many" });
@@ -95,7 +96,7 @@ Deno.serve(async (req) => {
       }
       await admin.rpc("kw_job_drop", { p_id: id });
     }
-    if (!google && !gemma && !(claude && kind !== "text")) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 }); return out(502, { error: "error" }); }
+    if (!google && !gemma && !(claude && !noClaude)) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 }); return out(502, { error: "error" }); }
   }
   if (google && !nb) { // Gemma 4 hosted by Google: the photo goes in, only text comes back
     let st = 0;
@@ -119,7 +120,7 @@ Deno.serve(async (req) => {
         }
       }
     } catch { /* timed out or unreachable: the next reader below */ }
-    if (!gemma && !(claude && kind !== "text")) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 });
+    if (!gemma && !(claude && !noClaude)) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 });
       return out(st === 429 ? 503 : 502, { error: st === 429 ? "busy" : st === 400 || st === 401 || st === 403 ? "bad_key" : "error" }); }
   }
   if (gemma && !nb) { // Gemma 4 on KELSON's private Space: the photo goes in, only text comes back
@@ -136,12 +137,12 @@ Deno.serve(async (req) => {
         const tokens = (j?.usage?.prompt_tokens || 0) + (j?.usage?.completion_tokens || 0);
         if (text.trim()) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: true, p_ms: Date.now() - t0, p_tokens: tokens });
           return out(200, { text, truncated: j?.choices?.[0]?.finish_reason === "length", by: "gemma" }); }
-      } else if (r.status === 503 && !(claude && kind !== "text")) { // the free Space is waking up (after 48 h asleep)
+      } else if (r.status === 503 && !(claude && !noClaude)) { // the free Space is waking up (after 48 h asleep)
         await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 }); return out(503, { error: "waking" }); }
     } catch { /* timed out or unreachable: Claude below for receipts and bills, else an error */ }
-    if (!(claude && kind !== "text")) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 }); return out(502, { error: "error" }); }
+    if (!(claude && !noClaude)) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 }); return out(502, { error: "error" }); }
   }
-  if (kind === "text" || !claude) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 }); return out(503, { error: "off" }); } // notes: never Claude
+  if (noClaude || !claude) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 }); return out(503, { error: "off" }); } // notes: never Claude
   const client = new Anthropic({ apiKey: key!, timeout: nb ? 25_000 : 120_000, maxRetries: nb ? 0 : 1 });
   try {
     // deno-lint-ignore no-explicit-any

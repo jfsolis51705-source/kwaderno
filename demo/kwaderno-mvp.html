@@ -4683,7 +4683,8 @@ Return JSON: {"text": string}`;
           h("div", { id: "tsFixList", text: ts.fixes.slice(0, 40).map(([a, b]) => `${a} → ${b}`).join(" · ") }),
           h("button", { class: "btn sm", id: "tsFixUndo", style: "margin-top:6px", onclick: () => { Object.assign(ts, { full: ts.fullRaw, fixes: [] }); render(); } }, L("Ibalik ang orihinal na basa", "Undo: show what the phone read"))) : null,
         ts.full ? verdictBar("text", ts.fullBy, { id: "tsVerdict", defer: true, onOk: () => { ts.fbV = "ok"; }, onWrong: () => { ts.fbV = "wrong"; askLetters("text"); }, onEdit: () => { ts.fbV = "edit"; document.getElementById("tsFull")?.focus(); } }) : null,
-        (() => { const t = h("textarea", { id: "tsFull", rows: 14, "aria-label": L("Teksto ng pahina", "Page text"), style: "width:100%;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:10px;border-radius:10px", oninput: (e) => { ts.full = e.target.value; } }); t.value = ts.full || ""; return t; })(),
+        (() => { const t = h("textarea", { id: "tsFull", rows: 14, "aria-label": L("Teksto ng pahina", "Page text"), style: "width:100%;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:10px;border-radius:10px", oninput: (e) => { ts.full = e.target.value; clearTimeout(ts.ft); ts.ft = setTimeout(() => { const o = document.getElementById("tsFormats"); if (o) o.replaceWith(nbFormats(ts.full || "", "ts")); }, 400); } }); t.value = ts.full || ""; return t; })(),
+        nbFormats(ts.full || "", "ts"),
         h("div", { class: "grid" },
           h("button", { class: "btn primary", id: "tsFullCopy", onclick: () => (saveHandPair(), navigator.clipboard?.writeText(ts.full)).then(() => toast(L("Nakopya", "Copied")), () => toast(L("Hindi makopya dito", "Couldn't copy here"))) }, L("Kopyahin", "Copy text"))),
         h("button", { class: "btn", onclick: () => { Object.assign(ts, { stage: "start", full: "", preview: "", err: "" }); render(); } }, L("Ibang litrato", "Another photo"))));
@@ -4774,10 +4775,20 @@ Transcribe all the writing on the page from top to bottom as plain text.
   // 📒 → store formats, on the phone, offline (owner's decision, 2026-12-24: "convert to stock format, pos format, bill format, report format").
   // The confirmed text is split into lines (name, quantity, price, amount) and matched to the store's own products here; nothing goes
   // online and Claude never sees the store's data. Each format opens the usual screen for the owner to check before anything is saved.
+  // sentences too (owner, 2026-12-24: "even if sentence text it will convert to what KELSON app data need"): "Sold 3 Tuna Adobo at 30 each",
+  // "Dumating ang 12 Coke tig-15", "Bayad kuryente 1,250": number words become digits, the verb says where the line belongs
+  // (sale, stock in, bill, credit), and the small words are dropped from the product name.
+  const NB_NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, dozen: 12, isa: 1, dalawa: 2, tatlo: 3, apat: 4, lima: 5, anim: 6, pito: 7, walo: 8, siyam: 9, sampu: 10, satu: 1, dua: 2, tiga: 3, empat: 4, enam: 6, tujuh: 7, delapan: 8, sembilan: 9, sepuluh: 10, lusin: 12 };
+  const NB_KIND = [["sale", /\b(sold|sell|sale|sales|nabenta|nabili ni|benta|binenta|terjual|jual|laku)\b/i], ["stock", /\b(bought|buy|purchased|delivered|delivery|arrived|restock|stock in|binili|bumili|dumating|deliver|dibeli|beli|datang|masuk|stok)\b/i],
+    ["bill", /\b(bill|bills|kuryente|tubig|meralco|electric|electricity|water|internet|wifi|rent|upa|renta|listrik|air|sewa|tagihan|bayarin)\b/i], ["credit", /\b(utang|credit|owes|hutang|ngutang|pautang)\b/i]];
+  const NB_SMALL = /\b(i|we|today|yesterday|this|morning|afternoon|ang|ng|ni|si|mga|na|sa|po|kanina|kahapon|ngayon|ako|kami|tapos|at|each|per|piece|pieces|for|of|the|a|an|and|to|ke|utang|hutang|credit|owes|ngutang|yang|di|dan|hari|ini|tadi|kemarin|tig|tag|sold|sell|nabenta|benta|binenta|terjual|jual|laku|bought|buy|purchased|delivered|arrived|restock|binili|bumili|dumating|dibeli|beli|datang|masuk|stock|in|total|worth|pcs?|piraso|buah|bayad|paid|pay)\b/gi;
   function nbParse(text) {
     const out = [];
-    for (const raw0 of String(text || "").split("\n")) { const raw = raw0.replace(/\[\?\]/g, " ").replace(/\s+/g, " ").trim(); if (!raw || !/[\p{L}]{2,}/u.test(raw)) continue;
-      let t = " " + raw.replace(/,(?=\d{3}\b)/g, "") + " ", qty = null, price = null, amount = null, m;
+    for (const raw0 of String(text || "").split(/\n|(?<=[a-z0-9])[.;!](?:\s+|$)/i)) { const raw = raw0.replace(/\[\?\]/g, " ").replace(/\s+/g, " ").trim(); if (!raw || !/[\p{L}]{2,}/u.test(raw)) continue;
+      const kind = (NB_KIND.find(([, re]) => re.test(raw)) || [null])[0];
+      let t = " " + raw.replace(/,(?=\d{3}\b)/g, "").replace(/\b[a-z]+\b/gi, (w) => (NB_NUM[w.toLowerCase()] != null ? String(NB_NUM[w.toLowerCase()]) : w)) + " ", qty = null, price = null, amount = null, m;
+      if ((m = t.match(/\b(?:tig|tag)-?\s*(?:₱|P|Rp\.?)?\s*(\d+(?:\.\d{1,2})?)/i)) || (m = t.match(/(?:₱|\bP|Rp\.?\s?)?\s*(\d+(?:\.\d{1,2})?)\s*(?:each|apiece|per piece|isa|per pc|bawat isa|satunya)\b/i)) || (m = t.match(/\b(?:at|sa halagang)\s+(?:₱|P|Rp\.?)?\s*(\d+(?:\.\d{1,2})?)\b/i))) { price = +m[1]; t = t.replace(m[0], " "); }
+      if ((m = t.match(/\b(?:total|worth|for|bayad|paid|sebesar|harga)\s*(?:of\s*)?(?:₱|P|Rp\.?)?\s*(\d+(?:\.\d{1,2})?)\b/i))) { amount = +m[1]; t = t.replace(m[0], " "); }
       // a product name written in full (its own numbers, like "555" or "155g", stay part of the name)
       const low = t.toLowerCase(), full = activeProducts().filter((x) => x.name && x.name.length > 3 && low.includes(x.name.toLowerCase())).sort((a, b) => b.name.length - a.name.length)[0] || null;
       if (full) { const i = low.indexOf(full.name.toLowerCase()); t = t.slice(0, i) + " " + t.slice(i + full.name.length); }
@@ -4786,34 +4797,36 @@ Transcribe all the writing on the page from top to bottom as plain text.
       if ((m = t.match(/(?:\bx\s*(\d{1,4})\b|\b(\d{1,4})\s*(?:x\b|pcs?\b|piraso\b|pc\.|bks\b|buah\b|kg\b|kilo\b|sachets?\b|packs?\b|bote\b|botol\b))/i))) { qty = +(m[1] || m[2]); t = t.replace(m[0], " "); }
       const nums = [...t.matchAll(/\b\d+(?:\.\d{1,2})?\b/g)].map((x) => +x[0]);
       if (qty == null && nums.length >= 2 && Number.isInteger(nums[0]) && nums[0] <= 999) { qty = nums.shift(); }
+      if (kind && kind !== "bill" && qty == null && price == null && nums.length === 1 && Number.isInteger(nums[0]) && nums[0] <= 999) qty = nums.shift(); // "Utang ni Ana 2 Tuna": a count
       if (price == null && nums.length) price = nums.pop();
       if (qty == null && nums.length && Number.isInteger(nums[0]) && nums[0] <= 999) qty = nums.shift();
       qty = qty || 1; if (amount == null && price != null) amount = Math.round(qty * price * 100) / 100;
       if (price == null && amount != null) price = Math.round((amount / qty) * 100) / 100;
-      const name = full ? full.name : t.replace(/\b\d+(?:\.\d{1,2})?\b/g, " ").replace(/[-–:=@#*•]+/g, " ").replace(/\s+/g, " ").trim();
-      if (!name) continue; const pm = full || ocrMatch(name)?.p || null;
-      out.push({ raw, name, qty, price, amount, p: pm && !pm.archived ? pm : null }); }
+      const name = full ? full.name : t.replace(/\b\d+(?:\.\d{1,2})?\b/g, " ").replace(NB_SMALL, " ").replace(/[-–:=@#*•,₱]+/g, " ").replace(/\s+/g, " ").trim();
+      if (!name) continue; const pm = full || (kind === "bill" ? null : ocrMatch(name)?.p) || null;
+      out.push({ raw, name, qty, price, amount, kind, p: pm && !pm.archived ? pm : null }); }
     return out;
   }
+  const nbKindName = (k) => ({ sale: L3("Benta", "Sale", "Penjualan"), stock: L3("Stock in", "Stock in", "Stok masuk"), bill: L3("Bayarin", "Bill", "Tagihan"), credit: L3("Utang", "Credit", "Utang") })[k] || k;
   const nbMoney = (n) => (n == null ? "" : peso(Math.round(n * 100)));
   function nbReportText(items) { const tot = items.reduce((a, x) => a + (x.amount || 0), 0);
     return [`${L3("Ulat mula sa kuwaderno", "Notebook report", "Laporan dari buku")} · ${new Date().toLocaleDateString()}`, "",
-      ...items.map((x, i) => `${i + 1}. ${x.p?.name || x.name} | ${x.qty} | ${nbMoney(x.price)} | ${nbMoney(x.amount)}`), "", `${L3("Kabuuan", "Total", "Total")}: ${nbMoney(tot)} · ${items.length} ${L3("linya", "lines", "baris")}`].join("\n"); }
-  function nbUse(kind) {
-    const items = nbParse(nb.text); if (!items.length) return toast(L3("Walang linyang may pangalan at numero", "No lines with a name and numbers", "Tidak ada baris dengan nama dan angka"));
+      ...items.map((x, i) => `${i + 1}. ${x.kind ? `[${nbKindName(x.kind)}] ` : ""}${x.p?.name || x.name} | ${x.qty} | ${nbMoney(x.price)} | ${nbMoney(x.amount)}`), "", `${L3("Kabuuan", "Total", "Total")}: ${nbMoney(tot)} · ${items.length} ${L3("linya", "lines", "baris")}`].join("\n"); }
+  function nbUse(kind, src) {
+    const text = src ?? nb.text, all = nbParse(text), want = { stock: "stock", pos: "sale", bill: "bill" }[kind], items = want && all.some((x) => x.kind === want) ? all.filter((x) => x.kind === want) : all.filter((x) => !x.kind || kind === "report" || x.kind === want); if (!items.length) return toast(L3("Walang linyang may pangalan at numero", "No lines with a name and numbers", "Tidak ada baris dengan nama dan angka"));
     if (kind === "stock") { stockLines.length = 0; si.unmatched = []; si.rTotal = 0;
       const f = fillReceipt({ lines: items.map((x) => ({ description: x.p?.name || x.name, qty: x.qty, unitCost: x.price, amount: x.amount })) });
-      si.by = "notebook"; si.note = L3(`Mula sa Notebook Scan: ${f.lines.length} linya, ${f.matched} tugma sa mga produkto mo. Suriin ang dami at puhunan bago kumpirmahin.`, `From Notebook Scan: ${f.lines.length} line(s), ${f.matched} matched to your products. Check quantities and costs before confirming.`, `Dari Notebook Scan: ${f.lines.length} baris, ${f.matched} cocok dengan produk Anda. Periksa jumlah dan modal sebelum konfirmasi.`);
+      si.by = "notebook"; si.note = L3(`Mula sa sulat: ${f.lines.length} linya, ${f.matched} tugma sa mga produkto mo. Suriin ang dami at puhunan bago kumpirmahin.`, `From your written note: ${f.lines.length} line(s), ${f.matched} matched to your products. Check quantities and costs before confirming.`, `Dari catatan: ${f.lines.length} baris, ${f.matched} cocok dengan produk Anda. Periksa jumlah dan modal sebelum konfirmasi.`);
       return go("products", "stockin"); }
     if (kind === "pos") { const ok = items.filter((x) => x.p); if (!ok.length) return toast(L3("Walang tumugma sa mga produkto mo", "None matched your products", "Tidak ada yang cocok dengan produk Anda"));
       for (const x of ok) { const i = cart.lines.findIndex((l) => l.productId === x.p.id); if (i >= 0) cart.lines[i].qty = String((Number(cart.lines[i].qty) || 0) + x.qty); else cart.lines.push({ productId: x.p.id, qty: String(x.qty) }); }
       toast(L3(`${ok.length} produkto sa benta${items.length > ok.length ? `; ${items.length - ok.length} hindi tumugma` : ""}. Suriin bago singilin.`, `${ok.length} product(s) in the sale${items.length > ok.length ? `; ${items.length - ok.length} didn't match` : ""}. Check before charging.`, `${ok.length} produk di penjualan${items.length > ok.length ? `; ${items.length - ok.length} tidak cocok` : ""}. Periksa sebelum menagih.`));
       return go("sell"); }
-    if (kind === "bill") { const t = nb.text, dm = t.match(/\b(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/) || null, dm2 = !dm && t.match(/\b(\d{1,2})[/.-](\d{1,2})[/.-](20\d{2}|\d{2})\b/);
+    if (kind === "bill") { const t = text, dm = t.match(/\b(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/) || null, dm2 = !dm && t.match(/\b(\d{1,2})[/.-](\d{1,2})[/.-](20\d{2}|\d{2})\b/);
       const due = dm ? `${dm[1]}-${dm[2].padStart(2, "0")}-${dm[3].padStart(2, "0")}` : dm2 ? `${dm2[3].length === 2 ? "20" + dm2[3] : dm2[3]}-${dm2[1].padStart(2, "0")}-${dm2[2].padStart(2, "0")}` : null;
       const amount = Math.max(0, ...items.map((x) => x.amount || 0)) || null;
       return billDialog({ name: items[0]?.name.slice(0, 60) || "", amount, due: due && !isNaN(new Date(due)) ? due : null, by: null,
-        note: L3("Mula sa Notebook Scan. Suriin ang pangalan, halaga at due date bago i-save.", "From Notebook Scan. Check the name, amount and due date before saving.", "Dari Notebook Scan. Periksa nama, jumlah dan jatuh tempo sebelum menyimpan.") }); }
+        note: L3("Mula sa sulat. Suriin ang pangalan, halaga at due date bago i-save.", "From your written note. Check the name, amount and due date before saving.", "Dari catatan. Periksa nama, jumlah dan jatuh tempo sebelum menyimpan.") }); }
     if (kind === "report") { const txt = nbReportText(items), csv = ["item,matched_product,qty,price,amount", ...items.map((x) => [x.name, x.p?.name || "", x.qty, x.price ?? "", x.amount ?? ""].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))].join("\n");
       return openDialog(L3("📊 Ulat", "📊 Report", "📊 Laporan"), h("div", { class: "grid" },
         h("pre", { id: "nbReport", style: "white-space:pre-wrap;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:0;max-height:50vh;overflow:auto", text: txt }),
@@ -4822,12 +4835,14 @@ Transcribe all the writing on the page from top to bottom as plain text.
           h("button", { class: "btn", id: "nbRepCsv", onclick: () => saveText(`notebook-${new Date().toISOString().slice(0, 10)}.csv`, csv, "text/csv") }, "⬇ CSV")))); }
   }
   window.__kwNbParse = (t) => nbParse(t).map(({ p, ...x }) => ({ ...x, pid: p?.id || null })); window.__kwCart = () => cart.lines.map((l) => ({ ...l }));
-  function nbFormats() {
-    const items = nb.text ? nbParse(nb.text) : [], m = items.filter((x) => x.p).length, b = (id, k, t) => h("button", { class: "btn", id, onclick: () => nbUse(k) }, t);
-    return h("div", { class: "card grid", id: "nbFormats" }, h("h3", { text: L3("Gamitin ang teksto bilang…", "Use this text as…", "Pakai teks ini sebagai…"), style: "margin:0" }),
-      h("div", { class: "small muted", id: "nbFound", text: L3(`${items.length} linya na may numero, ${m} tugma sa mga produkto mo. Ginagawa sa phone (offline); walang ipinapadala.`, `${items.length} line(s) with numbers, ${m} matched to your products. Done on this phone (offline); nothing is sent.`, `${items.length} baris berangka, ${m} cocok dengan produk Anda. Dikerjakan di ponsel ini (offline); tidak ada yang dikirim.`) }),
+  function nbFormats(src, pre = "nb") { // pre "ts": Text Scan's offline text uses the same formats
+    const text = src ?? nb.text, items = text ? nbParse(text) : [], m = items.filter((x) => x.p).length, kinds = ["sale", "stock", "bill", "credit"].map((k) => [k, items.filter((x) => x.kind === k).length]).filter(([, n]) => n), b = (id, k, t) => h("button", { class: "btn", id: id.replace(/^nb/, pre), onclick: () => nbUse(k, text) }, t);
+    return h("div", { class: "card grid", id: pre + "Formats" }, h("h3", { text: L3("Gamitin ang teksto bilang…", "Use this text as…", "Pakai teks ini sebagai…"), style: "margin:0" }),
+      h("div", { class: "small muted", id: pre + "Found", text: L3(`${items.length} linya na may numero, ${m} tugma sa mga produkto mo. Ginagawa sa phone (offline); walang ipinapadala.`, `${items.length} line(s) with numbers, ${m} matched to your products. Done on this phone (offline); nothing is sent.`, `${items.length} baris berangka, ${m} cocok dengan produk Anda. Dikerjakan di ponsel ini (offline); tidak ada yang dikirim.`) }),
       h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" }, b("nbToStock", "stock", L3("📦 Stock in", "📦 Stock in", "📦 Stok masuk")), b("nbToPos", "pos", L3("🧾 Benta sa POS", "🧾 POS sale", "🧾 Penjualan POS")),
-        b("nbToBill", "bill", L3("💡 Bayarin", "💡 Bill", "💡 Tagihan")), b("nbToReport", "report", L3("📊 Ulat", "📊 Report", "📊 Laporan"))));
+        b("nbToBill", "bill", L3("💡 Bayarin", "💡 Bill", "💡 Tagihan")), b("nbToReport", "report", L3("📊 Ulat", "📊 Report", "📊 Laporan"))),
+      kinds.length ? h("div", { class: "small", id: pre + "Kinds", text: L3("Nakita sa mga pangungusap: ", "Found in the sentences: ", "Ditemukan di kalimat: ") + kinds.map(([k, n]) => `${nbKindName(k)} ${n}`).join(" · ")
+        + (kinds.some(([k]) => k === "credit") ? L3(". Ang utang: ilagay sa Credit (awtomatiko: Next).", ". Credit lines: add them in Credit (automatic: Next).", ". Utang: catat di Credit (otomatis: Next).") : "") }) : null);
   }
   function viewNotebook() {
     const head = h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home", "scanner") }, "‹ Scanner"), h("h1", { text: "📒 Notebook Scan", style: "margin-top:8px" })));

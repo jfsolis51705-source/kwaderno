@@ -185,7 +185,7 @@
   phones keep it offline and run it in plain JavaScript (`hwGuess`, ≥0.8 sure) after their own handwriting memory in `penApply`. Claude never trains it.
   **Notebook → store formats (owner: "convert to stock format, pos format, bill format, report format"):** "Use this text as…" (`nbFormats`/`nbParse`, on the
   phone, nothing sent; Claude never sees the store's data): 📦 Stock in (stock-in lines to check), 🧾 POS sale (matched products in the cart), 💡 Bill
-  (`billDialog` prefilled), 📊 Report (text + Copy + CSV). A product written in full keeps its own numbers ("555", "155g"). A refused read (`off` / `not_set`:
+  (`billDialog` prefilled), 📊 Report (text + Copy + CSV). A product written in full keeps its own numbers ("555", "155g"). Text Scan's offline text has the same buttons (`nbFormats(text, "ts")`). Sentences work too (owner: "even if sentence text"): number words → digits, the verb sorts each line into sale / stock in / bill / credit (`NB_KIND`; credit lines are listed, adding them to Credit automatically is Next), "at 30 each", "tig-25", "bayad 1,250" read as price or amount, small words dropped from the name (`NB_SMALL`); each button takes only its kind's lines when the text has any. A refused read (`off` / `not_set`:
   the Claude AI switch off or no key) says so in plain words. Tests: `notebook.js`, `hwreader.js`.
 - **Text Scan: notes are read by Gemma 4 only, never by Claude (owner's decisions, 2026-12-14; Notebook Scan above is the 2026-12-24 exception):** Text Scan never uses Claude
   (no own key or claude.ai reading for text). Order: KELSON AI on the phone (Gemma 4); else, for a signed-in phone, after the

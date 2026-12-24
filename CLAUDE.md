@@ -93,7 +93,11 @@
   desktop, Google-hosted Gemma, the HF Space); none set → `not_set` and the phone reads offline. The claude.ai preview never reads with Claude
   (`scanAiOn` needs `window.kwReadServer`; Notebook Scan there says to use the KELSON app or Text Scan). **Offline first:** Receipt Scan reads
   on the phone first (seconds); when the phone's reading is unsure (no lines, no total, or lines ≠ printed total by more than ₱1) the KELSON apps
-  read it again online with KELSON's Gemma 4 reader (owner: "it was working before"), else the phone's reading stays; the reader starts loading when Stock in opens; Bills Scan only when the amount wasn't read.
+  read it again online with KELSON's Gemma 4 reader (owner: "it was working before"), else the phone's reading stays; Bills Scan only when the amount wasn't read. **Phone reads skip the Super Admin desktop** (owner, 2026-12-24: "dont use desktop use phone app"): `kw-read` v13 never waits
+  for the terminal's job queue; Google's Gemma 4 models are tried fastest first (26B-A4B, 31B, E4B, E2B; a busy one hands over). **Crumpled
+  receipts offline** (owner's photo, 2026-12-24): `paperCrop` finds the receipt in the photo (sure words, then grown by the paper's tint, so a
+  bedsheet or table is cut away), and when the lines still don't add up the plain photo is read too, keeping the reading that adds up or the
+  reader is surer of (`conf`); "of items" ends the product list. Owner's receipt: 6 junk lines → 4 lines, 3 prices right, ~10 s on the test computer.
   The Super Admin terminal is unchanged. Tests: `scanai.js` (now: nothing sent to Claude), `expscan.js`, `notebook.js`.
 
 - **Offline and on-device first.** Network use is limited to one-time downloads of pinned reader files (Tesseract in

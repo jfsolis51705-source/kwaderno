@@ -1,0 +1,46 @@
+// 📒 Notebook Scan (owner, 2026-12-24: "add notebook scanner it will use claude ai to scan the photo of notebook to read messy hand written …
+// bring back to the phone app make it fast 15 seconds"; "kelson ai teach … to read messy hand writing"): Scanner → Notebook Scan → photo →
+// KELSON's reading server (kind "notebook") or the claude.ai reader → text to check, edit and copy, with the time it took. Confirming the
+// text teaches the phone's handwriting memory (letter shapes only). Online reading off or refused → a clear message, nothing sent.
+// Run with the offline reader copied in (./ocr, ./cdn/npm) for the teaching part.
+const { chromium } = require('playwright'); const path = require('path');
+(async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
+  const DIR = process.argv[2] || '.', NOTE = path.join(DIR, 'nb-note.png');
+  const pg = await b.newPage({ viewport: { width: 900, height: 420 } });
+  await pg.setContent('<body style="font:44px Arial;margin:40px;color:#111;line-height:1.6">Utang 5 pcs<br>Sabon order 12</body>'); await pg.screenshot({ path: NOTE }); await pg.close();
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-learn', 'off');
+    window.__OCR_CDN = location.origin + '/cdn/npm'; window.__OCR_TIMEOUT = 180000; window.__nbCalls = [];
+    // the phone app's bridge to KELSON's reading server (shim.js): notebook() answers after 1.2 s
+    window.kwReadServer = { status: () => 'ready', check: async () => true, gemma: () => false, gemmaReady: async () => false,
+      notebook: async (prompt, img) => { window.__nbCalls.push({ prompt, type: img?.type, size: img?.size }); await new Promise((r) => setTimeout(r, 1200)); return { text: 'Utang 5 pcs\nSabon order 12', by: 'claude' }; } }; });
+  const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message)); p.setDefaultTimeout(15000);
+  await p.goto('http://localhost:8765/phone-test.html#home'); await p.waitForTimeout(2500);
+  await p.locator('.app', { hasText: 'Scanner' }).click(); await p.waitForSelector('#scNotebook');
+  T(/Notebook Scan/.test(await p.locator('#scNotebook').innerText()) && await p.locator('#scText').count() === 1 && await p.locator('#scShelf').count() === 1, 'Scanner has 📒 Notebook Scan beside Shelf, Receipt, Bills and Text Scan');
+  let [fc] = await Promise.all([p.waitForEvent('filechooser', { timeout: 8000 }).catch(() => null), p.click('#scNotebook')]); if (fc) await fc.setFiles(NOTE);
+  await p.waitForTimeout(400);
+  if (await p.locator('#scanAiYes').count()) { T(true, 'one-time notice before the first online read'); await p.click('#scanAiYes'); }
+  await p.waitForSelector('#nbReading', { timeout: 5000 }).catch(() => {});
+  T(await p.locator('#nbSecs').count() === 1, 'while reading it shows the photo and a seconds counter');
+  await p.waitForSelector('#nbText', { timeout: 20000 });
+  const by = await p.locator('#nbBy').innerText().catch(() => ''), txt = await p.inputValue('#nbText'), calls = await p.evaluate(() => window.__nbCalls);
+  T(/Utang 5 pcs\nSabon order 12/.test(txt), 'the text comes back to the phone, line by line', txt);
+  T(/KELSON AI \(online\) · \d+\.\d s/.test(by), 'it shows who read it and how many seconds it took (no vendor name)', by);
+  T(calls.length === 1 && /notebook/.test(calls[0].prompt) && calls[0].type === 'image/jpeg', 'one photo went to the reading server as a shrunk JPEG', JSON.stringify(calls));
+  T(!/Claude|Anthropic|Gemma/.test(await p.locator('.view').innerText()), 'the store screen names no AI vendor');
+  T(await p.locator('#nbVerdict .vOk').count() === 1 && await p.locator('#nbCopy').count() === 1, '✅ / ❌ / ✏️ and Copy are there');
+  await p.fill('#nbText', 'Utang 5 pcs\nSabon order 12'); const n0 = await p.evaluate(() => (JSON.parse(localStorage.getItem('kw-penmem') || '{"s":[]}').s || []).length);
+  await p.click('#nbTeach'); await p.waitForSelector('#nbTaught', { timeout: 200000 }).catch(() => {});
+  const taught = await p.locator('#nbTaught').innerText().catch(() => ''), n1 = await p.evaluate(() => (JSON.parse(localStorage.getItem('kw-penmem') || '{"s":[]}').s || []).length);
+  T(/learned \d+ letters/.test(taught) && n1 > n0, `confirming teaches the phone's handwriting memory (${n0} → ${n1} letter shapes)`, taught);
+  const labels = await p.evaluate(() => (JSON.parse(localStorage.getItem('kw-penmem') || '{"s":[]}').s || []).map((x) => x[0]).join(''));
+  T(/U/.test(labels) && /12/.test(labels) && !/[^A-Za-z0-9]/.test(labels), 'the shapes are labelled with the confirmed letters only', labels);
+  // online reading switched off: nothing sent, a clear message
+  await p.evaluate(() => { localStorage.setItem('kw-scanai', 'off'); window.__nbCalls = []; });
+  await p.click('#nbPick').catch(() => {}); [fc] = await Promise.all([p.waitForEvent('filechooser', { timeout: 8000 }).catch(() => null), p.click('#nbPick')]); if (fc) await fc.setFiles(NOTE);
+  await p.waitForSelector('#nbErr', { timeout: 8000 }).catch(() => {});
+  T(/Online reading is off/.test(await p.locator('#nbErr').innerText().catch(() => '')) && (await p.evaluate(() => window.__nbCalls.length)) === 0, 'with online reading off nothing is sent and it says so');
+  T(!errs.length, 'no page errors', errs.join(' | '));
+  await b.close(); console.log(fails ? `FAILED ${fails}` : 'ALL PASS'); process.exit(fails ? 1 : 0);
+})();

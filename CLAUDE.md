@@ -165,7 +165,16 @@
   clear letters are found, it asks for a closer, brighter photo instead. Shapes never go to the Super
   Admin or other stores: the summary carries counts only (`learned.pen`), and confirmed single-letter mix-ups go the usual
   `learned.glyph` way. Test: `askletters.js`.
-- **Notes and notebooks are read by Gemma 4 only, never by Claude (owner's decisions, 2026-12-14):** Text Scan never uses Claude
+- **📒 Notebook Scan reads with Claude (owner's decision, 2026-12-24: "add notebook scanner it will use claude ai to scan the photo of notebook to
+  read messy hand written … make it fast 15 seconds"; "kelson ai teach … to read messy hand writing"):** Scanner → 📒 Notebook Scan (`viewNotebook`,
+  `readNotebook`, `home/notebook`). The phone app sends the photo (shrunk to 1600 px JPEG) only to KELSON's reading server (`kwReadServer.notebook` →
+  `kw-read` with `kind:"notebook"`: no Gemma first, Claude Opus 5.6 on low effort, 25 s limit, no retry; never the owner's own key); the claude.ai app
+  reads with its own KELSON AI (`sample`). Same one-time notice, `kw-scanai` switch, Super Admin Claude AI switch, daily limits and usage log; no photo kept;
+  the store screen names no vendor. The text shows with its seconds, ✅/❌/✏️, edit and Copy; nothing is saved. **Teaching:** ✅ Correct, Copy or "✅ Right,
+  teach the phone" (`nbTeach`) runs the basic reader on the same photo, lines its words up with the confirmed words (`nbAlign`: in order, same length,
+  ≤ half the letters different; one-letter words skipped) and adds those letter shapes to `kw-penmem` (≤300 a page), which Text Scan's basic reader uses
+  offline. Not timed on a real phone or the real server yet (the 15 s is the target). Test: `notebook.js`.
+- **Text Scan: notes are read by Gemma 4 only, never by Claude (owner's decisions, 2026-12-14; Notebook Scan above is the 2026-12-24 exception):** Text Scan never uses Claude
   (no own key or claude.ai reading for text). Order: KELSON AI on the phone (Gemma 4); else, for a signed-in phone, after the
   one-time notice and with `kw-scanai` on, KELSON's own Gemma 4 reading server (`kwReadServer.read`, `kind:"text"`); else the
   phone's basic reader (with the handwriting fixes and memory). Receipts and bills keep their online options.

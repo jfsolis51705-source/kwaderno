@@ -8,14 +8,12 @@
 //   billing turned on for that key. The model is the largest Gemma 4 the key can use (or GEMMA_MODEL, e.g. gemma-4-31b-it).
 // - Then: Gemma 4 on KELSON's own private Hugging Face Space (owner's decision, 2026-12-14), when the project
 //   secrets GEMMA_URL and HF_TOKEN are set. Text Scan notes (kind "text") and Shelf Scan parts (kind "shelf") are read by Gemma 4 only, never by Claude.
-// - 📒 Notebook Scan (kind "notebook", owner's decision 2026-12-24): messy handwriting goes straight to Claude (no Gemma
-//   first), Claude Opus 5.6 on low effort with a 25 s limit, so the text is back on the phone in about 15 s. Same switch, limits and log.
-// - Backup for receipts and bills only: Claude, when ANTHROPIC_API_KEY is set and the Super Admin's "Claude AI" switch is on.
+// - No Claude for any KELSON store account (owner, 2026-12-24: "Remove Claude ai to all KELSON account"): every kind (receipt, bill,
+//   text, notebook, shelf) is read only by the Gemma 4 readers above; with none of them set the phone stays on its own offline reader.
 // - Only signed-in KELSON accounts. 40 reads per account per day, 1500 per day in total (kw_read_allowed).
 // - At most 2 photos, each up to 4 MB, and a short instruction. Only text and photos are read: no chat use.
 // - Nothing is kept: no photo, no text. The log keeps only who, when, how long and the token count (for the Super Admin).
-// - The API key is a project secret (ANTHROPIC_API_KEY), set by the owner in the Supabase dashboard, never in code.
-import Anthropic from "npm:@anthropic-ai/sdk@1.14.0";
+// - Keys are project secrets (GOOGLE_AI_KEY, HF_TOKEN), set by the owner in the Supabase dashboard, never in code.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, apikey, authorization", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -46,7 +44,7 @@ async function googleModel(apiKey: string): Promise<string> {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   if (req.method !== "POST") return out(405, { error: "method" });
-  const key = Deno.env.get("ANTHROPIC_API_KEY"), gemmaUrl = (Deno.env.get("GEMMA_URL") || "").replace(/\/+$/, ""), hfToken = Deno.env.get("HF_TOKEN") || "";
+  const gemmaUrl = (Deno.env.get("GEMMA_URL") || "").replace(/\/+$/, ""), hfToken = Deno.env.get("HF_TOKEN") || "";
   const gemma = /^https:\/\/[a-z0-9-]+\.hf\.space$/.test(gemmaUrl) && !!hfToken;
   const googleKey = Deno.env.get("GOOGLE_AI_KEY") || "", google = !!googleKey;
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -54,12 +52,10 @@ Deno.serve(async (req) => {
   const { data: who } = jwt ? await admin.auth.getUser(jwt) : { data: null };
   const uid = who?.user?.id;
   if (!uid) return out(401, { error: "sign_in" });
-  const { data: ai } = await admin.rpc("kw_ai_state"); // the Super Admin's "Claude AI" switch
-  const claude = !!key && !(ai && ai.claude_on === false);
+  const claude = false; // never Claude for store accounts
   const { data: desk } = await admin.rpc("kw_desktop_online"); // the Super Admin terminal is open and reading
   const desktop = desk === true;
-  if (!key && !gemma && !desktop && !google) return out(503, { error: "not_set" });
-  if (!claude && !gemma && !desktop && !google) return out(503, { error: "off" });
+  if (!gemma && !desktop && !google) return out(503, { error: "not_set" });
 
   let prompt = "", images: { mime: string; data: string }[] = [], json = false, kind = "";
   try {
@@ -72,14 +68,13 @@ Deno.serve(async (req) => {
   if (images.some((i) => !MIMES.has(i.mime) || !i.data || i.data.length > 5_600_000)) return out(400, { error: "image" });
   if (!prompt.trim() || prompt.length > 12000) return out(400, { error: "prompt" });
 
-  const noClaude = kind === "text" || kind === "shelf"; // notes and shelves: Gemma 4 only, never Claude (owner, 2026-12-24: "No don't use Claude")
-  const { data: ok, error: rlErr } = await admin.rpc("kw_read_allowed", { p_uid: uid, p_claude: kind === "notebook" || (!noClaude && !gemma && !desktop && !google) });
+  const noClaude = true; // Gemma 4 only, every kind
+  const { data: ok, error: rlErr } = await admin.rpc("kw_read_allowed", { p_uid: uid, p_claude: false });
   if (rlErr) return out(500, { error: "server" });
   if (ok === "off") return out(503, { error: "off" });
   if (ok !== "ok") return out(429, { error: ok === "cap" ? "busy" : "too_many" });
 
-  const t0 = Date.now(), nb = kind === "notebook";
-  if (nb && !claude) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: 0, p_tokens: 0 }); return out(503, { error: "off" }); }
+  const t0 = Date.now(), nb = false; // notebooks too go to Gemma 4 now
   if (desktop && !nb) { // Gemma 4 on the Super Admin's computer: wait for the terminal to read it, then wipe the job
     const { data: id } = await admin.rpc("kw_job_add", { p_uid: uid, p_kind: kind, p_prompt: prompt, p_json: json, p_images: images });
     if (id) {
@@ -142,30 +137,5 @@ Deno.serve(async (req) => {
     } catch { /* timed out or unreachable: Claude below for receipts and bills, else an error */ }
     if (!(claude && !noClaude)) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 }); return out(502, { error: "error" }); }
   }
-  if (noClaude || !claude) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 }); return out(503, { error: "off" }); } // notes: never Claude
-  const client = new Anthropic({ apiKey: key!, timeout: nb ? 25_000 : 120_000, maxRetries: nb ? 0 : 1 });
-  try {
-    // deno-lint-ignore no-explicit-any
-    const params: any = {
-      // notebooks: the newest Opus on low effort (thinking can't be turned off; low keeps it short) for a ~15 s answer
-      model: nb ? "claude-opus-5-6" : "claude-opus-5-5", max_tokens: nb ? 3000 : 8000, system: SYSTEM,
-      output_config: { effort: nb ? "low" : "medium" },
-      betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
-      messages: [{ role: "user", content: [
-        ...images.map((i) => ({ type: "image", source: { type: "base64", media_type: i.mime, data: i.data } })),
-        { type: "text", text: prompt + (json ? "\n\nAnswer with JSON only." : "") },
-      ] }],
-    };
-    const r = await client.beta.messages.create(params);
-    const text = r.content.map((c) => (c.type === "text" ? c.text : "")).join("");
-    const tokens = (r.usage?.input_tokens || 0) + (r.usage?.output_tokens || 0);
-    await admin.rpc("kw_read_done", { p_uid: uid, p_ok: r.stop_reason !== "refusal" && !!text, p_ms: Date.now() - t0, p_tokens: tokens });
-    if (r.stop_reason === "refusal") return out(422, { error: "refused" });
-    return out(200, { text, truncated: r.stop_reason === "max_tokens", by: "claude" });
-  } catch (e) {
-    const st = (e as { status?: number })?.status || 0;
-    await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 });
-    const slow = e instanceof Anthropic.APIConnectionTimeoutError;
-    return out(st === 429 || st === 529 ? 503 : slow ? 504 : 502, { error: st === 401 ? "bad_key" : st === 429 || st === 529 ? "busy" : slow ? "slow" : "error" });
-  }
+  await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 }); return out(502, { error: "error" });
 });

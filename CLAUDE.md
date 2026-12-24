@@ -88,6 +88,13 @@
 
 ## Scanner rules (Receipt Scan, Bills Scan, Text Scan)
 
+- **No Claude for any KELSON store account (owner, 2026-12-24: "Remove Claude ai to all KELSON account"; "Very slow"):** this overrides the
+  Claude parts below. `kw-read` never calls Claude for any kind (receipt, bill, text, notebook, shelf): only the Gemma 4 readers (Super Admin
+  desktop, Google-hosted Gemma, the HF Space); none set → `not_set` and the phone reads offline. The claude.ai preview never reads with Claude
+  (`scanAiOn` needs `window.kwReadServer`; Notebook Scan there says to use the KELSON app or Text Scan). **Offline first:** Receipt Scan reads
+  on the phone first (seconds) and asks KELSON AI online only when the phone found no lines; Bills Scan only when the amount wasn't read.
+  The Super Admin terminal is unchanged. Tests: `scanai.js` (now: nothing sent to Claude), `expscan.js`, `notebook.js`.
+
 - **Offline and on-device first.** Network use is limited to one-time downloads of pinned reader files (Tesseract in
   the offline edition; KELSON AI's Gemma files from huggingface.co at the pinned `REV` in `KelsonAI.java`, SHA-256
   checked). After that it must work in airplane mode.

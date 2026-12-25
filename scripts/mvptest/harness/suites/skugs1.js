@@ -48,6 +48,7 @@ const { chromium } = require('playwright');
   // a copy of what stores add (with "Help KELSON learn"): shows in 📥, Add puts it in the universe "to check"
   const thumb = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==';
   const code2 = ean('480777700003');
+  await d.evaluate(() => localStorage.setItem('kw-admin-skuauto', 'off')); // the hand way first; the automatic way is checked below
   await d.evaluate(async ([th, c]) => { const db = await window.claude.use('db');
     await db.doc('stores/zzadd1').set({ name: 'Test store A', country: 'PH', share: { learn: true }, items: [{ name: 'Bagong Tinapay Ube 10s', bc: c, cat: 'Snacks', size: '10 pcs', stock: 12, s30: 30, ph: th }] });
     await db.doc('stores/zzadd2').set({ name: 'Test store B', country: 'PH', share: { learn: true }, items: [{ name: 'Bagong Tinapay Ube 10s', bc: c, cat: 'Snacks', stock: 5, s30: 8 }] }); }, [thumb, code2]);
@@ -58,6 +59,14 @@ const { chromium } = require('playwright');
   const net4 = await d.evaluate(() => window.__store.get('network/skus')); const nb = (net4.items || []).find((x) => x.code === code2);
   T(nb && !nb.ok && nb.ph && nb.size === '10 pcs' && nb.from === 'stores', 'Add puts it in the SKU universe "to check" with its picture', JSON.stringify(nb).slice(0, 200));
   T(!/Bagong Tinapay Ube/.test(await d.innerText('#skuFromStores')), 'once added it leaves the 📥 list');
+  // automatic (owner, 2026-12-25): a new store product goes in by itself, "to check", with a photo from the open product database by its GS1 code
+  const code3 = ean('480777700010');
+  await d.evaluate(async (c) => { window.__kwPhotoApi = { gap: 0, getJson: async (u) => u.includes(c) ? { status: 1, product: { code: c, product_name: 'Choco Wafer', brands: 'Testbrand', image_front_url: 'https://images.openfoodfacts.org/images/products/test/front.jpg' } } : { status: 0, products: [] }, getBlob: async () => { throw new Error('offline'); } };
+    const db = await window.claude.use('db'); await db.doc('stores/zzadd3').set({ name: 'Test store C', country: 'PH', share: { learn: true }, items: [{ name: 'Testbrand Choco Wafer 30g', bc: c, cat: 'Snacks', stock: 7 }] });
+    localStorage.setItem('kw-admin-skuauto', 'on'); }, code3);
+  await d.goto('http://localhost:8765/lock-test.html#admin'); await d.waitForTimeout(400); await d.goto('http://localhost:8765/lock-test.html#admin-skus'); await d.waitForTimeout(3500);
+  const net5 = await d.evaluate(() => window.__store.get('network/skus')); const na = (net5.items || []).find((x) => x.code === code3);
+  T(na && !na.ok && na.from === 'stores' && /^https:\/\/images\.openfoodfacts\.org\//.test(na.ph || '') && na.phSrc === 'Open Food Facts', 'a new store product goes in by itself ("to check") with a photo from the internet by its GS1 code', JSON.stringify(na).slice(0, 260));
   await c2.close();
   // ----- store phone: Track expiry, offline -----
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });

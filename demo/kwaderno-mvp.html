@@ -5449,7 +5449,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     shelfScan.unit = "part";
     // online (owner, 2026-12-25: "Super duper slow", 6 parts): the whole photo in ONE read (~1600 px) with a short product list; parts only on the phone
     let parts, found = [], prompt1 = prompt;
-    if (!phone) { const blob = await fitJpeg(file, 1600); parts = [{ blob, x0: 0, y0: 0, w: 1, h: 1 }]; prompt1 = shelfPromptAll(own.slice(0, 80)); list.length = 0; list.push(...own.slice(0, 80)); }
+    if (!phone) { const blob = await fitJpeg(file, 1600); parts = [{ blob, x0: 0, y0: 0, w: 1, h: 1 }]; const o = own.slice(0, 80), on = new Set(o.map((p) => fold(p.name)));
+      // the SKU universe helps the read (owner, 2026-12-25: "Maybe this time it will help shelf reading"): checked products and ones with a pack picture first
+      const u = skuAll().filter((x) => (x.ok || x.ph || (x.ems || []).length) && !on.has(fold(skuFull(x)))).slice(0, Math.max(0, 160 - o.length)).map((x) => ({ name: skuFull(x), sku: x }));
+      prompt1 = shelfPromptAll([...o, ...u]); list.length = 0; list.push(...o, ...u); }
     else parts = await shelfParts(file, shelfScan.rows);
     shelfScan.parts = parts.length;
     // online (owner, 2026-12-24: "super slow"): the parts are read 3 at a time instead of one after another; on the phone's own KELSON AI still one by one
@@ -16849,13 +16852,32 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
     const addFromStore = (list) => { const add = list.map((x) => { const words = x.name.split(/\s+/), gc = gs1Check(x.code);
         return { id: uid(), brand: words[0], name: words.slice(1).join(" "), variant: "", size: x.size, cat: CATS.includes(x.cat) ? x.cat : "Others", code: gc?.ok ? x.code : "", ph: x.ph || null,
           life: S.skuTypical?.[x.cat] || null, lifeTyp: !!S.skuTypical?.[x.cat], alias: [], ok: false, from: "stores" }; });
-      skuSave([...items, ...add], `Added ${add.length} from stores (to check)`); };
+      return skuSave([...items, ...add], `Added ${add.length} from stores (to check)`); };
     const approve = (x, to) => { to = to.trim(); if (!to) return; const hit = items.find((s) => fold(skuFull(s)) === fold(to));
       const next = hit ? items.map((s) => s === hit ? { ...s, alias: [...new Set([...(s.alias || []), ...(x.from && fold(x.from) !== fold(to) ? [x.from] : [])])].slice(-20), code: s.code || x.code } : s)
         : [...items, { id: uid(), brand: to.split(" ")[0], name: to.split(" ").slice(1).join(" "), variant: "", size: "", cat: "Others", code: x.code, alias: x.from && fold(x.from) !== fold(to) ? [x.from] : [], ok: true, checkedBy: S.me || null }];
       skuSave(next, "Approved for all stores");
       S.db.doc("admin/learnreview").set({ ...(S.learnReview || {}), skuDone: [...new Set([...(S.learnReview?.skuDone || []), x.k])].slice(-3000), at: new Date().toISOString() }).catch(() => {}); };
     const reject = async (x) => { try { await S.db.doc("admin/learnreview").set({ ...(S.learnReview || {}), rejected: [...new Set([...(S.learnReview?.rejected || []), x.k])].slice(-3000), at: new Date().toISOString() }); toast("Not used"); } catch { toast("Could not save"); } };
+    // owner, 2026-12-25: "sku universe everytime we see new product in other stores get photo also from internet ... help shelf reading":
+    // new store products go in by themselves as "to check" (this computer's switch kw-admin-skuauto, on by default), and products with no
+    // pack picture get one from the open product databases (Open Food Facts & co., by GS1 barcode, else by name) plus its photo fingerprint,
+    // so Shelf Scan and photo find know the pack. Only links and numbers are saved, never a store's photo of a person.
+    const skuAutoOn = () => localStorage.getItem("kw-admin-skuauto") !== "off";
+    const skuPhotos = async (list, quiet) => { if (S.skuPhBusy) return; S.skuPhBusy = true; let got = 0, fp = 0; const upd2 = new Map();
+      try { for (const [i, x] of list.slice(0, 40).entries()) { if (!quiet) toast(`🖼 Photos from the internet… ${i + 1} of ${Math.min(40, list.length)} · ${got} found`);
+          let hit = null; try { hit = await offFind({ bc: x.code || "", name: skuFull(x) }); } catch { hit = null; }
+          if (!hit || !(hit.how === "code" || hit.sc >= 0.6)) continue; const url = offImg(hit.p); if (!/^https:\/\//.test(url)) continue;
+          const ch = { ph: url, phSrc: hit.db.label, code: x.code || (gs1Check(String(hit.p.code || ""))?.ok ? String(hit.p.code) : "") }; got++;
+          try { const e = await pfEmbed(await squareJpeg(await photoBlob(url), 320)); if (e) { ch.ems = [...(x.ems || []).filter((b) => emDec(b)?.length === e.length), emText(e)].slice(-5); ch.emAt = new Date().toISOString(); fp++; } } catch { /* the link alone */ }
+          upd2.set(x.id, ch); }
+        if (upd2.size) { const cur = S.netSkus?.items || items; await skuSave(cur.map((x) => upd2.has(x.id) ? { ...x, ...upd2.get(x.id) } : x), `${got} photo(s) from the internet, ${fp} fingerprint(s)`); }
+        else if (!quiet) toast("No photos found this time");
+      } finally { S.skuPhBusy = false; } };
+    if (skuAutoOn() && !S.skuAutoBusy) { const seen = new Set(JSON.parse(sessionStorage.getItem("kw-skuauto-seen") || "[]")), fresh = fromStores.filter((x) => !seen.has(x.k) && !(S.learnReview?.rejected || []).includes(x.k)).slice(0, 200);
+      if (fresh.length) { S.skuAutoBusy = true; fresh.forEach((x) => seen.add(x.k)); sessionStorage.setItem("kw-skuauto-seen", JSON.stringify([...seen].slice(-5000)));
+        setTimeout(async () => { try { const before = new Set((S.netSkus?.items || items).map((x) => x.id)); await addFromStore(fresh);
+            const added = (S.netSkus?.items || []).filter((x) => !before.has(x.id) && !x.ph); if (added.length) await skuPhotos(added, true); } finally { S.skuAutoBusy = false; } }, 0); } }
     const merge = (a, b) => { if (!confirm(`Keep “${skuFull(a)}” and merge “${skuFull(b)}” into it?`)) return;
       skuSave(items.filter((s) => s.id !== b.id).map((s) => s.id === a.id ? { ...s, alias: [...new Set([...(s.alias || []), skuFull(b), ...(b.alias || [])])].slice(-20), code: s.code || b.code } : s), "Merged"); };
     return h("div", { class: "grid", id: "skuAdmin" },
@@ -16870,7 +16892,9 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
         h("div", { style: "display:flex;gap:8px;flex-wrap:wrap" },
           !items.length ? h("button", { class: "btn primary", id: "skuStarter", onclick: () => skuSave(skuStarter().map((s) => ({ ...s, id: uid() })), "Starter list added: check each one") }, `Start with the starter list (${SKU_STARTER.length}, all to check)`) : null,
           h("button", { class: "btn", id: "skuAdd", onclick: addNew }, "+ Add product"),
-          h("button", { class: "btn", id: "skuPaste", onclick: pasteList }, "📋 Paste a list"))),
+          h("button", { class: "btn", id: "skuPaste", onclick: pasteList }, "📋 Paste a list"),
+          h("button", { class: "btn", id: "skuNetPh", title: "Pack pictures from the open product databases (Open Food Facts, Open Beauty Facts, Open Products Facts) by GS1 barcode, else by name, plus a photo fingerprint for Shelf Scan. 40 at a time.", onclick: () => skuPhotos(items.filter((x) => !x.ph)) }, `🖼 Photos from the internet (${items.filter((x) => !x.ph).length} without)`),
+          h("label", { class: "small", style: "display:flex;gap:6px;align-items:center" }, h("input", { type: "checkbox", id: "skuAuto", checked: skuAutoOn(), onchange: (e) => { localStorage.setItem("kw-admin-skuauto", e.target.checked ? "on" : "off"); toast(e.target.checked ? "New store products are added by themselves" : "Off: add them by hand"); } }), "🔄 Add new store products by themselves (with photos)"))),
       h("div", { class: "card", id: "skuFromStores" }, h("h2", { text: `📥 Products the stores added (${fromStores.length})` }),
         h("p", { class: "muted small", style: "margin:0 0 6px", text: "A copy of what store owners add (name, barcode, size, category, stock, pack picture), only from stores that agreed to “Help KELSON learn”. Never customers, never names of people. Add one to the SKU universe as “to check”." }),
         fromStores.length ? h("div", { class: "grid" }, fromStores.length > 1 ? h("button", { class: "btn sm", id: "skuFromAll", onclick: () => { if (confirm(`Add all ${Math.min(500, fromStores.length)} as “to check”?`)) addFromStore(fromStores.slice(0, 500)); } }, `Add all (${Math.min(500, fromStores.length)})`) : null,

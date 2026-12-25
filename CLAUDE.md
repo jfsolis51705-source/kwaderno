@@ -1029,6 +1029,13 @@
   photo link or a 64 px copy, `makeSumThumbs`; only with "Help KELSON learn", `shareFilter`). Track expiry shows the product's usual shelf life and
   "📅 Use the estimate" (fills the date; the printed date is the real one; nothing saved without the owner). Shelf Scan's `skuAll`/`skuFind` are
   unchanged. Data © Open Food Facts contributors (ODbL). Test: `skugs1.js` (copy `demo/gs1` to the harness as `gs1/`).
+  **Grows by itself, with pictures (owner, 2026-12-25: "sku universe everytime we see new product in other stores get photo also from internet ... help shelf
+  reading"):** when the Super Admin opens SKU universe, new products from stores' summaries (only with "Help KELSON learn") go in as "to check" by themselves
+  (switch 🔄 on that computer, `kw-admin-skuauto`, on by default; ✕ Don't-use ones stay out), and those with no pack picture get one from the open product
+  databases (`offFind`: Open Food Facts / Beauty / Products Facts by GS1 code, else name ≥ 0.6) as a link `ph` + `phSrc`, plus a photo fingerprint (`ems`, numbers
+  only) when the photo reader loads; 🖼 Photos from the internet does the rest by hand, 40 at a time. Online Shelf Scan's one read now names the checked SKU
+  universe products and ones with a picture/fingerprint too (≤160 with the store's own). Pictures are the databases' (their licences); nothing reaches stores
+  unchecked except as "to check" names. Not run against the real databases here (their hosts are reachable only from the phone/admin browser).
 - **Shelf Audit reads with Gemma 4 first (owner's decision, 2026-12-15):** the Super Admin's "Count facings (AI)" / "Read N photos"
   (`scanAuditPhoto`) uses Gemma 4 on this computer (127.0.0.1:8080), else the desktop through the admin-only hub doc `admin/link-app`
   (the terminal's `deskServe` answers it into `admin/link-desk`, photos up to 1200 answer tokens), else the online reader. Gemma 4 reads in

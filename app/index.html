@@ -110,6 +110,12 @@ img, video { -webkit-user-drag: none; user-drag: none; pointer-events: auto; }
 #dlg[open]:has(#zChat) #zChat { flex: 1 1 auto; min-height: 0; display: flex !important; flex-direction: column; width: 100%; max-width: 820px; margin: 0 auto }
 #dlg[open]:has(#zChat) .zlog { flex: 1 1 auto; min-height: 0 !important; max-height: none !important; overflow-y: auto }
 #dlg[open]:has(#zChat) .zchips { flex: 0 0 auto; min-height: max-content; padding: 4px 0 6px } #zChat .zchip { flex: 0 0 auto; line-height: 1.3 }
+/* lower section fits a phone (owner's screenshot, 2026-12-25: "Fix lower section"): chips wrap instead of running off the right edge,
+   the empty box shows its hint on one line, and the tools sit a little closer on narrow phones */
+#dlg[open]:has(#zChat) .zchips { flex-wrap: wrap; overflow-x: visible; overflow-y: auto; max-height: 128px; min-height: 0 } #zChat .zchip { max-width: 100%; overflow: hidden; text-overflow: ellipsis }
+.zfield textarea:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.zfield textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+@media (max-width: 420px) { .zbar2 > .ztools .zsvg, .zbar2 > .zsvg { width: 36px; height: 36px } .zbar2 .zsvg svg { width: 22px; height: 22px } .zfield { padding-left: 10px } .zfield .zsvg { width: 34px; height: 34px } }
 .zslide { margin: 2px 0 8px 36px; max-width: 330px; background: linear-gradient(160deg, #123234, #0d2022); border: 1.5px solid var(--accent, #3cc0c4); border-radius: 16px; padding: 12px 14px; color: #e6f1ef; display: grid; gap: 8px; } .zslide .zsh { display: flex; justify-content: space-between; align-items: center; font: 700 .78rem/1.2 system-ui, sans-serif; color: #9fe6e8; letter-spacing: .03em; } .zslide .zse { font-size: 2.6rem; line-height: 1; text-align: center; } .zslide .zst { font: 700 1.02rem/1.3 system-ui, sans-serif; text-align: center; } .zslide .zsd { font-size: .9rem; line-height: 1.4; color: #c9dedb; text-align: center; min-height: 3.6em; } .zslide .zsn { display: flex; gap: 6px; align-items: center; justify-content: space-between; } .zslide .zsn button { border: 1.5px solid #2d5a5b; background: #173a3b; color: #e6f1ef; border-radius: 10px; padding: 7px 11px; font: 600 .85rem/1 system-ui, sans-serif; cursor: pointer; } .zslide .zsn button.go { background: #3cc0c4; color: #062022; border-color: #3cc0c4; } .zslide .zdots { display: flex; gap: 4px; } .zslide .zdots i { width: 7px; height: 7px; border-radius: 50%; background: #2d5a5b; } .zslide .zdots i.on { background: #3cc0c4; }
 .zslide.has-shot { max-width: min(420px, 92vw); margin-left: 0; } .zslide .zsimg { display: block; width: 100%; max-height: 62vh; object-fit: contain; border-radius: 18px; border: 6px solid #0a1718; background: #0a1718; box-shadow: 0 10px 30px -12px #000; } .zslide .zsimg[hidden] { display: none; }
 .zfield textarea { resize: none; overflow-y: auto; line-height: 1.35; max-height: 150px; font: inherit; color: inherit; align-self: center }
@@ -12156,7 +12162,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   function softBarge() { const sy = window.speechSynthesis; REAL.tok++; REAL.soft = Date.now() + 15000; try { stopClip(); } catch { /* fine */ }
     if (sy && (sy.speaking || sy.pending) && TTS_CUR) TTS_SOFT = Date.now() + 15000; else bargeIn(); }
   const talkingNow = () => { try { return realBusy() || !!(window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)); } catch { return false; } };
-  function bargeIn() { TTS_SOFT = 0; ttsTok++; try { realStop(); } catch { /* fine */ } try { stopClip(); } catch { /* fine */ } try { if ("speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending)) (ttsTok++, speechSynthesis.cancel()); } catch { /* fine */ } }
+  function bargeIn() { TTS_SOFT = 0; ttsTok++; try { zSlideAudioStop(); } catch { /* not ready yet */ } try { realStop(); } catch { /* fine */ } try { stopClip(); } catch { /* fine */ } try { if ("speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending)) (ttsTok++, speechSynthesis.cancel()); } catch { /* fine */ } }
   // Tagalog/Indonesian text → its English twin, piece by piece (longest first). null if a part has no twin.
   const EN_FIXED = { "Ano ang i-restock": "What to restock", Pinakamabenta: "Best sellers", "Hindi nabebenta": "Not selling", "Kita / tubo": "Profit", Benta: "Sales", "Takbo ng benta": "Sales trend", "Cash sa kaha": "Cash in the drawer", Gastos: "Expenses" };
   function englishOf(text) { let t = String(text || ""); if (!t) return null; const low = (x) => x[0].toLowerCase() + x.slice(1);
@@ -12491,8 +12497,8 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   window.__kwPriceMove = (name) => { const p = S.products.find((x) => x.name === name); return p ? priceMoveText(p) : priceMovers(); };
   // 🎞️ Short how-to slides inside the chat (owner, 2026-12-23: "it can upload short slide on specific questions … how to use kelson app, how to use
   // POS, how to add items … 10 seconds or faster"). Built into the app: no upload, no internet, no Super Admin step, opens at once. They follow the store's kind.
-  function zSlideDeck(key) {
-    const C = storeCfg(), food = C.food, svc = C.svc;
+  function zSlideDeck(key, kind) { // kind ("svc" / "food" / "goods") only for listing every line to record
+    const C = storeCfg(), food = kind ? kind === "food" : C.food, svc = kind ? kind === "svc" : C.svc;
     const D = {
       app: [
         ["👋", L3("Gumawa ng account at tindahan", "Create your account and store", "Buat akun dan toko"), L3("Bansa, uri ng negosyo, pangalan ng tindahan. Isang minuto lang.", "Country, kind of business, store name. About one minute.", "Negara, jenis usaha, nama toko. Sekitar satu menit.")],
@@ -12544,7 +12550,16 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       scan: L3("Paano mag-scan", "How to scan", "Cara memindai"), sales: L3("Paano tingnan ang benta", "How to check sales", "Cara cek penjualan"), desktop: L3("KELSON sa computer", "KELSON on a computer", "KELSON di komputer"), credit: L3("Paano ang utang", "How credit works", "Cara utang") }[key];
     const open = { app: () => go("home"), pos: () => go("sell"), add: () => go("products", "stockin"), scan: () => go("home", "scanner"), sales: () => go("reports"), desktop: () => go("home", "settings"), credit: () => go("utang") }[key];
     return D[key] ? { t, s: D[key], open } : null; }
-  const TOUR_URL = "https://claude.ai/artifact/5f1ojWYqAvjrYgEr18PJwp"; // the narrated KELSON App Tour (updated every Sunday)
+  // ▶ Play speaks each step with a recording in the App Tour's narrator voice (owner, 2026-12-25: "Auto play sound"): the phone's own voice was
+  // silent in app views without one. English lines only (recorded by scripts/voice/slides/rec.py from window.__kwSlideLines(), served from the
+  // site's /tour/v/ and the MVP's tour/v/); other languages, a missing file or no connection → the phone's voice as before
+  const fnv8 = (t) => { let x = 0x811c9dc5; for (let k = 0; k < t.length; k++) { x ^= t.charCodeAt(k); x = Math.imul(x, 0x01000193) >>> 0; } return x.toString(16).padStart(8, "0"); };
+  const slideVoiceUrls = (line) => { const n = "v/" + fnv8(line) + ".mp3", inSite = /\/(app|demo|pos|pos-demo|admin-app)\/[^/]*$/.test(location.pathname);
+    return [inSite ? "../tour/" + n : "tour/" + n, "https://shop.kelsonstore.workers.dev/tour/" + n]; };
+  let zSlideAudio = null; const zSlideAudioStop = () => { const a = zSlideAudio; zSlideAudio = null; if (a) { try { a.onended = a.onerror = null; a.pause(); } catch { /* fine */ } } };
+  window.__kwSlideLines = () => { const out = new Set(); for (const k of ["app", "pos", "add", "scan", "sales", "desktop", "credit"]) for (const kd of ["goods", "food", "svc"]) for (const [, a, b] of (zSlideDeck(k, kd)?.s || [])) out.add(a + ". " + b); return [...out]; };
+  // the narrated KELSON App Tour on KELSON's own site (owner, 2026-12-25: "Dont use Claude ai to view full app tour"): every store owner can open it
+  const TOUR_URL = /\/(app|demo|pos|pos-demo|admin-app)\/[^/]*$/.test(location.pathname) ? "../tour/" : "https://shop.kelsonstore.workers.dev/tour/";
   // the App Tour's real phone screens (owner, 2026-12-23: "I want this big in the chat KELSON app tour"): demo data only, served from the site's /tour/
   // (the claude.ai MVP keeps its own copy); with no connection the slide shows its emoji instead
   const TOUR_SHOTS = { app: [null, "p1-form", "r1-stockin", "c01-sell-pos", "c07-credit", "c14-reports", "d1-ask-variants"],
@@ -12567,13 +12582,24 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       head.replaceChildren(h("span", { text: "🎞️ " + d.t }), h("span", { text: `${i + 1}/${d.s.length}` })); em.textContent = e; ti.textContent = a; tx.textContent = b;
       dots.replaceChildren(...d.s.map((_, k) => h("i", { class: k === i ? "on" : "" }))); };
     // ▶ Play = a short spoken lesson like the KELSON App Tour (owner, 2026-12-23: "I want the kelson app tour"): each step is read aloud, then the next one
-    const stop = () => { clearTimeout(timer); timer = 0; play.textContent = "▶ " + L3("I-play", "Play", "Putar"); };
-    const sayStep = () => { const [, a, b] = d.s[i], line = a + ". " + b; let ms = 2500;
-      if (!NO_VOICE()) { try { bargeIn(); zSpeak(line, ["kelson"], true); ms = Math.max(2500, line.split(/\s+/).length * 420 + 900); } catch { /* the slide still moves */ } }
-      return ms; };
+    const stop = () => { clearTimeout(timer); timer = 0; playing = false; zSlideAudioStop(); play.textContent = "▶ " + L3("I-play", "Play", "Putar"); };
+    let playing = false;
+    // one step: the recording (next step when it ends), else the phone's voice with a timer; the slide moves on either way
+    const sayStep = (then) => { const [, a, b] = d.s[i], line = a + ". " + b, phone = () => { let ms = 2500;
+        if (!NO_VOICE()) { try { zSpeak(line, ["kelson"], true); ms = Math.max(2500, line.split(/\s+/).length * 420 + 900); } catch { /* the slide still moves */ } }
+        timer = setTimeout(then, ms); };
+      try { bargeIn(); } catch { /* fine */ }
+      if (NO_VOICE() || lang !== "en" || typeof Audio === "undefined") return phone();
+      const urls = slideVoiceUrls(line); let k = 0, done = false; const au = new Audio(); zSlideAudio = au; au.preload = "auto";
+      const fail = () => { if (done || zSlideAudio !== au) return; if (++k < urls.length) { au.src = urls[k]; au.play().catch(fail); return; } done = true; zSlideAudio = null; phone(); };
+      au.onended = () => { if (done || zSlideAudio !== au) return; done = true; zSlideAudio = null; timer = setTimeout(then, 700); };
+      au.onerror = fail; au.src = urls[0]; au.play().catch(fail);
+      timer = setTimeout(() => { if (!done && au.paused && au.currentTime === 0) fail(); }, 6000); }; // no sound after 6 s (blocked or slow): the phone's voice
     prev.onclick = () => { stop(); i = (i - 1 + d.s.length) % d.s.length; show(); }; next.onclick = () => { stop(); i = (i + 1) % d.s.length; show(); };
-    const step = () => { if (!box.isConnected) return stop(); timer = setTimeout(() => { if (!box.isConnected || i >= d.s.length - 1) return stop(); i++; show(); step(); }, sayStep()); };
-    play.onclick = () => { if (timer) { try { bargeIn(); } catch { /* fine */ } return stop(); } play.textContent = "⏸"; step(); };
+    const step = () => { if (!box.isConnected || !playing) return stop(); sayStep(() => { clearTimeout(timer); if (!box.isConnected || !playing || i >= d.s.length - 1) return stop(); i++; show(); step(); }); };
+    play.onclick = () => { if (playing) { try { bargeIn(); } catch { /* fine */ } return stop(); } playing = true; play.textContent = "⏸"; step(); };
+    // a fresh slide starts by itself once the helper has finished saying its answer (≤ 20 s), so the two voices never overlap
+    box.autoPlay = () => { const t0 = Date.now(), go1 = () => { if (playing || !box.isConnected) return; if (Date.now() - t0 < 20000 && (talkingNow() || voice.speaking)) return setTimeout(go1, 300); play.onclick(); }; setTimeout(go1, 600); };
     const tour = h("a", { class: "btn sm", id: "zTourLink", href: TOUR_URL, target: "_blank", rel: "noopener", style: "justify-self:center" }, "🎬 " + L3("Buong KELSON App Tour", "Full KELSON App Tour", "Tur lengkap aplikasi KELSON"));
     openB.onclick = () => { stop(); try { document.getElementById("dlg")?.close(); } catch {} d.open(); };
     let sx = 0; box.addEventListener("touchstart", (e) => { sx = e.touches[0].clientX; }, { passive: true }); box.addEventListener("touchend", (e) => { const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 40) (dx < 0 ? next : prev).onclick(); }, { passive: true });
@@ -12778,7 +12804,8 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       return a[i]; };
     const ctx = zChat.ctx || (zChat.ctx = { lastQ: "", intent: null, ans: null, more: [], turns: 0 });
     const chipsBox = h("div", { class: "zchips", id: "zChips" });
-    const say = (who, text, chips, img) => { const sl = who === "z" && ctx.slide ? ctx.slide : undefined; ctx.slide = null; zChat.push({ who, text, at: Date.now(), img, ...(sl ? { slide: sl } : {}) }); draw(); if (who === "z") { const sp = ctx.sayAs, en = sp ? null : ctx.enVoice, menu = ctx.subjMenu, heard = ctx.viaVoice; ctx.sayAs = null; ctx.subjMenu = false; ctx.viaVoice = false;
+    const say = (who, text, chips, img) => { const sl = who === "z" && ctx.slide ? ctx.slide : undefined; ctx.slide = null; zChat.push({ who, text, at: Date.now(), img, ...(sl ? { slide: sl, slideNew: Date.now() } : {}) }); draw();
+      if (who === "z" && ctx.askQueue?.length) { const nx = ctx.askQueue.shift(); setTimeout(() => ask(nx, false, true), 900); } if (who === "z") { const sp = ctx.sayAs, en = sp ? null : ctx.enVoice, menu = ctx.subjMenu, heard = ctx.viaVoice; ctx.sayAs = null; ctx.subjMenu = false; ctx.viaVoice = false;
       if (zVoiceOn || heard) zSpeak(sp || text, z, false, undefined, { en, keep: !!sp }); ctx.enVoice = null; showChips(chips);
       if (menu && heard) subjListen(); } };
     // a menu asked by voice (🎤 tap): after it is read out, the mic opens again for "one", "two" or "fast moving" (the voice assistant does this by itself)
@@ -12793,7 +12820,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       ms.forEach((m, k) => { if (!prevAt || (m.at || 0) - prevAt > 10 * 60000) out.push(h("div", { class: "zstamp", text: hm(m.at) })); prevAt = m.at || prevAt;
         const next = ms[k + 1], lastOfGroup = !next || next.who !== m.who;
         if (m.who === "z") out.push(h("div", { class: "zrow zleft" + (lastOfGroup ? " zend" : "") }, lastOfGroup ? zLogo(z, 28) : h("span", { class: "zav-gap" }), h("div", { class: "zmsg zfrom", text: m.text })));
-        if (m.who === "z") { if (m.slide) { const sc = zSlideCard(m.slide); if (sc) out.push(sc); } } // the helper's slide sits under its message
+        if (m.who === "z") { if (m.slide) { const sc = zSlideCard(m.slide); if (sc) { out.push(sc); if (m.slideNew && !m.slidePlayed && Date.now() - m.slideNew < 15000) { m.slidePlayed = true; setTimeout(() => { if (sc.isConnected) sc.autoPlay(); }, 400); } } } } // the helper's slide sits under its message
         else out.push(h("div", { class: "zrow zright" }, h("div", { class: "zmsg zme" }, m.img ? h("img", { src: m.img, alt: "", class: "zimg" }) : null, m.text ? h("span", { text: m.text }) : null)));
       });
       const lastMe = ms.map((m) => m.who).lastIndexOf("me"); if (lastMe >= 0 && lastMe < ms.length - 1) out.splice(out.length - (ms.length - 1 - lastMe), 0, h("div", { class: "zseen", text: L3("Nakita", "Seen", `Dilihat`) }));
@@ -13302,7 +13329,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
             if (tgt === "menu") { const ch = HOW.map((x) => x[1]); ch.max = 7;
               return withLang(lq0, () => [L3("Ano ang gusto mong matutunan sa KELSON? Pumili, at may maikling slide na may larawan ng screen:", "What would you like to learn about KELSON? Pick one, and I'll show a short slide with the real screens:", "Apa yang ingin kamu pelajari tentang KELSON? Pilih satu, saya tunjukkan slide singkat dengan layar aslinya:"), ch]); }
             ctx.slide = tgt; const d = zSlideDeck(tgt), more = HOW.filter((x) => x[0] !== tgt).map((x) => x[1]); more.max = 4;
-            return withLang(lq0, () => [L3("Heto ang maikling slide: ", "Here's a short slide: ", "Ini slide singkatnya: ") + (d ? d.t : "KELSON") + L3(" (swipe o ▶ para pakinggan):", " (swipe, or ▶ to hear it):", " (geser, atau ▶ untuk mendengar):"), more]); } }
+            return withLang(lq0, () => [L3("Heto ang maikling slide: ", "Here's a short slide: ", "Ini slide singkatnya: ") + (d ? d.t : "KELSON") + L3(" (nagpe-play na, may tunog; ⏸ para huminto):", " (playing now, with sound; ⏸ to stop):", " (diputar sekarang, dengan suara; ⏸ untuk berhenti):"), more]); } }
         // adding stock and barcodes (owner, 2026-12-23: "It's must promote barcode"; "Paano mag add ng stocks" got the photo answer, "Using barcode?" a generic line):
         // the barcode way first, the photo and typing ways after
         const stockHow = /(paano|pano|how|cara|gimana|bagaimana|where|saan|steps?)\b.{0,30}\b(mag ?add|add|dagdag|magdagdag|lagay|maglagay|stock ?in|restock|mag ?stock|tambah|input|encode|record|use|using|gamitin|gumamit|manage|track|pakai|kelola)\b.{0,20}\b(stocks?|stoks?|paninda|produkto|products?|items?|barang|delivery|deliveries)/i.test(q) || /\b(stock ?in|add stocks?|mag ?add ng stocks?|magdagdag ng (stock|paninda)|tambah stok)\b\W*$/i.test(q.trim());
@@ -13667,7 +13694,13 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const vaRelearn = () => { va.print = null; va.skip = 0; try { navigator.vibrate?.(60); } catch { /* fine */ } vaPill("🔄 " + L3("Bagong boses: magsalita", "New voice: speak now", "Suara baru: silakan bicara")); toast("🔄 " + L3("Pakikinggan ko ang susunod na boses", "I'll lock on to the next voice I hear", "Saya akan mengikuti suara berikutnya")); };
     window.__kwVA = { start: (bg) => (va.on ? vaRelearn() : vaStart(bg)), stop: () => vaStop(), on: () => va.on, print: () => va.print, setPrint: (p) => { va.print = p; } };
     if (zVAWant) { zVAWant = false; dlg.classList.add("va-bg"); setTimeout(() => vaStart(true), 300); }
-    const ask = (text, force) => { let q = String(text ?? input.value).trim(); if (!q) return; if (text == null) input.value = ""; say("me", q); ctx.sorryPre = null;
+    // two asks in one message (owner, 2026-12-25: "I want to see sales today then how to use pos"): answered one after the other, in order
+    const zSplitAsk = (q) => { const parts = q.split(/\s*,?\s*\b(?:and then|then|after that|tapos|pagkatapos|lalu|kemudian|setelah itu)\b\s*/i).map((x) => x.trim()).filter(Boolean);
+      return parts.length >= 2 && parts.length <= 4 && parts.every((x) => x.split(/\s+/).length >= 2) ? parts : null; };
+    const ask = (text, force, noMe) => { let q = String(text ?? input.value).trim(); if (!q) return; if (text == null) input.value = "";
+      if (!noMe) ctx.askQueue = [];
+      if (!force && !noMe && !supOn()) { const parts = zSplitAsk(q); if (parts) { say("me", q); ctx.askQueue = parts.slice(1); return ask(parts[0], false, true); } }
+      if (!noMe) say("me", q); ctx.sorryPre = null;
       // phrase notebook: the owner carried on after a near-guess answer → keep their wording; "mali / wrong / salah" → forget it
       if (!force && ctx.kbLast) { const pk = ctx.kbLast; ctx.kbLast = null; if (KB_NOPE.test(q)) kbForget(pk.q); else if (pk.score < 0.99) kbLearn(pk.q, pk.el, pk.id); }
       if (supOn() && !force) { supSend(q); return; } // 💬 talking to KELSON support: the message goes to the team, not to the helper

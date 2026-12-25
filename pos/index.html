@@ -13704,7 +13704,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       let seen = {}; try { seen = JSON.parse(localStorage.getItem("kw-report-seen") || "{}"); } catch { seen = {}; }
       { let w = []; try { w = JSON.parse(localStorage.getItem("kw-zask-wait") || "[]"); } catch { w = []; } const shut = new Set(items.filter((x) => x.kind === "ask" && x.status === "closed").map((x) => x.text)); const w2 = w.filter((x) => !shut.has(x.text) && !zIsBad(x.text)); if (w2.length !== w.length) try { localStorage.setItem("kw-zask-wait", JSON.stringify(w2)); } catch { /* fine */ } }
       for (const it of items) if (it.kind === "ask" && it.reply && !seen[it.id]) { seen[it.id] = 1; try { localStorage.setItem("kw-zask-wait", JSON.stringify(JSON.parse(localStorage.getItem("kw-zask-wait") || "[]").filter((x) => x.text !== it.text))); } catch { /* fine */ } const lg = it.lang || ctx.lang || lang, qs = String(it.text || "").slice(0, 60);
-          try { const kept = zLearned().filter((x) => x.q !== it.text); kept.push({ q: it.text, a: it.reply, lang: lg }); localStorage.setItem("kw-zlearned", JSON.stringify(kept.slice(-100))); } catch { /* fine */ }
+          try { const kept = zLearned().filter((x) => x.q !== it.text); kept.push({ q: it.text, a: it.reply, lang: lg, at: Date.now() }); localStorage.setItem("kw-zlearned", JSON.stringify(kept.slice(-300))); zNetDrop(); } catch { /* fine */ }
           setTimeout(() => !log.isConnected ? zUnsee(it.id) : say("z", withLang(lg, () => pick([L3(`📩 Heto na ang sagot sa tanong mo kanina ("${qs}"):`, `📩 Here's the answer to your question ("${qs}"):`, `📩 Ini jawaban pertanyaan Anda tadi ("${qs}"):`),
             L3(`📩 Balik ako! Tungkol sa "${qs}":`, `📩 I'm back! About "${qs}":`, `📩 Saya kembali! Soal "${qs}":`), L3(`📩 Nakuha ko na ang sagot sa "${qs}":`, `📩 Got the answer to "${qs}":`, `📩 Sudah dapat jawaban untuk "${qs}":`)])) + `\n${it.reply}\n\n${withLang(lg, () => L3("(Pakisuri muna bago sundin.)", "(Double-check before acting on it.)", "(Periksa dulu sebelum diikuti.)"))}`, (() => { const sj = it.subj && SUBJ[it.subj]; if (!sj) return START; // a menu from the terminal: the next "2" / name picks from it
               ctx.subj = { key: it.subj, left: 3 }; const ch = withLang(lg, () => sj.opts.map((o) => o.l())); ch.max = 7; return ch; })()), 1200); }
@@ -13941,14 +13941,18 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       const fit = (x) => { const hay = (x.title + " " + x.text.slice(0, 600)).toLowerCase(); const hit = toks.filter((w) => hay.includes(w)).length; return hit >= Math.max(1, Math.ceil(toks.length / 2)); };
       const good = got.filter(fit); return good.length ? { query, found: good.slice(0, 3) } : null; }
     const webSay = (x) => { const s1 = (x.text.match(/[^.!?]+[.!?]+/g) || [x.text]).slice(0, 3).join(" ").trim(); return s1.length > 480 ? s1.slice(0, 477).replace(/\s+\S*$/, "") + "…" : s1; };
-    function webSave(q, a, lg) { try { const kept = zLearned().filter((x) => x.q !== q); kept.push({ q, a, lang: lg, web: true, at: Date.now() }); localStorage.setItem("kw-zlearned", JSON.stringify(kept.slice(-100))); } catch { /* fine */ } }
-    function webForget(q) { try { localStorage.setItem("kw-zlearned", JSON.stringify(zLearned().filter((x) => !(x.web && x.q === q)))); } catch { /* fine */ } }
+    function webSave(q, a, lg) { try { const kept = zLearned().filter((x) => x.q !== q); kept.push({ q, a, lang: lg, web: true, at: Date.now() }); localStorage.setItem("kw-zlearned", JSON.stringify(kept.slice(-300))); zNetDrop(); } catch { /* fine */ } }
+    function webForget(q) { try { localStorage.setItem("kw-zlearned", JSON.stringify(zLearned().filter((x) => !(x.web && x.q === q)))); } catch { /* fine */ } zNetDrop(); }
     // the internet only for business and store questions (owner, 2026-12-23: "stop using Wikipedia if it's not in our industry … users have
     // their own AI and Google search"): anything else stays with the store, KELSON and the find-out path
     const WEB_TOPIC = /(negosyo|business|benta|sales?\b|sell|marketing|market|promo|advertis|customer|suki|presyo|price|pricing|tubo|profit|margin|markup|puhunan|capital|kapital|utang|credit|loan|pautang|interest|gastos|expense|budget|ipon|savings?|pera\b|money|financ|accounting|bookkeep|kita\b|income|revenue|cash|tax|buwis|bir\b|permit|dti\b|supplier|wholesal|retail|inventory|imbentaryo|stock|logistic|deliver|franchise|competitor|brand|tindahan|store|shop|sari-?sari|grocery|coffee|kape|cafe|restaurant|karinderya|eatery|food|barber|salon|bakery|milk ?tea|warung|toko|penjualan|jualan|pemasaran|keuangan|modal|untung|rugi|harga|pelanggan|promosi|pajak|izin|usaha|bisnis|pinjaman|hutang|tabungan|laba|omzet|risk|insurance|inflation|economy|ekonomi|data analy|forecast|kpi|roi\b|break.?even|cash ?flow|depreciation|swot|employee|staff|payroll|sahod|gaji)/i;
     const webOk = (q, force) => !force && navigator.onLine !== false && zwebPref() !== "off" && !zJunk(q) && WEB_TOPIC.test(q) && !META_SELF.test(q);
     // the answer: Gemma 4 on the phone writes it from what was found; else the found summary in the helper's words
-    async function webAnswer(q, lg) { const w = await webFind(q, lg); if (!w) return null;
+    async function webAnswer(q, lg) {
+      // 1st: KELSON's helper online (Gemma 4 hosted by Google through kw-chat; signed-in phone app, only the question): smarter than a page summary
+      if (window.kwChatServer && S.me) { const clean = zScrub(q).replace(new RegExp(BAD_RE.source, "gi"), " ").replace(/\s+/g, " ").trim();
+        if (clean.length >= 3) { try { const r = await window.kwChatServer.ask(clean, lg, ""); if (r?.a?.trim()) return { a: r.a.trim(), w: null, cloud: true }; } catch { /* Wikipedia below */ } } }
+      const w = await webFind(q, lg); if (!w) return null;
       if (window.kwAI?.ready?.()) { try { return { a: await aiAnswer(q, "", w.found), w }; } catch { /* the summary below */ } }
       const x = w.found.find((f) => f.wl === lg) || w.found[0], other = x.wl !== lg && lg !== "en";
       const lead = withLang(lg, () => other ? L3("Ito ang nakita ko (nasa English):", "Here's what I found:", "Ini yang saya temukan (dalam bahasa Inggris):") : L3("Ito ang nakita ko:", "Here's what I found:", "Ini yang saya temukan:"));
@@ -13997,7 +14001,31 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     window.__kwNetAnsTest = (q) => { const r = netAnsMatch(q); return r ? { id: r.id, a: r.a, sc: r.sc } : null; };
     function zLearnedMatch(q) { const qt = new Set(c100Toks(window.__kwTglOff ? q : tglExpand(q))); if (qt.size < 2) return null; let best = null;
       for (const x of zLearned()) { const xt = c100Toks(x.q); if (!xt.length) continue; const hit = xt.filter((w) => qt.has(w)).length, sc = hit / Math.max(xt.length, qt.size);
-        if (sc >= 0.6 && (!best || sc > best.sc)) best = { ...x, sc }; } return best; }
+        if (sc >= 0.6 && (!best || sc > best.sc)) best = { ...x, sc }; } return best || zNetMatch(q); }
+    // 🧠 The chat's own learning network (owner, 2026-12-25: "self learn neuro network … it learns while it uses online"): every answer the chat
+    // got online (Gemma 4 through kw-chat), from KELSON's team or from the web is a lesson. A small network on this phone (hashed word roots and
+    // word pairs → one output per learned answer, softmax, trained by gradient steps on each question and its one-word-missing variants) learns
+    // which answer fits which wording, so a NEW wording of a learned question is answered offline. Rebuilt in a few ms when a lesson is added;
+    // nothing leaves the phone. It needs 0.55 sure, 0.2 ahead of the next answer and a shared rare word, else it stays quiet.
+    const ZN = { dim: 2048, net: null };
+    function zNetDrop() { ZN.net = null; }
+    function zFeats(q) { const t = [...new Set(c100Toks(window.__kwTglOff ? q : tglExpand(q)))], f = new Map(), hsh = (s) => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); return (x >>> 0) % ZN.dim; };
+      for (const w of t) f.set(hsh("w:" + w), 1); const srt = [...t].sort(); for (let i = 0; i < srt.length; i++) for (let j = i + 1; j < Math.min(srt.length, i + 4); j++) f.set(hsh("p:" + srt[i] + "|" + srt[j]), 0.5);
+      return { t, f }; }
+    function zNetBuild() { const items = zLearned().filter((x) => x?.q && x?.a); if (items.length < 1) return null; const C = items.length, W = new Float32Array(C * ZN.dim), B = new Float32Array(C);
+      const ex = []; items.forEach((x, c) => { const { t } = zFeats(x.q); ex.push([zFeats(x.q).f, c]); if (t.length >= 3) for (let k = 0; k < t.length; k++) ex.push([zFeats(t.filter((_, i) => i !== k).join(" ")).f, c]); });
+      const z = new Float32Array(C);
+      for (let ep = 0; ep < 25; ep++) for (const [f, c] of ex) { let mx = -1e9; for (let k = 0; k < C; k++) { let v = B[k]; const o = k * ZN.dim; for (const [i, x] of f) v += W[o + i] * x; z[k] = v; if (v > mx) mx = v; }
+        let sum = 0; for (let k = 0; k < C; k++) { z[k] = Math.exp(z[k] - mx); sum += z[k]; }
+        for (let k = 0; k < C; k++) { const g = z[k] / sum - (k === c ? 1 : 0); if (Math.abs(g) < 1e-4) continue; const o = k * ZN.dim; B[k] -= 0.3 * g; for (const [i, x] of f) W[o + i] -= 0.5 * g * x; } }
+      const df = new Map(); for (const x of items) for (const w of new Set(zFeats(x.q).t)) df.set(w, (df.get(w) || 0) + 1);
+      return { items, W, B, C, df }; }
+    function zNetMatch(q) { if (!ZN.net) ZN.net = zNetBuild(); const N = ZN.net; if (!N || N.C < 2) return null; const { t, f } = zFeats(q); if (t.length < 2) return null;
+      const z = new Float32Array(N.C); let mx = -1e9; for (let k = 0; k < N.C; k++) { let v = N.B[k]; const o = k * ZN.dim; for (const [i, x] of f) v += N.W[o + i] * x; z[k] = v; if (v > mx) mx = v; }
+      let sum = 0; for (let k = 0; k < N.C; k++) { z[k] = Math.exp(z[k] - mx); sum += z[k]; } const p = [...z].map((v) => v / sum), o = p.map((v, k) => [v, k]).sort((a, b) => b[0] - a[0]);
+      const [p1, k1] = o[0], p2 = o[1]?.[0] || 0, x = N.items[k1], xt = new Set(zFeats(x.q).t), rare = t.some((w) => xt.has(w) && (N.df.get(w) || 0) <= Math.max(1, Math.floor(N.C / 4)));
+      return p1 >= 0.55 && p1 - p2 >= 0.2 && rare ? { ...x, sc: p1, net: true } : null; }
+    window.__kwZNet = { match: (q) => { const r = zNetMatch(q); return r ? { q: r.q, a: r.a, sc: Math.round(r.sc * 100) / 100 } : null; }, drop: zNetDrop, size: () => zLearned().length };
     // extra permits for common kinds of small business (general guidance; the city or barangay has the final word)
 const bizPermitExtra = (q) => {
   const x = String(q || "").toLowerCase();

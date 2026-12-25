@@ -152,6 +152,10 @@ a{color:var(--acc2)}
           <div class="row" style="display:flex;gap:6px;flex-wrap:wrap"><select id="memLang" aria-label="Language"><option value="tl">Tagalog</option><option value="en">English</option><option value="id">Bahasa</option></select>
             <button id="memGemma" type="button">✨ Gemma 4 answer</button><button id="memGemma10" type="button" title="Gemma 4 writes Answers 2–10 in other words from Answer 1">✨ Fill 2–10</button><button id="memSave" type="button" class="primary">Save for all stores</button></div></div>
         <div id="mem" class="small" style="margin-top:8px"></div></section>
+      <section class="panel" id="slPanel"><h2>🧠 Shared learning (all stores) <span class="small" id="slCount"></span></h2>
+        <div class="small muted">What the stores' chats learned online, from stores that chose "Help KELSON learn": the same question in different words is grouped, the most asked first. Check the answer (✨ improves it), then ✓ Approve: it joins the shared answer memory with every wording, and every phone trains its offline network on it. Only the question and the answer come here: no names, numbers or store data.</div>
+        <div class="row" style="display:flex;gap:6px;margin-top:6px"><button id="slReload" type="button">↻ Check the stores again</button></div>
+        <div id="sl" class="small" style="margin-top:8px"></div></section>
       <section class="panel"><h2>Store reports <span class="small" id="repCount"></span></h2><div id="reports" class="small"></div></section>
       <section class="panel"><h2>Areas (5+ stores)</h2><div id="areas" class="small"></div></section>
       <section class="panel"><h2>Photo reading server, 30 days</h2><div id="usage" class="small"></div></section>
@@ -239,7 +243,7 @@ a{color:var(--acc2)}
         title: k === "Accounts" ? "Show the accounts" : null, onclick: k === "Accounts" ? () => $("#acctPanel").scrollIntoView({ behavior: "smooth", block: "start" }) : null },
         el("b", { text: n(v) }), el("span", { text: k }))));
     renderAccts();
-    renderAsks(); renderMem(); renderSup(); renderFaq();
+    renderAsks(); renderMem(); renderSup(); renderFaq(); slLoad();
     const open = st.reports.filter((r) => r.status === "open");
     $("#repCount").textContent = `${open.length} open · ${st.reports.length} total`;
     $("#reports").replaceChildren(...(st.reports.length ? st.reports.slice(0, 30).map(repCard) : [el("div", { class: "muted", text: "No store reports yet." })]));
@@ -455,7 +459,8 @@ a{color:var(--acc2)}
   const altsOf = (m) => (Array.isArray(m.alts) && m.alts.length ? m.alts : [m.a]).filter(Boolean);
   async function memPut(x) { const items = (await loadMem()).filter((m) => String(m.q).toLowerCase() !== String(x.q).toLowerCase());
     const alts = [...new Set((x.alts || [x.a]).map((v) => String(v).trim().slice(0, 1500)).filter((v) => v.length >= 3))].slice(0, 10);
-    items.push({ id: Math.random().toString(36).slice(2, 10), q: String(x.q).slice(0, 300), a: alts[0] || String(x.a).slice(0, 1500), ...(alts.length > 1 ? { alts } : {}), lang: x.lang || "tl", at: new Date().toISOString() }); await memWrite(items); }
+    const qs = [...new Set((x.qs || []).map((v) => String(v).trim().slice(0, 160)).filter((v) => v.length >= 4 && v.toLowerCase() !== String(x.q).toLowerCase()))].slice(0, 12);
+    items.push({ id: Math.random().toString(36).slice(2, 10), q: String(x.q).slice(0, 300), a: alts[0] || String(x.a).slice(0, 1500), ...(alts.length > 1 ? { alts } : {}), ...(qs.length ? { qs } : {}), ...(x.shared ? { shared: x.shared } : {}), lang: x.lang || "tl", at: new Date().toISOString() }); await memWrite(items); }
   // saved answers older than 90 days are marked "check again" (prices, fees and permit steps change); ✓ Still right renews the date
   const memOld = (m) => !m.at || Date.now() - Date.parse(m.at) > 90 * 864e5;
   function renderMem() { const old = st.mem.filter(memOld).length; $("#memCount").textContent = `${st.mem.length} saved${old ? ` · ⏳ ${old} to check again` : ""}`;
@@ -465,6 +470,53 @@ a{color:var(--acc2)}
       el("div", { class: "row" }, memOld(m) ? el("button", { type: "button", class: "memok", text: "✓ Still right", onclick: async () => { try { await memWrite((await loadMem()).map((y) => (y.id === m.id ? { ...y, at: new Date().toISOString() } : y))); log("sys", "Checked, still right: " + m.q); } catch (e) { log("err", e.message); } } }) : null,
         el("button", { type: "button", text: "Edit", onclick: () => { $("#memQ").value = m.q; memSet(altsOf(m)); $("#memLang").value = m.lang || "tl"; $("#memQ").focus(); } }),
         el("button", { type: "button", text: "Remove", onclick: async () => { try { await memWrite((await loadMem()).filter((y) => y.id !== m.id)); log("sys", "Removed from all stores: " + m.q); } catch (e) { log("err", e.message); } } })))) : [el("div", { class: "muted", text: "Nothing saved yet." })])); }
+  // ---------- 🧠 Shared learning (owner, 2026-12-25: "i have 1000 stores can we combine there questions to train the neuro network?") ----------
+  // Store summaries carry learned.chat = [question, answer, lang] the chat got online (only with "Help KELSON learn"; the server drops it
+  // otherwise). The same question in different words is grouped (shared rare words, any order), the most asked first; the Super Admin checks
+  // the answer and approves it into network/answers with every wording (qs). Every phone answers it offline and trains its own network on it.
+  const SL_STOP = new Set("the a an of to in on for and or how do does can could should would i my me you your it is are was what whats this that with about please ano anong ang ng sa na ba po ko mo ka paano pano bakit saan sino kailan mga yung ito apa apakah bagaimana gimana kenapa di ke dan yang ini itu saya aku kamu".split(" "));
+  const slToks = (q) => [...new Set((String(q).toLowerCase().match(/[\p{L}\d]+/gu) || []).filter((w) => w.length >= 3 && !SL_STOP.has(w)).map((w) => w.replace(/(ing|s)$/, "")))];
+  const slSkip = () => { try { return JSON.parse(localStorage.getItem("kw-admin-sl-skip") || "[]"); } catch { return []; } };
+  function slGroup(lessons) { // greedy grouping: a lesson joins the group whose words it shares most (≥ half of the smaller set, 2+ words or 1 for a 1-word question)
+    const groups = [];
+    for (const l of lessons) { const t = slToks(l.q); if (!t.length) continue; let best = null, bs = 0;
+      for (const g of groups) { const hit = t.filter((w) => g.t.has(w)).length, need = Math.min(t.length, g.core.length), sc = hit / Math.max(1, need);
+        if (hit >= Math.min(2, need) && sc >= 0.5 && sc > bs) { best = g; bs = sc; } }
+      if (best) { best.items.push(l); t.forEach((w) => best.t.add(w)); best.stores.add(l.sid); } else groups.push({ core: t, t: new Set(t), items: [l], stores: new Set([l.sid]) }); }
+    return groups; }
+  function slMemHas(g) { const mq = new Set(st.mem.flatMap((m) => [m.q, ...(m.qs || [])]).map((v) => String(v).toLowerCase().trim())); return g.items.some((l) => mq.has(String(l.q).toLowerCase().trim())); }
+  async function slLoad() { try {
+      const rows = await call("/rest/v1/kw_docs?select=path,chat:data->learned->chat&top=eq.stores&deleted=eq.false&path=not.like.stores/*/*&limit=2000");
+      const lessons = []; for (const r of rows || []) for (const x of Array.isArray(r.chat) ? r.chat.slice(-60) : []) { if (!Array.isArray(x)) continue;
+        const q = String(x[0] || "").trim().slice(0, 200), a = String(x[1] || "").trim().slice(0, 1500), lang = /^(tl|en|id)$/.test(x[2]) ? x[2] : "tl";
+        if (q.length >= 6 && a.length >= 10 && !/\+?\d[\d\s-]{8,}\d|\S+@\S+|https?:\/\//.test(q + " " + a)) lessons.push({ q, a, lang, sid: r.path }); }
+      st.sl = { lessons, groups: slGroup(lessons), at: Date.now() }; } catch (e) { st.sl = { lessons: [], groups: [], err: e.message }; }
+    renderSl(); }
+  function renderSl() { const box = $("#sl"); if (!box || !st.sl) return; const skip = new Set(slSkip());
+    const gs = st.sl.groups.filter((g) => !skip.has(g.core.join(" ")) && !slMemHas(g)).sort((a, b) => b.stores.size - a.stores.size || b.items.length - a.items.length);
+    const nStores = new Set(st.sl.lessons.map((l) => l.sid)).size;
+    $("#slCount").textContent = `${gs.length} to check · ${st.sl.lessons.length} lessons from ${nStores} store${nStores === 1 ? "" : "s"}`;
+    if (st.sl.err) return box.replaceChildren(el("div", { class: "muted", text: "Couldn't read the stores: " + st.sl.err }));
+    if (!gs.length) return box.replaceChildren(el("div", { class: "muted", text: st.sl.lessons.length ? "Everything the stores learned is checked." : "Nothing yet: lessons arrive as stores with \"Help KELSON learn\" use the chat online." }));
+    box.replaceChildren(...gs.slice(0, 40).map((g) => { const words = [...new Set(g.items.map((l) => l.q))], answers = [...new Set(g.items.map((l) => l.a))];
+      const lang = Object.entries(g.items.reduce((m, l) => ((m[l.lang] = (m[l.lang] || 0) + 1), m), {})).sort((a, b) => b[1] - a[1])[0][0];
+      const ta = el("textarea", { rows: "4", "aria-label": "Answer for all stores" }); ta.value = answers[0]; const info = el("span", { class: "muted" });
+      const card = el("div", { class: "rep" },
+        el("div", { class: "muted", text: `Asked by ${g.stores.size} store${g.stores.size === 1 ? "" : "s"} · ${words.length} wording${words.length === 1 ? "" : "s"} · ${lang}` }),
+        el("p", {}, el("b", { text: "Q: " }), words[0]), ...words.slice(1, 6).map((w) => el("div", { class: "muted", text: "also: " + w })), words.length > 6 ? el("div", { class: "muted", text: `…and ${words.length - 6} more` }) : null,
+        answers.length > 1 ? el("div", { class: "muted", text: `${answers.length} different answers came back; the first is in the box.` }) : null, ta,
+        el("div", { class: "row", style: "display:flex;gap:6px;flex-wrap:wrap" },
+          el("button", { type: "button", text: "✨ Improve", title: "Gemma 4 checks and improves the answer", onclick: async () => { const t0 = performance.now(); info.textContent = " ✨ …";
+            try { ta.value = await gStream([{ role: "system", content: ASK_SYS(lang) + knNotes(words[0], lang) + "\n\nImprove this answer for a small store owner: keep it correct, warm and short (at most 5 sentences), in the same language; fix anything wrong. Answer with the improved answer only." },
+              { role: "user", content: "Question: " + words[0] + "\nAnswer: " + ta.value }], (t) => { ta.value = t; }, 300); info.textContent = " " + secs(t0); } catch (e) { info.textContent = " ❌ " + e.message; } } }),
+          el("button", { type: "button", class: "primary", text: "✓ Approve for all stores", onclick: async () => { const a = ta.value.trim();
+            if (a.length < 10) return log("err", "Write the answer first.");
+            if (/\+?\d[\d\s-]{8,}\d|\S+@\S+|https?:\/\//.test(a)) return log("err", "Take out phone numbers, emails and links before saving for all stores.");
+            try { await memPut({ q: words[0], qs: words.slice(1), alts: [a], lang, shared: g.stores.size }); log("sys", `🧠 Approved for all stores (${words.length} wordings, asked by ${g.stores.size}): ${words[0]}`); renderSl(); } catch (e) { log("err", e.message); } } }),
+          el("button", { type: "button", text: "✕ Don't use", onclick: () => { try { localStorage.setItem("kw-admin-sl-skip", JSON.stringify([...slSkip(), g.core.join(" ")].slice(-2000))); } catch { /* fine */ } renderSl(); } }), info));
+      return card; })); }
+  $("#slReload").addEventListener("click", () => slLoad());
+  window.__kwSL = { group: (l) => slGroup(l).map((g) => ({ n: g.items.length, stores: g.stores.size, qs: g.items.map((x) => x.q) })), load: () => slLoad() };
   $("#memSave").addEventListener("click", async () => { const q = $("#memQ").value.trim(), alts = memGet(), a = alts[0] || "";
     if (q.length < 4 || a.length < 3) return log("err", "Write the question and Answer 1 first.");
     if (/\+?\d[\d\s-]{6,}\d|\S+@\S+|https?:\/\//.test(q + " " + alts.join(" "))) return log("err", "Take out phone numbers, emails and links before saving for all stores.");

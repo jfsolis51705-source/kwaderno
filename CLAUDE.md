@@ -1054,6 +1054,9 @@
   phone app, else a download; nothing sent). One numbered box per group, shelf by shelf, each with its own count (`it.bc`; an edited count is spread over its
   boxes); on-screen boxes show "N ~count". The read also asks for the shelf tag price (`price`); the row shows "🏷 Price on the tag" and the app's price when
   they differ. Test: `shelfgo.js`.
+  **Tier | Category table (owner's example from another reader, 2026-12-25: Top / Upper-mid / Lower-mid / Bottom rack, category, brands, pcs, TOTAL):** the read
+  asks for each group's `category`; the screen table is Tier | Category | Products | pcs, shelf by shelf (`shelfTier`), then the estimated total; shelf rows
+  split counts by each box's own count. The 📋 text copy keeps the owner's earlier sample format. Test: `shelfonline.js`.
 - **Shelf Audit reads with Gemma 4 first (owner's decision, 2026-12-15):** the Super Admin's "Count facings (AI)" / "Read N photos"
   (`scanAuditPhoto`) uses Gemma 4 on this computer (127.0.0.1:8080), else the desktop through the admin-only hub doc `admin/link-app`
   (the terminal's `deskServe` answers it into `admin/link-desk`, photos up to 1200 answer tokens), else the online reader. Gemma 4 reads in

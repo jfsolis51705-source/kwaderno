@@ -1049,6 +1049,11 @@
   wins (logs: gemini-3.8-flash 503 busy, Flash-Lite 44-69 s, Gemma 4 503s one after another). Flash-Lite may write 3000 tokens for them. `shelfPromptAll`
   goes shelf by shelf, every group left to right, a list number only when the printed brand matches, `shelf` per entry. shim.js keeps the whole entries of a
   list cut off at the token limit. The count rows use inline flex styles (a global input width squeezed the name).
+  **Picture with counts + shelf tag prices (owner's sample picture, 2026-12-25: 36 numbered groups "N ~count", yellow ESTIMATE ONLY banner, list below;
+  "Get the details you see"):** Shelf Scan results → "🖼 Picture with counts" (`shelfPicture`, canvas on the phone, JPEG, 💾 Save picture: Gallery in the
+  phone app, else a download; nothing sent). One numbered box per group, shelf by shelf, each with its own count (`it.bc`; an edited count is spread over its
+  boxes); on-screen boxes show "N ~count". The read also asks for the shelf tag price (`price`); the row shows "🏷 Price on the tag" and the app's price when
+  they differ. Test: `shelfgo.js`.
 - **Shelf Audit reads with Gemma 4 first (owner's decision, 2026-12-15):** the Super Admin's "Count facings (AI)" / "Read N photos"
   (`scanAuditPhoto`) uses Gemma 4 on this computer (127.0.0.1:8080), else the desktop through the admin-only hub doc `admin/link-app`
   (the terminal's `deskServe` answers it into `admin/link-desk`, photos up to 1200 answer tokens), else the online reader. Gemma 4 reads in

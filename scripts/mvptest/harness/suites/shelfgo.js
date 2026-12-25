@@ -29,5 +29,11 @@ const { chromium } = require('playwright'); const SP = process.argv[2];
   const send = p.locator('button', { hasText: 'Choose photos and send' });
   if (await send.count()) { const [fc2] = await Promise.all([p.waitForEvent('filechooser'), send.first().click()]); await fc2.setFiles(SP + '/fake-receipt.png'); await p.waitForTimeout(3000); }
   T(/shelfscan/.test(p.url()) && !/settings/.test(p.url()), 'Choose photos and send reads the photo in the app (not Settings)', p.url());
+  // the owner's sample picture: one numbered box per group "N ~count", ESTIMATE banner, list below; a group's own count and the shelf tag price
+  const pic = await p.evaluate(async () => { const c = document.createElement('canvas'); c.width = 600; c.height = 800; const g = c.getContext('2d'); g.fillStyle = '#777'; g.fillRect(0, 0, 600, 800);
+    const url = await new Promise((r) => c.toBlob((b) => r(URL.createObjectURL(b)), 'image/png'));
+    const items = [{ name: 'Argentina Corned Beef', count: 9, facings: 9, boxes: [[0.1, 0.1, 0.1, 0.2], [0.5, 0.1, 0.1, 0.2]], bc: [3, 6], price: 45, p: {} }, { name: 'Ligo Sardines', count: 8, facings: 8, boxes: [[0.2, 0.6, 0.2, 0.2]], bc: [8] }];
+    const d = await window.__kwShelfPicture({ url, items }); const im = new Image(); await new Promise((r) => { im.onload = r; im.src = d; }); return { ok: /^data:image\/jpeg/.test(d), w: im.width, h: im.height }; });
+  T(pic.ok && pic.w === 600 && pic.h > 800, 'Picture with counts: a JPEG of the shelf with the banner and the list below', JSON.stringify(pic));
   T(!errs.length, 'no page errors', errs.join(' | '));
   console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); await b.close(); })();

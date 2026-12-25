@@ -23,8 +23,9 @@ async function models(key: string) {
   gModels = (j?.models || []).map((m: { name?: string }) => String(m?.name || "")).filter((n: string) => /^models\/gemma-4[a-z0-9.-]*-it$/.test(n)).map((n: string) => n.slice(7)).sort((a: string, b: string) => rank(a) - rank(b));
   if (!gModels.length) gModels = ["gemma-4-26b-a4b-it", "gemma-4-31b-it"]; gAt = Date.now(); return gModels;
 }
-// Google's free backups on the same key, tried only after every Gemma 4 model failed (owner, 2026-12-25: "make it work now, i want smart online")
-const BACKUP = ["gemini-2.5-flash-lite", "gemini-2.5-flash"];
+// Google's free backups on the same key, tried only after every Gemma 4 model failed (owner, 2026-12-25: "make it work now, i want smart online";
+// "Flash first yes"): Flash (smarter) first, then Flash-Lite (lighter, faster)
+const BACKUP = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
 let lastDiag = 0;
 // one call to Google; a 503 (busy) or 500 is tried once more after a short wait
 async function gen(key: string, model: string, body: unknown, ms: number) {
@@ -50,7 +51,7 @@ Deno.serve(async (req) => {
     for (const m of [...(await models(key)).slice(0, 3), BACKUP[0]]) { const t = Date.now();
       try { const r = await gen(key, m, { generationConfig: { maxOutputTokens: 8 }, contents: [{ role: "user", parts: [{ text: "Reply with the word OK." }] }] }, 20_000);
         res[m] = { status: r.status, ms: Date.now() - t, ...(r.ok ? {} : { why: (await r.text()).replace(/\s+/g, " ").slice(0, 160) }) }; } catch (e) { res[m] = { error: String((e as Error)?.name || e).slice(0, 40) }; } }
-    return out(200, { ok: true, models: res }); }
+    console.log("kw-chat diag", JSON.stringify(res)); return out(200, { ok: true, models: res }); }
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
   const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   const { data: who } = jwt ? await admin.auth.getUser(jwt) : { data: null };

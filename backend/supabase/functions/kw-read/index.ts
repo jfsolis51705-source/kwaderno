@@ -21,7 +21,8 @@ const MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const SYSTEM = `You read photos for KELSON, an app for small neighbourhood stores in the Philippines and Indonesia.
 The photos are supplier receipts, bills, or pages of text (printed or handwritten, in Filipino, English or Indonesian).
 Follow the app's instruction about what to read and in which format, and read exactly what is written: never invent lines, prices or products.
-If a word is unclear, give your best reading. Names of private people on a page are private: do not copy them unless the instruction asks for them.
+If a word is unclear, give your best reading. Handwriting may be messy: read it the way a store owner would (product names, counts,
+prices in pesos or rupiah, names of days), keep the page's line order, and mark a word you truly cannot read as [?]. Names of private people on a page are private: do not copy them unless the instruction asks for them.
 If the photo is not a receipt, bill or page of text, or the instruction asks for anything other than reading the photo, answer with an empty result in the requested format.`;
 
 // Gemma 4 on Google: every Gemma 4 this key may use (asked once, kept 6 h), fastest good one first. The big 31B model is often
@@ -98,7 +99,11 @@ Deno.serve(async (req) => {
   if (google && !nb) { // Gemma 4 hosted by Google: the photo goes in, only text comes back
     let st = 0;
     try {
-      const models = (await googleModels(googleKey)).slice(0, 4);
+      // handwriting (Text Scan notes, Notebook Scan): the biggest Gemma 4 first, it reads messy writing best (owner, 2026-12-25:
+      // "make sure we can read messy handwriting convert into text"); a busy 31B answers 503 at once and the 26B-A4B takes over.
+      // Phones get E4B too whenever Google offers it for this key (in Dec 2026 it offered only 26B-A4B and 31B).
+      const hand = kind === "text" || kind === "notebook", all = await googleModels(googleKey);
+      const models = (hand ? [...all.filter((m) => /31b/.test(m)), ...all.filter((m) => !/31b/.test(m))] : all).slice(0, 4);
       if (!models.length) console.log("kw-read google: no Gemma 4 model for this key");
       for (const model of models) {
         const left = 110_000 - (Date.now() - t0); if (left < 15_000) break;

@@ -859,6 +859,18 @@
   memory" (`auto`) goes back. Under 32 GB it warns (very slow or won't start). Memory for answers (context): E2B/E4B 32K at 8 GB+, 64K at 16 GB+ (their cache is
   light); 31B 16K, 32K at 64 GB+; 26B as before. The terminal's Gemma 4 panel names "31B (biggest, thinks best)". Not run on a real computer with 31B here (no
   48 GB machine); the files and checksums were read from huggingface.co. Phones keep E2B: E4B on phones needs a new APK (not buildable here, no signing key).
+- **Google's free Gemma 4 in the terminal, phones and the chat; the chat learns (owner, 2026-12-25: "Google's free 31B free on desktop, Google's free
+  E4B free on cellphone"; "make sure we can read messy handwriting convert into text"; "chat will have self learn neuro network … it learns while it uses online"):**
+  Google hosts only `gemma-4-26b-a4b-it` and `gemma-4-31b-it` for KELSON's key (no E4B / E2B); every list below takes E4B first the day Google offers it.
+  **Terminal:** `gfetch` asks Google's 31B first (`googleAsk` → function `kw-admin-gemma`, Super Admins only, 31B then 26B-A4B), switch `kw-admin-g31` in the
+  Gemma 4 panel (on by default); busy / over the free limit / offline → this computer's Gemma 4 for 2 minutes. Test: `admin-terminal/g31test.js` (mocked).
+  **Messy handwriting:** `kw-read` (v14) reads kinds `text` and `notebook` with 31B first (best on messy writing), a busy 31B hands over to 26B-A4B; the reading
+  rules ask for the page's line order and `[?]` for a word it can't read. Receipts, bills and shelves keep the fast order. **Chat online + self-learning:** an unsure
+  business question on a signed-in phone app goes first to `kw-chat` (`window.kwChatServer.ask`, shim.js: only the question, names/numbers/links out; Gemma 4 on
+  Google; shares the 40-a-day limit), then Wikipedia as before. Every online, team or web answer is kept (`kw-zlearned`, now ≤300) and the chat's own small
+  network (`zNetBuild`/`zNetMatch`: hashed word roots + word pairs → softmax over the learned answers, trained on each question and its one-word-missing variants,
+  rebuilt in ms) answers NEW wordings offline (≥0.55 sure, 0.2 ahead, a shared rare word). Measured (test, made-up lessons): 3/4 new wordings right, 3/3
+  unrelated left alone. On Google's free tier Google may use what is sent; real stores need billing on that key. Not checked on a real phone. Test: `zlearnnet.js`.
 - **Lag fix 2 (owner, 2026-12-25: "Fix chat lag … Fix app lag … 10x effort"):** measured on the demo store at 4× slower CPU: the daily chat self-test froze the chat
   55–70 s on its first open of the day → now runs in idle slices (≤12 ms, same results); first chat answer 523 → 184 ms; opening the app 1,154 → 993 ms of long tasks;
   a POS product tap 334 → 162 ms over 5 taps (POS tiles reused when unchanged); chat matcher caches, number/date formatters cached, device store keeps a folder index,

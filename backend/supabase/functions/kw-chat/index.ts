@@ -1,0 +1,67 @@
+// KELSON chat helper online (owner, 2026-12-25: "chat will have self learn … it learns while it uses online free … then study how it
+// reply and talk so that when [offline] it will be smart also"): a signed-in KELSON phone sends ONE question the chat wasn't sure of
+// (names, numbers, emails and links already taken out on the phone, and again here; no store data) and gets a short answer from Gemma 4
+// hosted by Google. The phone keeps the answer and learns from it (its own small network), so the same kind of question is answered offline.
+// - Phones: E4B first whenever Google offers it for this key, then the fast 26B-A4B, then 31B (in Dec 2026 Google offered only 26B-A4B and 31B).
+// - Only signed-in accounts; shares the 40-a-day / 1500-a-day limit of the reading server (kw_read_allowed). Nothing is kept here.
+// - On Google's free tier Google may use what is sent. The key is the project secret GOOGLE_AI_KEY, never in code.
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, apikey, authorization", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const out = (status: number, body: Record<string, unknown>) => new Response(JSON.stringify(body), { status, headers: { ...cors, "content-type": "application/json" } });
+const GOOGLE = "https://generativelanguage.googleapis.com/v1beta";
+const ORDER = [/e4b/, /26b-a4b/, /31b/, /e2b/];
+let gModels: string[] = [], gAt = 0;
+async function models(key: string) {
+  if (gModels.length && Date.now() - gAt < 6 * 3600_000) return gModels;
+  const r = await fetch(`${GOOGLE}/models?pageSize=1000`, { headers: { "x-goog-api-key": key } });
+  if (!r.ok) return ["gemma-4-26b-a4b-it", "gemma-4-31b-it"];
+  const j = await r.json(), rank = (n: string) => { const k = ORDER.findIndex((re) => re.test(n)); return k < 0 ? 9 : k; };
+  gModels = (j?.models || []).map((m: { name?: string }) => String(m?.name || "")).filter((n: string) => /^models\/gemma-4[a-z0-9.-]*-it$/.test(n)).map((n: string) => n.slice(7)).sort((a: string, b: string) => rank(a) - rank(b));
+  if (!gModels.length) gModels = ["gemma-4-26b-a4b-it", "gemma-4-31b-it"]; gAt = Date.now(); return gModels;
+}
+const LANG: Record<string, string> = { en: "English", tl: "Tagalog (natural Taglish is fine)", id: "Bahasa Indonesia" };
+const scrub = (s: string) => s.replace(/https?:\/\/\S+|www\.\S+/gi, "[link]").replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email]").replace(/(\+?\d[\d\s-]{6,}\d)/g, "[number]");
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: cors });
+  if (req.method !== "POST") return out(405, { error: "method" });
+  const key = Deno.env.get("GOOGLE_AI_KEY") || "";
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  const { data: who } = jwt ? await admin.auth.getUser(jwt) : { data: null };
+  const uid = who?.user?.id;
+  if (!uid) return out(401, { error: "sign_in" });
+  let q = "", lang = "en", notes = "", probe = false;
+  try { const b = await req.json(); probe = !!b.probe; q = scrub(String(b.q || "")).replace(/\s+/g, " ").trim().slice(0, 500); lang = LANG[b.lang] ? b.lang : "en"; notes = scrub(String(b.notes || "")).slice(0, 3000); } catch { return out(400, { error: "bad_request" }); }
+  if (!key) return out(503, { error: "not_set" });
+  if (probe) return out(200, { ok: true });
+  if (q.length < 3) return out(400, { error: "q" });
+  const { data: ok, error } = await admin.rpc("kw_read_allowed", { p_uid: uid, p_claude: false });
+  if (error) return out(500, { error: "server" });
+  if (ok === "off") return out(503, { error: "off" });
+  if (ok !== "ok") return out(429, { error: ok === "cap" ? "busy" : "too_many" });
+  const rules = `You are the friendly helper inside KELSON, a store app for small neighbourhood stores (sari-sari stores in the Philippines, warung in Indonesia).
+Answer the store owner's question in ${LANG[lang]}, warmly and like a real person, in at most 5 short sentences or a short numbered list.
+Give practical, general guidance for a small store. You do not see the store's records: never invent its sales, stock or numbers.
+Never name any AI company or model; you are just "the KELSON helper". For tax, permits or law add: "Always check with an accountant or a lawyer."
+No brand names of payment or lending apps. If the question is rude or not about life, work or a small business, answer briefly and kindly.
+${notes ? "Facts about the KELSON app you may use:\n" + notes + "\n" : ""}`;
+  const t0 = Date.now(); let st = 0;
+  for (const model of (await models(key)).slice(0, 3)) {
+    const left = 45_000 - (Date.now() - t0); if (left < 6_000) break;
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), Math.min(25_000, left));
+    try {
+      const r = await fetch(`${GOOGLE}/models/${model}:generateContent`, { method: "POST", signal: ac.signal, headers: { "content-type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({ generationConfig: { temperature: 0.5, maxOutputTokens: 400 }, contents: [{ role: "user", parts: [{ text: rules + "\nQuestion: " + q }] }] }) }).finally(() => clearTimeout(tm));
+      st = r.status; if (!r.ok) { console.log("kw-chat", model, r.status); continue; }
+      const j = await r.json(), c = j?.candidates?.[0];
+      const text = (c?.content?.parts || []).filter((x: { thought?: boolean }) => !x?.thought).map((x: { text?: string }) => x?.text || "").join("").trim();
+      const tokens = (j?.usageMetadata?.promptTokenCount || 0) + (j?.usageMetadata?.candidatesTokenCount || 0);
+      if (text) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: true, p_ms: Date.now() - t0, p_tokens: tokens }); console.log("kw-chat ok", model, Date.now() - t0, "ms");
+        return out(200, { a: text.slice(0, 2000), model, ms: Date.now() - t0 }); }
+    } catch (e) { console.log("kw-chat failed", model, String((e as Error)?.name || e).slice(0, 60)); }
+  }
+  await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 });
+  return out(st === 429 ? 429 : 503, { error: "busy" });
+});

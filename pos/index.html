@@ -5292,13 +5292,50 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const listIn = (t) => { if (Array.isArray(t)) return t; if (t && Array.isArray(t.items)) return t.items; const s = String(t || "").replace(/```(?:json)?/gi, ""), a = s.indexOf("["), b = s.lastIndexOf("]");
     if (a >= 0 && b > a) { try { const v = JSON.parse(s.slice(a, b + 1)); if (Array.isArray(v)) return v; } catch { /* below */ } } const o = jsonIn(s); return Array.isArray(o?.items) ? o.items : null; };
   // one read of the whole shelf photo (owner's sample, 2026-12-25): every product and flavour, its estimated pieces and where it sits
+  // 🖼 the owner's sample (2026-12-25): the shelf photo with numbered boxes "N ~count", a yellow ESTIMATE ONLY banner on top and the numbered
+  // list with counts below, in two columns; made on the phone (canvas), saved as a JPEG picture, nothing sent
+  async function shelfPicture(s) {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = s.url; });
+    const W = Math.min(1200, img.naturalWidth || 1200), sc = W / (img.naturalWidth || W), H = Math.round((img.naturalHeight || W) * sc);
+    const items = s.items, cnt = (it) => Number.isFinite(+it.count) ? +it.count : (it.facings || 0), total = items.reduce((a, it) => a + cnt(it), 0);
+    // one numbered group per box, shelf by shelf (top to bottom, left to right), each with its own count (an edited count is spread over its boxes)
+    const groups = items.flatMap((it) => { const bs = it.boxes || [], bc = it.bc?.length === bs.length ? it.bc : bs.map(() => (it.facings || 0) / Math.max(1, bs.length)), sum = bc.reduce((a, v) => a + v, 0) || 1;
+      return bs.length ? bs.map((b, j) => ({ it, b, n: Math.max(1, Math.round(bc[j] * cnt(it) / sum)) })) : []; });
+    const sh = Math.max(0.06, Math.min(...groups.map((q) => q.b[3]), 1) * 0.45);
+    groups.sort((a, b) => (Math.abs((a.b[1] + a.b[3] / 2) - (b.b[1] + b.b[3] / 2)) < sh ? a.b[0] - b.b[0] : (a.b[1] + a.b[3] / 2) - (b.b[1] + b.b[3] / 2)));
+    const fs = Math.max(14, Math.round(W / 60)), rowH = Math.round(fs * 1.45), rows = Math.ceil(groups.length / 2), top = Math.round(fs * 4.6), foot = Math.round(fs * 3) + rows * rowH + fs;
+    const c = document.createElement("canvas"); c.width = W; c.height = top + H + foot; const g = c.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, W, c.height);
+    g.fillStyle = "#fbbf24"; g.fillRect(0, 0, W, top); g.fillStyle = "#000"; g.textBaseline = "top";
+    g.font = `700 ${Math.round(fs * 1.35)}px system-ui, sans-serif`; g.fillText(L("TANTIYA LAMANG: gabay para sa tindahan, hindi eksaktong bilang.", "ESTIMATE ONLY: a guide for the store, not an exact count."), fs * 0.7, fs * 0.8, W - fs * 1.4);
+    g.font = `${Math.round(fs * 0.85)}px system-ui, sans-serif`; g.fillText(L("Bilangin ang totoong laman ng estante (pati ang nasa likod) at itama ang bawat bilang bago i-save.", "Count what is really on the shelf (cans behind the front row too) and correct each number before saving."), fs * 0.7, fs * 2.9, W - fs * 1.4);
+    g.drawImage(img, 0, top, W, H);
+    g.lineWidth = Math.max(2, W / 400); g.font = `700 ${fs}px system-ui, sans-serif`;
+    groups.forEach((q, i) => { const col = q.it.p || q.it.sku || q.it.choices ? "#84cc16" : "#f59e0b", b = q.b;
+      const x = b[0] * W, yb = top + b[1] * H, w = b[2] * W, hh = b[3] * H; g.strokeStyle = col; g.setLineDash(col === "#f59e0b" ? [8, 5] : []); g.strokeRect(x, yb, w, hh);
+      const t = `${i + 1} ~${q.n}`, tw = g.measureText(t).width + fs * 0.5; g.setLineDash([]); g.fillStyle = "#000c"; g.fillRect(x, yb, tw, fs * 1.3); g.fillStyle = col; g.fillText(t, x + fs * 0.25, yb + fs * 0.15); });
+    let y = top + H + fs * 0.8; g.fillStyle = "#111"; g.font = `${Math.round(fs * 0.95)}px system-ui, sans-serif`;
+    g.fillText(L(`Mga ${total} piraso sa ${groups.length} grupo (tantiya). Ang kahon ay bawat grupo ng produkto, hindi bawat lata.`, `About ${total} items seen in ${groups.length} groups (estimate). Boxes are drawn per product group, not per can.`), fs * 0.7, y, W - fs * 1.4);
+    y += fs * 2;
+    groups.forEach((q, i) => { const colX = i < rows ? fs * 0.7 : W / 2 + fs * 0.3, yy = y + (i % rows) * rowH; g.fillStyle = "#111";
+      g.font = `700 ${Math.round(fs * 0.9)}px system-ui, sans-serif`; g.fillText(`${i + 1}. ${q.it.fixed || q.it.name}  ~${q.n}${q.it.price ? "  · " + peso(Math.round(q.it.price * 100)) : ""}`, colX, yy, W / 2 - fs); });
+    return c.toDataURL("image/jpeg", 0.88); }
+  async function shelfPictureDialog(s) {
+    let url = ""; try { url = await shelfPicture(s); } catch { url = ""; } if (!url) return toast(L("Hindi magawa ang larawan", "Couldn't make the picture"));
+    const file = `KELSON-shelf-${new Date().toISOString().slice(0, 10)}.jpg`;
+    openDialog(L("Larawan na may bilang", "Picture with counts"), h("div", { class: "grid", id: "ssPicBox" }, h("img", { src: url, alt: "", style: "width:100%;border-radius:8px" }),
+      h("a", { class: "btn primary", id: "ssPicSave", href: url, download: file, onclick: (e) => { const f = kwFile(); if (!f) return; e.preventDefault();
+          if (typeof f.saveBase64 !== "function") return toast(L3("I-update ang KELSON app para ma-save bilang larawan.", "Update the KELSON app to save it as a picture.", "Perbarui aplikasi KELSON untuk menyimpannya sebagai foto."));
+          let at = ""; try { at = f.saveBase64(file, "image/jpeg", url.split(",")[1]); } catch { /* fine */ } toast(at ? "📷 " + L3("Na-save sa Gallery (", "Saved in your Gallery (", "Tersimpan di Galeri (") + at + ")" : L("Hindi na-save", "Couldn't save")); } },
+        L("💾 I-save ang larawan", "💾 Save picture"))));
+  }
   function shelfPromptAll(list) {
     // owner, 2026-12-25 ("Compare what you read"): the read skipped a whole shelf (all the tuna) and named a product that wasn't there; so it goes
     // shelf by shelf, every group of packs left to right, every brand as printed, and a list number only when the printed brand matches
     return "This is a photo of a store shelf." + (list.length ? " Products this store may sell (number. name), use a number ONLY when the printed brand and product match:\n" + list.map((p, i) => `${i + 1}. ${p.name}`).join("\n") + "\n" : " ") +
       "Go shelf by shelf from the top shelf to the bottom one, and on each shelf from left to right. Do not skip any shelf or any group of packs: every can, box, bottle and sachet counts, also brands that are not in the list. " +
       "Make one entry for each group of the same product standing together (the same product in two places = two entries); brand and flavour or variant as printed (e.g. \"555 Tuna Adobo\" and \"555 Tuna Caldereta\" are separate). Answer only a JSON array: " +
-      '[{"shelf": <1 = top shelf>, "n": <its number in the list, or 0>, "name": "<brand and product as printed>", "count": <number of packs in this group: columns × the packs stacked in each>, "box_2d": [ymin, xmin, ymax, xmax]}]' +
+      '[{"shelf": <1 = top shelf>, "n": <its number in the list, or 0>, "name": "<brand and product as printed>", "count": <number of packs in this group: columns × the packs stacked in each>, "price": <the price written on the shelf tag or sticker for it, or null>, "box_2d": [ymin, xmin, ymax, xmax]}]' +
       " with box_2d tight around that group on a 0-1000 scale. Never invent a name you cannot read; for unreadable packs use a short plain name like \"canned fish\" or \"other liquor\". If you see no product, answer []";
   }
   function shelfPrompt(list) {
@@ -5486,13 +5523,14 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         if (!p && !sku && name) p = shelfMatch(name); if (!p && !sku && !/[a-z]{2}/i.test(name)) continue;
         const b = Array.isArray(x?.box_2d) && x.box_2d.length === 4 ? x.box_2d.map(Number) : null;
         const box = b && b.every(Number.isFinite) && b[2] > b[0] && b[3] > b[1] ? [pt.x0 + pt.w * b[1] / 1000, pt.y0 + pt.h * b[0] / 1000, pt.w * (b[3] - b[1]) / 1000, pt.h * (b[2] - b[0]) / 1000] : null;
-        found.push({ p, sku, name: p ? p.name : sku ? skuFull(sku) : name, read: name, f, box }); }
+        const pr = Number(String(x?.price ?? "").replace(/[^\d.]/g, "")); // the price on the shelf tag, when the reader saw one
+        found.push({ p, sku, name: p ? p.name : sku ? skuFull(sku) : name, read: name, f, box, price: pr > 0 && pr < 100000 ? pr : null, shelf: Number(x?.shelf) || 0 }); }
     }
     if (shelfScan.stage !== "reading") return;
     const byKey = new Map();
-    for (const x of found) { const k = x.p ? "p:" + x.p.id : "n:" + fold(x.name), it = byKey.get(k) || { key: k, p: x.p, sku: x.sku, name: x.name, read: x.read, facings: 0, boxes: [] };
+    for (const x of found) { const k = x.p ? "p:" + x.p.id : "n:" + fold(x.name), it = byKey.get(k) || { key: k, p: x.p, sku: x.sku, name: x.name, read: x.read, facings: 0, boxes: [], bc: [], price: null };
       if (x.box && it.boxes.some((b) => shelfIou(b, x.box) > 0.4)) continue; // the same packs seen again in the overlap
-      it.facings += x.f; if (x.box) it.boxes.push(x.box); byKey.set(k, it); }
+      it.facings += x.f; if (x.box) { it.boxes.push(x.box); it.bc.push(x.f); } if (x.price && !it.price) it.price = x.price; byKey.set(k, it); }
     const items = [...byKey.values()];
     for (const it of items) if (!it.p && !it.sku) { const k = skuFind(it.name); if (k) { it.sku = k; it.name = skuFull(k); } }
     for (const it of items) if (it.sku?.code) { const owned = activeProducts().find((q) => (q.barcodes || []).includes(it.sku.code)); if (owned) { it.p = owned; it.name = owned.name; } }
@@ -5536,7 +5574,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const shelfText = (items) => { const { lines, total } = shelfRows(items), pc = L("piraso", "pcs");
     return [L("Estante · Mga produkto", "Shelf · Products"), "", ...lines.map((x) => `${x.name}  ${x.n} ${pc}`), "", `${L("Tantiyang kabuuan", "Estimated total")}: ~${total} ${pc}`].join("\n"); };
   window.__kwShelfRows = (items) => shelfRows(items); // tests
-  window.__kwShelfText = (items) => shelfText(items); // tests
+  window.__kwShelfText = (items) => shelfText(items); window.__kwShelfPicture = (s) => shelfPicture(s); // tests
   function viewShelfScan() {
     const s = shelfScan, head = h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home", "scanner") }, "‹ Scanner"), h("h1", { text: "📷 Shelf Scan", style: "margin-top:8px" })));
     const take = async (camera) => { const f = await pickPhoto(camera); if (f) shelfRead(f); };
@@ -5548,7 +5586,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           : L("Binabasa online ng KELSON AI. Hindi itinatago ang larawan.", "KELSON AI reads it online. The photo is not kept.")) + ` · ${sec} s` }),
         h("button", { class: "btn", onclick: () => { s.stage = "start"; render(); } }, L("Kanselahin", "Cancel")))); }
     if (s.stage === "done") {
-      const boxes = s.items.flatMap((it, i) => it.boxes.map((b) => h("div", { class: "ss-box" + (it.p || it.sku || it.choices ? "" : " new"), style: `left:${b[0] * 100}%;top:${b[1] * 100}%;width:${b[2] * 100}%;height:${b[3] * 100}%` }, h("span", { text: String(i + 1) }))));
+      const boxes = s.items.flatMap((it, i) => it.boxes.map((b) => h("div", { class: "ss-box" + (it.p || it.sku || it.choices ? "" : " new"), style: `left:${b[0] * 100}%;top:${b[1] * 100}%;width:${b[2] * 100}%;height:${b[3] * 100}%` }, h("span", { text: `${i + 1} ~${it.bc?.length === it.boxes.length && it.boxes.length > 1 ? it.bc[it.boxes.indexOf(b)] : Number.isFinite(+it.count) ? +it.count : it.facings}` }))));
       const changes = s.items.filter((it) => it.p && it.on && +it.count !== it.stock).length;
       const row = (it, i) => h("li", { class: "ss-row" + (it.p || it.sku || it.choices ? "" : " new"), style: "display:flex;flex-wrap:nowrap;gap:8px;align-items:center" }, // inline: the phone still squeezed the name to one letter a line (owner, 2026-12-25)
         h("span", { class: "ss-n", style: "flex:0 0 22px", text: String(i + 1) }),
@@ -5556,7 +5594,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           h("button", { class: "btn sm ss-fix", style: "padding:2px 8px;margin-left:6px", "aria-label": L("Ayusin ang pangalan", "Fix the name"), onclick: () => { const v = prompt(L("Tamang pangalan ng produkto:", "The product's right name:"), it.fixed || it.name); if (v && v.trim()) { it.fixed = v.trim().slice(0, 80); render(); } } }, "✏️"),
           h("div", { class: "muted small", text: it.p ? L(`nakita: ~${it.facings} · sa app: ${qtyFmt(it.stock)}`, `seen: ~${it.facings} · in the app: ${qtyFmt(it.stock)}`)
           : it.choices ? L(`nakita: ~${it.facings} · ${it.brand}: alin dito? Piliin sa ibaba.`, `seen: ~${it.facings} · ${it.brand}: which one? Pick below.`)
-          : it.sku ? L(`nakita: ~${it.facings} · bago sa tindahan mo · nasa listahan ng KELSON`, `seen: ~${it.facings} · new in your store · in KELSON's product list`) : (it.gs1 ? L(`nakita: ~${it.facings} · bago? GS1: ${it.gs1.full}`, `seen: ~${it.facings} · new? GS1: ${it.gs1.full}`) : L(`nakita: ~${it.facings} · bago? wala sa listahan mo`, `seen: ~${it.facings} · new? not in your list`)) })),
+          : it.sku ? L(`nakita: ~${it.facings} · bago sa tindahan mo · nasa listahan ng KELSON`, `seen: ~${it.facings} · new in your store · in KELSON's product list`) : (it.gs1 ? L(`nakita: ~${it.facings} · bago? GS1: ${it.gs1.full}`, `seen: ~${it.facings} · new? GS1: ${it.gs1.full}`) : L(`nakita: ~${it.facings} · bago? wala sa listahan mo`, `seen: ~${it.facings} · new? not in your list`)) }),
+          it.price ? h("div", { class: "small ss-price", style: "color:#fbbf24", text: "🏷 " + L("Presyo sa tag: ", "Price on the tag: ") + peso(Math.round(it.price * 100)) + (it.p && Math.round(it.price * 100) !== it.p.price ? L(` (sa app: ${peso(it.p.price)})`, ` (in the app: ${peso(it.p.price)})`) : "") }) : null),
         it.choices ? h("select", { class: "ss-pick", "aria-label": L("Aling produkto", "Which product"), style: "max-width:42%", onchange: (e) => { const x = it.choices[+e.target.value]; if (!x) return;
           it.p = x.p || null; it.sku = x.sku || null; it.name = x.p ? x.p.name : skuFull(x.sku); it.choices = null; it.stock = it.p ? stockOf(it.p.id) : null; it.on = !!it.p; render(); } },
           h("option", { value: "", text: L("Alin?", "Which?") }), it.choices.map((x, j) => h("option", { value: String(j), text: x.p ? x.p.name : skuFull(x.sku) }))) : null,
@@ -5582,7 +5621,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
             h("button", { class: "btn", id: "ssAgain", onclick: () => { s.stage = "start"; render(); } }, L("Bagong larawan", "New photo"))),
           // owner, 2026-12-25: "read the shelf and learn what products there and make text"
           s.items.length ? h("button", { class: "btn", id: "ssText", onclick: async () => { const txt = shelfText(s.items);
-            try { await navigator.clipboard.writeText(txt); toast(L("Nakopya ang listahan", "List copied")); } catch { openDialog(L("Listahan ng estante", "Shelf list"), h("textarea", { rows: "12", style: "width:100%", text: txt })); } } }, L("📋 Kopyahin bilang text", "📋 Copy as text")) : null));
+            try { await navigator.clipboard.writeText(txt); toast(L("Nakopya ang listahan", "List copied")); } catch { openDialog(L("Listahan ng estante", "Shelf list"), h("textarea", { rows: "12", style: "width:100%", text: txt })); } } }, L("📋 Kopyahin bilang text", "📋 Copy as text")) : null,
+          s.items.length ? h("button", { class: "btn", id: "ssPic", onclick: () => shelfPictureDialog(s) }, L("🖼 Larawan na may bilang", "🖼 Picture with counts")) : null));
     }
     return h("div", { class: "view" }, head, h("div", { class: "card grid", id: "ssCard" },
       h("p", { class: "small", style: "margin:0", text: L("Kunan ang isang estante: makikita ng KELSON AI ang mga produkto mo (berdeng parisukat), bibilangin, at maaari mong i-update ang stock. Hindi pinapalitan ang stock hangga't hindi mo pinipindot ang I-save.", "Photograph one shelf: KELSON AI finds your products (lime squares), counts them, and you can update your stock. Nothing changes until you tap Save.") }),

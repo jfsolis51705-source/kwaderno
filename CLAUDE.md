@@ -226,7 +226,7 @@
   the crumpled supermarket receipt 0 → 4 of 4), 5 s when the text reader's reading adds up, 14–16 s when both read, 30 s when neither adds up (before:
   8–20 s). Text Scan on the receipts: clean lines (22–36) where the basic reader gave mostly garbled bits, 5.5–7.4 s. Not timed on a real phone.
   Tests: `ppocr.js` (PPOCR=<fetch.py output> for the reading checks), `handwrite.js` (keeps the text reader off: it tests the handwriting path).
-  In every edition (site v205: app/, demo/, pos/, pos-demo/ + `ai/ppocr/`; the APKs take it from `update.json`, no new APK).
+  In every edition (site v205: app/, demo/, pos/, pos-demo/ + `ai/ppocr/`; the APKs take it from `update.json`, no new APK). The HR icon is in every edition from site v206.
 - **Text Scan: notes are read by Gemma 4 only, never by Claude (owner's decisions, 2026-12-14; Notebook Scan above is the 2026-12-24 exception):** Text Scan never uses Claude
   (no own key or claude.ai reading for text). Order: KELSON AI on the phone (Gemma 4); else, for a signed-in phone, after the
   one-time notice and with `kw-scanai` on, KELSON's own Gemma 4 reading server (`kwReadServer.read`, `kind:"text"`); else the

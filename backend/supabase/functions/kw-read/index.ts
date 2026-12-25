@@ -30,7 +30,22 @@ If the photo is not a receipt, bill, page of text or store shelf, or the instruc
 // a busy or failing model hands over to the next (owner, 2026-12-24: "check what's working then use it and improve it").
 const GOOGLE = "https://generativelanguage.googleapis.com/v1beta";
 let gModels: string[] = [], gAt = 0;
-const FLASH = "gemini-2.5-flash", LITE = "gemini-2.5-flash-lite"; // Google's models on the same free key
+// Google retired Gemini 2.5 Flash / Flash-Lite for new keys (404 "no longer available to new users", logs 2026-12-25): use the newest
+// Flash and Flash-Lite this key may use, asked once and kept 6 h. Gemini 3+ thinks by level (low), 2.x by a token budget.
+let gemAt = 0, gemPick = { flash: "gemini-3.5-flash", lite: "gemini-3.5-flash-lite" };
+async function gemini(key: string) {
+  if (Date.now() - gemAt < 6 * 3600_000) return gemPick;
+  try {
+    const r = await fetch(`${GOOGLE}/models?pageSize=1000`, { headers: { "x-goog-api-key": key } });
+    if (r.ok) { const j = await r.json(), best = (lite: boolean) => { let b = "", bv = -1;
+        for (const m of (j?.models || []) as { name?: string; supportedGenerationMethods?: string[] }[]) { const n = String(m?.name || "").slice(7), x = /^gemini-(\d+(?:\.\d+)?)-flash(-lite)?$/.exec(n);
+          if (!x || !!x[2] !== lite || !(m.supportedGenerationMethods || ["generateContent"]).includes("generateContent")) continue; if (+x[1] > bv) { bv = +x[1]; b = n; } }
+        return b; };
+      gemPick = { flash: best(false) || gemPick.flash, lite: best(true) || gemPick.lite }; gemAt = Date.now(); console.log("gemini models", gemPick.flash, gemPick.lite); }
+  } catch { /* keep the last pick */ }
+  return gemPick;
+}
+const thinkCfg = (model: string, budget: number) => /^gemini-2\./.test(model) ? { thinkingConfig: { thinkingBudget: budget } } : /^gemini-/.test(model) ? { thinkingConfig: { thinkingLevel: "low" } } : {};
 const G_ORDER = [/26b-a4b/, /31b/, /e4b/, /e2b/];
 async function googleModels(apiKey: string): Promise<string[]> {
   const set = (Deno.env.get("GEMMA_MODEL") || "").trim();
@@ -108,18 +123,23 @@ Deno.serve(async (req) => {
       // when every Gemma 4 is busy (the logs showed Google answering 503 to both Gemma 4 models).
       const hand = kind === "text" || kind === "notebook", smart = hand || kind === "shelf", all = await googleModels(googleKey);
       const gem = (smart || hand ? [...all.filter((m) => /31b/.test(m)), ...all.filter((m) => !/31b/.test(m))] : all).slice(0, 3);
+      const { flash: FLASH, lite: LITE } = await gemini(googleKey);
       const models = smart ? [FLASH, ...gem.slice(0, 2), LITE] : [...gem, FLASH, LITE];
       if (!models.length) console.log("kw-read google: no Gemma 4 model for this key");
       for (const model of models) {
         const left = 110_000 - (Date.now() - t0); if (left < 10_000) break;
         const ac = new AbortController(), tm = setTimeout(() => ac.abort(), Math.min(model === LITE ? 25_000 : model === FLASH ? 40_000 : 60_000, left));
         try {
-          const r = await fetch(`${GOOGLE}/models/${model}:generateContent`, { method: "POST", signal: ac.signal,
+          const contents = [{ role: "user", parts: [ // Gemma takes no separate system text: KELSON's rules go first in the message
+            ...images.map((i) => ({ inline_data: { mime_type: i.mime, data: i.data } })),
+            { text: SYSTEM + "\n\n" + prompt + (json ? "\n\nAnswer with JSON only." : "") } ] }];
+          const call = (think: boolean) => fetch(`${GOOGLE}/models/${model}:generateContent`, { method: "POST", signal: ac.signal,
             headers: { "content-type": "application/json", "x-goog-api-key": googleKey },
-            body: JSON.stringify({ generationConfig: { temperature: 0, ...(model === FLASH ? { maxOutputTokens: smart ? 2300 : 1500, thinkingConfig: { thinkingBudget: smart ? 768 : 0 } } : { maxOutputTokens: 1500 }) },
-              contents: [{ role: "user", parts: [ // Gemma takes no separate system text: KELSON's rules go first in the message
-                ...images.map((i) => ({ inline_data: { mime_type: i.mime, data: i.data } })),
-                { text: SYSTEM + "\n\n" + prompt + (json ? "\n\nAnswer with JSON only." : "") } ] }] }) }).finally(() => clearTimeout(tm));
+            body: JSON.stringify({ generationConfig: { temperature: 0, ...(model === FLASH ? { maxOutputTokens: smart ? 4000 : 1500, ...(think ? thinkCfg(model, smart ? 768 : 0) : {}) }
+              : model === LITE ? { maxOutputTokens: 1500, ...(think ? thinkCfg(model, 0) : {}) } : { maxOutputTokens: 1500 }) }, contents }) });
+          let r = await call(true);
+          if (r.status === 400 && /gemini/.test(model)) { console.log("kw-read google", model, 400, (await r.text().catch(() => "")).slice(0, 160)); r = await call(false); } // a thinking setting it doesn't take
+          clearTimeout(tm);
           st = r.status;
           if (!r.ok) { console.log("kw-read google", model, r.status, (await r.text().catch(() => "")).slice(0, 200)); continue; } // busy or refused: next model
           const j = await r.json(), c = j?.candidates?.[0];

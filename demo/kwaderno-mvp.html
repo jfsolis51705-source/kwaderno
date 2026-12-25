@@ -13765,10 +13765,15 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       const full = n.text.replace(/\s+/g, " ").trim().replace(/[.!?]*$/, ""); if (full.length > 90) return null;
       return lg === "id" ? `Oh, ${full[0].toLowerCase() + full.slice(1)}?` : lg === "tl" ? `Ah, ${full[0].toLowerCase() + full.slice(1)}?` : null; }
     const VAGUE_RE = /^(what (to|do i|should i|can i|will i|do we|should we) do( now| next| here| first)?|what now|now what|what next|how( can i| do i| should i| to| do we| can we)?( do (it|this|that))?|paano( ba| po| ko| kaya)?|pano( ba| po)?|ano( ang| na ang)? (gagawin|dapat gawin|dapat kong gawin|pwede kong gawin)( ko)?( ngayon)?|anong gagawin( ko)?( ngayon)?|ano na|ano gagawin ko|apa yang (harus|bisa|perlu) (saya )?(lakukan|kerjakan)( sekarang)?|terus gimana|bagaimana( caranya)?|gimana( caranya)?|caranya)\W*$/i;
+    const GROW_RE = /\b(palalakihin|palakihin|mapalaki|mapapalaki|palaguin|mapalago|mapapalago|lumago|lalago|lalaki ang (tindahan|negosyo|store|business)|grow (my|our|the)? ?(sari-?sari )?(store|business|shop|tindahan|negosyo)|expand (my|our|the) (sari-?sari )?(store|business|shop)|membesarkan|mengembangkan|memajukan) ?/i;
     function talk(q, force) { const n = force ? { text: q, fixes: [] } : normalizeQ(q);
       // a one- or two-word "slow sales" ("tumal", "matumal", "sepi", "slow day") is the slow-sales talk, not an unknown word
       if (!force && /^(ang |sobrang |super |lagi |sangat |slow )?(tumal|matumal|mahina|sepi|lesu|slow|walang benta|walang bumibili|no sales|tidak laku|ga laku|gak laku)( (talaga|ngayon|today|hari ini|banget|day|days|ngayong araw))?\W*$/i.test(n.text.trim()))
         n.text = /sepi|lesu|tidak|ga |gak /i.test(n.text) ? "penjualan sepi" : /slow|no sales/i.test(n.text) ? "sales are slow" : "matumal ang benta";
+      // "paano ko palalakihin ang sari-sari store ko?" / "how do I grow my store?" (owner, 2026-12-25): growing the business is the sales-growth
+      // advice, never the "add a branch" how-to that only shares the word "store"; a question that names a branch keeps the branch answer
+      if (!force && GROW_RE.test(n.text) && !/\b(branch|sangay|cabang|sucursal)\b/i.test(n.text)) { const gl = detectLang(q) || ctx.lang || lang;
+        n.text = "how do we grow sales"; if (gl === "tl" || gl === "id") ctx.lang = gl; }
       if (!force && CAN_RE.test(n.text)) { const lg = ctx.lang || detectLang(q) || lang; ctx.src = "can";
         return [withLang(lg, () => L3("Ito ang kaya ng KELSON:", "Here's what KELSON can do:", "Ini yang bisa KELSON lakukan:")) + "\n" + kelsonCanText(lg) + "\n\n" + withLang(lg, () => L3("Tanungin mo ako kung paano gawin ang alinman diyan.", "Ask me how to do any of these.", "Tanya saya cara melakukan yang mana saja.")), START]; }
       // a vague start (owner, 2026-12-23: "what to do", "How can I", "How"): no guessing; offer what the helper can do, store actions and the how-to slides

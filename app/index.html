@@ -6304,16 +6304,16 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     appTile(L("HR design (sample)", "HR design (sample)"), HR_IC, "var(--s1)", () => go("home", "sample-hr"))
   ];
   function viewSample(k) {
+    // only the screen itself: the app already has its own header, menus and bottom bar (owner, 2026-12-25: crossed out the doubled ones and the note)
     const raw = document.getElementById("kwSample" + k), html = raw ? JSON.parse(raw.textContent) : "";
-    const dev = isPhone() ? "phone" : VW >= 1100 ? "desktop" : "tablet";
-    const fr = h("iframe", { "data-kw-sample": "", title: k === "Inv" ? "Inventory sample screen" : "Staff and HR sample screen", sandbox: "allow-scripts", style: "width:100%;height:calc(100vh - 150px);min-height:520px;border:1px solid var(--line);border-radius:14px;background:#0b1518;display:block" });
-    fr.srcdoc = html.replace("(location.hash.slice(1) || 'phone')", JSON.stringify(dev));
+    const fr = h("iframe", { "data-kw-sample": "", title: k === "Inv" ? "Inventory sample screen" : "Staff and HR sample screen", sandbox: "allow-scripts", style: "width:100%;height:calc(100vh - 140px);min-height:520px;border:0;border-radius:14px;background:#0b1518;display:block" });
+    fr.srcdoc = html.replace("(location.hash.slice(1) || 'phone')", "(innerWidth < 700 ? 'phone' : 'desktop')")
+      .replace("</head>", "<style>aside[aria-label='KELSON menu'],nav[aria-label='KELSON menu'],header{display:none!important}</style></head>");
     const onMsg = (e) => { if (e.source === fr.contentWindow && e.data === "kw-sample-home") { removeEventListener("message", onMsg); go("home"); } };
     addEventListener("message", onMsg);
-    return h("section", { class: "grid", style: "gap:10px" },
-      h("div", { class: "note small", text: L("Sample na disenyo, gawa-gawang datos. Next: hindi pa ito konektado sa tindahan.", "Sample design with made-up data. Next: not connected to your store yet.") }),
-      fr);
+    return h("section", { class: "grid", style: "gap:0" }, fr);
   }
+
 
   // ---------- BRANCHES: one owner, several stores; switch between them and see them all together ----------
   function switchBranch(id, ok, dest, then) {
@@ -7543,6 +7543,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       expiry: () => appTile("Expiry", IC.expiry, "var(--warn)", () => go("products", "expiry"), n.expSoon),
       tips: () => appTile("Smart tips", IC.tips, "var(--accent)", () => go("home", "tips"), n.tips),
       attend: () => appTile(kind === "shop" ? "Attendance" : L("Staff at attendance", "Staff & attendance"), staffIc, "var(--s3)", () => go("home", "attendance")),
+      // HR is off Home (owner, 2026-12-25: crossed it out; "HR design (sample)" stays); the screen stays at #home-hr.
       hr: () => appTile("HR", HR_IC, "var(--s1)", () => go("home", "hr"), hrLeaves().filter((x) => x.status === "wait").length),
       shop: () => SHOP_SOON() ? soonTile(kind === "svc" ? L("Booking at chat", "Bookings & chat") : L("Online shop at chat", "Online shop & chat"), "M4 7h16l-1.5 11a2 2 0 0 1-2 1.7H7.5a2 2 0 0 1-2-1.7L4 7zM9 7V5a3 3 0 0 1 6 0v2M8 12h8") : appTile(kind === "svc" ? L("Booking at chat", "Bookings & chat") : L("Online shop at chat", "Online shop & chat"), "M4 7h16l-1.5 11a2 2 0 0 1-2 1.7H7.5a2 2 0 0 1-2-1.7L4 7zM9 7V5a3 3 0 0 1 6 0v2M8 12h8", "var(--accent)", () => go("home", "shop"), (S.store?.shop?.inbox || []).filter((x) => x.status === "open").length),
       live: () => !LIVE_ON() ? null : appTile("🔴 Live sale", "M12 12a2 2 0 1 0 0 .1M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.6 4.6a10.5 10.5 0 0 0 0 14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8", "var(--bad)", () => go("home", "live")),
@@ -7552,9 +7553,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       incent: () => appTile(L("💈 Insentibo ng staff", "💈 Staff incentives"), "M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6", "var(--good)", () => (C.incent ? incentReport() : incentDialog())),
       shelf: () => (!S.owner && C.lvm ? appTile("Shelf photo", IC.photo, "var(--s2)", () => go("home", "shelf")) : null),
     };
-    const order = kind === "food" ? ["kitchen", "menu", "stockin", "low", "expiry", "history", "cash", "attend", "hr", "expenses", "bills", "orders", "scanner", "tips", "live", "shop"]
-      : kind === "svc" ? ["services", "incent", "attend", "hr", "history", "cash", "stockin", "low", "expenses", "bills", "orders", "scanner", "tips", "shop", "expiry"]
-      : ["scanner", "live", "stockin", "low", "cash", "expenses", "bills", "orders", "history", "expiry", "tips", "attend", "hr", "shop", "shelf"];
+    const order = kind === "food" ? ["kitchen", "menu", "stockin", "low", "expiry", "history", "cash", "attend", "expenses", "bills", "orders", "scanner", "tips", "live", "shop"]
+      : kind === "svc" ? ["services", "incent", "attend", "history", "cash", "stockin", "low", "expenses", "bills", "orders", "scanner", "tips", "shop", "expiry"]
+      : ["scanner", "live", "stockin", "low", "cash", "expenses", "bills", "orders", "history", "expiry", "tips", "attend", "shop", "shelf"];
     return order.map((k) => t[k]()).filter(Boolean);
   }
   function storeCfg() {

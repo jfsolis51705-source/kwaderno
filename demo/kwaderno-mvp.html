@@ -20,6 +20,12 @@
 .lvc-next { display: flex; gap: 1.4vmin; align-items: center; flex-wrap: wrap; font-size: 2.4vmin; margin-top: 2vmin; }
 .lvc-chip { background: #0006; padding: .8vmin 1.6vmin; border-radius: 1.2vmin; }
 @media (orientation: portrait) { .lvcard { aspect-ratio: auto; height: 96vh; } .lvc-main { flex-direction: column; align-items: center; text-align: center; } .lvc-ph { width: 60vmin; max-width: none; } }
+.inv-tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px}.inv-pill{flex:none;min-height:38px;padding:0 16px;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-weight:600;cursor:pointer;white-space:nowrap}.inv-pill.on{border:0;background:var(--accent);color:#062326}
+.inv-hero{border-radius:16px;padding:16px;background:linear-gradient(135deg,#1c8f98 0%,#15697a 55%,#123f52 100%);color:#fff;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px}.inv-hv{font-size:28px;font-weight:700}.inv-kpi{background:rgba(255,255,255,.13);border-radius:10px;padding:10px}.inv-kpi b{display:block;font-size:20px}
+.inv-alert{width:100%;text-align:left;padding:12px 14px;border:0;border-radius:12px;background:rgba(255,100,90,.16);color:var(--bad);margin-bottom:12px;cursor:pointer}
+.inv-chart{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;height:150px}.inv-col{display:flex;flex-direction:column;align-items:center;gap:6px}.inv-bars{display:flex;gap:3px;align-items:flex-end;height:124px}.inv-bars i{width:12px;border-radius:4px 4px 0 0;display:block}.inv-dot{display:inline-block;width:10px;height:10px;border-radius:2px}
+.inv-filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.inv-filters input{flex:1 1 200px}.inv-link{padding:0;border:0;background:none;color:var(--accent);font-weight:600;text-decoration:underline;cursor:pointer;text-align:left}
+.inv-badge{font-size:12px;font-weight:600;padding:3px 9px;border-radius:99px;background:rgba(95,207,149,.15);color:var(--good)}.inv-badge.low{background:rgba(255,100,90,.16);color:var(--bad)}.inv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}.inv-big{font-size:22px;font-weight:700}
 .hw-step{display:flex;align-items:center;gap:10px;justify-content:center}.hw-sb{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-size:22px;font-weight:600;cursor:pointer}.hw-sb.big{width:60px;height:60px;border-radius:16px;font-size:28px}
 .hw-num{min-width:44px;border:0;background:none;color:var(--fg);font-size:18px;font-weight:700;cursor:pointer}.hw-num.big{min-width:90px;font-size:44px}
 .hw-item{justify-items:center;text-align:center;gap:10px;padding:20px}.hw-emo{width:64px;height:64px;border-radius:16px;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:34px;object-fit:cover}.hw-name{font-size:1.2rem}
@@ -1598,7 +1604,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     D = derived(); resetStockAlerts(); S.ready = false; S.profileLoaded = false; S.hasProfile = false; S.store = { name: "My sari-sari store" }; lastSummary = ""; lastRoute = "";
     const timer = setTimeout(() => { if (!S.ready) { S.error = "slow"; render(); } }, 10000);
     const pending = new Set(STORE_COLS);
-    const done = (k) => { pending.delete(k); if (!pending.size) { S.ready = true; clearTimeout(timer); if (S.error === "slow") S.error = null; scheduleStockCheck(); } };
+    const done = (k) => { pending.delete(k); if (!pending.size) { S.ready = true; clearTimeout(timer); if (S.error === "slow") S.error = null; scheduleStockCheck(); setTimeout(() => demoTopUp(), 2500); } };
     for (const k of STORE_COLS) {
       storeUnsubs.push(col(k).onSnapshot((snap) => {
         S[k] = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -4026,6 +4032,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (sub === "settings") return viewStoreSettings();
     if (sub === "attendance") return viewAttendance();
     if (sub === "hr") return viewHR();
+    if (sub === "inventory") return viewInventory();
     if (sub === "hwcount") return viewHwCount();
     if (sub === "hwout") return viewHwMove("out");
     if (sub === "hwin") return viewHwMove("in");
@@ -6318,7 +6325,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   // shown inside the app (Inventory, Staff & HR), made-up data, labelled Sample / Next. Nothing here reads or writes store data.
   const INV_IC = "M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10";
   const sampleTiles = () => [
-    appTile(L("Inventory (sample)", "Inventory (sample)"), INV_IC, "var(--s3)", () => go("home", "sample-inv")),
+    appTile("Inventory", INV_IC, "var(--s3)", () => go("home", "inventory")), // official (owner, 2026-12-25: "make it official"); the design sample stays at #home-sample-inv
     appTile(L("HR design (sample)", "HR design (sample)"), HR_IC, "var(--s1)", () => go("home", "sample-hr"))
   ];
   function viewSample(k) {
@@ -7068,7 +7075,14 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     ["Rice (Well-milled) 1 kg", "Rice & basics", 52, 46], ["Egg (1 pc)", "Rice & basics", 9, 7.5], ["Safeguard Pure White 60g", "Personal care", 32, 27],
     ["Palmolive Shampoo 12ml sachet", "Personal care", 7, 5.6], ["Tide Bar 125g", "Household", 22, 18.5], ["Kandila (candle) 1 pc", "Household", 10, 7.5],
   ];
-  const DEMO_BRANCHES = [["Burger & Fries", "1357", "food-pay"], ["Coffee Shop", "2468", "coffee"], ["Barber Shop", "3579", "svc-barber"], ["Salon", "4680", "svc-salon"]]; // owner, 2026-12-20: the main sari-sari store (no Dine-in) + burger, coffee shop (Dine-in/Takeout), barber and salon (staff incentives)
+  const DEMO_BRANCHES = [["Burger & Fries", "1357", "food-pay"], ["Coffee Shop", "2468", "coffee"], ["Barber Shop", "3579", "svc-barber"], ["Salon", "4680", "svc-salon"], ["Motorcycle Parts", "5791", "shop-moto"]];
+  // owner, 2026-12-25: "show me motorcycle branch complete data also" (made-up prices)
+  const MOTO_SKUS = [["Engine oil 10W-40 1L", "Oil & fluids", 320, 250, "bottle", 6], ["Oil filter", "Engine", 150, 95, "pc", 5], ["Spark plug", "Engine", 180, 120, "pc", 6], ["Air filter", "Engine", 280, 180, "pc", 4],
+    ["Brake shoe set", "Brakes", 250, 170, "set", 4], ["Brake fluid DOT3", "Oil & fluids", 150, 100, "bottle", 3], ["Drive chain 428", "Chain & sprocket", 650, 480, "pc", 3], ["Sprocket set", "Chain & sprocket", 900, 650, "set", 2],
+    ["Chain lube", "Oil & fluids", 250, 170, "can", 4], ["Inner tube 2.75-17", "Tires", 220, 150, "pc", 6], ["Tire 2.75-17", "Tires", 1250, 950, "pc", 3], ["Clutch cable", "Cables", 180, 120, "pc", 4],
+    ["Throttle cable", "Cables", 170, 110, "pc", 4], ["Headlight bulb 12V", "Electrical", 120, 75, "pc", 6], ["Battery 12V 5Ah", "Electrical", 1350, 1050, "pc", 2], ["Side mirror (pair)", "Accessories", 350, 220, "pair", 3],
+    ["Coolant 1L", "Oil & fluids", 220, 150, "bottle", 4], ["Fuel filter", "Engine", 90, 55, "pc", 5], ["Bolts & nuts pack", "Hardware", 60, 35, "pack", 10], ["Helmet, half face", "Accessories", 1200, 850, "pc", 2]];
+  const demoSkusFor = (biz, i) => (biz === "coffee" || biz.startsWith("food") || biz.startsWith("svc") ? menuKit(biz) || SAMPLE_MENU.coffee : biz === "shop-moto" ? MOTO_SKUS : DEMO_SKUS.filter((_, k) => (k + i) % (i + 2) !== 0)); // owner, 2026-12-20: the main sari-sari store (no Dine-in) + burger, coffee shop (Dine-in/Takeout), barber and salon (staff incentives)
   const demoLoaded = () => S.products.some((p) => p.demo) || (S.branches || []).some((b) => b.demo);
   // fills one store (main or a branch) at path prefix `base`: products, opening stock (a few left low on purpose) and sales since the 1st of the month 3 months back
   // one batch write: on the device store a single save (fast on cheap phones), elsewhere one record at a time
@@ -7111,6 +7125,122 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     }
     return { products: prods.length, sales };
   }
+  // ---------- DEMO DAILY TOP-UP (owner, 2026-12-25: "moving sales per day, 3 months past data and daily data until March 2027, all branches")
+  // When the app opens on the main store with demo data, each missing day up to today gets realistic demo sales in the main store and every demo branch
+  // (busier weekends and paydays; food and coffee busier at lunch, barber and salon on weekends), stopping after 31 March 2027. Food, coffee, barber and salon
+  // branches also get the supplies they use (ingredients, cups, blades, shampoo…) with weekly deliveries and a daily "Used in the kitchen / shop" take-out,
+  // so their stock moves like a real store. Only new demo records are added (marked demo: true, removed by "Remove demo data"); real records are never touched.
+  const DEMO_END = new Date(2027, 2, 31, 23, 59).getTime();
+  const DEMO_SUP = {
+    "food-pay": [["Burger patty", "pc", 18, 1.0], ["Burger bun", "pc", 6, 1.0], ["Frozen fries 1kg", "pack", 145, 0.12], ["Cooking oil 1L", "bottle", 95, 0.06], ["Cheese slices (12)", "pack", 110, 0.05], ["Cups 16oz (50)", "pack", 120, 0.03], ["Ketchup 1kg", "pouch", 85, 0.03], ["Paper bags (100)", "pack", 150, 0.015]],
+    coffee: [["Coffee beans 1kg", "pack", 850, 0.03], ["Fresh milk 1L", "box", 98, 0.25], ["Sugar syrup 750ml", "bottle", 220, 0.04], ["Cups 12oz (50)", "pack", 260, 0.03], ["Lids (50)", "pack", 120, 0.03], ["Chocolate powder 1kg", "pack", 380, 0.02], ["Ice (bag)", "bag", 40, 0.15]],
+    "svc-barber": [["Shaving cream 400ml", "can", 180, 0.04], ["Razor blades (10)", "pack", 120, 0.08], ["Talcum powder 300g", "bottle", 95, 0.03], ["Hair tonic 200ml", "bottle", 150, 0.03], ["Neck strips (100)", "pack", 160, 0.012], ["Alcohol 500ml", "bottle", 85, 0.04]],
+    "svc-salon": [["Shampoo 1L", "bottle", 260, 0.05], ["Conditioner 1L", "bottle", 280, 0.04], ["Hair color 60g", "tube", 180, 0.25], ["Developer 1L", "bottle", 320, 0.03], ["Foils (100)", "pack", 140, 0.02], ["Cotton 200g", "pack", 75, 0.03]],
+  };
+  const DEMO_SUKI = ["Aling Cora", "Mang Ben", "Kuya Jun", "Ate Liza", "Tita Mel"];
+  const DEMO_STAFF = { retail: [["Joy", 450]], grocery: [["Joy", 450]], "food-pay": [["Mark", 520], ["Ana", 520], ["Rey", 500]], coffee: [["Bea", 520], ["Carlo", 520]], "svc-barber": [["Ben", 500], ["Rico", 500], ["Dan", 480]], "svc-salon": [["Mae", 500], ["Liza", 500], ["Cora", 480]] };
+  const DEMO_RENT = { retail: 0, grocery: 0, "food-pay": 15000, coffee: 18000, "svc-barber": 8000, "svc-salon": 10000 };
+  // staff with daily clock in / out, and the monthly bills (rent, power, water, internet) and weekly pay, from 3 months back to today
+  function demoExtras(st, mark, end, pairs, si) {
+    const k = st.key + ":x", first = (() => { const t = new Date(); t.setDate(1); t.setMonth(t.getMonth() - 3); t.setHours(0, 0, 0, 0); return t.getTime(); })();
+    const from = mark[k] ? (() => { const d = new Date(mark[k]); d.setHours(0, 0, 0, 0); return d.getTime() + DAYMS; })() : first;
+    if (from > end) return 0;
+    let r = (from / DAYMS + si * 104729) % 2147483647 | 0; const rnd = () => ((r = (r * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const staff = DEMO_STAFF[st.biz] || DEMO_STAFF.retail, food = st.biz === "coffee" || st.biz.startsWith("food"); let n = 0;
+    if (!mark[st.key + ":staff"]) { staff.forEach(([name, rate], i) => pairs.push([st.base + "staff/dstf" + i, { name, rate: rate * 100, rateType: "day", shiftStart: food ? "07:00" : "08:00", pinHash: null, archived: false, createdAt: new Date(first - DAYMS).toISOString(), demo: true }])); mark[st.key + ":staff"] = true; }
+    const ex = (day, cat, amt, note) => { const at = new Date(day); at.setHours(10, 0, 0, 0); if (at.getTime() > end) return; n++;
+      pairs.push([st.base + "expenses/dx" + cat + dayKey(at.toISOString()).replace(/-/g, ""), { kind: "expense", amount: Math.round(amt) * 100, category: cat, method: "cash", note, date: dayKey(at.toISOString()), at: at.toISOString(), deleted: false, demo: true }]); };
+    for (let t = from; t <= end; t += DAYMS) {
+      const d = new Date(t), dom = d.getDate(), dow = d.getDay();
+      staff.forEach(([name], i) => { if ((dow + i) % 7 === 3) return; // one rest day a week each
+        const tin = new Date(t); tin.setHours(food ? 7 : 8, Math.floor(rnd() * 25) - 10 + 60, 0, 0); tin.setHours(tin.getHours() - 1);
+        const tout = new Date(tin.getTime() + (9 * 60 + Math.floor(rnd() * 40)) * 60000);
+        if (tin.getTime() <= end) pairs.push([st.base + "attendance/da" + i + dayKey(tin.toISOString()).replace(/-/g, "") + "i", { staffId: "dstf" + i, name, type: "in", at: tin.toISOString(), photo: null, noPhoto: false, method: "pin", demo: true }]);
+        if (tout.getTime() <= end) pairs.push([st.base + "attendance/da" + i + dayKey(tin.toISOString()).replace(/-/g, "") + "o", { staffId: "dstf" + i, name, type: "out", at: tout.toISOString(), photo: null, noPhoto: false, method: "pin", demo: true }]); });
+      if (dom === 5) { if (DEMO_RENT[st.biz]) ex(t, "rent", DEMO_RENT[st.biz], "Demo rent"); ex(t, "load", 1299, "Demo internet"); }
+      if (dom === 20) { ex(t, "power", (food ? 6200 : 2300) * (0.85 + rnd() * 0.3), "Demo electricity"); ex(t, "water", (food ? 1400 : 450) * (0.85 + rnd() * 0.3), "Demo water"); }
+      if (dow === 6) ex(t, "salary", staff.reduce((a, [, rate]) => a + rate * 6, 0), "Demo weekly pay");
+      if (dow === 3) ex(t, "transport", 150 + Math.round(rnd() * 150), "Demo delivery fare");
+    }
+    mark[k] = new Date(end).toISOString(); return n;
+  }
+  let demoTopBusy = false;
+  async function demoTopUp() {
+    if (demoTopBusy || S.branch || !S.ready || !demoLoaded() || Date.now() > DEMO_END + DAYMS) return;
+    const today = todayKey(); try { if (localStorage.getItem("kw-demotop:" + (S.me || "owner")) === today) return; } catch { /* fine */ }
+    demoTopBusy = true;
+    try {
+      const mark = { ...(S.store?.demoTop || {}) };
+      if ((S.branches || []).some((b) => b.demo)) { const list = [...S.branches], now = new Date().toISOString(), np = [];
+        for (const [i, [name, pin, biz]] of DEMO_BRANCHES.entries()) { const id = "bdemo" + (i + 1); if (list.some((x) => x.id === id)) continue;
+          list.push({ id, name, address: null, biz, createdAt: now, lock: await makeLock(pin), demo: true });
+          np.push([S.rootBase + `branches/${id}/store/profile`, { name, address: null, bizType: biz, vatReg: !!S.store.vatReg, createdAt: now, branchOf: S.me || null, demo: true }]);
+          demoFill(S.rootBase + `branches/${id}/`, demoSkusFor(biz, i), 11 + i * 17, np, false); mark[id] = now; }
+        if (np.length) { await demoPutAll(np); await saveBranchDoc({ list }); } }
+      const lastMain = S.sales.filter((s) => s.demo).reduce((a, s) => (s.at > a ? s.at : a), "");
+      const end = Math.min(Date.now(), DEMO_END), pairs = []; let added = 0;
+      const stores = [{ key: "main", base: S.rootBase, biz: "retail" }, ...(S.branches || []).filter((b) => b.demo).map((b) => ({ key: b.id, base: S.rootBase + `branches/${b.id}/`, biz: b.biz || "retail" }))];
+      for (const [si, st] of stores.entries()) {
+        const from = mark[st.key] || lastMain; if (!from) continue;
+        const startDay = new Date(from); startDay.setHours(0, 0, 0, 0); startDay.setTime(startDay.getTime() + DAYMS); // the day after the last filled one
+        const food0 = st.biz === "coffee" || st.biz.startsWith("food") || st.biz.startsWith("svc"), cred0 = st.biz === "retail" || st.biz === "food-pay";
+        const histFrom = (food0 && !mark[st.key + ":sup"]) || (cred0 && !mark[st.key + ":cus"]) ? (() => { const t = new Date(); t.setDate(1); t.setMonth(t.getMonth() - 3); t.setHours(0, 0, 0, 0); return t.getTime(); })() : null;
+        if (startDay.getTime() > end && !histFrom) continue;
+        const food = st.biz === "coffee" || st.biz.startsWith("food"), svc = st.biz.startsWith("svc"), di = DEMO_BRANCHES.findIndex(([, , b]) => b === st.biz);
+        let r = (startDay.getTime() / DAYMS + si * 7919) % 2147483647 | 0; const rnd = () => ((r = (r * 1103515245 + 12345) % 2147483648) / 2147483648);
+        // what this store sells (same ids as the demo load)
+        let prods;
+        if (st.key === "main") prods = S.products.filter((p) => p.demo && !p.archived && !p.menu && !p.svc).map((p) => ({ id: p.id, name: p.name, price: p.price, cost: p.cost || 0, goods: true, left: stockOf(p.id) }));
+        else { const skus = demoSkusFor(st.biz, di);
+          prods = skus.map(([name, , price, cost], i) => ({ id: "demo" + String(i).padStart(3, "0"), name, price: Math.round(price * 100), cost: Math.round(cost * 100), goods: !(food || svc), left: food || svc ? 1e9 : 40 })); }
+        if (!prods.length) continue;
+        // supplies for food, coffee, barber and salon branches (added once)
+        const sup = (DEMO_SUP[st.biz] || []).map(([name, unit, cost, use], i) => ({ id: "dsup" + String(i).padStart(2, "0"), name, unit, cost: cost * 100, use }));
+        if (sup.length && !mark[st.key + ":sup"]) {
+          const at0 = new Date((histFrom || startDay.getTime()) - DAYMS / 2).toISOString();
+          for (const s of sup) { pairs.push([st.base + "products/" + s.id, { name: s.name, category: food ? "Ingredients" : "Supplies", price: s.cost, cost: s.cost, unit: s.unit, reorder: 3, barcodes: [], demo: true, createdAt: at0 }]);
+            pairs.push([st.base + "moves/" + s.id + "-in", { productId: s.id, kind: "stock_in", qty: 25, cost: s.cost, at: at0, note: "Demo stock", demo: true }]); }
+          mark[st.key + ":sup"] = true;
+        }
+        const supLeft = new Map(sup.map((s) => [s.id, 25])), sold = new Map(), credOk = st.biz === "retail" || st.biz === "food-pay", owe = new Map();
+        if (credOk && !mark[st.key + ":cus"]) { DEMO_SUKI.forEach((n, i) => pairs.push([st.base + "customers/dcus" + i, { name: n, phone: null, limit: 150000, createdAt: new Date((histFrom || startDay.getTime()) - DAYMS).toISOString(), demo: true }])); mark[st.key + ":cus"] = true; }
+        for (let t = histFrom || startDay.getTime(); t <= end; t += DAYMS) {
+          const day = new Date(t), dow = day.getDay(), dom = day.getDate(), pay = [14, 15, 16, 29, 30, 31, 1].includes(dom), hist = t < startDay.getTime(); // hist: days the demo load already sold on
+          const base = food ? 14 : svc ? 7 : 10, wk = dow === 0 || dow === 6 ? (food || svc ? 1.45 : 1.15) : dow === 5 ? 1.2 : 1;
+          let n = Math.round(base * wk * (pay ? 1.25 : 1) * (0.75 + rnd() * 0.5)); let usedToday = hist ? Math.round(n * 1.6) : 0;
+          if (hist) n = credOk ? (rnd() < 0.6 ? 1 : 0) : 0; // on those days only a credit sale now and then
+          for (let k = 0; k < n; k++) {
+            const hr = food ? [7, 8, 11, 12, 12, 13, 15, 17, 18, 18, 19, 20][Math.floor(rnd() * 12)] : svc ? 9 + Math.floor(rnd() * 10) : 6 + Math.floor(rnd() * 15);
+            const at = new Date(t); at.setHours(hr, Math.floor(rnd() * 60), 0, 0); if (at.getTime() > end) continue;
+            const lines = [];
+            for (let j = svc ? 1 : 1 + Math.floor(rnd() * 3); j > 0; j--) { const p = prods[Math.floor(rnd() * prods.length)], q = svc ? 1 : 1 + Math.floor(rnd() * 2);
+              if (lines.some((l) => l.productId === p.id) || p.left - q < 2) continue; p.left -= q; if (p.goods) sold.set(p.id, (sold.get(p.id) || 0) + q);
+              lines.push({ productId: p.id, name: p.name, qty: q, price: p.price, cost: p.cost }); }
+            if (!lines.length) continue;
+            const total = lines.reduce((a, l) => a + l.qty * l.price, 0), cr = credOk && (hist || rnd() < 0.07) ? DEMO_SUKI[Math.floor(rnd() * DEMO_SUKI.length)] : null, method = cr ? "credit" : rnd() < 0.75 ? "cash" : "gcash"; if (cr) owe.set(cr, (owe.get(cr) || 0) + total); if (!hist) usedToday += lines.reduce((a, l) => a + l.qty, 0);
+            pairs.push([st.base + "sales/demo" + uid().replace(/-/g, "").slice(0, 12), { at: at.toISOString(), by: S.me || null, method, subtotal: total, discount: 0, discountInfo: null, total,
+              tendered: method === "cash" ? total : null, ref: null, customerId: cr ? "dcus" + DEMO_SUKI.indexOf(cr) : null, voided: false, lines, ...(food ? { orderType: rnd() < 0.55 ? "dine" : "take" } : {}), demo: true }]);
+            added++;
+          }
+          const close = new Date(t); close.setHours(21, 0, 0, 0);
+          if (close.getTime() <= end) for (const s of sup) { const q = Math.min(supLeft.get(s.id) - 1, Math.round(usedToday * s.use)); if (q > 0) { supLeft.set(s.id, supLeft.get(s.id) - q);
+            pairs.push([st.base + "moves/" + s.id + "-u" + dayKey(close.toISOString()), { productId: s.id, kind: "released", qty: -q, reason: food ? "Taken out · Used in the kitchen" : "Taken out · Used in the shop", to: "own", at: close.toISOString(), demo: true }]); } }
+          if (credOk && (dom === 15 || dom === 30)) { const pm = new Date(t); pm.setHours(17, 30, 0, 0); if (pm.getTime() <= end) for (const [n, a] of owe) { if (a <= 0) continue; const paid = Math.round(a * (0.6 + rnd() * 0.4)); owe.set(n, a - paid);
+            pairs.push([st.base + "payments/dp" + DEMO_SUKI.indexOf(n) + dayKey(pm.toISOString()).replace(/-/g, ""), { customerId: "dcus" + DEMO_SUKI.indexOf(n), amount: paid, method: "cash", ref: null, at: pm.toISOString(), demo: true }]); } }
+          // deliveries on Mondays (supplies back to 25, goods back to what was sold)
+          if (dow === 1) { const am = new Date(t); am.setHours(6, 30, 0, 0); if (am.getTime() <= end) {
+            let buy = 0; for (const s of sup) { const q = 25 - supLeft.get(s.id); if (q > 0) { supLeft.set(s.id, 25); buy += q * s.cost; pairs.push([st.base + "moves/" + s.id + "-d" + dayKey(am.toISOString()), { productId: s.id, kind: "stock_in", qty: q, cost: s.cost, at: am.toISOString(), note: "Demo delivery", demo: true }]); } }
+            for (const p of prods) { const q = sold.get(p.id) || 0; if (q > 0) { p.left += q; sold.set(p.id, 0); buy += q * p.cost; pairs.push([st.base + "moves/" + p.id + "-d" + dayKey(am.toISOString()), { productId: p.id, kind: "stock_in", qty: q, cost: p.cost, at: am.toISOString(), note: "Demo delivery", demo: true }]); } }
+            if (buy > 0) pairs.push([st.base + "expenses/dx" + dayKey(am.toISOString()).replace(/-/g, ""), { kind: "expense", amount: Math.round(buy), category: "stock", method: "cash", note: "Demo delivery", date: dayKey(am.toISOString()), at: am.toISOString(), deleted: false, demo: true }]); } }
+        }
+        if (startDay.getTime() <= end || !mark[st.key]) mark[st.key] = new Date(end).toISOString();
+        added += demoExtras(st, mark, end, pairs, si);
+      }
+      if (pairs.length) { await demoPutAll(pairs); await write("store/profile", { ...S.store, demoTop: mark, updatedAt: new Date().toISOString() }); }
+      try { localStorage.setItem("kw-demotop:" + (S.me || "owner"), today); } catch { /* fine */ }
+      if (added) toast(L(`Demo: ${added} bagong benta hanggang ngayon`, `Demo: ${added} new sales up to today`));
+    } catch (e) { console.warn("demo top-up", e); } finally { demoTopBusy = false; }
+  }
   function demoStoreCard() {
     if (S.branch) return null;
     const on = demoLoaded();
@@ -7151,12 +7281,14 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         for (const [i, [name, pin, biz]] of DEMO_BRANCHES.entries()) {
           const id = "bdemo" + (i + 1);
           if (!list.some((x) => x.id === id)) list.push({ id, name, address: null, biz, createdAt: now, lock: await makeLock(pin), demo: true });
-          const food = biz === "coffee" || biz.startsWith("food"), svc = biz.startsWith("svc"), skus = food || svc ? menuKit(biz) || SAMPLE_MENU.coffee : DEMO_SKUS.filter((_, k) => (k + i) % (i + 2) !== 0); // each store sells a different part of the list; food and barber branches sell their menu
+          const food = biz === "coffee" || biz.startsWith("food"), svc = biz.startsWith("svc"), skus = demoSkusFor(biz, i); // each store sells a different part of the list; food and barber branches sell their menu
           pairs.push([S.rootBase + `branches/${id}/store/profile`, { name, address: null, bizType: biz, vatReg: !!S.store.vatReg, createdAt: now, branchOf: S.me || null, demo: true,
             ...(food ? { kiosk: true, callOut: true } : {}), ...(svc ? { incent: { on: true, pct: biz === "svc-salon" ? 15 : 20, staff: {} } } : {}) }]);
           made.push(demoFill(S.rootBase + `branches/${id}/`, skus, 11 + i * 17, pairs, svc ? "svc" : food));
         }
         await demoPutAll(pairs); await saveBranchDoc({ list });
+        if (S.store?.demoTop) await write("store/profile", { ...S.store, demoTop: null, updatedAt: now }); // the daily top-up starts from this new load
+        try { localStorage.removeItem("kw-demotop:" + (S.me || "owner")); } catch { /* fine */ } setTimeout(() => demoTopUp(), 1500);
         if (/^(food|coffee|svc)/.test(S.store.bizType || "")) await write("store/profile", { ...S.store, bizType: "retail", bizBy: "owner", kiosk: false, dineOpt: false, updatedAt: now }); // the demo main store is a sari-sari store (Nena's)
         toast(L(`Demo store: ${main.products} paninda, ${main.sales} benta · 4 branch: ${made.reduce((a, x) => a + x.products, 0)} paninda`, `Demo store: ${main.products} products, ${main.sales} sales · 4 branches: ${made.reduce((a, x) => a + x.products, 0)} products`));
   }
@@ -7196,7 +7328,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       reload ? L("I-update", "Update") : L("Burahin", "Remove"), L("Huwag", "Cancel")))) return false;
     b.disabled = true;
     try {
-      const bases = [S.rootBase, ...(S.branches || []).filter((x) => x.demo).map((br) => S.rootBase + `branches/${br.id}/`)], kinds = ["sales", "moves", "products"];
+      const bases = [S.rootBase, ...(S.branches || []).filter((x) => x.demo).map((br) => S.rootBase + `branches/${br.id}/`)], kinds = ["sales", "moves", "products", "expenses", "customers", "payments", "staff", "attendance"];
       if (storeDb("products") === LDB) { const keys = [];
         for (const base of bases) for (const k of kinds) for (const [key, v] of await LDB.entries(base + k + "/")) if (v?.demo && key.split("/").length === (base + k).split("/").length + 1) keys.push(key);
         for (const br of (S.branches || []).filter((x) => x.demo)) keys.push(S.rootBase + `branches/${br.id}/store/profile`);
@@ -7546,6 +7678,78 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const MED_RE = /medicine|gamot|pharma|drug/i;
   const NO_LVM = new Set(["coffee", "online", "service"]); // these businesses do not need the shelf-photo vision model (LVM)
   // Home icons for each kind of store (sari-sari / grocery, food & coffee, barber & salon)
+  // ---------- INVENTORY (owner, 2026-12-25: "make it official"; "dont hurt the existing data … make sure it will work on stocks data")
+  // The Inventory design on the store's own stock: products, the stock history (moves) and sales, read only. Receive opens Stock-in, Release opens
+  // Take out stock and Count opens Count my stock, which add new moves the usual way. Menu dishes and services have no stock count, so they are left out.
+  let invTab = "dash", invQ = "", invCat = "", invSt = "", invItem = null;
+  const invGoods = () => activeProducts().filter((p) => !p.menu && !p.svc);
+  const invLow = (p) => stockOf(p.id) <= (Number(p.reorder) || 0);
+  function invRows() { // every stock change, newest first: moves and sold lines
+    const rows = S.moves.map((m) => ({ at: m.at, pid: m.productId, qty: Number(m.qty) || 0, type: m.kind === "stock_in" || m.kind === "opening" ? "Receive" : m.kind === "released" ? "Release" : m.kind === "correction" ? "Count" : (KIND[m.kind] || m.kind), cost: m.cost || null, note: m.reason || m.note || m.supplier || m.ref || "" }));
+    for (const s of S.sales) if (!s.voided) for (const l of s.lines || []) if (l.productId) rows.push({ at: s.at, pid: l.productId, qty: -(Number(l.qty) || 0), type: "Sale", cost: null, note: s.orderType ? (s.orderType === "dine" ? "Dine-in" : "Takeout") : "" });
+    return rows.sort((a, b) => (a.at < b.at ? 1 : -1));
+  }
+  function viewInventory() {
+    const goods = invGoods(), food = storeCfg().food, svc = storeCfg().svc, rows = invRows(), ids = new Set(goods.map((p) => p.id));
+    const myRows = rows.filter((r) => ids.has(r.pid)), cats = [...new Set(goods.map((p) => p.category || "Other"))].sort();
+    const value = goods.reduce((a, p) => a + Math.max(0, stockOf(p.id)) * (p.cost || 0), 0), low = goods.filter(invLow), today = todayKey();
+    const pill = (k, t, onclick) => h("button", { class: "inv-pill" + (invTab === k ? " on" : ""), type: "button", onclick: onclick || (() => { invTab = k; invItem = null; render(); }) }, t);
+    const tabs = h("div", { class: "inv-tabs" }, pill("dash", "Dashboard"), pill("items", L("Mga item", "Items")),
+      pill("recv", L("Tanggap", "Receive"), () => go("products", "stockin")), pill("rel", L("Ilabas", "Release"), () => { hwFrom = "inv"; go("home", "hwout"); }),
+      pill("count", L("Bilang", "Count"), () => { hwFrom = "inv"; go("home", "hwcount"); }), pill("moves", L("Galaw", "Movements")), pill("reps", "Reports"));
+    const note = food || svc ? h("div", { class: "note", style: "margin:0", text: food ? L("Ang mga putahe sa menu ay ginagawa kapag may order, kaya walang stock. Dito ang mga sangkap at supplies.", "Menu dishes are made to order, so they have no stock count. Ingredients and supplies are here.") : L("Walang stock ang mga serbisyo. Dito ang mga supplies.", "Services have no stock count. Supplies are here.") }) : null;
+    const pname = (id) => productById(id)?.name || "item";
+    const badge = (p) => h("span", { class: "inv-badge" + (invLow(p) ? " low" : ""), text: invLow(p) ? L("Paubos", "Low stock") : "OK" });
+    const sku = (p) => (p.barcodes && p.barcodes[0]) || p.id.slice(-6).toUpperCase();
+    let body;
+    if (invItem && productById(invItem)) {
+      const p = productById(invItem), hist = myRows.filter((r) => r.pid === p.id).slice(0, 60);
+      body = [h("button", { class: "btn sm", onclick: () => { invItem = null; render(); } }, "← " + L("Mga item", "Items")),
+        h("div", { class: "card inv-grid" }, h("div", { style: "grid-column:1/-1;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap" }, h("div", {}, h("h2", { text: p.name }), h("div", { class: "muted small", text: `${sku(p)} · ${p.category || "Other"} · ${p.unit || "pc"}` })), badge(p)),
+          ...[[L("Nasa kamay", "On hand"), qtyFmt(stockOf(p.id)), invLow(p)], [L("Reorder point", "Reorder point"), qtyFmt(Number(p.reorder) || 0)], [L("Gastos", "Cost"), peso(p.cost || 0)], [L("Halaga ng stock", "Stock value"), peso(Math.max(0, stockOf(p.id)) * (p.cost || 0))]].map(([k, v, bad]) =>
+            h("div", {}, h("div", { class: "muted small", text: k }), h("div", { class: "inv-big", style: bad ? "color:var(--bad)" : "", text: v })))),
+        h("div", { class: "card" }, h("h2", { text: L("Kasaysayan", "Movement history"), style: "margin-bottom:6px" }), hist.length ? h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["When", "Type", "Qty ±", "Note"].map((x, i) => h("th", { class: i === 2 ? "r" : "", text: x })))),
+          h("tbody", {}, hist.map((r) => h("tr", {}, h("td", { class: "muted", text: when(r.at) }), h("td", { text: r.type }), h("td", { class: "r num", style: r.qty > 0 ? "color:var(--good)" : "color:var(--bad)", text: (r.qty > 0 ? "+" : "") + qtyFmt(r.qty) }), h("td", { class: "muted small", text: r.note })))))) : h("div", { class: "empty", text: L("Wala pang galaw.", "No movements yet.") }),
+          h("p", { class: "muted small", style: "margin:6px 0 0", text: L("Hindi binabago ang lumang galaw. Ang pagtatama ay bagong galaw.", "Movements are never edited. A fix is a new movement.") }))];
+    } else if (invTab === "items") {
+      const q = normName(invQ), list = goods.filter((p) => (!q || normName(p.name + " " + sku(p)).includes(q)) && (!invCat || (p.category || "Other") === invCat) && (!invSt || invLow(p))).sort((a, b) => a.name.localeCompare(b.name));
+      const search = h("input", { type: "search", id: "invQ", placeholder: L("Hanapin ang SKU o pangalan", "Search SKU or name"), value: invQ, oninput: (e) => { invQ = e.target.value; clearTimeout(viewInventory.t); viewInventory.t = setTimeout(() => { render(); const el = document.getElementById("invQ"); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 250); } });
+      body = [h("div", { class: "inv-filters" }, search,
+          h("select", { "aria-label": "Category", onchange: (e) => { invCat = e.target.value; render(); } }, [h("option", { value: "", text: L("Lahat ng kategorya", "All categories") }), ...cats.map((c) => h("option", { value: c, text: c, selected: invCat === c }))]),
+          h("select", { "aria-label": "Status", onchange: (e) => { invSt = e.target.value; render(); } }, h("option", { value: "", text: L("Lahat ng status", "All status") }), h("option", { value: "low", text: L("Paubos", "Low stock"), selected: invSt === "low" }))),
+        h("div", { class: "table-wrap" }, h("table", { id: "invTable" }, h("thead", {}, h("tr", {}, ["SKU", "Name", "Category", "Unit", "On hand", "Reorder", "Cost", "Status"].map((x, i) => h("th", { class: i >= 4 && i <= 6 ? "r" : "", text: x })))),
+          h("tbody", {}, list.slice(0, 300).map((p) => h("tr", {}, h("td", { class: "muted small", text: sku(p) }), h("td", {}, h("button", { class: "inv-link", type: "button", onclick: () => { invItem = p.id; render(); }, text: p.name })), h("td", { text: p.category || "Other" }), h("td", { text: p.unit || "pc" }),
+            h("td", { class: "r num", style: invLow(p) ? "color:var(--bad);font-weight:700" : "", text: qtyFmt(stockOf(p.id)) }), h("td", { class: "r num", text: qtyFmt(Number(p.reorder) || 0) }), h("td", { class: "r num", text: peso(p.cost || 0) }), h("td", {}, badge(p))))))),
+        h("div", { class: "muted small", text: L(`Ipinapakita ang ${Math.min(list.length, 300)} sa ${goods.length} item`, `Showing ${Math.min(list.length, 300)} of ${goods.length} items`) })];
+    } else if (invTab === "moves") {
+      body = [h("div", { class: "table-wrap" }, h("table", { id: "invMoves" }, h("thead", {}, h("tr", {}, ["When", "Type", "Item", "Qty ±", "Note"].map((x, i) => h("th", { class: i === 3 ? "r" : "", text: x })))),
+        h("tbody", {}, myRows.slice(0, 150).map((r) => h("tr", {}, h("td", { class: "muted", text: when(r.at) }), h("td", { text: r.type }), h("td", { text: pname(r.pid) }), h("td", { class: "r num", style: r.qty > 0 ? "color:var(--good)" : "color:var(--bad)", text: (r.qty > 0 ? "+" : "") + qtyFmt(r.qty) }), h("td", { class: "muted small", text: r.note })))))),
+        h("div", { class: "muted small", text: L(`Huling ${Math.min(150, myRows.length)} sa ${myRows.length} galaw`, `Latest ${Math.min(150, myRows.length)} of ${myRows.length} movements`) })];
+    } else if (invTab === "reps") {
+      const since = (d) => new Date(Date.now() - d * DAYMS).toISOString(), out30 = new Map(), last = new Map();
+      for (const r of myRows) { if (!last.has(r.pid)) last.set(r.pid, r.at); if (r.qty < 0 && r.at >= since(30)) out30.set(r.pid, (out30.get(r.pid) || 0) - r.qty); }
+      const byCat = cats.map((c) => { const ps = goods.filter((p) => (p.category || "Other") === c); return [c, ps.length, ps.reduce((a, p) => a + Math.max(0, stockOf(p.id)) * (p.cost || 0), 0)]; });
+      const fast = [...out30].sort((a, b) => b[1] - a[1]).slice(0, 10), dead = goods.filter((p) => stockOf(p.id) > 0 && !(last.get(p.id) >= since(60)));
+      const csv = (name, head, rowsC) => h("button", { class: "btn sm", onclick: () => saveText(name, [head, ...rowsC].map((r) => r.map((v) => { const t = String(v ?? ""); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; }).join(",")).join("\n"), "text/csv") }, "⬇ CSV");
+      const card = (title, sub, dl, tbl) => h("div", { class: "card" }, h("div", { class: "toolbar", style: "margin-bottom:6px" }, h("div", { style: "margin-right:auto" }, h("h2", { text: title }), h("div", { class: "muted small", text: sub })), dl), tbl);
+      const t = (head, rs) => h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, head.map((x, i) => h("th", { class: i ? "r" : "", text: x })))), h("tbody", {}, rs.map((r) => h("tr", {}, r.map((v, i) => h("td", { class: i ? "r num" : "", text: v })))))));
+      body = [card(L("Halaga ng stock ayon sa kategorya", "Stock value by category"), L("Dami × gastos", "Qty × cost"), csv("stock-value.csv", ["Category", "Items", "Value"], byCat.map(([c, n, v]) => [c, n, (v / 100).toFixed(2)])),
+          t(["Category", "Items", "Stock value"], [...byCat.map(([c, n, v]) => [c, String(n), peso(v)]), [L("Kabuuan", "Total"), String(goods.length), peso(value)]])),
+        card(L("Mabilis mabenta (30 araw)", "Fast movers (30 days)"), L("Pinakamaraming lumabas", "Most units out"), csv("fast-movers.csv", ["Item", "Units out"], fast.map(([id, q]) => [pname(id), q])), t(["Item", "Units out"], fast.map(([id, q]) => [pname(id), qtyFmt(q)]))),
+        card(L("Walang galaw (60 araw)", "Dead stock (60 days)"), L("May stock pero walang galaw sa 60 araw", "In stock, no movement in 60 days"), csv("dead-stock.csv", ["Item", "On hand", "Value"], dead.map((p) => [p.name, stockOf(p.id), ((stockOf(p.id) * (p.cost || 0)) / 100).toFixed(2)])), t(["Item", "On hand", "Value"], dead.slice(0, 30).map((p) => [p.name, qtyFmt(stockOf(p.id)), peso(stockOf(p.id) * (p.cost || 0))]))),
+        card(L("Paubos", "Low stock list"), L("Nasa o mas mababa sa reorder point", "At or below the reorder point"), csv("low-stock.csv", ["Item", "On hand", "Reorder"], low.map((p) => [p.name, stockOf(p.id), p.reorder || 0])), t(["Item", "On hand", "Reorder"], low.map((p) => [p.name, qtyFmt(stockOf(p.id)), qtyFmt(Number(p.reorder) || 0)])))];
+    } else {
+      const days = [...Array(7)].map((_, i) => { const d = new Date(Date.now() - (6 - i) * DAYMS), k = dayKey(d.toISOString()); let inn = 0, out = 0; for (const r of myRows) if (dayKey(r.at) === k) { if (r.qty > 0) inn += r.qty; else out -= r.qty; } return [d.toLocaleDateString("en-PH", { weekday: "short" }), inn, out]; });
+      const mx = Math.max(1, ...days.flatMap(([, a, b]) => [a, b]));
+      body = [h("div", { class: "inv-hero" }, h("div", {}, h("div", { class: "small", text: L("Halaga ng stock (dami × gastos)", "Stock value (qty × cost)") }), h("div", { class: "inv-hv", id: "invValue", text: peso(value) })),
+          ...[[L("Lahat ng SKU", "Total SKUs"), goods.length], [L("Paubos", "Low stock"), low.length], [L("Galaw ngayon", "Today's movements"), myRows.filter((r) => dayKey(r.at) === today).length]].map(([k, v]) => h("div", { class: "inv-kpi" }, h("div", { class: "small", text: k }), h("b", { text: String(v) })))),
+        low.length ? h("button", { class: "inv-alert", type: "button", onclick: () => { invTab = "items"; invSt = "low"; render(); }, text: L(`${low.length} item ang nasa reorder point o mas mababa — `, `${low.length} items at or below reorder point — `) + low.slice(0, 3).map((p) => p.name).join(", ") + (low.length > 3 ? `, +${low.length - 3}` : "") }) : null,
+        h("div", { class: "card" }, h("div", { class: "toolbar", style: "margin-bottom:8px" }, h("h2", { text: L("Huling 7 araw: pasok at labas", "Last 7 days: in and out (units)"), style: "margin-right:auto" }), h("span", { class: "small muted" }, h("i", { class: "inv-dot", style: "background:var(--accent)" }), " In  ", h("i", { class: "inv-dot", style: "background:#f0a04d" }), " Out")),
+          h("div", { class: "inv-chart" }, days.map(([d, a, b]) => h("div", { class: "inv-col" }, h("div", { class: "inv-bars" }, h("i", { title: "In " + a, style: `height:${Math.max(2, Math.round((a / mx) * 120))}px;background:var(--accent)` }), h("i", { title: "Out " + b, style: `height:${Math.max(2, Math.round((b / mx) * 120))}px;background:#f0a04d` })), h("div", { class: "small muted", text: d })))))];
+    }
+    return h("div", { class: "view", id: "invView" }, h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: "Inventory", style: "margin-top:8px" }))),
+      tabs, note, ...body);
+  }
   // ---------- HARDWARE STOCK TOOLS (owner, 2026-12-25: "build it icon for hardware only"; design: hardware stock tools preview v2)
   // Count my stock, Take out / Add stock and the Stock helper. They write to the same stock history (moves), so there is one stock number.
   const isHW = () => (S.store?.bizType || "") === "shop-hardware";
@@ -7553,7 +7757,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const hwMay = (k) => !hwHelperOn() || (S.store?.hwHelp || {})[k] !== false;
   const HW_OK = new Set(["hwhelp", "hwcount", "hwout", "hwin"]);
   const hwGoods = () => activeProducts().filter((p) => !p.svc && !p.menu);
-  const hwBack = () => go("home", hwHelperOn() ? "hwhelp" : null);
+  let hwFrom = null; // opened from Inventory: go back there
+  const hwBack = () => { const f = hwFrom; hwFrom = null; go("home", hwHelperOn() ? "hwhelp" : f === "inv" ? "inventory" : null); };
   const hwHead = (title, sub) => h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: hwBack }, hwHelperOn() ? "‹ " + L("Stock helper", "Stock helper") : "‹ Home"),
     h("h1", { text: title, style: "margin-top:8px" }), sub ? h("div", { class: "muted small", text: sub }) : null));
   const hwStep = (val, set, big) => { // − number + ; tap the number to type it

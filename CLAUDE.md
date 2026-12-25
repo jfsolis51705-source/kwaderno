@@ -805,6 +805,20 @@
   NIK/BPJS/NPWP, owner PIN, length check only), Leave (`staff/<id>.leave`: file, owner PIN approves/rejects, yearly balances, rest day left out), Settings
   (`store.hr`: VL/SL credits, rest day, departments; owner PIN), CSVs (Gov IDs only behind the owner PIN). Clock in/out and Hours & pay open the existing
   attendance screens. Nothing goes into the store summary. Editing a staff member now keeps its other fields (HR, leave, fingerprint). Test: `hr.js`.
+- **📦 Inventory, official (owner, 2026-12-25: "make it official"; "dont hurt the existing data … make sure it will work on stocks data"):** Home's
+  **Inventory** (was "Inventory (sample)"; the design sample stays at `#home-sample-inv`) opens `viewInventory` (`home/inventory`): the Inventory design on the
+  store's own products, moves and sales, read only. Dashboard (stock value = qty × cost, SKUs, low stock, today's movements, low-stock line, 7-day in/out),
+  Items (search, category, low only; item card with its movement history), Movements, Reports (value by category, fast movers 30 d, dead stock 60 d, low
+  list, CSVs). Receive → Stock-in, Release → Take out stock, Count → Count my stock (they add new moves; back returns to Inventory). Menu dishes and
+  services have no stock and are left out (food: ingredients; barber/salon: supplies).
+- **📈 Demo data every day, all branches (owner, 2026-12-25: "moving sales per day 3 months past data and daily data until march 2027 all branches";
+  "make all branches full complete data"; "show me motorcycle branch complete data also"):** a 5th demo branch, **Motorcycle Parts** (PIN 5791, `shop-moto`,
+  `MOTO_SKUS`), added to older demos by itself. `demoTopUp` (main store, once a day per device, after the app is ready) fills each missing day up to today,
+  until 31 March 2027, in the main store and every demo branch: sales (weekend / payday / lunch peaks), Monday deliveries with a purchase expense, credit
+  sales and payday payments (sari-sari and burger, 5 made-up customers), food / coffee / barber / salon supplies (`DEMO_SUP`) used daily ("Taken out · Used
+  in the kitchen / shop") and restocked weekly, and (`demoExtras`, from 3 months back) staff with daily clock in / out, weekly pay, rent, power, water,
+  internet and fares. Never in the future. Marks in `store.demoTop`; all records `demo: true` and removed by Remove demo data (now also expenses,
+  customers, payments, staff, attendance). Real records are never touched. Test: `demotopup.js` (`demostore.js`, `storepick.js` now expect 5 branches).
 - **🔩 Hardware stock tools (owner, 2026-12-25: "build it icon for hardware only"; "dont hurt the existing data"):** + Branch quick picks add 🔩 Hardware store,
   🏍️ Motorcycle parts and 🚗 Car / auto supply (and the type list has them). Only a `shop-hardware` store's Home (existing design) adds **Count my stock**
   (`viewHwCount`: a category, one item at a time with − / + or a typed number, ✓ same / N missing / N extra, scan to jump; Save writes `correction` moves,

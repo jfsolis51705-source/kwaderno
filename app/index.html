@@ -5335,7 +5335,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     return "This is a photo of a store shelf." + (list.length ? " Products this store may sell (number. name), use a number ONLY when the printed brand and product match:\n" + list.map((p, i) => `${i + 1}. ${p.name}`).join("\n") + "\n" : " ") +
       "Go shelf by shelf from the top shelf to the bottom one, and on each shelf from left to right. Do not skip any shelf or any group of packs: every can, box, bottle and sachet counts, also brands that are not in the list. " +
       "Make one entry for each group of the same product standing together (the same product in two places = two entries); brand and flavour or variant as printed (e.g. \"555 Tuna Adobo\" and \"555 Tuna Caldereta\" are separate). Answer only a JSON array: " +
-      '[{"shelf": <1 = top shelf>, "n": <its number in the list, or 0>, "name": "<brand and product as printed>", "count": <number of packs in this group: columns × the packs stacked in each>, "price": <the price written on the shelf tag or sticker for it, or null>, "box_2d": [ymin, xmin, ymax, xmax]}]' +
+      '[{"shelf": <1 = top shelf>, "n": <its number in the list, or 0>, "name": "<brand and product as printed>", "count": <number of packs in this group: columns × the packs stacked in each>, "category": "<kind of product, short, e.g. Canned meat, Canned tuna, Sardines & mackerel, Liquor & mixers, Snacks>", "price": <the price written on the shelf tag or sticker for it, or null>, "box_2d": [ymin, xmin, ymax, xmax]}]' +
       " with box_2d tight around that group on a 0-1000 scale. Never invent a name you cannot read; for unreadable packs use a short plain name like \"canned fish\" or \"other liquor\". If you see no product, answer []";
   }
   function shelfPrompt(list) {
@@ -5524,13 +5524,13 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         const b = Array.isArray(x?.box_2d) && x.box_2d.length === 4 ? x.box_2d.map(Number) : null;
         const box = b && b.every(Number.isFinite) && b[2] > b[0] && b[3] > b[1] ? [pt.x0 + pt.w * b[1] / 1000, pt.y0 + pt.h * b[0] / 1000, pt.w * (b[3] - b[1]) / 1000, pt.h * (b[2] - b[0]) / 1000] : null;
         const pr = Number(String(x?.price ?? "").replace(/[^\d.]/g, "")); // the price on the shelf tag, when the reader saw one
-        found.push({ p, sku, name: p ? p.name : sku ? skuFull(sku) : name, read: name, f, box, price: pr > 0 && pr < 100000 ? pr : null, shelf: Number(x?.shelf) || 0 }); }
+        found.push({ p, sku, name: p ? p.name : sku ? skuFull(sku) : name, read: name, f, box, price: pr > 0 && pr < 100000 ? pr : null, shelf: Number(x?.shelf) || 0, cat: String(x?.category || "").replace(/\s+/g, " ").trim().slice(0, 40) }); }
     }
     if (shelfScan.stage !== "reading") return;
     const byKey = new Map();
-    for (const x of found) { const k = x.p ? "p:" + x.p.id : "n:" + fold(x.name), it = byKey.get(k) || { key: k, p: x.p, sku: x.sku, name: x.name, read: x.read, facings: 0, boxes: [], bc: [], price: null };
+    for (const x of found) { const k = x.p ? "p:" + x.p.id : "n:" + fold(x.name), it = byKey.get(k) || { key: k, p: x.p, sku: x.sku, name: x.name, read: x.read, facings: 0, boxes: [], bc: [], price: null, cat: "" };
       if (x.box && it.boxes.some((b) => shelfIou(b, x.box) > 0.4)) continue; // the same packs seen again in the overlap
-      it.facings += x.f; if (x.box) { it.boxes.push(x.box); it.bc.push(x.f); } if (x.price && !it.price) it.price = x.price; byKey.set(k, it); }
+      it.facings += x.f; if (x.box) { it.boxes.push(x.box); it.bc.push(x.f); } if (x.price && !it.price) it.price = x.price; if (x.cat && !it.cat) it.cat = x.cat; byKey.set(k, it); }
     const items = [...byKey.values()];
     for (const it of items) if (!it.p && !it.sku) { const k = skuFind(it.name); if (k) { it.sku = k; it.name = skuFull(k); } }
     for (const it of items) if (it.sku?.code) { const owned = activeProducts().find((q) => (q.barcodes || []).includes(it.sku.code)); if (owned) { it.p = owned; it.name = owned.name; } }
@@ -5560,9 +5560,12 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   // pieces and the total (counts are estimates from the photo; each product's count split over its boxes)
   // owner's sample, 2026-12-25: "Shelf · Products", then one product a line with its pieces ("Argentina Corned Beef 10 pcs"), shelf by
   // shelf top to bottom, and the estimated total last (counts are estimates from the photo; a product's count is split over its boxes)
+  const shelfTier = (n, of) => !n ? L("Iba pa", "Other") : of <= 1 ? L("Estante", "Shelf") : n === 1 ? L("Itaas", "Top rack") : n === of ? L("Ibaba", "Bottom rack")
+    : of === 4 ? (n === 2 ? L("Gitnang itaas", "Upper-mid rack") : L("Gitnang ibaba", "Lower-mid rack")) : of === 3 ? L("Gitna", "Middle rack") : L(`Patong ${n}`, `Rack ${n}`);
   const shelfRows = (items) => {
     const cnt = (it) => Math.max(0, Number.isFinite(+it.count) ? +it.count : +it.facings || 0);
-    const pts = []; items.forEach((it) => { const bs = (it.boxes || []).filter(Boolean); bs.forEach((b) => pts.push({ y: b[1] + b[3] / 2, h: b[3], nm: it.fixed || it.name, n: cnt(it) / bs.length })); });
+    const pts = []; items.forEach((it) => { const bs = (it.boxes || []).filter(Boolean); const bc = it.bc?.length === bs.length ? it.bc : null, sum = bc ? bc.reduce((a, v) => a + v, 0) || 1 : 1;
+      bs.forEach((b, j) => pts.push({ y: b[1] + b[3] / 2, h: b[3], nm: it.fixed || it.name, n: bc ? cnt(it) * bc[j] / sum : cnt(it) / bs.length })); });
     pts.sort((a, b) => a.y - b.y); const rows = [];
     for (const q of pts) { const r = rows[rows.length - 1]; if (r && q.y - r.y < Math.max(0.06, Math.min(r.h, q.h) * 0.45)) { r.m.set(q.nm, (r.m.get(q.nm) || 0) + q.n); r.y = (r.y + q.y) / 2; } else rows.push({ y: q.y, h: q.h, m: new Map([[q.nm, q.n]]) }); }
     const placed = new Set(pts.map((q) => q.nm)), lines = [];
@@ -5610,11 +5613,14 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           h("h2", { text: L("Suriin ang mga bilang", "Check the counts"), style: "margin:0" }),
           h("div", { class: "note small", id: "ssEstimate", style: "margin:0", text: L("⚠️ Tantiya lang ang mga bilang: gabay ito, hindi eksaktong bilang. Bilangin at itama bago i-save. Pindutin ang ✏️ kung mali ang pangalan.", "⚠️ The counts are only an estimate to guide you, not an exact count. Count and correct them before saving. Tap ✏️ if a name is wrong.") }),
           h("p", { class: "muted small", style: "margin:0", text: L("Ang bilang ay ang nakita sa estante. Kung may stock pa sa likod, idagdag ito bago i-save. Naka-check = papalitan ang stock sa app.", "The count is what is on the shelf. If you keep more in the back, add it before saving. Ticked = the app's stock is set to this count.") }),
-          (() => { const { lines, total } = shelfRows(s.items), pc = L("piraso", "pcs"), td = "padding:4px 6px", line = "border-top:1px solid var(--line, #2a3b44)";
+          (() => { const { lines, total } = shelfRows(s.items), nShelves = Math.max(0, ...lines.map((x) => x.shelf)), pc = L("piraso", "pcs"), td = "padding:4px 6px", line = "border-top:1px solid var(--line, #2a3b44)";
             return lines.length ? h("table", { id: "ssShelves", class: "small", style: "width:100%;border-collapse:collapse;margin:6px 0" },
-              h("tr", {}, h("th", { style: td + ";text-align:left", text: L("Mga produkto sa estante", "Shelf · Products") }), h("th", { style: td + ";text-align:right;width:5em", text: pc })),
-              ...lines.map((x, k) => h("tr", { style: k && lines[k - 1].shelf !== x.shelf ? "border-top:2px solid var(--line, #2a3b44)" : line }, h("td", { style: td, text: x.name }), h("td", { style: td + ";text-align:right", text: `${x.n} ${pc}` }))),
-              h("tr", { id: "ssTotal", style: "border-top:2px solid var(--line, #2a3b44);font-weight:700" }, h("td", { style: "padding:6px", text: L("Tantiyang kabuuan", "Estimated total") }), h("td", { style: "padding:6px;text-align:right", text: `~${total} ${pc}` }))) : null; })(),
+              // owner, 2026-12-25 (another reader's table): Tier | Category | Products | pcs, shelf by shelf, with the total
+              h("tr", {}, h("th", { style: td + ";text-align:left", text: L("Patong", "Tier") }), h("th", { style: td + ";text-align:left", text: L("Uri", "Category") }), h("th", { style: td + ";text-align:left", text: L("Mga produkto sa estante", "Shelf · Products") }), h("th", { style: td + ";text-align:right;width:4.5em", text: pc })),
+              ...lines.map((x, k) => { const first = !k || lines[k - 1].shelf !== x.shelf, catOf = (nm) => { const it = s.items.find((q) => (q.fixed || q.name) === nm); return it?.cat || it?.p?.category || it?.sku?.cat || ""; }, c = catOf(x.name);
+                return h("tr", { class: "ssLine", style: k && first ? "border-top:2px solid var(--line, #2a3b44)" : line }, h("td", { class: "ssTier", style: td + ";vertical-align:top;font-weight:700", text: first ? shelfTier(x.shelf, nShelves) : "" }),
+                  h("td", { class: "ssCat", style: td + ";color:var(--muted,#9fb3bd)", text: k && !first && catOf(lines[k - 1].name) === c ? "" : c }), h("td", { style: td, text: x.name }), h("td", { style: td + ";text-align:right", text: `${x.n} ${pc}` })); }),
+              h("tr", { id: "ssTotal", style: "border-top:2px solid var(--line, #2a3b44);font-weight:700" }, h("td", { colspan: "3", style: "padding:6px", text: L("Tantiyang kabuuan", "Estimated total") }), h("td", { style: "padding:6px;text-align:right", text: `~${total} ${pc}` }))) : null; })(),
           s.items.length ? h("ul", { class: "list", id: "ssList" }, s.items.map(row)) : h("p", { class: "small", id: "ssNone", text: L("Walang produktong malinaw na nakita. Lumapit nang kaunti at subukan ulit.", "No product could be seen clearly. Step a little closer and try again.") }),
           h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" },
             h("button", { class: "btn primary", id: "ssSave", disabled: s.saved || !s.items.some((x) => x.p) || null, onclick: shelfSave }, s.saved ? L("Na-save ✓", "Saved ✓") : L("I-save ang mga bilang", "Save the counts") + (changes ? ` (${changes})` : "")),

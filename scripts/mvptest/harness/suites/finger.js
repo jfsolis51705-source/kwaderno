@@ -18,6 +18,10 @@ const { chromium } = require('playwright');
   await p.click('text=Add the first staff member'); await p.fill('#stName', 'Rico'); await p.fill('#stPin', '1234'); await p.click('#dlg button.primary'); await p.waitForTimeout(600);
   await p.locator('#hrTabs button', { hasText: 'Staff' }).first().click(); await p.waitForTimeout(300);
   await p.click('[data-reg]'); await p.waitForSelector('#bioAgree');
+  // Add the finger to the phone first: the box is there, and without Android's enrol screen (a browser) the steps show
+  check('register shows "Add the finger to this phone first"', await p.locator('#fingerAddBox #fingerAdd').count() === 1 && !(await p.isVisible('#fingerSteps')));
+  await p.click('#fingerAdd'); await p.waitForTimeout(150);
+  check('without the phone app it shows the steps to add a finger', await p.isVisible('#fingerSteps') && /Add fingerprint/.test(await p.textContent('#fingerSteps')));
   await p.click('#bioRegGo'); await p.waitForTimeout(200);
   check('registration needs the person to agree first', await p.locator('#bioAgree').count() === 1 && /Tick the box/.test(await p.textContent('#toast')));
   await p.check('#bioAgree'); await p.click('#bioRegGo'); await p.waitForTimeout(9000);

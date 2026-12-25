@@ -805,6 +805,14 @@
   NIK/BPJS/NPWP, owner PIN, length check only), Leave (`staff/<id>.leave`: file, owner PIN approves/rejects, yearly balances, rest day left out), Settings
   (`store.hr`: VL/SL credits, rest day, departments; owner PIN), CSVs (Gov IDs only behind the owner PIN). Clock in/out and Hours & pay open the existing
   attendance screens. Nothing goes into the store summary. Editing a staff member now keeps its other fields (HR, leave, fingerprint). Test: `hr.js`.
+- **🔧 Job orders + special icons by branch (owner, 2026-12-25: "build special icon for motorcycle shop and automotive car shop and more"; "show all to kelson app
+  tour special icons of branches because i cannot remember all"):** motorcycle parts (`shop-moto`) and car / auto supply (`shop-auto`) Home gets **Job orders**
+  (`viewJobs`, `home/jobs`, `jobDialog`): vehicle, plate (optional), first name only (optional), work, labour, parts from stock; Waiting → Working → Done →
+  💵 Charge in POS (parts + a "Labor: …" custom line; stock goes down with the sale; blocked when a part is short). Kept in `store.jobs` (store profile,
+  owner only, ≤150). Every `shop-*` store also gets **Count my stock**; Take out stock and Stock helper stay hardware only. Hardware Home shows Stock value and
+  Taken out today under the sales card (`.hw-kpis`). The demo Motorcycle Parts branch has 3 sample jobs (`demoJobs`). **HR** on Home is official (real staff,
+  leave, attendance, `home/hr`; was "HR design (sample)", the design stays at `#home-sample-hr`). The App Tour's "★ Your business" chapter has "Special icons by
+  branch" (store tour: new recordings inside the page, the artifact is at its 512-file limit; Super Admin copy: gh-pages `admin/tour/a/`). Test: `hwtools.js`.
 - **📦 Inventory, official (owner, 2026-12-25: "make it official"; "dont hurt the existing data … make sure it will work on stocks data"):** Home's
   **Inventory** (was "Inventory (sample)"; the design sample stays at `#home-sample-inv`) opens `viewInventory` (`home/inventory`): the Inventory design on the
   store's own products, moves and sales, read only. Dashboard (stock value = qty × cost, SKUs, low stock, today's movements, low-stock line, 7-day in/out),

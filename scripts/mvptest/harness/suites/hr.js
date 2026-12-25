@@ -10,7 +10,7 @@ const { chromium, devices } = require('playwright');
     await d.evaluate(async (bz) => { const db = await window.claude.use('db'); const p = window.__store.get('store/profile') || {}; await db.doc('store/profile').set({ ...p, bizType: bz }); }, biz);
     await d.goto(U + '#home'); await d.waitForTimeout(800);
     const t = await d.locator('nav.apps').innerText();
-    T(!/(^|\n)HR(\n|$)/.test(t) && /Attendance|Staff & attendance/.test(t) && /HR design \(sample\)/.test(t), biz + ': HR icon off Home (owner 2026-12-25), Attendance and HR design kept', t.replace(/\n/g, ' | '));
+    T(/Attendance|Staff & attendance/.test(t) && /(^|\n)HR(\n|$)/.test(t), biz + ': one HR icon (official, 2026-12-25), Attendance kept', t.replace(/\n/g, ' | '));
   }
   await d.evaluate(async () => { const db = await window.claude.use('db'); const p = window.__store.get('store/profile') || {}; await db.doc('store/profile').set({ ...p, bizType: 'retail' }); });
   await d.goto(U + '#home'); await d.waitForTimeout(800);

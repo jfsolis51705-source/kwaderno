@@ -1,0 +1,16 @@
+// Shelf photos screen (owner, 2026-12-25: "The agreement must be in the settings"; "Just make it take photo or upload and get results"):
+// Take photo / Upload run the Shelf Scan reader and land on its results; the agreement is shown from Settings, no checkbox here.
+const { chromium } = require('playwright'); const SP = process.argv[2];
+(async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 300))); if (!c) fails++; };
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-tour-after', '1'); });
+  const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message)); p.setDefaultTimeout(20000);
+  await p.goto('http://localhost:8765/phone-test.html#home-shelf'); await p.waitForTimeout(3000);
+  T(await p.locator('#shelfGo').count() === 1, 'Take photo / Upload card on the Shelf photos screen');
+  T(await p.locator('#shelfConsent').count() === 0 && await p.locator('#shelfAgree').count() === 1, 'no consent checkbox here; the agreement is shown from Settings', await p.locator('#shelfAgree').innerText().catch(() => ''));
+  const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.locator('#shelfGoPick').click()]);
+  await fc.setFiles(SP + '/fake-receipt.png'); await p.waitForTimeout(4000);
+  const url = p.url(), shown = await p.locator('#ssReading, #ssErr, #ssList, #ssNone').count();
+  T(/shelfscan/.test(url) && shown >= 1, 'an upload goes to Shelf Scan and reads (or says why)', url + ' ' + (await p.locator('.view').first().innerText()).slice(0, 200));
+  T(!errs.length, 'no page errors', errs.join(' | '));
+  console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); await b.close(); })();

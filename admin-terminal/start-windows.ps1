@@ -4,7 +4,7 @@
 # Nothing you ask Gemma 4 leaves this computer. Close this window to stop it.
 $ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
-Write-Host "KELSON Super Admin kit 1.2.4" -ForegroundColor Cyan
+Write-Host "KELSON Super Admin kit 1.2.5" -ForegroundColor Cyan
 Write-Host "Starting... (checking for updates)"
 # keep this script up to date: take the newest copy from KELSON's site (same place as the installer), then run that one
 if ($env:KELSON_UPDATED -ne "1") {
@@ -32,8 +32,19 @@ function Open-Kelson([string]$Url) {
 $Tag = "b12826"
 # the strongest Gemma 4 this computer's memory runs well (KELSON_MODEL=26b|e4b|e2b chooses it); each with its matching photo/voice file
 $MemGB = 0; try { $MemGB = [int]((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB) } catch { }
-$Pick = "$env:KELSON_MODEL"; if (-not $Pick) { $Pick = if ($MemGB -ge 24) { "26b" } elseif ($MemGB -ge 10) { "e4b" } else { "e2b" } }
+# 1.2.5 (owner, 2026-12-25: "use Gemma 4 31B to my desktop super admin terminal"): 31B is picked by itself with 48 GB+ memory, or by
+# Start menu > KELSON > "KELSON with Gemma 4 31B" (remembered in model.txt; "KELSON Gemma 4 - pick by memory" goes back).
+$KDir = Join-Path $env:LOCALAPPDATA "KELSON\terminal"; New-Item -ItemType Directory -Force -Path $KDir | Out-Null
+$Pick = "$env:KELSON_MODEL"
+if ($Pick -in @("31b", "26b", "e4b", "e2b")) { Set-Content -Path (Join-Path $KDir "model.txt") -Value $Pick -Encoding ASCII }
+elseif ($Pick -eq "auto") { Remove-Item (Join-Path $KDir "model.txt") -ErrorAction SilentlyContinue; $Pick = "" } else { $Pick = "" }
+if (-not $Pick) { try { $Pick = ((Get-Content (Join-Path $KDir "model.txt") -ErrorAction Stop) -join "").Trim() } catch { } }
+if ($Pick -notin @("31b", "26b", "e4b", "e2b")) { $Pick = if ($MemGB -ge 48) { "31b" } elseif ($MemGB -ge 24) { "26b" } elseif ($MemGB -ge 10) { "e4b" } else { "e2b" } }
+if ($Pick -eq "31b" -and $MemGB -lt 32) { Write-Host "Note: Gemma 4 31B needs about 32 GB of memory or more; this computer has $MemGB GB, so it may be very slow or not start. Start menu > KELSON > 'KELSON Gemma 4 - pick by memory' goes back." -ForegroundColor Yellow }
 switch ($Pick) {
+  "31b" { $Repo = "gemma-4-31B-it-GGUF"; $Rev = "f39d380138390ea246513ff0f087352f3cfc3a1b"; $Model = "gemma-4-31B-it-Q4_0.gguf"
+          $ModelSha = "031dc1c5fa9c5a0abbf3c39c5173fb2af65f5ac2dc2a090268561d3c72dcd834"; $ModelSize = 17992313088; $MName = "Gemma 4 31B (18 GB)"
+          $MMFile = "mmproj-gemma-4-31B-it-Q8_0.gguf"; $MMSha = "8872f1dd7ba6a750a039c04b45812511f4ecf004e229420cea58c8049a970fb6"; $MMSize = 809541728 }
   "26b" { $Repo = "gemma-4-26B-A4B-it-GGUF"; $Rev = "1ca99aae748b4b01f609fa51eb23682ee5f00b85"; $Model = "gemma-4-26B-A4B-it-Q4_0.gguf"
           $ModelSha = "d208665ab1cd3a69f7a9a4bc59430e8448c8093d9b06334f566ac59d6d504a03"; $ModelSize = 14618145824; $MName = "Gemma 4 26B-A4B (14.6 GB)"
           $MMFile = "mmproj-gemma-4-26B-A4B-it-Q8_0.gguf"; $MMSha = "cc4e855736da450bf1e162d8cccfe0ad685727d0c9e04ef7dd8d884f3121039b"; $MMSize = 806408320 }
@@ -68,6 +79,12 @@ try { $sm = Join-Path ([Environment]::GetFolderPath("Programs")) "KELSON"; $lnk 
     $l.TargetPath = (Get-Command powershell.exe).Source
     $l.Arguments = '-NoProfile -WindowStyle Hidden -Command "Get-Process llama-server -ErrorAction SilentlyContinue | Where-Object { $_.Path -like ''*\KELSON\terminal\*'' } | Stop-Process -Force"'
     $l.IconLocation = (Join-Path $Here "kelson.ico"); $l.Description = "Stop Gemma 4 running in the background for the KELSON Super Admin terminal"; $l.Save() } } catch { }
+# Start menu > KELSON > "KELSON with Gemma 4 31B" and "KELSON Gemma 4 - pick by memory" (made once)
+try { $sm = Join-Path ([Environment]::GetFolderPath("Programs")) "KELSON"; New-Item -ItemType Directory -Force -Path $sm | Out-Null; $ws = New-Object -ComObject WScript.Shell
+  foreach ($pair in @(@("KELSON with Gemma 4 31B", "31b"), @("KELSON Gemma 4 - pick by memory", "auto"))) { $lnk = Join-Path $sm ($pair[0] + ".lnk")
+    if (-not (Test-Path $lnk)) { $l = $ws.CreateShortcut($lnk); $l.TargetPath = (Get-Command powershell.exe).Source
+      $l.Arguments = '-NoProfile -ExecutionPolicy Bypass -Command "Get-Process llama-server -ErrorAction SilentlyContinue | Where-Object { $_.Path -like ''*\KELSON\terminal\*'' } | Stop-Process -Force; $env:KELSON_MODEL=''' + $pair[1] + '''; & ''' + $PSCommandPath + '''"'
+      $l.IconLocation = (Join-Path $Here "kelson.ico"); $l.Description = "Start the KELSON Super Admin terminal with this Gemma 4 choice"; $l.Save() } } } catch { }
 # one copy at a time: a second window only points to the first one (or to the terminal if Gemma 4 already runs)
 try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:8080/health" -UseBasicParsing -TimeoutSec 3
   if ($r.StatusCode -eq 200) { Write-Host "Gemma 4 is already running. Opening the terminal..." -ForegroundColor Green; Open-Kelson "http://127.0.0.1:8080/"; Hide-KelsonConsole; return } } catch { }
@@ -128,7 +145,9 @@ Write-Host ""
 Write-Host "Gemma 4 is loading (1-3 minutes on most computers). The KELSON terminal opens by itself when it's ready." -ForegroundColor Cyan
 Write-Host "Keep this window open (it can stay minimised). Closing it stops Gemma 4."
 $Log = Join-Path $Dir "gemma-server.log"
-$args0 = @("-m", "`"$M`"") + ($Vision | ForEach-Object { if ($_ -like "*.gguf") { "`"$_`"" } else { $_ } }) + @("--host", "127.0.0.1", "--port", "8080", "--path", "`"$Here`"", "-c", $(if ($MemGB -ge 32) { "32768" } elseif ($MemGB -ge 10) { "16384" } else { "8192" }), "--jinja")
+# E2B and E4B (small, a light memory cache) get 32K at 8 GB+ and 64K at 16 GB+; 31B (dense, a heavy cache) 16K, 32K with 64 GB+
+$Ctx = if ($Pick -in @("e2b", "e4b")) { if ($MemGB -ge 16) { "65536" } elseif ($MemGB -ge 8) { "32768" } else { "16384" } } elseif ($Pick -eq "31b") { if ($MemGB -ge 64) { "32768" } else { "16384" } } elseif ($MemGB -ge 32) { "32768" } elseif ($MemGB -ge 10) { "16384" } else { "8192" }
+$args0 = @("-m", "`"$M`"") + ($Vision | ForEach-Object { if ($_ -like "*.gguf") { "`"$_`"" } else { $_ } }) + @("--host", "127.0.0.1", "--port", "8080", "--path", "`"$Here`"", "-c", $Ctx, "--jinja")
 # 1.2.4 (owner, 2026-12-23: "where i can see it, its not in the terminal"): the terminal's "Stop Gemma 4" button. A one-time key goes
 # into kit.json (served only to the terminal page itself); the page calls http://localhost:8091/stop with it.
 $Tok = -join ((1..32) | ForEach-Object { "{0:x}" -f (Get-Random -Maximum 16) })

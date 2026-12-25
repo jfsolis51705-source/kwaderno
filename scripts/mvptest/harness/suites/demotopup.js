@@ -37,6 +37,16 @@ const { chromium } = require('playwright');
   await d.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('kw-demotop:')) localStorage.removeItem(k); });
   await d.goto(U + '#home'); await d.waitForTimeout(8000); db = await idb(); K = Object.keys(db);
   T(!lastAt() || lastAt() <= new Date().toISOString(), 'no sales in the future', lastAt());
+  // an older demo without Travel & Tours, already topped up today, gets it on the next open (owner: "Mvp not updated")
+  await d.goto('http://localhost:8765/fake-receipt.png'); await d.waitForTimeout(500); // the app closed, so it can't write its own copy back
+  await d.evaluate((k) => new Promise((res) => { const r = indexedDB.open('kwaderno-store', 1); r.onsuccess = () => { const os = r.result.transaction('docs', 'readwrite').objectStore('docs'); const g = os.get(k);
+    g.onsuccess = () => { const v = g.result; os.put({ ...v, list: v.list.filter((x) => x.id !== 'bdemo6') }, k).onsuccess = () => res(); }; }; }), root + 'store/branches');
+  await d.waitForFunction(() => Object.keys(localStorage).some((k) => k.startsWith('kw-demotop:')), null, { timeout: 60000 }).catch(() => {});
+  T(await d.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('kw-demotop:'))), "today's top-up mark is set", await d.evaluate(() => Object.keys(localStorage).join(',')));
+  T(!((await idb())[root + 'store/branches']?.list || []).some((x) => x.id === 'bdemo6'), 'Travel & Tours taken out (an older demo)');
+  await d.goto(U + '#home'); await d.waitForTimeout(6000); const why = await d.evaluate(() => window.__kwDemoTop().then((r) => 'ran ' + r, (e) => String(e))); let back = false;
+  for (let k = 0; k < 30 && !back; k++) { await d.waitForTimeout(2000); db = await idb(); back = (db[root + 'store/branches']?.list || []).some((x) => x.id === 'bdemo6' && x.biz === 'svc-travel'); }
+  T(back, 'missing Travel & Tours added the same day', why + ' ' + (db[root + 'store/branches']?.list || []).map((x) => x.id).join(','));
   // Inventory
   await d.goto(U + '#home'); await d.waitForTimeout(1500);
   T(await d.locator('nav.apps button', { hasText: /^Inventory$/ }).count() === 1, 'Home: "Inventory" icon (official)');

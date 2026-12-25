@@ -837,6 +837,24 @@
   locks, and the POS opening / POS lock `approveBox` for Unlock screens), 10 minutes. Gov IDs, staff access and QR keys stay owner-only (`ownerGate(fn, true)`). No
   liveness test (a photo of the person can pass): say so, keep the password backup. Tests: `face.js` (made-up face numbers through `window.__kwFaceTest`), `attend.js`.
   **HR is locked:** owner PIN (set one first if none) or HR access; it locks again when you leave HR. Tests: `attend.js`, `face.js`, `hr.js`, `svcbranch.js`. In every edition from site v212; face only from site v216 (gh-pages `ai/face/` added; Cloudflare after this note reached main).
+- **👁 Blink check (owner, 2026-12-25: "Add blink check"):** HR Settings → "👁 Blink check (live camera)" (`hrCfg().blink`, on by default). Clock in/out and staff
+  access open the front camera live (`blinkCapture`, `#blinkBox`; read on the phone, no video kept): the face's 128 numbers are read before and after, and the
+  person must show open eyes, then closed, then open again within 20 s (`blinkWatch`). Eyes are read by **KELSON's own eye reader** (`EYE`, `eyeClosedP`: 24×24 grey
+  crop of each eye from face-api's 68 points → 576 → 24 → 1, int8 weights inside the app, ~18 KB), trained on the closed-open-eyes set (M. Mlodawski, ODC-BY 1.0,
+  `demo/LICENSES/kelson-eye-reader.txt`) plus open eyes from public face photos; closed above 0.7, open below 0.3 (`BLINK.pc/po`). Held-out photos (380): closed
+  171/175 caught, open called closed 1/205 (the face-point eye ratio it replaced: AUC 0.894 vs 0.998). A face that changes after the blink (> 0.5) = "face changed".
+  No blink in 20 s, no camera or a refusal → the staff password when HR allows it. A printed photo can't pass; a video of the person blinking on another screen
+  still could (say so). Not checked with a real phone camera. Test: `face.js` (made-up frames: blink, still photo, swap, eye reader).
+- **Demo branches always complete (owner, 2026-12-25: "Mvp not updated … make sure demo app and mvp and real account always same update"):** the MVP had marked
+  today's demo top-up before Travel & Tours existed, so it lacked that branch until the next day. `demoTopUp` now ignores today's mark when a `DEMO_BRANCHES`
+  entry is missing, and a branch added today still gets its staff, attendance and bills (`demoExtras`). Every change still goes to the MVP, `app/`, `demo/`,
+  `pos/`, `pos-demo/`, `admin/` together (publish_all + the MVP artifact). Test: `demotopup.js` (Travel & Tours taken out, comes back the same day).
+- **Gemma 4 31B on the Super Admin desktop (owner, 2026-12-25: "use Gemma 4 - 31B to my desktop super admin terminal"):** kit 1.2.5 (`start-windows.ps1`, `start.sh`)
+  adds Gemma 4 31B (dense, Q4_0 18.0 GB + vision 0.8 GB, ggml-org/gemma-4-31B-it-GGUF at rev f39d3801…, SHA-256 checked, Apache-2.0). Picked by itself with 48 GB+
+  memory; on any computer by Start menu → KELSON → "KELSON with Gemma 4 31B" (Mac/Linux `KELSON_MODEL=31b`), remembered in `model.txt`; "KELSON Gemma 4 - pick by
+  memory" (`auto`) goes back. Under 32 GB it warns (very slow or won't start). Memory for answers (context): E2B/E4B 32K at 8 GB+, 64K at 16 GB+ (their cache is
+  light); 31B 16K, 32K at 64 GB+; 26B as before. The terminal's Gemma 4 panel names "31B (biggest, thinks best)". Not run on a real computer with 31B here (no
+  48 GB machine); the files and checksums were read from huggingface.co. Phones keep E2B: E4B on phones needs a new APK (not buildable here, no signing key).
 - **Lag fix 2 (owner, 2026-12-25: "Fix chat lag … Fix app lag … 10x effort"):** measured on the demo store at 4× slower CPU: the daily chat self-test froze the chat
   55–70 s on its first open of the day → now runs in idle slices (≤12 ms, same results); first chat answer 523 → 184 ms; opening the app 1,154 → 993 ms of long tasks;
   a POS product tap 334 → 162 ms over 5 taps (POS tiles reused when unchanged); chat matcher caches, number/date formatters cached, device store keeps a folder index,

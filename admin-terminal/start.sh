@@ -1,15 +1,25 @@
 #!/bin/sh
 # KELSON Super Admin terminal with Gemma 4 on this computer (Mac or Linux).
 # First run downloads, once: llama.cpp (MIT, release b12826) and the strongest Gemma 4 (Apache-2.0) this computer's memory
-# can run: 26B-A4B (14.6 GB, 24 GB+ memory), E4B (4.6 GB, 10 GB+) or E2B (2.8 GB). KELSON_MODEL=26b|e4b|e2b chooses it.
+# can run: 31B (18 GB, 48 GB+ memory), 26B-A4B (14.6 GB, 24 GB+), E4B (4.6 GB, 10 GB+) or E2B (2.8 GB). KELSON_MODEL=31b|26b|e4b|e2b
+# chooses it and is remembered (KELSON_MODEL=auto goes back to picking by memory). 31B thinks best but is slow without a strong computer.
 # Each file is checked with SHA-256 at a pinned revision. Then it starts Gemma 4 on this computer only (127.0.0.1:8080) and opens the terminal in your browser.
 # Nothing you ask Gemma 4 leaves this computer. Stop it with Ctrl+C.
 set -eu
 TAG=b12826
 if [ -r /proc/meminfo ]; then MEMGB=$(awk '/MemTotal/ { print int($2 / 1048576) }' /proc/meminfo); else MEMGB=$(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1073741824 )); fi
+DIR=${KELSON_HOME:-"$HOME/.kelson-terminal"}
+mkdir -p "$DIR"
 PICKM=${KELSON_MODEL:-}
-if [ -z "$PICKM" ]; then if [ "$MEMGB" -ge 24 ]; then PICKM=26b; elif [ "$MEMGB" -ge 10 ]; then PICKM=e4b; else PICKM=e2b; fi; fi
+case "$PICKM" in 31b|26b|e4b|e2b) echo "$PICKM" > "$DIR/model.txt" ;; auto) rm -f "$DIR/model.txt"; PICKM="" ;; *) PICKM="" ;; esac
+[ -z "$PICKM" ] && [ -f "$DIR/model.txt" ] && PICKM=$(tr -cd 'a-z0-9' < "$DIR/model.txt")
+case "$PICKM" in 31b|26b|e4b|e2b) ;; *) PICKM="" ;; esac
+if [ -z "$PICKM" ]; then if [ "$MEMGB" -ge 48 ]; then PICKM=31b; elif [ "$MEMGB" -ge 24 ]; then PICKM=26b; elif [ "$MEMGB" -ge 10 ]; then PICKM=e4b; else PICKM=e2b; fi; fi
+if [ "$PICKM" = 31b ] && [ "$MEMGB" -lt 32 ]; then echo "Note: Gemma 4 31B needs about 32 GB of memory or more; this computer has ${MEMGB} GB, so it may be very slow or not start. KELSON_MODEL=auto goes back."; fi
 case "$PICKM" in
+  31b) REPO=gemma-4-31B-it-GGUF; REV=f39d380138390ea246513ff0f087352f3cfc3a1b; MODEL=gemma-4-31B-it-Q4_0.gguf
+       MODEL_SHA=031dc1c5fa9c5a0abbf3c39c5173fb2af65f5ac2dc2a090268561d3c72dcd834; MODEL_SIZE=17992313088; MNAME="Gemma 4 31B (18 GB)"
+       MM=mmproj-gemma-4-31B-it-Q8_0.gguf; MM_SHA=8872f1dd7ba6a750a039c04b45812511f4ecf004e229420cea58c8049a970fb6; MM_SIZE=809541728 ;;
   26b) REPO=gemma-4-26B-A4B-it-GGUF; REV=1ca99aae748b4b01f609fa51eb23682ee5f00b85; MODEL=gemma-4-26B-A4B-it-Q4_0.gguf
        MODEL_SHA=d208665ab1cd3a69f7a9a4bc59430e8448c8093d9b06334f566ac59d6d504a03; MODEL_SIZE=14618145824; MNAME="Gemma 4 26B-A4B (14.6 GB)"
        MM=mmproj-gemma-4-26B-A4B-it-Q8_0.gguf; MM_SHA=cc4e855736da450bf1e162d8cccfe0ad685727d0c9e04ef7dd8d884f3121039b; MM_SIZE=806408320 ;;
@@ -22,8 +32,6 @@ case "$PICKM" in
 esac
 echo "This computer has about ${MEMGB} GB of memory: using $MNAME."
 HERE=$(cd "$(dirname "$0")" && pwd)
-DIR=${KELSON_HOME:-"$HOME/.kelson-terminal"}
-mkdir -p "$DIR"
 sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 case "$(uname -s)-$(uname -m)" in
   Darwin-arm64) SUF=bin-macos-arm64.tar.gz ;;
@@ -77,7 +85,12 @@ if curl -fsSL --max-time 15 -o "$TP" "https://jfsolis51705-source.github.io/kwad
    && [ "$(wc -c < "$TP" | tr -d ' ')" -gt 20000 ] && grep -q "KELSON Super Admin terminal" "$TP"; then cp "$TP" "$HERE/index.html"; fi
 rm -f "$TP"
 # full power on the desktop: more memory for long 🎙 Talk conversations and thinking (8K under 10 GB, 16K with 10 GB+, 32K with 32 GB+)
-CTX=8192; [ "$MEMGB" -ge 10 ] && CTX=16384; [ "$MEMGB" -ge 32 ] && CTX=32768
+# E2B and E4B (small, a light memory cache) get 32K at 8 GB+ and 64K at 16 GB+; 31B (dense, a heavy cache) 16K, 32K with 64 GB+
+case "$PICKM" in
+  e2b|e4b) CTX=16384; [ "$MEMGB" -ge 8 ] && CTX=32768; [ "$MEMGB" -ge 16 ] && CTX=65536 ;;
+  31b) CTX=16384; [ "$MEMGB" -ge 64 ] && CTX=32768 ;;
+  *) CTX=8192; [ "$MEMGB" -ge 10 ] && CTX=16384; [ "$MEMGB" -ge 32 ] && CTX=32768 ;;
+esac
 
 # 3) start Gemma 4 on this computer only, serving the terminal page from this folder
 URL0=http://127.0.0.1:8080/

@@ -16056,8 +16056,9 @@ At most 40 items. Skip anything you cannot read clearly; do not guess.`, { image
     const readNow = async () => { const f = await pickPhoto(false); if (!f) return; shelfScan.err = ""; go("home", "shelfscan"); shelfRead(f); };
     const submit = async () => {
       // the phone apps have no photo uploader: the photo is read on the spot (owner, 2026-12-25: "upload photo and it will read the shelf ... and make text")
-      const assets = await window.claude?.use?.("assets"); if (!assets) return readNow();
-      if (!agreed) { toast(L("Buksan muna ang “Tulungan matuto ang KELSON” sa Settings.", "Turn on “Help KELSON learn” in Settings first.")); return go("home", "settings"); }
+      // the phone apps' "assets" is only a local stand-in (shim.js), and without the agreement nothing may be sent: read the photo here
+      // instead of opening Settings (owner, 2026-12-25: "choose photo not working still directing to settings")
+      const assets = window.__kwOwnDevice || !agreed ? null : await window.claude?.use?.("assets"); if (!assets) return readNow();
       const files = await pickFiles(); if (!files.length) return;
       let ok = 0;
       for (const [n, f] of files.entries()) { toast(`Sending photo ${n + 1} of ${files.length}…`);

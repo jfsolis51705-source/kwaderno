@@ -890,7 +890,7 @@
   (products, counts, Save). The old "Check my shelf (offline)" card shows only when it can work (shelf pack or KELSON AI). No consent checkbox on the screen:
   the agreement is Settings' "Help KELSON learn" (`aiPhotos`), kept until the owner turns it off there (the law lets an owner withdraw consent, so it can't be
   locked on); `#shelfAgree` shows it, and Send with it off opens Settings. With no KELSON AI on the phone and no online reader (e.g. the Demo app, which sends
-  nothing) Shelf Scan always tries the offline ⚡ quick check, and says the Demo app reads offline only. Test: `shelfgo.js`.
+  nothing) Shelf Scan always tries the offline ⚡ quick check, and says the Demo app reads offline only. Test: `shelfgo.js`. In every edition from site v223 (and the MVP).
 - **Lag fix 2 (owner, 2026-12-25: "Fix chat lag … Fix app lag … 10x effort"):** measured on the demo store at 4× slower CPU: the daily chat self-test froze the chat
   55–70 s on its first open of the day → now runs in idle slices (≤12 ms, same results); first chat answer 523 → 184 ms; opening the app 1,154 → 993 ms of long tasks;
   a POS product tap 334 → 162 ms over 5 taps (POS tiles reused when unchanged); chat matcher caches, number/date formatters cached, device store keeps a folder index,

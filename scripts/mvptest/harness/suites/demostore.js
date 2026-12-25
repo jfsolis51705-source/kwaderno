@@ -40,7 +40,7 @@ const { chromium } = require('playwright');
   const mm = [months(root + 'sales/'), ...br.map((x) => months(root + `branches/${x.id}/sales/`))].map((m) => [...m].sort());
   T(mm.every((m) => m.length >= 4 && m[0] === fk), 'sales cover the last 3 months and this month, in the main store and every branch', JSON.stringify(mm));
   T(st.moves > st.products, 'items that ran low got deliveries along the way (stock-in moves)', st.moves + ' moves');
-  T(JSON.stringify(br.map((x) => x.name)) === '["Burger & Fries","Coffee Shop","Barber Shop","Salon","Motorcycle Parts"]' && br.every((x) => x.lock), 'burger, coffee shop, barber shop, salon and motorcycle parts made, each locked with its own PIN', JSON.stringify(br.map((x) => x.name)));
+  T(JSON.stringify(br.map((x) => x.name)) === '["Burger & Fries","Coffee Shop","Barber Shop","Salon","Motorcycle Parts","Travel & Tours"]' && br.every((x) => x.lock), 'burger, coffee shop, barber shop, salon, motorcycle parts and travel & tours made, each locked with its own PIN', JSON.stringify(br.map((x) => x.name)));
   T(st.brProducts.every((n) => n >= 10) && st.brSales.every((n) => n >= 30), 'every branch has its own products and sales', JSON.stringify([st.brProducts, st.brSales]));
   const q = new Map(); for (const k of own(root + 'moves/')) q.set(db[k].productId, (q.get(db[k].productId) || 0) + db[k].qty);
   for (const k of own(root + 'sales/')) for (const l of db[k].lines) q.set(l.productId, (q.get(l.productId) || 0) - l.qty);
@@ -65,7 +65,7 @@ const { chromium } = require('playwright');
   await d.waitForFunction(() => !document.querySelector('#dlg #demoGo') || !document.getElementById('dlg').open, null, { timeout: 60000 }); await d.waitForTimeout(1200);
   db = await idb(); { const K2 = Object.keys(db), o2 = (pre) => K2.filter((k) => k.startsWith(pre) && k.split('/').length === pre.split('/').length && db[k]?.demo);
     const b2 = (db[root + 'store/branches']?.list || []).filter((x) => x.demo);
-    T(o2(root + 'products/').length === st.products && b2.length === 5 && b2.every((x) => o2(root + `branches/${x.id}/sales/`).length >= 30), 'Update demo reloads it once (same products, 5 branches with sales, no doubles)', JSON.stringify([o2(root + 'products/').length, b2.length])); }
+    T(o2(root + 'products/').length === st.products && b2.length === 6 && b2.every((x) => o2(root + `branches/${x.id}/sales/`).length >= 30), 'Update demo reloads it once (same products, 6 branches with sales, no doubles)', JSON.stringify([o2(root + 'products/').length, b2.length])); }
   await d.goto(U + '#home-settings'); await d.waitForTimeout(1500); await unlock('2580');
   await d.locator('#demoRemove').scrollIntoViewIfNeeded(); await d.locator('#demoRemove').click(); await d.locator('#dlg').getByRole('button', { name: 'Remove' }).click();
   await d.waitForSelector('#demoLoad', { timeout: 30000 }).catch(() => {}); await d.waitForTimeout(800);

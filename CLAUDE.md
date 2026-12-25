@@ -818,7 +818,7 @@
   photo reader (MobileNetV4, TensorFlow.js, offline once downloaded; never the photo; `FACE` 0.86 / gap 0.02, a simple check, no liveness test, **not checked on real
   faces yet**); 🗑 delete anytime. **🔑 Access** (owner PIN only): HR, Reports (week/month/year), Branches, Store settings, Unlock screens; the person opens them with
   their own fingerprint or face (`accButton` in `ownerGate`, `askUnlock(…, accKey)`, `hrGate`), 10 minutes. Gov IDs, staff access and QR keys stay owner-only
-  (`ownerGate(fn, true)`). **HR is locked:** owner PIN (set one first if none) or HR access; it locks again when you leave HR. Tests: `attend.js`, `finger.js` (virtual
+  (`ownerGate(fn, true)`). **Both registered (owner, 2026-12-25: "Put face recognition and finger print … do it how app register finger print"):** Register (HR → Staff) does the fingerprint (the phone's own prompt, like other apps; KELSON can't copy the fingerprint) and then the face; 🔑 Access shows each with its own Register button (`regBox`: `#regFinger`, `#regFace`, unsaved ticks kept); when HR's chosen check isn't registered yet, the other registered one is used. **HR is locked:** owner PIN (set one first if none) or HR access; it locks again when you leave HR. Tests: `attend.js`, `finger.js` (virtual
   authenticator), `hr.js`, `svcbranch.js`. In every edition from site v212.
 - **Lag fix 2 (owner, 2026-12-25: "Fix chat lag … Fix app lag … 10x effort"):** measured on the demo store at 4× slower CPU: the daily chat self-test froze the chat
   55–70 s on its first open of the day → now runs in idle slices (≤12 ms, same results); first chat answer 523 → 184 ms; opening the app 1,154 → 993 ms of long tasks;

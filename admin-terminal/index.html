@@ -680,9 +680,9 @@ a{color:var(--acc2)}
 
   // ---------- Gemma 4 on this computer (llama-server from the desktop kit) ----------
   async function checkGemma(say) {
-    st.eng = await engine(); st.gemma = st.eng ? "ready" : "off";
+    st.eng = await engine(); st.gemma = st.eng || g31On() ? "ready" : "off"; // Google's Gemma 4 31B counts too (this computer's Gemma 4 off)
     const where = { local: "on this computer", desk: "on your desktop (linked)", phone: "on this phone" }[st.eng];
-    $("#gemmaState").textContent = st.eng ? "running " + where : "not running";
+    $("#gemmaState").textContent = st.eng ? "running " + where + (g31On() ? " + Google 31B first" : "") : g31On() ? "running on Google (31B)" : "not running";
     $("#gemmaState").style.color = st.gemma === "ready" ? "var(--good)" : "var(--warn)";
     const A = window.kwAI, as = A?.status?.() || {};
     const phoneBox = APP && A && st.eng !== "phone" ? el("div", { class: "note", style: "margin-top:8px" }, el("b", { text: as.state === "ready" ? "Gemma 4 is on this phone too" : as.state === "downloading" ? `Downloading Gemma 4 to this phone… ${as.total ? Math.round(100 * as.got / as.total) : 0}%` : "Gemma 4 on this phone (for when your desktop is off)" }),
@@ -697,7 +697,10 @@ a{color:var(--acc2)}
         el("select", { id: "gThink", onchange: (e) => { ls.set("kw-admin-thinkmode", e.target.value); log("sys", { auto: "🧠 Auto: Gemma 4 answers simple questions right away (~8 s) and thinks first on hard ones (why, what to do, money, rules, plans; ~1 min).", always: "🧠 Gemma 4 thinks before every answer (slower, better).", fast: "⚡ Gemma 4 answers everything right away (faster)." }[e.target.value]); } },
           ...[["auto", "Auto: fast for simple, think for hard"], ["always", "Always think (slower)"], ["fast", "Always fast"]].map(([v, t]) => el("option", { value: v, text: t, selected: TMODE() === v ? "" : null })))),
       el("div", { class: "muted", text: "Also on: commands are read in a fixed shape so they are never misread, and typed chat remembers 30 turns." })) : null;
-    $("#gemmaBody").replaceChildren(st.eng === "local" ? el("div", {}, el("div", { text: `Gemma 4 is running on this computer (${GEMMA}). With Claude AI off, it answers in the terminal. Nothing it reads leaves this computer. Your Super Admin app on your phone uses it while this is open.${LOCAL ? " It runs in the background (no black window); to stop it: Start menu → KELSON → Stop KELSON Gemma 4." : ""}` }), full)
+    const gBox = el("div", { class: "note", id: "g31Box", style: "margin-bottom:8px" }, el("b", { text: "☁️ Google's Gemma 4 31B first (free)" }),
+      el("label", { style: "display:flex;gap:6px;align-items:center;margin-top:4px" }, el("input", { type: "checkbox", id: "g31On", checked: ls.get("kw-admin-g31") !== "off" ? "" : null, onchange: (e) => { ls.set("kw-admin-g31", e.target.checked ? "on" : "off"); G31.off = 0; log("sys", e.target.checked ? "☁️ Google's Gemma 4 31B answers first; this computer's Gemma 4 when it's busy or offline." : "💻 Only this computer's Gemma 4 answers now (nothing goes to Google)."); } }), "Use it (needs internet)"),
+      el("div", { class: "muted", text: (G31.last ? `Last answer: ${/31b/.test(G31.last) ? "Gemma 4 31B" : "Gemma 4 26B-A4B"} on Google in ${(G31.ms / 1000).toFixed(1)} s. ` : "") + "Questions go to Google (store names, numbers and links already taken out); on the free tier Google may use them. Busy, over the daily limit or offline → this computer's Gemma 4. Voice stays on this computer." }));
+    $("#gemmaBody").replaceChildren(gBox, st.eng === "local" ? el("div", {}, el("div", { text: `Gemma 4 is running on this computer (${GEMMA}). With Claude AI off, it answers in the terminal. Nothing it reads leaves this computer. Your Super Admin app on your phone uses it while this is open.${LOCAL ? " It runs in the background (no black window); to stop it: Start menu → KELSON → Stop KELSON Gemma 4." : ""}` }), full)
       : st.eng === "desk" ? el("div", {}, el("div", { text: "Linked to your desktop: its Gemma 4 answers here, and answers the stores' questions while it is open. When it is off, this phone's own Gemma 4 takes over." }), phoneBox)
       : st.eng === "phone" ? el("div", { text: "Your desktop is off, so Gemma 4 on this phone answers in fast mode (no thinking, short memory; nothing it reads leaves the phone). When the desktop is on again, it takes over by itself with full power." })
       : APP ? el("div", {}, el("div", { text: "Your desktop isn't on, and Gemma 4 isn't on this phone yet. Start KELSON Super Admin on your desktop, or download Gemma 4 to this phone." }), phoneBox)
@@ -741,8 +744,23 @@ a{color:var(--acc2)}
   const sse = (gen) => { const enc = new TextEncoder(); return new Response(new ReadableStream({ async start(c) { let sent = "";
       try { await gen((full) => { const d = String(full).slice(sent.length); sent = String(full); if (d) c.enqueue(enc.encode("data: " + JSON.stringify({ choices: [{ delta: { content: d } }] }) + "\n\n")); }); } catch (e) { c.error(e); return; }
       c.enqueue(enc.encode("data: [DONE]\n\n")); c.close(); } }), { headers: { "content-type": "text/event-stream" } }); };
+  // ☁️ Google's Gemma 4 31B first (owner, 2026-12-25: "Google's free 31B free on desktop"): through kw-admin-gemma (Super Admin only,
+  // key kept in the Supabase dashboard); busy, over the free limit, offline or switched off → this computer's Gemma 4 as before.
+  const G31 = { off: 0, last: "", ms: 0 };
+  const g31On = () => ls.get("kw-admin-g31") !== "off" && !!st.s && navigator.onLine !== false && Date.now() - G31.off > 120000;
+  async function googleAsk(b) { const hasAudio = (b.messages || []).some((m) => Array.isArray(m.content) && m.content.some((c) => c.type === "input_audio"));
+    if (hasAudio) throw new Error("audio"); // hearing stays on this computer
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 150000);
+    try { const r = await fetch(HUB.url + "/functions/v1/kw-admin-gemma", { method: "POST", signal: ac.signal, headers: { apikey: HUB.key, authorization: "Bearer " + (await token()), "content-type": "application/json" },
+        body: JSON.stringify({ messages: b.messages || [], max_tokens: Math.min(4000, b.max_tokens || 800), temperature: b.temperature ?? 0.4 }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok || !String(j.text || "").trim()) throw new Error(j.error || "google " + r.status);
+      G31.last = j.model || "gemma-4-31b-it"; G31.ms = j.ms || 0; return String(j.text); } finally { clearTimeout(tm); } }
   // every Gemma 4 call in this page goes through here
-  async function gfetch(path, opt = {}) { if (!st.eng || st.eng === "local") { if (st.eng !== "local") st.eng = await engine(); if (st.eng === "local" || (!st.eng && !APP)) return fetch(GEMMA + path, opt); if (!st.eng) throw new Error("Gemma 4 isn't available: your desktop is off and it isn't on this phone yet."); }
+  async function gfetch(path, opt = {}) {
+    if (path === "/v1/chat/completions" && g31On()) { const b0 = JSON.parse(opt.body || "{}");
+      try { const t = await googleAsk(b0); if (b0.stream) return sse((on) => { on(t); return Promise.resolve(t); });
+        return new Response(JSON.stringify({ choices: [{ message: { content: t } }], model: G31.last }), { headers: { "content-type": "application/json" } }); }
+      catch (e) { if (e.message !== "audio") { G31.off = Date.now(); G31.last = ""; log("sys", "☁️ Google's Gemma 4 is busy or over its free limit: this computer's Gemma 4 answers for the next 2 minutes."); } } } if (!st.eng || st.eng === "local") { if (st.eng !== "local") st.eng = await engine(); if (st.eng === "local" || (!st.eng && !APP)) return fetch(GEMMA + path, opt); if (!st.eng) throw new Error("Gemma 4 isn't available: your desktop is off and it isn't on this phone yet."); }
     if (path === "/v1/models" || path === "/health") return new Response("{}", { status: st.eng ? 200 : 503 });
     const b = JSON.parse(opt.body || "{}"), run = st.eng === "desk" ? (on) => deskAsk(b).then((t) => { on(t); return t; }) : (on) => phoneAsk(b, on).then((t) => { on(t); return t; });
     if (opt.signal?.aborted) throw new DOMException("aborted", "AbortError");

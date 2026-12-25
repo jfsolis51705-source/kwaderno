@@ -48,7 +48,8 @@ const BRIDGE = fs.readFileSync(path.join(process.env.ROOT || path.join(__dirname
   // ----- Super Admin: the SKU universe page -----
   const c2 = await b.newContext({ viewport: { width: 1280, height: 900 } }); await c2.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'desktop'); });
   const d = await c2.newPage(); d.on('pageerror', (e) => errs.push(e.message)); d.on('dialog', (x) => x.accept());
-  await d.goto('http://localhost:8765/lock-test.html#admin-skus'); await d.waitForTimeout(1500);
+  await d.evaluate(() => localStorage.setItem('kw-admin-skuview', 'list'));
+  await d.goto('http://localhost:8765/lock-test.html#admin-skus'); await d.waitForTimeout(1500); await d.reload(); await d.waitForTimeout(1200);
   T(await d.locator('#skuStarter').count() === 1, 'empty list offers the starter list');
   await d.click('#skuStarter'); await d.waitForTimeout(800);
   T(/20 products/.test(await d.innerText('#skuCount')) && /20 to check/.test(await d.innerText('#skuToCheck')), 'starter list: 20 products, all to check', await d.innerText('#skuCount'));

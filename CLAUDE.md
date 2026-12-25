@@ -1036,6 +1036,14 @@
   only) when the photo reader loads; 🖼 Photos from the internet does the rest by hand, 40 at a time. Online Shelf Scan's one read now names the checked SKU
   universe products and ones with a picture/fingerprint too (≤160 with the store's own). Pictures are the databases' (their licences); nothing reaches stores
   unchecked except as "to check" names. Not run against the real databases here (their hosts are reachable only from the phone/admin browser).
+  **POS look, pack photos for all GS1, shelf help (owner, 2026-12-25: "Sku universe make it looks like pos"; "without scanner and add details and add photo of all
+  gs1"; "Our ai will get image of the gs1 and help read the shelf fast"):** All products opens as tiles (`#skuPos`: category rail on the left with counts,
+  big photo tiles with ✓ Checked / 👀 To check, GS1, size, barcode + country, shelf life; no scanner; "☰ List" = the old list, kept in `kw-admin-skuview`). A tap
+  opens the product's details (`skuDetails`: the same editor + 📷 Add photo (240 px, with its fingerprint), 🖼 Find photo online, Remove photo). The base list
+  now carries 3,242 Open Food Facts pack photos (`build_skus.py` item[6] = path under images.openfoodfacts.org, CC BY-SA; `SKU_BASE_V` 1798236255). "🖼 Photos +
+  fingerprints for all GS1" (`gs1PhotosAll`, ~1 barcode a second, saved every 40, stoppable) looks up the rest by barcode and makes each photo's fingerprint;
+  they are kept apart in `network/gs1ph-<0..39>` (`gs1phLoad`), and every phone's offline ⚡ shelf check compares with them (`shelfCatalog`). The online shelf
+  read names only checked / store-added universe products. Not run against the real databases or a real shelf here.
 - **Shelf Audit reads with Gemma 4 first (owner's decision, 2026-12-15):** the Super Admin's "Count facings (AI)" / "Read N photos"
   (`scanAuditPhoto`) uses Gemma 4 on this computer (127.0.0.1:8080), else the desktop through the admin-only hub doc `admin/link-app`
   (the terminal's `deskServe` answers it into `admin/link-desk`, photos up to 1200 answer tokens), else the online reader. Gemma 4 reads in

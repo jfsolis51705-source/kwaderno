@@ -101,11 +101,14 @@ def main():
             size = ""  # "1" or "big" is not a size
         cat, life = classify(name, d.get("categories"))
         seen.add(code)
-        items.append([code, brand, name, size, cat, life])
+        img = str(d.get("image_front_url") or "")
+        pre = "https://images.openfoodfacts.org/images/products/"
+        img = img[len(pre):] if img.startswith(pre) and re.fullmatch(r"[\w./-]+\.jpg", img[len(pre):]) else ""  # pack photo (CC BY-SA, Open Food Facts), path only
+        items.append([code, brand, name, size, cat, life] + ([img] if img else []))
     for i, (name, cat, life) in enumerate(NON_GS1):
         items.append(["", "", name, "", cat, life or None])
     items.sort(key=lambda x: (x[4], (x[1] + " " + x[2]).lower()))
-    out = {"v": int(time.time()), "source": "Open Food Facts (ODbL): products sold in the Philippines, GS1 check digit verified (local 480 and imported); plus common products with no barcode",
+    out = {"v": int(time.time()), "photos": "item[6] = pack photo path under https://images.openfoodfacts.org/images/products/ (Open Food Facts contributors, CC BY-SA)", "source": "Open Food Facts (ODbL): products sold in the Philippines, GS1 check digit verified (local 480 and imported); plus common products with no barcode",
            "note": "life = typical shelf life in days for that kind of product: a guide only; the date printed on the pack is the real one",
            "n": len(items), "typical": TYPICAL, "items": items}
     os.makedirs(os.path.dirname(OUT), exist_ok=True)

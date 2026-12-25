@@ -836,7 +836,7 @@
   Store settings, Unlock screens; the person opens them with their face, or their password when HR allows (`accButton`: HR lock, Reports, Branches, `askUnlock` screen
   locks, and the POS opening / POS lock `approveBox` for Unlock screens), 10 minutes. Gov IDs, staff access and QR keys stay owner-only (`ownerGate(fn, true)`). No
   liveness test (a photo of the person can pass): say so, keep the password backup. Tests: `face.js` (made-up face numbers through `window.__kwFaceTest`), `attend.js`.
-  **HR is locked:** owner PIN (set one first if none) or HR access; it locks again when you leave HR. Tests: `attend.js`, `face.js`, `hr.js`, `svcbranch.js`. In every edition from site v212; face only from site v216.
+  **HR is locked:** owner PIN (set one first if none) or HR access; it locks again when you leave HR. Tests: `attend.js`, `face.js`, `hr.js`, `svcbranch.js`. In every edition from site v212; face only from site v216 (gh-pages `ai/face/` added; Cloudflare after this note reached main).
 - **Lag fix 2 (owner, 2026-12-25: "Fix chat lag … Fix app lag … 10x effort"):** measured on the demo store at 4× slower CPU: the daily chat self-test froze the chat
   55–70 s on its first open of the day → now runs in idle slices (≤12 ms, same results); first chat answer 523 → 184 ms; opening the app 1,154 → 993 ms of long tasks;
   a POS product tap 334 → 162 ms over 5 taps (POS tiles reused when unchanged); chat matcher caches, number/date formatters cached, device store keeps a folder index,

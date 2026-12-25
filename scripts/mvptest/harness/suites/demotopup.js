@@ -19,15 +19,16 @@ const { chromium } = require('playwright');
   const root = (Object.keys(db).find((k) => /store\/branches$/.test(k)) || '').replace(/store\/branches$/, '');
   const own = (pre) => K.filter((k) => k.startsWith(pre) && k.split('/').length === pre.split('/').length && db[k]?.demo);
   const br = (db[root + 'store/branches']?.list || []).filter((x) => x.demo);
-  T(br.length === 5 && br.some((x) => x.biz === 'shop-moto' && /Motorcycle/.test(x.name)), '5 demo branches, incl. Motorcycle Parts', br.map((x) => x.name).join(', '));
+  T(br.length === 6 && br.some((x) => x.biz === 'svc-travel') && br.some((x) => x.biz === 'shop-moto' && /Motorcycle/.test(x.name)), '6 demo branches, incl. Motorcycle Parts and Travel & Tours', br.map((x) => x.name).join(', '));
   const today = new Date().toISOString().slice(0, 10);
   for (const x of [{ id: '', name: 'main' }, ...br]) {
     const base = root + (x.id ? `branches/${x.id}/` : '');
     const sales = own(base + 'sales/'), staff = own(base + 'staff/'), att = own(base + 'attendance/'), exp = own(base + 'expenses/');
     const days = new Set(sales.map((k) => db[k].at.slice(0, 10)));
-    T(sales.length > 200 && days.size > 80 && staff.length >= 1 && att.length > 60 && exp.length > 10, `${x.name}: sales on ${days.size} days, ${staff.length} staff, ${att.length} clock-ins/outs, ${exp.length} expenses`,
+    T((x.biz === 'svc-travel' ? sales.length > 40 && days.size > 30 : sales.length > 200 && days.size > 80) && staff.length >= 1 && att.length > 60 && exp.length > 10, `${x.name}: sales on ${days.size} days, ${staff.length} staff, ${att.length} clock-ins/outs, ${exp.length} expenses`,
       JSON.stringify({ s: sales.length, d: days.size, st: staff.length, a: att.length, e: exp.length }));
-    if (/^(food|coffee|svc)/.test(x.biz || '')) T(own(base + 'products/').some((k) => /dsup/.test(k)) && own(base + 'moves/').some((k) => db[k].kind === 'released'), `${x.name}: supplies with daily use`);
+    if (/^(food|coffee|svc)/.test(x.biz || '') && x.biz !== 'svc-travel') T(own(base + 'products/').some((k) => /dsup/.test(k)) && own(base + 'moves/').some((k) => db[k].kind === 'released'), `${x.name}: supplies with daily use`);
+    if (x.biz === 'svc-travel') T((db[base + 'store/profile']?.bookings || []).length === 3, 'Travel & Tours: 3 sample bookings');
     if (x.biz === 'shop-moto') T(own(base + 'products/').some((k) => /Spark plug/.test(db[k].name)), 'Motorcycle Parts sells motorcycle parts');
   }
   T(own(root + 'customers/').length === 5 && own(root + 'payments/').length > 0, 'main store: credit customers with payments');

@@ -805,6 +805,18 @@
   NIK/BPJS/NPWP, owner PIN, length check only), Leave (`staff/<id>.leave`: file, owner PIN approves/rejects, yearly balances, rest day left out), Settings
   (`store.hr`: VL/SL credits, rest day, departments; owner PIN), CSVs (Gov IDs only behind the owner PIN). Clock in/out and Hours & pay open the existing
   attendance screens. Nothing goes into the store summary. Editing a staff member now keeps its other fields (HR, leave, fingerprint). Test: `hr.js`.
+- **🧳 Travel & tours, special icon switches, QR / barcode maker (owner, 2026-12-25: "add travel and tour branch … built for travel agencies"; "all branch icons
+  and settings built per branch use"; "have qr code generator and barcode generator icon"):** new kind `svc-travel` (sign-up, + Branch, Edit store, Accounts):
+  services kit `SAMPLE_MENU.travel` (made-up packages, fees, visa help, add-ons; no airline or hotel names), agent commission 10% (`incPct`), Home **Bookings**
+  (`viewBookings`, `home/bookings`, `bookingDialog`; `store.bookings` ≤200: package, travel date, pax, total, collected, first name only, never passport/ID/flight
+  numbers; Inquiry → Booked → Fully paid → Trip done / Cancelled; 💵 Collect deposit (`store.travel.dep`, default 30%) then the balance in the POS; the icon badge =
+  trips in 14 days), **Tour packages**, **Agent commissions**. Demo branch 6: **Travel & Tours** (PIN 6802, 0–2 paid bookings a day, 3 sample bookings).
+  Store settings → **Special icons for this store** (`specialIconsCard`, `SPECIAL`): this kind's special icons with a switch each (`store.tileOff`, all on by
+  default, nothing deleted) plus its own settings (travel deposit %, hardware Stock helper). **QR maker / Barcode maker** on every Home (`viewCodes`, `home/qrmake`,
+  `home/barmake`): QR (text, link, Wi-Fi; qrcode-generator), EAN-13 (check digit added) or Code 128 (`barModules`, drawn by KELSON), 💾 Save picture (PNG; Gallery in
+  the phone app); a product without a barcode gets a store code `2…` (in-store EAN-13 range) saved only on tap. Codes read back with ZXing in the test.
+  Tour: "Special icons by branch" updated, new "QR maker and Barcode maker" and "Travel and tours" slides. Test: `travelcodes.js` (copy zxing-library 0.21.3 min.js
+  to the harness as `zxing-test.js`); `demostore.js`, `storepick.js`, `demotopup.js` expect 6 demo branches.
 - **🔧 Job orders + special icons by branch (owner, 2026-12-25: "build special icon for motorcycle shop and automotive car shop and more"; "show all to kelson app
   tour special icons of branches because i cannot remember all"):** motorcycle parts (`shop-moto`) and car / auto supply (`shop-auto`) Home gets **Job orders**
   (`viewJobs`, `home/jobs`, `jobDialog`): vehicle, plate (optional), first name only (optional), work, labour, parts from stock; Waiting → Working → Done →

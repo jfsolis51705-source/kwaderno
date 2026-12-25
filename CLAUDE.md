@@ -452,7 +452,7 @@
   `zSlideDeck` text change); other languages, a missing file or no sound in 6 s → the phone's voice. A message with "then / and then / after that / tapos /
   pagkatapos / lalu / kemudian" between 2–4 asks (each 2+ words) is answered part by part, in order (`zSplitAsk`, `ctx.askQueue`). "🎬 Full KELSON App Tour"
   opens the store tour on KELSON's site (`TOUR_URL` = `../tour/` in the site editions, else `https://shop.kelsonstore.workers.dev/tour/`), never claude.ai:
-  gh-pages `tour/` = the store tour's page + `a/` (narration), `shots/`, `samples/`, `v/` (slide voices); no Super Admin in it. Site v214.
+  gh-pages `tour/` = the store tour's page + `a/` (narration), `shots/`, `samples/`, `v/` (slide voices); no Super Admin in it. In every edition from site v214 (Cloudflare after this note reached main).
 - **Every lock opens the same 3 ways (owner, 2026-12-23: "We need qr code scanner to activate the pos or password or fingerprint"; "Make it standard to all lock
   accounts"):** PIN / password, 📷 QR ID card, 👆 fingerprint / phone lock (`phoneLockBtn`, the phone checks its own lock; with `kw-storelock` on). Open the POS and
   the POS lock (`approveBox`: `#mgrPass`, `#mgrQr` always shown and takes the owner QR or a staff card, `#mgrPhone` = owner), PIN screens (`pinPad`: `#pinPadQr`

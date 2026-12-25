@@ -5441,8 +5441,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const mine = new Set(activeProducts().flatMap((p) => [...(p.barcodes || []), fold(p.name)]));
     for (const x of S.netSkus?.items || []) { if (mine.has(x.code) || mine.has(fold(skuFull(x)))) continue; const es = (x.ems || []).map(emDec).filter((e) => e?.length === 960); if (es.length) cat.push({ sku: x, es }); }
     // GS1 pack photos' fingerprints (the Super Admin's "Photos + fingerprints for all GS1"): shelves are read from the pack pictures too
-    try { await skuBaseLoad(); const have = new Set(cat.map((c) => c.sku?.code).filter(Boolean)); for (const [code, v] of await gs1phLoad()) { if (mine.has(code) || have.has(code)) continue;
-        const b = (S.skuBase || []).find((y) => y.code === code); const es = (v.ems || []).map(emDec).filter((e) => e?.length === 960); if (b && es.length) cat.push({ sku: b, es }); } } catch { /* without them */ }
+    try { await skuBaseLoad(); const have = new Set(cat.map((c) => c.sku?.code).filter(Boolean)), byCode = new Map((S.skuBase || []).map((y) => [y.code, y]));
+      for (const [code, v] of await gs1phLoad()) { if (mine.has(code) || have.has(code)) continue;
+        const b = byCode.get(code); const es = (v.ems || []).map(emDec).filter((e) => e?.length === 960); if (b && es.length) { cat.push({ sku: b, es }); have.add(code); } }
+    } catch { /* without them */ }
     return cat; }
   async function shelfReadPhoto(file) {
     const run = await pfLoad(), tf = window.tf, cat = await shelfCatalog(); if (!cat.length) return [];
@@ -5465,8 +5467,20 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   // never Claude (owner, 2026-12-24: "No don't use Claude"): online parts go only to KELSON's Gemma 4 readers (kwReadServer.shelf);
   // the claude.ai app and phones without that reader use the offline quick check
   const shelfSrvOk = async () => !!window.kwReadServer?.shelf && scanAiPref() !== "off" && navigator.onLine !== false && (await window.kwReadServer.check?.().catch(() => false)) !== false && (await scanAiAsk());
-  async function shelfRead(file, quick) {
+  async function shelfRead(file, quick, smart) {
     const phone = !!window.kwAI?.ready?.(), srvOk = !phone && !quick && (await shelfSrvOk());
+    shelfScan.file = file;
+    // owner, 2026-12-25: "let's try to read it first then if cannot use smart ai": KELSON's photo reader on the phone (offline, the store's photos +
+    // the SKU universe's pack photos) reads first; only when it isn't sure (fewer than 3 sure groups, or it takes over 30 s) the smart AI reads online.
+    if (srvOk && !smart) {
+      if (shelfScan.url) URL.revokeObjectURL(shelfScan.url);
+      Object.assign(shelfScan, { stage: "reading", items: [], url: URL.createObjectURL(file), part: 0, parts: 0, t0: Date.now(), by: "photo", err: "", saved: false }); render();
+      let its = null; try { its = await Promise.race([(window.__kwShelfPhotoStub || shelfReadPhoto)(file), new Promise((r) => setTimeout(() => r(null), 30000))]); } catch { its = null; } // stub: tests
+      if (shelfScan.stage !== "reading") return;
+      const sure = (its || []).filter((it) => (it.score || 0) >= 0.85).length;
+      if (its && its.length && sure >= 3) { for (const it of its) { it.stock = it.p ? stockOf(it.p.id) : null; it.on = !!it.p; }
+        Object.assign(shelfScan, { stage: "done", items: its, ms: Date.now() - shelfScan.t0, smartOk: true }); render(); return; }
+    }
     // no KELSON AI on the phone and no online reader (e.g. the Demo app, which sends nothing): always try the offline quick check
     if (quick || (!phone && !srvOk)) {
       if (shelfScan.url) URL.revokeObjectURL(shelfScan.url);
@@ -5476,7 +5490,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       if (!its) { Object.assign(shelfScan, { stage: "start", err: L("Hindi ma-load ang photo reader ng KELSON. Subukan ulit online (isang beses, 2.5 MB).", "KELSON's photo reader could not load. Try again online (once, 2.5 MB).") }); render(); return; }
       if (!its.length && !(await shelfCatalog()).length) { Object.assign(shelfScan, { stage: "start", err: L("Kailangan ng mabilis na check ang larawan ng mga produkto mo (Products → 📸).", "The quick check needs photos of your products (Products → 📸).") + (window.__kwDemoApp ? L(" Offline lang ang Demo app. Para basahin online, gamitin ang KELSON app na naka-sign in.", " The Demo app reads offline only. To read online, use the KELSON app, signed in.") : "") }); render(); return; }
       for (const it of its) { it.stock = it.p ? stockOf(it.p.id) : null; it.on = !!it.p; }
-      Object.assign(shelfScan, { stage: "done", items: its, ms: Date.now() - shelfScan.t0 }); render(); return; }
+      Object.assign(shelfScan, { stage: "done", items: its, ms: Date.now() - shelfScan.t0, smartOk: false }); render(); return; }
     if (!phone && !srvOk) {
       Object.assign(shelfScan, { stage: "start", err: window.kwAI ? L("Dina-download pa ang KELSON AI sa phone na ito. Subukan ulit pagkatapos.", "KELSON AI is still getting ready on this phone. Try again when it is done.")
         : L("Kailangan ng Shelf Scan ang KELSON AI sa phone (KELSON Android app → Settings → KELSON AI).", "Shelf Scan needs KELSON AI on the phone (KELSON Android app → Settings → KELSON AI).") }); render(); return; }
@@ -5628,7 +5642,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           // owner, 2026-12-25: "read the shelf and learn what products there and make text"
           s.items.length ? h("button", { class: "btn", id: "ssText", onclick: async () => { const txt = shelfText(s.items);
             try { await navigator.clipboard.writeText(txt); toast(L("Nakopya ang listahan", "List copied")); } catch { openDialog(L("Listahan ng estante", "Shelf list"), h("textarea", { rows: "12", style: "width:100%", text: txt })); } } }, L("📋 Kopyahin bilang text", "📋 Copy as text")) : null,
-          s.items.length ? h("button", { class: "btn", id: "ssPic", onclick: () => shelfPictureDialog(s) }, L("🖼 Larawan na may bilang", "🖼 Picture with counts")) : null));
+          s.items.length ? h("button", { class: "btn", id: "ssPic", onclick: () => shelfPictureDialog(s) }, L("🖼 Larawan na may bilang", "🖼 Picture with counts")) : null,
+          s.by === "photo" && s.smartOk && s.file ? h("button", { class: "btn", id: "ssSmart", onclick: () => shelfRead(s.file, false, true) }, L("🧠 Basahin gamit ang smart AI (online)", "🧠 Read with the smart AI (online)")) : null));
     }
     return h("div", { class: "view" }, head, h("div", { class: "card grid", id: "ssCard" },
       h("p", { class: "small", style: "margin:0", text: L("Kunan ang isang estante: makikita ng KELSON AI ang mga produkto mo (berdeng parisukat), bibilangin, at maaari mong i-update ang stock. Hindi pinapalitan ang stock hangga't hindi mo pinipindot ang I-save.", "Photograph one shelf: KELSON AI finds your products (lime squares), counts them, and you can update your stock. Nothing changes until you tap Save.") }),
@@ -16789,11 +16804,14 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
   // scripts/open-products/build_skus.py from KELSON's Open Food Facts copy: 480 barcodes, check digit verified), kept on the phone after
   // the first load. Each SKU has a TYPICAL shelf life for its kind (a guide; the pack's printed date is the real one). The Super Admin's
   // checks and edits (network/skus, synced to every store and kept offline) take the place of a base item with the same barcode.
-  const SKU_BASE_V = 1798236255; // raise with every build_skus.py run (the phone keeps the file until this changes)
+  // item[6]: pack photo path under Open Food Facts' images, or "b:" / "p:" + path under Open Beauty / Products Facts (CC BY-SA)
+  const SKU_IMG = { "": ["https://images.openfoodfacts.org/images/products/", "Open Food Facts"], b: ["https://images.openbeautyfacts.org/images/products/", "Open Beauty Facts"], p: ["https://images.openproductsfacts.org/images/products/", "Open Products Facts"] };
+  const skuImg = (img) => { const m = /^(?:([bp]):)?([\w./-]+\.(?:jpg|png|webp))$/.exec(String(img || "")); if (!m) return {}; const [pre, label] = SKU_IMG[m[1] || ""]; return { ph: pre + m[2], phSrc: label }; };
+  const SKU_BASE_V = 1798240000; // raise with every build_skus.py run (the phone keeps the file until this changes)
   let skuBaseP = null;
   function skuBaseLoad() { return (skuBaseP ??= cachedJson(new URL(`gs1/ph-skus.json?v=${SKU_BASE_V}`, location.href).href).then((j) => {
     S.skuBase = (j?.items || []).map(([code, brand, name, size, cat, life, img]) => ({ id: code ? "g" + code : "n" + fold(name).replace(/ /g, "-"), brand, name, variant: "", size, cat, code, life, lifeTyp: true, alias: [], ok: false, base: true,
-      ...(img && /^[\w./-]+\.jpg$/.test(img) ? { ph: "https://images.openfoodfacts.org/images/products/" + img, phSrc: "Open Food Facts" } : {}) }));
+      ...skuImg(img) }));
     S.skuTypical = j?.typical || {}; if (S.gs1Ph) for (const x of S.skuBase) { const v = S.gs1Ph.get(x.code); if (v) Object.assign(x, v); } if (view === "admin") render(); return S.skuBase; }).catch(() => { skuBaseP = null; return []; })); }
   // pack photos + photo fingerprints for the GS1 base list, found by the Super Admin's "Photos + fingerprints for all GS1": kept apart from
   // network/skus (40 docs network/gs1ph-<0..39>, by the barcode's last 2 digits) so the checked list stays small; Shelf Scan's offline check reads them

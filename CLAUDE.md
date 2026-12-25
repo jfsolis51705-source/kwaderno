@@ -533,6 +533,9 @@
   finance, management, obligations and contracts, logistics process, critical thinking, logic, data science, tourism; EN/TL/ID, our own words), shown as buttons for "I want learning
   tips"; steps show one per line (`stepLines`); "grow my store" in any Tagalog, English or Bahasa form goes to one answer (`growAsk`), and a Tagalog question gets Tagalog. An entry may carry
   `need` (words the question must have). `gemma_knowledge.js` now puts `biz-kb.json` in the store app too. Tests: `weblib.js`, `zweb.js`, `zlearnnet.js`.
+  **Free online Gemma 4 in about 10 s (owner, 2026-12-26: "Super admin gemma4 online. The free"; "Make it fast reply 10 seconds"):** `GOOGLE_AI_KEY` was already set; the first
+  real questions failed because Google's free Gemma 4 was full (503) or slower than 25 s. `kw-chat` now turns thinking off, starts the next model at once on a 503 or after 4 s,
+  takes the first good answer and gives up at 18 s (then the phone's own answer). Tested against a made-up Google only: `backend/gemma-space/kwchattest.ts`.
 - **Terminal answers and shared memory (owner's requests, 2026-12-15):** the Super Admin terminal checks the store chat questions every
   3 s. Each question has an answer box (✨ Gemma 4 fills it; the Super Admin checks it, then "Send to this store" or "Send + save for all
   stores"; phone numbers, emails and links are refused for all stores). Auto-answer never overwrites a draft and never answers a question
@@ -882,8 +885,7 @@
   Google; shares the 40-a-day limit), then Wikipedia as before. Every online, team or web answer is kept (`kw-zlearned`, now ≤300) and the chat's own small
   network (`zNetBuild`/`zNetMatch`: hashed word roots + word pairs → softmax over the learned answers, trained on each question and its one-word-missing variants,
   rebuilt in ms) answers NEW wordings offline (≥0.55 sure, 0.2 ahead, a shared rare word). Measured (test, made-up lessons): 3/4 new wordings right, 3/3
-  unrelated left alone. On Google's free tier Google may use what is sent; real stores need billing on that key. Not checked on a real phone. Test: `zlearnnet.js`. In every edition from site v219 (and the MVP); functions kw-chat v1, kw-admin-gemma v1, kw-read v14 deployed. **"Grow my store" (owner's example, 2026-12-25: "paano ko palalakihin sari sari store business ko?" got the add-a-branch how-to):** `GROW_RE`
-  (palalakihin, palaguin, grow / expand my store or business, mengembangkan…) without a branch word is answered as sales-growth advice in the asker's language (site v220 and the MVP).
+  unrelated left alone. On Google's free tier Google may use what is sent; real stores need billing on that key. Not checked on a real phone. Test: `zlearnnet.js`. In every edition from site v219 (and the MVP); functions kw-chat v1, kw-admin-gemma v1, kw-read v14 deployed. "Grow my store" (site v220) is now `growAsk`, see Related answers only.
 - **Lag fix 2 (owner, 2026-12-25: "Fix chat lag … Fix app lag … 10x effort"):** measured on the demo store at 4× slower CPU: the daily chat self-test froze the chat
   55–70 s on its first open of the day → now runs in idle slices (≤12 ms, same results); first chat answer 523 → 184 ms; opening the app 1,154 → 993 ms of long tasks;
   a POS product tap 334 → 162 ms over 5 taps (POS tiles reused when unchanged); chat matcher caches, number/date formatters cached, device store keeps a folder index,

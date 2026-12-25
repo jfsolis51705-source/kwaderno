@@ -12,6 +12,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, apikey, authorization", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const out = (status: number, body: Record<string, unknown>) => new Response(JSON.stringify(body), { status, headers: { ...cors, "content-type": "application/json" } });
 const GOOGLE = "https://generativelanguage.googleapis.com/v1beta";
+const HEDGE = Number(Deno.env.get("KW_CHAT_HEDGE")) || 4_000, LIMIT = Number(Deno.env.get("KW_CHAT_LIMIT")) || 18_000, TRIES = 8;
 const ORDER = [/e4b/, /26b-a4b/, /31b/, /e2b/];
 let gModels: string[] = [], gAt = 0;
 async function models(key: string) {
@@ -55,23 +56,35 @@ ${notes ? "Facts about the KELSON app you may use:\n" + notes + "\n" : ""}${web.
 ${web.map((x, i) => `[${i + 1}] ${x.title}: ${x.text}`).join("\n")}
 After the answer, write one last line: "USED: " and the numbers of the pages you really used, or "USED: none".
 ` : ""}`;
-  const t0 = Date.now(); let st = 0;
-  for (const model of (await models(key)).slice(0, 3)) {
-    const left = 45_000 - (Date.now() - t0); if (left < 6_000) break;
-    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), Math.min(25_000, left));
-    try {
-      const r = await fetch(`${GOOGLE}/models/${model}:generateContent`, { method: "POST", signal: ac.signal, headers: { "content-type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({ generationConfig: { temperature: 0.5, maxOutputTokens: web.length ? 700 : 400 }, contents: [{ role: "user", parts: [{ text: rules + "\nQuestion: " + q }] }] }) }).finally(() => clearTimeout(tm));
-      st = r.status; if (!r.ok) { console.log("kw-chat", model, r.status); continue; }
-      const j = await r.json(), c = j?.candidates?.[0];
-      const raw = (c?.content?.parts || []).filter((x: { thought?: boolean }) => !x?.thought).map((x: { text?: string }) => x?.text || "").join("").trim();
-      const um = raw.match(/(?:^|\n)\W*USED\W*:\W*([\d,\s]*|none)\W*$/i), text = um ? raw.slice(0, um.index).trim() : raw;
-      const used = [...new Set((um?.[1].match(/\d+/g) || []).map(Number))].filter((n) => n >= 1 && n <= web.length);
-      const tokens = (j?.usageMetadata?.promptTokenCount || 0) + (j?.usageMetadata?.candidatesTokenCount || 0);
-      if (text) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: true, p_ms: Date.now() - t0, p_tokens: tokens }); console.log("kw-chat ok", model, Date.now() - t0, "ms");
-        return out(200, { a: text.slice(0, 2000), used, model, ms: Date.now() - t0 }); }
-    } catch (e) { console.log("kw-chat failed", model, String((e as Error)?.name || e).slice(0, 60)); }
-  }
+  // About 10 seconds (owner, 2026-12-26): thinking is off, and Google's free Gemma 4 is often full (503) or slow (first two real questions, 2026-12-25:
+  // 503 + a 25 s wait, then 503 + 503). So the next model starts as soon as one is busy, or after HEDGE ms without an answer; the first good answer
+  // wins, and busy models are asked again until LIMIT.
+  const t0 = Date.now(), list = (await models(key)).slice(0, 3), stop = new AbortController(); let st = 0, plain = false;
+  const ask = async (model: string) => {
+    const cfg: Record<string, unknown> = { temperature: 0.5, maxOutputTokens: web.length ? 700 : 400 }; if (!plain) cfg.thinkingConfig = { thinkingLevel: "minimal" };
+    const r = await fetch(`${GOOGLE}/models/${model}:generateContent`, { method: "POST", signal: stop.signal, headers: { "content-type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({ generationConfig: cfg, contents: [{ role: "user", parts: [{ text: rules + "\nQuestion: " + q }] }] }) });
+    if (!r.ok) { st = r.status; if (st === 400) plain = true; console.log("kw-chat", model, st, Date.now() - t0, "ms"); await r.body?.cancel(); return null; }
+    const j = await r.json(), c = j?.candidates?.[0];
+    const raw = (c?.content?.parts || []).filter((x: { thought?: boolean }) => !x?.thought).map((x: { text?: string }) => x?.text || "").join("").trim();
+    const um = raw.match(/(?:^|\n)\W*USED\W*:\W*([\d,\s]*|none)\W*$/i), text = um ? raw.slice(0, um.index).trim() : raw;
+    const used = [...new Set<number>((um?.[1].match(/\d+/g) || []).map(Number))].filter((n) => n >= 1 && n <= web.length);
+    return text ? { text, used, model, tokens: (j?.usageMetadata?.promptTokenCount || 0) + (j?.usageMetadata?.candidatesTokenCount || 0) } : null;
+  };
+  type Got = Awaited<ReturnType<typeof ask>>;
+  const got = await new Promise<Got>((done) => {
+    let next = 0, live = 0, over = false, hedge = 0;
+    const end = (g: Got) => { if (over) return; over = true; clearTimeout(limit); clearTimeout(hedge); done(g); stop.abort(); };
+    const limit = setTimeout(() => end(null), LIMIT);
+    const start = () => { if (over || live >= 2 || next >= TRIES) return;
+      const n = next++, model = list[n % list.length]; live++; clearTimeout(hedge); hedge = setTimeout(start, HEDGE);
+      ask(model).catch((e) => { if (!over) console.log("kw-chat failed", model, String((e as Error)?.name || e).slice(0, 60)); return null; }).then((g) => { live--; if (g) return end(g); if (over) return;
+        if (st === 401 || st === 403 || (next >= TRIES && !live)) return end(null); // a refused key won't get better
+        setTimeout(start, next < list.length ? 0 : 1000); }); }; // every model once at once, then a short breath
+    start();
+  });
+  if (got) { const ms = Date.now() - t0; await admin.rpc("kw_read_done", { p_uid: uid, p_ok: true, p_ms: ms, p_tokens: got.tokens }); console.log("kw-chat ok", got.model, ms, "ms");
+    return out(200, { a: got.text.slice(0, 2000), used: got.used, model: got.model, ms }); }
   await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 });
   return out(st === 429 ? 429 : 503, { error: "busy" });
 });

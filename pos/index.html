@@ -5293,10 +5293,13 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (a >= 0 && b > a) { try { const v = JSON.parse(s.slice(a, b + 1)); if (Array.isArray(v)) return v; } catch { /* below */ } } const o = jsonIn(s); return Array.isArray(o?.items) ? o.items : null; };
   // one read of the whole shelf photo (owner's sample, 2026-12-25): every product and flavour, its estimated pieces and where it sits
   function shelfPromptAll(list) {
-    return "This is a photo of a store shelf." + (list.length ? " The store already sells these products (number. name):\n" + list.map((p, i) => `${i + 1}. ${p.name}`).join("\n") + "\n" : " ") +
-      "List every product you can see, one entry per brand and flavour or variant (e.g. \"555 Tuna Adobo\" and \"555 Tuna Caldereta\" are separate). Answer only a JSON array: " +
-      '[{"n": <its number in the list, or 0>, "name": "<brand and product as printed>", "count": <estimated number of packs of it you can see, stacked ones included>, "box_2d": [ymin, xmin, ymax, xmax]}]' +
-      " with box_2d around all its packs on a 0-1000 scale. Never invent a name you cannot read; for unreadable bottles or packs use a short plain name like \"other liquor\". If you see no product, answer []";
+    // owner, 2026-12-25 ("Compare what you read"): the read skipped a whole shelf (all the tuna) and named a product that wasn't there; so it goes
+    // shelf by shelf, every group of packs left to right, every brand as printed, and a list number only when the printed brand matches
+    return "This is a photo of a store shelf." + (list.length ? " Products this store may sell (number. name), use a number ONLY when the printed brand and product match:\n" + list.map((p, i) => `${i + 1}. ${p.name}`).join("\n") + "\n" : " ") +
+      "Go shelf by shelf from the top shelf to the bottom one, and on each shelf from left to right. Do not skip any shelf or any group of packs: every can, box, bottle and sachet counts, also brands that are not in the list. " +
+      "Make one entry for each group of the same product standing together (the same product in two places = two entries); brand and flavour or variant as printed (e.g. \"555 Tuna Adobo\" and \"555 Tuna Caldereta\" are separate). Answer only a JSON array: " +
+      '[{"shelf": <1 = top shelf>, "n": <its number in the list, or 0>, "name": "<brand and product as printed>", "count": <number of packs in this group: columns × the packs stacked in each>, "box_2d": [ymin, xmin, ymax, xmax]}]' +
+      " with box_2d tight around that group on a 0-1000 scale. Never invent a name you cannot read; for unreadable packs use a short plain name like \"canned fish\" or \"other liquor\". If you see no product, answer []";
   }
   function shelfPrompt(list) {
     return "This is part of a photo of a store shelf. The store sells these products (number. name):\n" + list.map((p, i) => `${i + 1}. ${p.name}`).join("\n") +
@@ -5547,9 +5550,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (s.stage === "done") {
       const boxes = s.items.flatMap((it, i) => it.boxes.map((b) => h("div", { class: "ss-box" + (it.p || it.sku || it.choices ? "" : " new"), style: `left:${b[0] * 100}%;top:${b[1] * 100}%;width:${b[2] * 100}%;height:${b[3] * 100}%` }, h("span", { text: String(i + 1) }))));
       const changes = s.items.filter((it) => it.p && it.on && +it.count !== it.stock).length;
-      const row = (it, i) => h("li", { class: "ss-row" + (it.p || it.sku || it.choices ? "" : " new") },
-        h("span", { class: "ss-n", text: String(i + 1) }),
-        h("span", { class: "grow" }, h("b", { class: "ss-name", text: it.fixed || it.name }),
+      const row = (it, i) => h("li", { class: "ss-row" + (it.p || it.sku || it.choices ? "" : " new"), style: "display:flex;flex-wrap:nowrap;gap:8px;align-items:center" }, // inline: the phone still squeezed the name to one letter a line (owner, 2026-12-25)
+        h("span", { class: "ss-n", style: "flex:0 0 22px", text: String(i + 1) }),
+        h("span", { class: "grow", style: "flex:1 1 auto;min-width:0;width:auto;overflow-wrap:anywhere" }, h("b", { class: "ss-name", style: "word-break:normal", text: it.fixed || it.name }),
           h("button", { class: "btn sm ss-fix", style: "padding:2px 8px;margin-left:6px", "aria-label": L("Ayusin ang pangalan", "Fix the name"), onclick: () => { const v = prompt(L("Tamang pangalan ng produkto:", "The product's right name:"), it.fixed || it.name); if (v && v.trim()) { it.fixed = v.trim().slice(0, 80); render(); } } }, "✏️"),
           h("div", { class: "muted small", text: it.p ? L(`nakita: ~${it.facings} · sa app: ${qtyFmt(it.stock)}`, `seen: ~${it.facings} · in the app: ${qtyFmt(it.stock)}`)
           : it.choices ? L(`nakita: ~${it.facings} · ${it.brand}: alin dito? Piliin sa ibaba.`, `seen: ~${it.facings} · ${it.brand}: which one? Pick below.`)
@@ -5557,9 +5560,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         it.choices ? h("select", { class: "ss-pick", "aria-label": L("Aling produkto", "Which product"), style: "max-width:42%", onchange: (e) => { const x = it.choices[+e.target.value]; if (!x) return;
           it.p = x.p || null; it.sku = x.sku || null; it.name = x.p ? x.p.name : skuFull(x.sku); it.choices = null; it.stock = it.p ? stockOf(it.p.id) : null; it.on = !!it.p; render(); } },
           h("option", { value: "", text: L("Alin?", "Which?") }), it.choices.map((x, j) => h("option", { value: String(j), text: x.p ? x.p.name : skuFull(x.sku) }))) : null,
-        h("input", { type: "number", min: "0", inputmode: "numeric", class: "ss-count", value: String(it.count), "aria-label": L("Bilang", "Count"), oninput: (e) => { it.count = e.target.value === "" ? NaN : +e.target.value; } }),
-        it.p ? h("input", { type: "checkbox", class: "ss-on", checked: it.on, "aria-label": L("I-save ang bilang", "Save this count"), onchange: (e) => { it.on = e.target.checked; } })
-          : it.choices ? null : h("button", { class: "btn sm ss-add", onclick: () => shelfAdd(it) }, L("Idagdag", "Add")));
+        h("input", { type: "number", min: "0", inputmode: "numeric", class: "ss-count", style: "flex:0 0 64px;width:64px;min-width:0;max-width:64px", value: String(it.count), "aria-label": L("Bilang", "Count"), oninput: (e) => { it.count = e.target.value === "" ? NaN : +e.target.value; } }),
+        it.p ? h("input", { type: "checkbox", class: "ss-on", style: "flex:0 0 auto;width:22px;height:22px", checked: it.on, "aria-label": L("I-save ang bilang", "Save this count"), onchange: (e) => { it.on = e.target.checked; } })
+          : it.choices ? null : h("button", { class: "btn sm ss-add", style: "flex:0 0 auto;width:auto", onclick: () => shelfAdd(it) }, L("Idagdag", "Add")));
       return h("div", { class: "view" }, head,
         h("div", { class: "card grid", style: "gap:8px" },
           h("div", { class: "ss-photo" }, h("img", { src: s.url, alt: "" }), ...boxes),

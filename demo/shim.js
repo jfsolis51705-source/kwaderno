@@ -349,7 +349,9 @@ try { window.__kwDemoApp = window.__kwWebEdition === "demo" || !!(window.KelsonA
   const srvSample = Object.assign((input, opts) => srvCall(input, opts), {
     json: async (prompt, opts = {}) => { const { text } = await srvCall(prompt, opts, true);
       const t = text.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim(); const a = t.search(/[[{]/), b = Math.max(t.lastIndexOf("}"), t.lastIndexOf("]"));
-      try { return JSON.parse(a >= 0 && b > a ? t.slice(a, b + 1) : t); } catch { throw aiErr("invalid_json"); } },
+      try { return JSON.parse(a >= 0 && b > a ? t.slice(a, b + 1) : t); } catch { /* a long list cut off at the token limit: keep its whole entries */
+        const c = t.indexOf("["), d = t.lastIndexOf("}"); if (c >= 0 && d > c) { try { return JSON.parse(t.slice(c, d + 1) + "]"); } catch { /* not a list */ } }
+        throw aiErr("invalid_json"); } },
     limits: async () => ({ images: true }) });
   // gemma(): KELSON's own Gemma 4 server is on, so notes may be read there too (never by Claude); read(): notes only, Gemma 4 only
   window.kwReadServer = { status: () => srv.st, gemma: () => srv.st === "ready" && srv.gemma, gemmaReady: async () => (await srvReady()) && srv.gemma, check: async () => { srv.at = 0; return srvReady(); },

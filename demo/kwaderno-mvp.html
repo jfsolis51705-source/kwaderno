@@ -5493,7 +5493,19 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       it.p = { id, name: nm }; it.name = nm; it.stock = +it.count || 0; it.on = false; toast(L("Naidagdag. Ilagay ang presyo sa Products.", "Added. Set its price in Products.")); render(); }
     catch (e) { toast(L("Hindi naidagdag: ", "Could not add: ") + (e?.code || e?.message || "")); }
   }
-  const shelfText = (items) => [L("Nakita sa estante", "Seen on the shelf") + " · " + new Date().toLocaleDateString(), ...items.map((it, i) => `${i + 1}. ${it.fixed || it.name} — ~${Number.isFinite(+it.count) ? +it.count : it.facings}`)].join("\n");
+  // shelf by shelf, top to bottom (owner, 2026-12-25: his shelf as a table "Shelf · Products"): each box's middle height, a new shelf where the gap is big
+  const shelfRows = (items) => {
+    const pts = []; items.forEach((it) => (it.boxes || []).forEach((b) => b && pts.push({ y: b[1] + b[3] / 2, h: b[3], nm: it.fixed || it.name })));
+    pts.sort((a, b) => a.y - b.y); const rows = [];
+    for (const q of pts) { const r = rows[rows.length - 1]; if (r && q.y - r.y < Math.max(0.06, Math.min(r.h, q.h) * 0.45)) { if (!r.names.includes(q.nm)) r.names.push(q.nm); r.y = (r.y + q.y) / 2; } else rows.push({ y: q.y, h: q.h, names: [q.nm] }); }
+    const placed = new Set(pts.map((q) => q.nm)), rest = items.map((it) => it.fixed || it.name).filter((nm) => !placed.has(nm));
+    return { rows: rows.map((r) => r.names), rest: [...new Set(rest)] };
+  };
+  const shelfText = (items) => { const { rows, rest } = shelfRows(items), head = L("Nakita sa estante", "Seen on the shelf") + " · " + new Date().toLocaleDateString();
+    const per = items.map((it, i) => `${i + 1}. ${it.fixed || it.name} — ~${Number.isFinite(+it.count) ? +it.count : it.facings}`);
+    return [head, "", ...(rows.length ? [L("Estante · Mga produkto", "Shelf · Products"), ...rows.map((r, i) => `${i + 1} · ${r.join(", ")}`), ...(rest.length ? [L("Iba pa", "Other") + " · " + rest.join(", ")] : []), ""] : []),
+      L("Bilang (tantiya)", "Counts (estimate)"), ...per].join("\n"); };
+  window.__kwShelfRows = (items) => shelfRows(items); // tests
   window.__kwShelfText = (items) => shelfText(items); // tests
   function viewShelfScan() {
     const s = shelfScan, head = h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home", "scanner") }, "‹ Scanner"), h("h1", { text: "📷 Shelf Scan", style: "margin-top:8px" })));
@@ -5529,6 +5541,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           h("h2", { text: L("Suriin ang mga bilang", "Check the counts"), style: "margin:0" }),
           h("div", { class: "note small", id: "ssEstimate", style: "margin:0", text: L("⚠️ Tantiya lang ang mga bilang: gabay ito, hindi eksaktong bilang. Bilangin at itama bago i-save. Pindutin ang ✏️ kung mali ang pangalan.", "⚠️ The counts are only an estimate to guide you, not an exact count. Count and correct them before saving. Tap ✏️ if a name is wrong.") }),
           h("p", { class: "muted small", style: "margin:0", text: L("Ang bilang ay ang nakita sa estante. Kung may stock pa sa likod, idagdag ito bago i-save. Naka-check = papalitan ang stock sa app.", "The count is what is on the shelf. If you keep more in the back, add it before saving. Ticked = the app's stock is set to this count.") }),
+          (() => { const { rows, rest } = shelfRows(s.items); return rows.length > 0 ? h("table", { id: "ssShelves", class: "small", style: "width:100%;border-collapse:collapse;margin:6px 0" },
+            h("tr", {}, h("th", { style: "text-align:left;padding:4px 6px;width:3.5em", text: L("Estante", "Shelf") }), h("th", { style: "text-align:left;padding:4px 6px", text: L("Mga produkto", "Products") })),
+            ...rows.map((r, i) => h("tr", { style: "border-top:1px solid var(--line, #2a3b44)" }, h("td", { style: "padding:4px 6px;vertical-align:top", text: String(i + 1) }), h("td", { style: "padding:4px 6px", text: r.join(", ") }))),
+            ...(rest.length ? [h("tr", { style: "border-top:1px solid var(--line, #2a3b44)" }, h("td", { style: "padding:4px 6px", text: "…" }), h("td", { style: "padding:4px 6px", text: rest.join(", ") }))] : [])) : null; })(),
           s.items.length ? h("ul", { class: "list", id: "ssList" }, s.items.map(row)) : h("p", { class: "small", id: "ssNone", text: L("Walang produktong malinaw na nakita. Lumapit nang kaunti at subukan ulit.", "No product could be seen clearly. Step a little closer and try again.") }),
           h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" },
             h("button", { class: "btn primary", id: "ssSave", disabled: s.saved || !s.items.some((x) => x.p) || null, onclick: shelfSave }, s.saved ? L("Na-save ✓", "Saved ✓") : L("I-save ang mga bilang", "Save the counts") + (changes ? ` (${changes})` : "")),

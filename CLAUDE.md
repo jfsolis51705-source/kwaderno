@@ -816,7 +816,7 @@
   `home/barmake`): QR (text, link, Wi-Fi; qrcode-generator), EAN-13 (check digit added) or Code 128 (`barModules`, drawn by KELSON), 💾 Save picture (PNG; Gallery in
   the phone app); a product without a barcode gets a store code `2…` (in-store EAN-13 range) saved only on tap. Codes read back with ZXing in the test.
   Tour: "Special icons by branch" updated, new "QR maker and Barcode maker" and "Travel and tours" slides. Test: `travelcodes.js` (copy zxing-library 0.21.3 min.js
-  to the harness as `zxing-test.js`); `demostore.js`, `storepick.js`, `demotopup.js` expect 6 demo branches.
+  to the harness as `zxing-test.js`); `demostore.js`, `storepick.js`, `demotopup.js` expect 6 demo branches. In every edition from site v211.
 - **🔧 Job orders + special icons by branch (owner, 2026-12-25: "build special icon for motorcycle shop and automotive car shop and more"; "show all to kelson app
   tour special icons of branches because i cannot remember all"):** motorcycle parts (`shop-moto`) and car / auto supply (`shop-auto`) Home gets **Job orders**
   (`viewJobs`, `home/jobs`, `jobDialog`): vehicle, plate (optional), first name only (optional), work, labour, parts from stock; Waiting → Working → Done →

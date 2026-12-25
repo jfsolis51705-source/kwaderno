@@ -20,6 +20,19 @@ async function models(key: string) {
   gModels = (j?.models || []).map((m: { name?: string }) => String(m?.name || "")).filter((n: string) => /^models\/gemma-4[a-z0-9.-]*-it$/.test(n)).map((n: string) => n.slice(7)).sort((a: string, b: string) => rank(a) - rank(b));
   if (!gModels.length) gModels = ["gemma-4-26b-a4b-it", "gemma-4-31b-it"]; gAt = Date.now(); return gModels;
 }
+// Google's free backups on the same key, tried only after every Gemma 4 model failed (owner, 2026-12-25: "make it work now, i want smart online")
+const BACKUP = ["gemini-2.5-flash-lite", "gemini-2.5-flash"];
+let lastDiag = 0;
+// one call to Google; a 503 (busy) or 500 is tried once more after a short wait
+async function gen(key: string, model: string, body: unknown, ms: number) {
+  for (let i = 0; i < 2; i++) {
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms);
+    const r = await fetch(`${GOOGLE}/models/${model}:generateContent`, { method: "POST", signal: ac.signal, headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) }).finally(() => clearTimeout(tm));
+    if (r.ok || i === 1 || (r.status !== 503 && r.status !== 500)) return r;
+    console.log("kw-chat", model, r.status, (await r.text()).replace(/\s+/g, " ").slice(0, 200)); await new Promise((f) => setTimeout(f, 1500));
+  }
+  throw new Error("unreachable");
+}
 const LANG: Record<string, string> = { en: "English", tl: "Tagalog (natural Taglish is fine)", id: "Bahasa Indonesia" };
 const scrub = (s: string) => s.replace(/https?:\/\/\S+|www\.\S+/gi, "[link]").replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email]").replace(/(\+?\d[\d\s-]{6,}\d)/g, "[number]");
 
@@ -27,13 +40,21 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   if (req.method !== "POST") return out(405, { error: "method" });
   const key = Deno.env.get("GOOGLE_AI_KEY") || "";
+  // status check (fixed tiny prompt, status only, at most once a minute; no sign-in needed, sends nothing of anyone's)
+  let dg = false; try { const b = await req.clone().json(); dg = !!(b?.probe && b?.diag); } catch { /* not a check */ }
+  if (dg && !key) return out(503, { error: "not_set" });
+  if (dg) { if (Date.now() - lastDiag < 60_000) return out(429, { error: "wait" }); lastDiag = Date.now(); const res: Record<string, unknown> = {};
+    for (const m of [...(await models(key)).slice(0, 3), BACKUP[0]]) { const t = Date.now();
+      try { const r = await gen(key, m, { generationConfig: { maxOutputTokens: 8 }, contents: [{ role: "user", parts: [{ text: "Reply with the word OK." }] }] }, 20_000);
+        res[m] = { status: r.status, ms: Date.now() - t, ...(r.ok ? {} : { why: (await r.text()).replace(/\s+/g, " ").slice(0, 160) }) }; } catch (e) { res[m] = { error: String((e as Error)?.name || e).slice(0, 40) }; } }
+    return out(200, { ok: true, models: res }); }
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
   const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   const { data: who } = jwt ? await admin.auth.getUser(jwt) : { data: null };
   const uid = who?.user?.id;
   if (!uid) return out(401, { error: "sign_in" });
-  let q = "", lang = "en", notes = "", probe = false;
-  try { const b = await req.json(); probe = !!b.probe; q = scrub(String(b.q || "")).replace(/\s+/g, " ").trim().slice(0, 500); lang = LANG[b.lang] ? b.lang : "en"; notes = scrub(String(b.notes || "")).slice(0, 3000); } catch { return out(400, { error: "bad_request" }); }
+  let q = "", lang = "en", notes = "", probe = false, diag = false;
+  try { const b = await req.json(); probe = !!b.probe; diag = !!b.diag; q = scrub(String(b.q || "")).replace(/\s+/g, " ").trim().slice(0, 500); lang = LANG[b.lang] ? b.lang : "en"; notes = scrub(String(b.notes || "")).slice(0, 3000); } catch { return out(400, { error: "bad_request" }); }
   if (!key) return out(503, { error: "not_set" });
   if (probe) return out(200, { ok: true });
   if (q.length < 3) return out(400, { error: "q" });
@@ -48,13 +69,11 @@ Never name any AI company or model; you are just "the KELSON helper". For tax, p
 No brand names of payment or lending apps. If the question is rude or not about life, work or a small business, answer briefly and kindly.
 ${notes ? "Facts about the KELSON app you may use:\n" + notes + "\n" : ""}`;
   const t0 = Date.now(); let st = 0;
-  for (const model of (await models(key)).slice(0, 3)) {
-    const left = 45_000 - (Date.now() - t0); if (left < 6_000) break;
-    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), Math.min(25_000, left));
+  for (const model of [...(await models(key)).slice(0, 3), ...BACKUP]) {
+    const left = 48_000 - (Date.now() - t0); if (left < 5_000) break;
     try {
-      const r = await fetch(`${GOOGLE}/models/${model}:generateContent`, { method: "POST", signal: ac.signal, headers: { "content-type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({ generationConfig: { temperature: 0.5, maxOutputTokens: 400 }, contents: [{ role: "user", parts: [{ text: rules + "\nQuestion: " + q }] }] }) }).finally(() => clearTimeout(tm));
-      st = r.status; if (!r.ok) { console.log("kw-chat", model, r.status); continue; }
+      const r = await gen(key, model, { generationConfig: { temperature: 0.5, maxOutputTokens: 500 }, contents: [{ role: "user", parts: [{ text: rules + "\nQuestion: " + q }] }] }, Math.min(/gemini/.test(model) ? 15_000 : 22_000, left));
+      st = r.status; if (!r.ok) { console.log("kw-chat", model, r.status, (await r.text()).replace(/\s+/g, " ").slice(0, 200)); continue; }
       const j = await r.json(), c = j?.candidates?.[0];
       const text = (c?.content?.parts || []).filter((x: { thought?: boolean }) => !x?.thought).map((x: { text?: string }) => x?.text || "").join("").trim();
       const tokens = (j?.usageMetadata?.promptTokenCount || 0) + (j?.usageMetadata?.candidatesTokenCount || 0);

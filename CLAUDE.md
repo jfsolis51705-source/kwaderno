@@ -477,7 +477,7 @@
 - **📊 Today at a glance (owner, 2026-12-25: sample dashboard and slides "Net Sales · Gross Profit · Transactions · Voided · Inventory Value", "Sales Trends",
   "Best Selling Products"; ideas only, our own look and words):** Reports opens with `glanceCard`: net sales, gross profit, transactions (→ transaction report),
   voided (amount + % of sales), stock value (qty × cost, → Inventory) and today's best seller; each against yesterday **up to the same hour** (↑/↓ %), with a line on
-  why it matters; Store ▾ opens Which store?. Today and yesterday only (open to everyone like today's report). Test: `glance.js`.
+  why it matters; Store ▾ opens Which store?. Today and yesterday only (open to everyone like today's report). Test: `glance.js`.amp; In every edition from site v218 and the MVP.
 - **🧾 Transaction report (owner, 2026-12-24: "report data can help … daily monthly yearly … 1 transaction report look like sample … text only so that user can
   copy it … searchable per transaction per day per week per month per year, can be download"; "just follow philippine law or indonesian if indonesian settings"):**
   Reports → `txnCard`: each sale as a plain-text receipt (`txnText`: store, `Txn YYYYMMDD-NNN` from the day's order, date/time, cashier, lines with price each,

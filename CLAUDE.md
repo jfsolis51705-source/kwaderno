@@ -805,6 +805,14 @@
   NIK/BPJS/NPWP, owner PIN, length check only), Leave (`staff/<id>.leave`: file, owner PIN approves/rejects, yearly balances, rest day left out), Settings
   (`store.hr`: VL/SL credits, rest day, departments; owner PIN), CSVs (Gov IDs only behind the owner PIN). Clock in/out and Hours & pay open the existing
   attendance screens. Nothing goes into the store summary. Editing a staff member now keeps its other fields (HR, leave, fingerprint). Test: `hr.js`.
+- **🔩 Hardware stock tools (owner, 2026-12-25: "build it icon for hardware only"; "dont hurt the existing data"):** + Branch quick picks add 🔩 Hardware store,
+  🏍️ Motorcycle parts and 🚗 Car / auto supply (and the type list has them). Only a `shop-hardware` store's Home (existing design) adds **Count my stock**
+  (`viewHwCount`: a category, one item at a time with − / + or a typed number, ✓ same / N missing / N extra, scan to jump; Save writes `correction` moves,
+  reason "Count my stock"), **Take out stock** (`viewHwMove("out")`: job site / contractor / other branch / own use, name, ref; more than in stock is
+  blocked; `released` moves, "Taken out" in the stock history, not a sale) and **Stock helper** (`viewHwHelp`: switches Add / Take out / Count, saved as
+  `store.hwHelp`; Sell and money always off; "Turn this phone into the stock helper" = `kw-hwhelper`, the phone stays on its stock screens (`go` and
+  `render`), leaving needs the owner PIN or a manager when set; its Add stock = `stock_in` moves without cost). Only new moves are added; nothing old is
+  edited or deleted. Test: `hwtools.js`.
 - **🧪 Sample icons: Inventory + HR design (owner, 2026-12-25: "sample icons goes here … when click this will show"):** after Store settings, Home shows
   **Inventory (sample)** and **HR design (sample)** (`sampleTiles`); each opens `viewSample` (`home/sample-inv`, `home/sample-hr`): the design preview inside the app
   (a sandboxed srcdoc frame from the embedded `#kwSampleInv` / `#kwSampleHr`, made-up data). Only the screen shows: its own KELSON header, menus and bottom bar

@@ -20,6 +20,18 @@
 .lvc-next { display: flex; gap: 1.4vmin; align-items: center; flex-wrap: wrap; font-size: 2.4vmin; margin-top: 2vmin; }
 .lvc-chip { background: #0006; padding: .8vmin 1.6vmin; border-radius: 1.2vmin; }
 @media (orientation: portrait) { .lvcard { aspect-ratio: auto; height: 96vh; } .lvc-main { flex-direction: column; align-items: center; text-align: center; } .lvc-ph { width: 60vmin; max-width: none; } }
+.hw-step{display:flex;align-items:center;gap:10px;justify-content:center}.hw-sb{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-size:22px;font-weight:600;cursor:pointer}.hw-sb.big{width:60px;height:60px;border-radius:16px;font-size:28px}
+.hw-num{min-width:44px;border:0;background:none;color:var(--fg);font-size:18px;font-weight:700;cursor:pointer}.hw-num.big{min-width:90px;font-size:44px}
+.hw-item{justify-items:center;text-align:center;gap:10px;padding:20px}.hw-emo{width:64px;height:64px;border-radius:16px;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:34px;object-fit:cover}.hw-name{font-size:1.2rem}
+.hw-ver{font-weight:700;padding:8px 14px;border-radius:99px}.hw-ver.same{background:rgba(95,207,149,.15);color:var(--good)}.hw-ver.less{background:rgba(255,120,110,.15);color:var(--bad)}.hw-ver.more{background:rgba(120,180,255,.15);color:#8cc4ff}
+.hw-bar{height:8px;border-radius:99px;background:var(--surface);overflow:hidden;margin-bottom:10px}.hw-bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.hw-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.hw-scan{width:100%;margin-top:10px;border-style:dashed}
+.hw-choices{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}.hw-choice{min-height:80px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--fg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;padding:10px}
+.hw-choice.on{border:2px solid var(--accent);color:var(--accent)}.hw-choice.big{min-height:96px;width:100%}.hw-ce{font-size:26px}
+.hw-line{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:6px 0}.hw-line.bad{border-color:var(--bad)}.hw-line.bad small{color:var(--bad)}.hw-line small{display:block;color:var(--muted)}.hw-line .grow{flex:1;min-width:0}
+.hw-diffline{display:flex;justify-content:space-between;gap:10px;width:100%}.hw-diffline .bad{color:var(--bad)}.hw-diffline .good{color:var(--good)}
+.hw-sw{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}.hw-sw:last-child{border-bottom:0}.hw-sw .grow{flex:1}
+.hw-tog{width:56px;height:32px;border-radius:99px;border:0;background:var(--line);position:relative;flex:none;cursor:pointer}.hw-tog::after{content:"";position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:99px;background:var(--muted);transition:.15s}.hw-tog.on{background:var(--accent)}.hw-tog.on::after{left:28px;background:#062326}.hw-tog:disabled{opacity:.5}
 </style></head><body>
 <script>/* tech look: dark + neon (Mobius style), the same as the phone app, always (an old saved "light" choice or the host's theme is ignored) */(()=>{const r=document.documentElement,on=()=>{if(!r.classList.contains("tech"))r.classList.add("tech");if(r.dataset.theme!=="dark")r.dataset.theme="dark";};on();try{localStorage.removeItem("kw-theme");}catch(e){}try{new MutationObserver(on).observe(r,{attributes:true,attributeFilter:["class","data-theme"]});}catch(e){}})();</script>
 <title>KELSON</title>
@@ -1605,7 +1617,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // the POS terminal web apps (gh-pages pos/, pos-demo/; owner 2026-12-23) keep their own lock, so the normal app on the same site never gets locked
   const PLK = window.__kwPosTerm ? "kw-poslock-term" : "kw-poslock";
   let posLock = (() => { try { return localStorage.getItem(PLK) === "1"; } catch { return false; } })();
-  function go(v, s = null) { if (posLock && !kitLock && v !== "sell") { v = "sell"; s = null; try { toast(L("Naka-lock sa POS. I-hold ang 🔒 para buksan.", "Locked to the POS. Hold 🔒 to unlock.")); } catch { /* starting up */ } }
+  function go(v, s = null) { if (hwHelperOn() && !(v === "home" && HW_OK.has(s))) { v = "home"; s = "hwhelp"; } if (posLock && !kitLock && v !== "sell") { v = "sell"; s = null; try { toast(L("Naka-lock sa POS. I-hold ang 🔒 para buksan.", "Locked to the POS. Hold 🔒 to unlock.")); } catch { /* starting up */ } }
     if (kitLock && !(v === "home" && s === "kitchen")) { v = "home"; s = "kitchen"; try { toast(L("Naka-lock sa kusina. I-hold ang 🔒 para buksan.", "Locked to the kitchen. Hold 🔒 to unlock.")); } catch { /* starting up */ } } formPhoto = null; view = v; sub = s; location.hash = s ? `${v}-${s}` : v; render(); window.scrollTo(0, 0); document.getElementById("screen")?.scrollTo(0, 0); }
   var pendingScan = null; // codes from a #scan-… link, handled once the products are loaded
   function readHash() {
@@ -1836,6 +1848,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return v;
   }
   function render() {
+    // a stock-helper phone stays on its stock screens, links and Back too (hardware stock tools)
+    if (S.ready && hwHelperOn() && !(view === "home" && HW_OK.has(sub))) { view = "home"; sub = "hwhelp"; try { history.replaceState(null, "", "#home-hwhelp"); } catch { /* fine */ } }
     if (view !== "reports" && typeof repOkUntil !== "undefined") repOkUntil = 0;
     if (S.ready && S.owner && view !== "admin") setTimeout(() => { ensureDemoCatalog(); }, 0);
     if (pendingScan && S.ready) setTimeout(takePendingScan, 0);
@@ -4012,6 +4026,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (sub === "settings") return viewStoreSettings();
     if (sub === "attendance") return viewAttendance();
     if (sub === "hr") return viewHR();
+    if (sub === "hwcount") return viewHwCount();
+    if (sub === "hwout") return viewHwMove("out");
+    if (sub === "hwin") return viewHwMove("in");
+    if (sub === "hwhelp") return viewHwHelp();
     if (sub === "sample-inv" || sub === "sample-hr") return viewSample(sub === "sample-inv" ? "Inv" : "Hr");
     if (sub === "branches") return viewBranches();
     if (sub === "bills") return viewBills();
@@ -6473,7 +6491,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const name = h("input", { type: "text", id: "brName", maxlength: 60, placeholder: L("hal. Aling Nena — Brgy. San Roque", "e.g. Aling Nena — Brgy. San Roque") }), addr = h("input", { type: "text", id: "brAddr", maxlength: 120 });
     const bizSel = h("select", { id: "brBiz", onchange: () => { menuRow.hidden = !/^(food|coffee|svc)/.test(bizSel.value); } },
       [["", L("Kapareho ng pangunahing tindahan", "Same as the main store")], ["retail", L("🏪 Tingi / sari-sari", "🏪 Retail / sari-sari")], ["grocery", "🛒 Grocery / mini-mart"],
-        ["food-pay", L("🍔 Burger / fast food (bayad agad)", "🍔 Burger / fast food (pay as you order)")], ["food-tab", L("🍽️ Kainan (open bill)", "🍽️ Restaurant / canteen (open bill)")], ["coffee", "☕ Coffee shop"], ["food-drinks", L("🧋 Milk tea / juice bar", "🧋 Milk tea / juice bar")], ["food-bakery", L("🥐 Bakery / pastry shop", "🥐 Bakery / pastry shop")], ["food-stall", L("🍢 Food stall / karinderya", "🍢 Food stall / eatery")], ["svc-barber", L("💈 Barber shop", "💈 Barber shop")], ["svc-salon", L("💇 Salon / parlor", "💇 Salon")]].map(([k, l]) => h("option", { value: k, text: l })));
+        ["food-pay", L("🍔 Burger / fast food (bayad agad)", "🍔 Burger / fast food (pay as you order)")], ["food-tab", L("🍽️ Kainan (open bill)", "🍽️ Restaurant / canteen (open bill)")], ["coffee", "☕ Coffee shop"], ["food-drinks", L("🧋 Milk tea / juice bar", "🧋 Milk tea / juice bar")], ["food-bakery", L("🥐 Bakery / pastry shop", "🥐 Bakery / pastry shop")], ["food-stall", L("🍢 Food stall / karinderya", "🍢 Food stall / eatery")], ["svc-barber", L("💈 Barber shop", "💈 Barber shop")], ["svc-salon", L("💇 Salon / parlor", "💇 Salon")], ["shop-hardware", "🔩 Hardware"], ["shop-moto", L("🏍️ Motorsiklo: piyesa at shop", "🏍️ Motorcycle parts & shop")], ["shop-auto", "🚗 Car / auto supply"]].map(([k, l]) => h("option", { value: k, text: l })));
     if (typeof preBiz === "string") { bizSel.value = preBiz; name.value = { retail: L("Bagong sari-sari store", "New sari-sari store"), coffee: "Coffee shop", "food-pay": L("Burger, fries at drinks", "Burger, fries & drinks"), "svc-barber": "Barber shop", "svc-salon": "Salon" }[preBiz] || ""; }
     const menuChk = h("input", { type: "checkbox", id: "brMenu", checked: true }), menuRow = h("label", { class: "small", hidden: !/^(food|coffee|svc)/.test(typeof preBiz === "string" ? preBiz : ""), style: "display:flex;gap:8px;align-items:center" }, menuChk,
       L("Simulan sa sample na menu (puwedeng palitan o burahin)", "Start with a sample menu (edit or delete any item)"));
@@ -6502,10 +6520,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       } catch (e) { btn.disabled = false; msg.textContent = L("Hindi na-save: ", "Could not save: ") + (e?.code || ""); }
     } }, L("Gawin ang branch account", "Create branch account"));
     // quick picks: the kind of branch, inside + Branch (owner's request, 2026-12-16)
-    const PRESET = { retail: L("Bagong sari-sari store", "New sari-sari store"), coffee: "Coffee shop", "food-pay": L("Burger, fries at drinks", "Burger, fries & drinks"), "svc-barber": "Barber shop", "svc-salon": "Salon" };
+    const PRESET = { retail: L("Bagong sari-sari store", "New sari-sari store"), coffee: "Coffee shop", "food-pay": L("Burger, fries at drinks", "Burger, fries & drinks"), "svc-barber": "Barber shop", "svc-salon": "Salon", "shop-hardware": "Hardware store", "shop-moto": L("Motorsiklo: piyesa at shop", "Motorcycle parts"), "shop-auto": "Car / auto supply" };
     const quick = h("div", { class: "pills", id: "brQuick", style: "gap:8px;flex-wrap:wrap" },
       [["retail", L("🏪 Bagong sari-sari (zero stock)", "🏪 New sari-sari store (zero stock)")], ["coffee", L("☕ Coffee shop", "☕ Coffee shop")], ["food-pay", L("🍔 Burger, fries at drinks", "🍔 Burger, fries & drinks")],
-        ["svc-barber", "💈 Barber shop"], ["svc-salon", "💇 Salon"]].map(([k, t]) => h("button", { class: "btn sm" + (preBiz === k ? " primary" : ""), type: "button", "data-new": k, onclick: (ev) => {
+        ["svc-barber", "💈 Barber shop"], ["svc-salon", "💇 Salon"], ["shop-hardware", L("🔩 Hardware store", "🔩 Hardware store")], ["shop-moto", L("🏍️ Motorsiklo: piyesa", "🏍️ Motorcycle parts")], ["shop-auto", "🚗 Car / auto supply"]].map(([k, t]) => h("button", { class: "btn sm" + (preBiz === k ? " primary" : ""), type: "button", "data-new": k, onclick: (ev) => {
           const cur = name.value.trim(); if (!cur || Object.values(PRESET).includes(cur)) name.value = PRESET[k];
           bizSel.value = k; menuRow.hidden = !/^(food|coffee|svc)/.test(k);
           quick.querySelectorAll("button").forEach((b) => b.classList.toggle("primary", b === ev.currentTarget)); name.focus();
@@ -7528,6 +7546,122 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const MED_RE = /medicine|gamot|pharma|drug/i;
   const NO_LVM = new Set(["coffee", "online", "service"]); // these businesses do not need the shelf-photo vision model (LVM)
   // Home icons for each kind of store (sari-sari / grocery, food & coffee, barber & salon)
+  // ---------- HARDWARE STOCK TOOLS (owner, 2026-12-25: "build it icon for hardware only"; design: hardware stock tools preview v2)
+  // Count my stock, Take out / Add stock and the Stock helper. They write to the same stock history (moves), so there is one stock number.
+  const isHW = () => (S.store?.bizType || "") === "shop-hardware";
+  const hwHelperOn = () => { try { return isHW() && localStorage.getItem("kw-hwhelper") === "1"; } catch { return false; } };
+  const hwMay = (k) => !hwHelperOn() || (S.store?.hwHelp || {})[k] !== false;
+  const HW_OK = new Set(["hwhelp", "hwcount", "hwout", "hwin"]);
+  const hwGoods = () => activeProducts().filter((p) => !p.svc && !p.menu);
+  const hwBack = () => go("home", hwHelperOn() ? "hwhelp" : null);
+  const hwHead = (title, sub) => h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: hwBack }, hwHelperOn() ? "‹ " + L("Stock helper", "Stock helper") : "‹ Home"),
+    h("h1", { text: title, style: "margin-top:8px" }), sub ? h("div", { class: "muted small", text: sub }) : null));
+  const hwStep = (val, set, big) => { // − number + ; tap the number to type it
+    const n = h("button", { class: "hw-num" + (big ? " big" : ""), type: "button", "aria-label": L("I-type ang bilang", "Type the number"), text: qtyFmt(val()), onclick: async () => {
+      const v = prompt(L("Ilan?", "How many?"), String(val())); if (v == null) return; const x = Number(String(v).replace(/,/g, "")); if (x >= 0) { set(x); n.textContent = qtyFmt(val()); } } });
+    const b = (d, t, lab) => h("button", { class: "hw-sb" + (big ? " big" : ""), type: "button", "aria-label": lab, text: t, onclick: () => { set(Math.max(0, Math.round((val() + d) * 1000) / 1000)); n.textContent = qtyFmt(val()); } });
+    return h("div", { class: "hw-step" }, b(-1, "−", L("Bawasan ng isa", "One less")), n, b(1, "+", L("Dagdagan ng isa", "One more")));
+  };
+  // 1. Count my stock: one item at a time, differences saved as count corrections
+  const hwc = { cat: null, i: 0, counts: {}, done: false };
+  function viewHwCount() {
+    const goods = hwGoods(), cats = [...new Set(goods.map((p) => p.category || "Other"))].sort();
+    if (!goods.length) return h("div", { class: "view" }, hwHead(L("Bilangin ang stock", "Count my stock")), h("div", { class: "empty", text: L("Wala pang produkto. Magdagdag muna sa Stock.", "No products yet. Add some in Stock first.") }));
+    if (hwc.cat == null || (hwc.cat !== "*" && !cats.includes(hwc.cat))) {
+      return h("div", { class: "view" }, hwHead(L("Bilangin ang stock", "Count my stock"), L("Pumili ng kategoryang bibilangin", "Pick what to count")),
+        h("div", { class: "grid hw-choices" }, [["*", L("Lahat", "Everything"), goods.length], ...cats.map((c) => [c, c, goods.filter((p) => (p.category || "Other") === c).length])].map(([k, t, n]) =>
+          h("button", { class: "hw-choice", type: "button", onclick: () => { hwc.cat = k; hwc.i = 0; hwc.counts = {}; hwc.done = false; render(); } }, h("b", { text: t }), h("span", { class: "small muted", text: n + " " + L("item", n === 1 ? "item" : "items") })))));
+    }
+    const list = goods.filter((p) => hwc.cat === "*" || (p.category || "Other") === hwc.cat).sort((a, b) => a.name.localeCompare(b.name));
+    const counted = list.filter((p) => hwc.counts[p.id] != null), diffs = counted.filter((p) => hwc.counts[p.id] !== stockOf(p.id));
+    const head = hwHead(L("Bilangin ang stock", "Count my stock"), (hwc.cat === "*" ? L("Lahat", "Everything") : hwc.cat) + (hwc.done ? "" : ` · item ${hwc.i + 1} of ${list.length}`));
+    const bar = h("div", { class: "hw-bar" }, h("i", { style: `width:${hwc.done ? 100 : Math.round(((hwc.i + 1) / list.length) * 100)}%` }));
+    if (hwc.done || hwc.i >= list.length) {
+      const save = h("button", { class: "btn primary big", id: "hwcSave", onclick: async () => {
+        save.disabled = true; const now = new Date().toISOString();
+        try { for (const p of diffs) await write("moves/" + uid(), { productId: p.id, kind: "correction", qty: hwc.counts[p.id] - stockOf(p.id), reason: "Count my stock", at: now, by: S.me || null });
+          toast(diffs.length ? L("Naayos ang stock", "Stock fixed") : L("Tama lahat ✓", "All correct ✓")); hwc.cat = null; hwBack(); }
+        catch (e) { save.disabled = false; toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || "")); } } }, diffs.length ? L("I-save ang bilang", "Save count") : L("Tapos", "Done"));
+      return h("div", { class: "view" }, head, bar, h("div", { class: "card grid hw-item" }, h("div", { class: "hw-emo", text: "✅" }), h("b", { class: "hw-name", text: L("Tapos ang bilang", "Count done") }),
+        h("div", { class: "muted", text: `${counted.length} ${L("nabilang", "counted")} · ${diffs.length} ${L("iba", "different")}` }),
+        ...diffs.map((p) => { const d = hwc.counts[p.id] - stockOf(p.id); return h("div", { class: "hw-diffline" }, h("span", { text: p.name }), h("b", { class: d < 0 ? "bad" : "good", text: `${qtyFmt(stockOf(p.id))} → ${qtyFmt(hwc.counts[p.id])}` })); })),
+        h("div", { class: "hw-two" }, h("button", { class: "btn big", onclick: () => { hwc.done = false; hwc.i = Math.max(0, list.length - 1); render(); } }, L("Bumalik", "Back")), save));
+    }
+    const p = list[hwc.i], sys = stockOf(p.id); let cur = hwc.counts[p.id] ?? sys;
+    const ver = h("div", { class: "hw-ver" }); const paint = () => { const d = Math.round((cur - sys) * 1000) / 1000; ver.className = "hw-ver " + (d === 0 ? "same" : d < 0 ? "less" : "more"); ver.textContent = d === 0 ? L("✓ Kapareho ng KELSON", "✓ Same as KELSON") : d < 0 ? `${qtyFmt(-d)} ${L("kulang", "missing")}` : `${qtyFmt(d)} ${L("sobra", "extra")}`; };
+    paint();
+    const next = (keep) => { if (keep) hwc.counts[p.id] = cur; hwc.i++; if (hwc.i >= list.length) hwc.done = true; render(); };
+    return h("div", { class: "view" }, head, bar,
+      h("div", { class: "card grid hw-item" }, p.photo ? h("img", { class: "hw-emo", src: p.photo, alt: "" }) : h("div", { class: "hw-emo", text: foodEmoji(p) || "📦" }),
+        h("b", { class: "hw-name", text: p.name }), h("div", { class: "muted" }, L("Sabi ng KELSON, mayroon kang ", "KELSON says you have "), h("b", { text: qtyFmt(sys) }), " " + (p.unit || "")),
+        h("b", { text: L("Ilan ang nakikita mo?", "How many do you see?") }), hwStep(() => cur, (x) => { cur = x; paint(); }, true), ver),
+      h("button", { class: "btn hw-scan", onclick: async () => {
+        const code = liveCameraAllowed() ? await liveScan(L("I-scan ang barcode", "Scan a barcode")) : await externalScan(L("I-scan ang barcode", "Scan a barcode"));
+        if (!code || /^__/.test(code)) return; const q = byBarcode(code), at = q ? list.findIndex((x) => x.id === q.id) : -1;
+        if (at < 0) return toast(L("Wala ang item na ito sa listahang ito", "That item isn't in this list")); hwc.i = at; render(); } }, "▦ " + L("Mag-scan para tumalon sa item", "Scan a barcode to jump to an item")),
+      h("div", { class: "hw-two" }, h("button", { class: "btn big", onclick: () => next(false) }, L("Laktawan", "Skip")), h("button", { class: "btn primary big", id: "hwcNext", onclick: () => next(true) }, L("Susunod ›", "Next ›"))));
+  }
+  // 2. Take out stock (no sale) and, for the helper, Add stock (no cost asked: the owner adds costs in Stock-in)
+  const hwm = { out: { to: "job", place: "", ref: "", lines: [] }, in: { to: "supplier", place: "", ref: "", lines: [] } };
+  const HW_TO = { out: [["job", "🏗️", L("Job site", "Job site")], ["contractor", "👷", L("Kontratista", "Contractor")], ["branch", "🏬", L("Ibang branch", "Other branch")], ["own", "🏠", L("Sariling gamit", "Own use")]],
+    in: [["supplier", "🚚", L("Delivery ng supplier", "Supplier delivery")], ["back", "↩️", L("Bumalik mula sa site", "Back from a job site")], ["branch", "🏬", L("Galing sa branch", "From a branch")], ["other", "📦", L("Iba pa", "Other")]] };
+  function viewHwMove(mode) {
+    if (!hwMay(mode)) { setTimeout(hwBack, 0); return h("div", { class: "view" }); }
+    const st = hwm[mode], out = mode === "out", goods = hwGoods();
+    const title = out ? L("Ilabas ang stock", "Take out stock") : L("Magdagdag ng stock", "Add stock");
+    st.lines = st.lines.filter((l) => productById(l.id));
+    const over = (l) => out && l.q > stockOf(l.id);
+    const go2 = h("button", { class: "btn primary big", id: "hwmGo" });
+    const paintGo = () => { const bad = st.lines.some(over), n = st.lines.reduce((a, l) => a + l.q, 0); go2.disabled = bad || !n;
+      go2.textContent = bad ? L("Sobra: ayusin ang pulang item", "Too many: fix the red item") : !n ? L("Pumili ng item", "Add an item") : (out ? L("Ilabas ang ", "Take out ") : L("Idagdag ang ", "Add ")) + qtyFmt(n) + " " + L("piraso", n === 1 ? "piece" : "pieces"); };
+    const lineEl = (l) => { const p = productById(l.id), row = h("div", { class: "hw-line" }), sm = h("small", {});
+      const paint = () => { row.classList.toggle("bad", over(l)); sm.textContent = over(l) ? L("Mayroon lang ", "Only ") + qtyFmt(stockOf(l.id)) + L(" sa stock", " in stock") : qtyFmt(stockOf(l.id)) + " " + L("sa stock", "in stock"); paintGo(); };
+      row.append(h("div", { class: "grow" }, h("b", { text: p.name }), sm), hwStep(() => l.q, (x) => { l.q = x; paint(); }), h("button", { class: "btn sm", "aria-label": L("Alisin", "Remove"), text: "✕", onclick: () => { st.lines = st.lines.filter((x) => x !== l); render(); } }));
+      paint(); return row; };
+    const addItem = (p) => { if (!p) return; const ex = st.lines.find((l) => l.id === p.id); if (ex) ex.q += 1; else st.lines.push({ id: p.id, q: 1 }); render(); };
+    const search = h("input", { type: "search", id: "hwmFind", placeholder: L("Hanapin ang item…", "Find an item…"), autocomplete: "off" }), hits = h("div", { class: "grid", style: "gap:6px" });
+    search.oninput = () => { const q = normName(search.value); hits.replaceChildren(...(!q ? [] : goods.filter((p) => normName(p.name).includes(q)).slice(0, 6).map((p) =>
+      h("button", { class: "btn", style: "justify-content:space-between", onclick: () => addItem(p) }, h("span", { text: p.name }), h("span", { class: "muted small", text: qtyFmt(stockOf(p.id)) + " " + L("sa stock", "in stock") }))))); };
+    go2.onclick = async () => {
+      go2.disabled = true; const to = HW_TO[mode].find((x) => x[0] === st.to), now = new Date().toISOString();
+      const reason = [out ? "Taken out" : "Added", to ? to[2] : "", st.place.trim()].filter(Boolean).join(" · ");
+      try { for (const l of st.lines) { if (!(l.q > 0)) continue; if (out && l.q > stockOf(l.id)) throw { code: "not enough stock" };
+          await write("moves/" + uid(), { productId: l.id, kind: out ? "released" : "stock_in", qty: out ? -l.q : l.q, reason, to: st.to, place: st.place.trim() || null, ref: st.ref.trim() || null, at: now, by: S.me || null }); }
+        toast(out ? L("Nailabas ang stock", "Stock taken out") : L("Naidagdag ang stock", "Stock added")); hwm[mode] = { to: st.to, place: "", ref: "", lines: [] }; hwBack(); }
+      catch (e) { paintGo(); toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || "")); } };
+    const els = st.lines.map(lineEl); paintGo();
+    return h("div", { class: "view" }, hwHead(title, out ? L("Hindi ito benta. Hindi ka papayagang maglabas nang higit sa stock.", "Not a sale. KELSON stops you if you take more than you have.") : L("Walang presyo rito: ang may-ari ang maglalagay ng gastos sa Stock-in.", "No prices here: the owner adds costs in Stock-in.")),
+      h("b", { text: out ? L("Saan dadalhin?", "Where is it going?") : L("Saan galing?", "Where is it from?") }),
+      h("div", { class: "hw-choices" }, HW_TO[mode].map(([k, e, t]) => h("button", { class: "hw-choice" + (st.to === k ? " on" : ""), type: "button", "aria-pressed": String(st.to === k), onclick: () => { st.to = k; render(); } }, h("span", { class: "hw-ce", text: e, "aria-hidden": "true" }), h("b", { text: t })))),
+      h("div", { class: "hw-two" }, h("label", { class: "f" }, L("Pangalan / lugar (opsyonal)", "Name / place (optional)"), h("input", { type: "text", maxlength: 60, value: st.place, oninput: (e) => (st.place = e.target.value) })),
+        h("label", { class: "f" }, L("Ref no. (opsyonal)", "Ref no. (optional)"), h("input", { type: "text", maxlength: 30, value: st.ref, oninput: (e) => (st.ref = e.target.value) }))),
+      h("b", { text: out ? L("Ano ang ilalabas?", "What are you taking?") : L("Ano ang dumating?", "What came in?") }), ...els,
+      h("div", { class: "card grid", style: "gap:8px" }, h("div", { style: "display:flex;gap:8px" }, search, h("button", { class: "btn", "aria-label": L("Mag-scan", "Scan"), onclick: async () => {
+        const code = liveCameraAllowed() ? await liveScan(title) : await externalScan(title); if (!code || /^__/.test(code)) return; const p = byBarcode(code); if (!p) return toast(L("Hindi kilala ang barcode na ito", "Unknown barcode")); addItem(p); } }, "▦")), hits),
+      go2);
+  }
+  // 3. Stock helper: what the helper may do, and this phone locked to those screens (never money, POS or reports)
+  function viewHwHelp() {
+    const hp = { in: true, out: true, count: true, ...(S.store?.hwHelp || {}) };
+    if (hwHelperOn()) {
+      const t = (k, ic, txt, sub, to) => hp[k] === false ? null : h("button", { class: "hw-choice big", type: "button", onclick: () => go("home", to) }, h("span", { class: "hw-ce", text: ic, "aria-hidden": "true" }), h("b", { text: txt }), h("span", { class: "small muted", text: sub }));
+      return h("div", { class: "view" }, h("div", { class: "head" }, h("div", {}, h("h1", { text: L("Stock helper", "Stock helper") }), h("div", { class: "muted small", text: L("Naka-lock ang phone na ito sa stock lang.", "This phone is locked to stock work only.") }))),
+        h("div", { class: "grid", style: "gap:10px" }, t("in", "↓", L("Magdagdag ng stock", "Add stock"), L("Kapag may delivery", "When deliveries arrive"), "hwin"), t("out", "🏗️", L("Ilabas ang stock", "Take out stock"), L("Job site, kontratista", "Job sites, contractors"), "hwout"), t("count", "✓", L("Bilangin ang stock", "Count stock"), L("Buwanan o kahit kailan", "Monthly or anytime"), "hwcount")),
+        h("button", { class: "btn", id: "hwLeave", onclick: () => { const off = () => { try { localStorage.removeItem("kw-hwhelper"); } catch { /* fine */ } go("home"); };
+          if (hasApprovers()) managerApprove(L("Umalis sa stock helper", "Leave stock helper"), L("Ang may-ari o manager ang magbubukas.", "The owner or a manager unlocks it."), off); else off(); } }, "🔒 " + L("Umalis (may-ari)", "Leave (owner)")));
+    }
+    const sw = (k, txt, sub, on, locked) => h("div", { class: "hw-sw" }, h("div", { class: "grow" }, h("b", { text: txt }), h("div", { class: "small muted", text: sub })),
+      h("button", { class: "hw-tog" + (on ? " on" : ""), type: "button", role: "switch", "aria-checked": String(!!on), "aria-label": txt, disabled: !!locked, onclick: (e) => { hp[k] = !hp[k]; e.currentTarget.classList.toggle("on", hp[k]); e.currentTarget.setAttribute("aria-checked", String(hp[k])); } }));
+    const save = async (lockIt) => { try { await write("store/profile", { ...S.store, hwHelp: { in: hp.in !== false, out: hp.out !== false, count: hp.count !== false }, updatedAt: new Date().toISOString() });
+        if (lockIt) { try { localStorage.setItem("kw-hwhelper", "1"); } catch { /* fine */ } go("home", "hwhelp"); } else toast(L("Na-save", "Saved")); } catch (e) { toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || "")); } };
+    return h("div", { class: "view" }, hwHead(L("Stock helper", "Stock helper"), L("Ang tauhan na nagdadagdag, naglalabas at nagbibilang ng stock, pero hindi nakakakita ng pera.", "A staff member who adds, takes out and counts stock, but never sees money.")),
+      h("b", { text: L("Ano ang puwede niyang gawin?", "What can the stock helper do?") }),
+      h("div", { class: "card", style: "padding:4px 14px" }, sw("in", L("Magdagdag ng stock", "Add stock"), L("Kapag may delivery", "When deliveries arrive"), hp.in !== false), sw("out", L("Ilabas ang stock", "Take out stock"), L("Job site, kontratista", "Job sites, contractors"), hp.out !== false),
+        sw("count", L("Bilangin ang stock", "Count stock"), L("Buwanan o kahit kailan", "Monthly or anytime"), hp.count !== false), sw("sell", L("Magbenta (POS)", "Sell (POS)"), L("Laging sarado sa helper", "Always off for the helper"), false, true), sw("money", L("Makita ang pera", "See money"), L("Gastos, kita, report: laging sarado", "Costs, profit, reports: always off"), false, true)),
+      h("button", { class: "btn primary big", id: "hwSave", onclick: () => save(false) }, L("I-save", "Save")),
+      h("button", { class: "btn big", id: "hwLock", onclick: () => save(true) }, "👷 " + L("Gawing stock helper ang phone na ito", "Turn this phone into the stock helper")),
+      h("p", { class: "muted small", style: "margin:0", text: hasApprovers() ? L("Para umalis: ang owner PIN o password ng manager.", "To leave: the owner PIN or a manager's password.") : L("Tip: maglagay ng owner PIN sa Settings para hindi makaalis ang helper nang mag-isa.", "Tip: set an owner PIN in Settings so the helper can't leave by themselves.") }));
+  }
   function homeTiles(n) {
     const C = storeCfg(), kind = C.food ? "food" : C.svc ? "svc" : "shop";
     const staffIc = "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0M17 3l1.5 1.5L21 2";
@@ -7551,11 +7685,15 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       menu: () => appTile(L("Menu", "Menu"), "M5 4h14v16H5zM8 8h8M8 12h8M8 16h5", "var(--s1)", () => go("products")),
       services: () => appTile(L("Mga serbisyo", "Services"), "M6 6l12 12M6 18L18 6M5 5a2 2 0 1 0 0 .1M5 19a2 2 0 1 0 0 .1", "var(--s1)", () => go("products")),
       incent: () => appTile(L("💈 Insentibo ng staff", "💈 Staff incentives"), "M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6", "var(--good)", () => (C.incent ? incentReport() : incentDialog())),
+      // hardware branches only (owner, 2026-12-25: "icon for hardware only")
+      hwcount: () => (isHW() && hwMay("count") ? appTile(L("Bilangin ang stock", "Count my stock"), "M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11", "var(--s2)", () => go("home", "hwcount")) : null),
+      hwout: () => (isHW() && hwMay("out") ? appTile(L("Ilabas ang stock", "Take out stock"), "M7 17L17 7M8 7h9v9M4 21h16", "var(--warn)", () => go("home", "hwout")) : null),
+      hwhelp: () => (isHW() && !hwHelperOn() ? appTile(L("Stock helper", "Stock helper"), "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0M9 4h6", "var(--s3)", () => go("home", "hwhelp")) : null),
       shelf: () => (!S.owner && C.lvm ? appTile("Shelf photo", IC.photo, "var(--s2)", () => go("home", "shelf")) : null),
     };
     const order = kind === "food" ? ["kitchen", "menu", "stockin", "low", "expiry", "history", "cash", "attend", "expenses", "bills", "orders", "scanner", "tips", "live", "shop"]
       : kind === "svc" ? ["services", "incent", "attend", "history", "cash", "stockin", "low", "expenses", "bills", "orders", "scanner", "tips", "shop", "expiry"]
-      : ["scanner", "live", "stockin", "low", "cash", "expenses", "bills", "orders", "history", "expiry", "tips", "attend", "shop", "shelf"];
+      : ["scanner", "live", "stockin", "hwcount", "hwout", "hwhelp", "low", "cash", "expenses", "bills", "orders", "history", "expiry", "tips", "attend", "shop", "shelf"];
     return order.map((k) => t[k]()).filter(Boolean);
   }
   function storeCfg() {
@@ -9258,7 +9396,7 @@ body{display:grid;place-items:center;min-height:100vh;background:#eef2f1}@media 
           : h("div", { class: "empty", text: "No stock movements yet." })));
   }
   const strip = (p) => { const { id, ...rest } = p; return rest; };
-  const KIND = { opening: "Opening stock", stock_in: "Stock-in", damaged: "Damaged", expired: "Expired", correction: "Count correction", customer_return: "Customer return", supplier_return: "Return to supplier" };
+  const KIND = { opening: "Opening stock", stock_in: "Stock-in", damaged: "Damaged", expired: "Expired", correction: "Count correction", customer_return: "Customer return", supplier_return: "Return to supplier", released: "Taken out" };
   function adjustDialog(p) {
     const types = [["damaged", "Damaged / sira", -1], ["expired", "Expired", -1], ["supplier_return", "Returned to supplier", -1], ["customer_return", "Customer returned item", 1], ["stock_in", "Received stock (no receipt)", 1], ["correction", "Correct the count to…", 0]];
     const sel = h("select", { id: "adjType" }, types.map(([k, l]) => h("option", { value: k, text: l })));

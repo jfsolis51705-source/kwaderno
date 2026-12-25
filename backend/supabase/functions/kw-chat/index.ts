@@ -2,7 +2,7 @@
 // reply and talk so that when [offline] it will be smart also"): a signed-in KELSON phone sends ONE question the chat wasn't sure of
 // (names, numbers, emails and links already taken out on the phone, and again here; no store data) and gets a short answer from Gemma 4
 // hosted by Google. The phone keeps the answer and learns from it (its own small network), so the same kind of question is answered offline.
-// - Phones: E4B first whenever Google offers it for this key, then the fast 26B-A4B, then 31B (in Dec 2026 Google offered only 26B-A4B and 31B).
+// - Order (owner, 2026-12-25: "use the smartest first"): Gemini Flash, Gemma 4 31B, Gemma 4 26B-A4B, Gemini Flash-Lite.
 // - Only signed-in accounts; shares the 40-a-day / 1500-a-day limit of the reading server (kw_read_allowed). Nothing is kept here.
 // - On Google's free tier Google may use what is sent. The key is the project secret GOOGLE_AI_KEY, never in code.
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -10,7 +10,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, apikey, authorization", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const out = (status: number, body: Record<string, unknown>) => new Response(JSON.stringify(body), { status, headers: { ...cors, "content-type": "application/json" } });
 const GOOGLE = "https://generativelanguage.googleapis.com/v1beta";
-const ORDER = [/e4b/, /26b-a4b/, /31b/, /e2b/];
+const ORDER = [/31b/, /26b-a4b/, /e4b/, /e2b/]; // smartest Gemma 4 first
 let gModels: string[] = [], gAt = 0;
 async function models(key: string) {
   if (gModels.length && Date.now() - gAt < 6 * 3600_000) return gModels;
@@ -20,9 +20,10 @@ async function models(key: string) {
   gModels = (j?.models || []).map((m: { name?: string }) => String(m?.name || "")).filter((n: string) => /^models\/gemma-4[a-z0-9.-]*-it$/.test(n)).map((n: string) => n.slice(7)).sort((a: string, b: string) => rank(a) - rank(b));
   if (!gModels.length) gModels = ["gemma-4-26b-a4b-it", "gemma-4-31b-it"]; gAt = Date.now(); return gModels;
 }
-// Google's free backups on the same key, tried only after every Gemma 4 model failed (owner, 2026-12-25: "make it work now, i want smart online";
-// "Flash first yes"): Flash (smarter) first, then Flash-Lite (lighter, faster)
-const BACKUP = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+// Google's models on the same free key, smartest first (owner, 2026-12-25: "make it work now, i want smart online"; "use the smartest first"):
+// Gemini Flash (thinks briefly: its thinking counts toward the output limit, so the limit is higher), then Gemma 4 31B, 26B-A4B, then Flash-Lite (lightest) last
+const FIRST = "gemini-2.5-flash", LAST = "gemini-2.5-flash-lite";
+const chain = async (key: string) => [FIRST, ...(await models(key)).slice(0, 2), LAST];
 let lastDiag = 0;
 // one call to Google; a 503 (busy) or 500 is tried once more after a short wait
 async function gen(key: string, model: string, body: unknown, ms: number) {
@@ -45,8 +46,8 @@ Deno.serve(async (req) => {
   let dg = false; try { const b = await req.clone().json(); dg = !!(b?.probe && b?.diag); } catch { /* not a check */ }
   if (dg && !key) return out(503, { error: "not_set" });
   if (dg) { if (Date.now() - lastDiag < 60_000) return out(429, { error: "wait" }); lastDiag = Date.now(); const res: Record<string, unknown> = {};
-    for (const m of [...(await models(key)).slice(0, 3), BACKUP[0]]) { const t = Date.now();
-      try { const r = await gen(key, m, { generationConfig: { maxOutputTokens: 8 }, contents: [{ role: "user", parts: [{ text: "Reply with the word OK." }] }] }, 20_000);
+    for (const m of await chain(key)) { const t = Date.now();
+      try { const r = await gen(key, m, { generationConfig: { maxOutputTokens: 8, ...(/gemini/.test(m) ? { thinkingConfig: { thinkingBudget: 0 } } : {}) }, contents: [{ role: "user", parts: [{ text: "Reply with the word OK." }] }] }, 20_000);
         res[m] = { status: r.status, ms: Date.now() - t, ...(r.ok ? {} : { why: (await r.text()).replace(/\s+/g, " ").slice(0, 160) }) }; } catch (e) { res[m] = { error: String((e as Error)?.name || e).slice(0, 40) }; } }
     console.log("kw-chat diag", JSON.stringify(res)); return out(200, { ok: true, models: res }); }
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -70,10 +71,10 @@ Never name any AI company or model; you are just "the KELSON helper". For tax, p
 No brand names of payment or lending apps. If the question is rude or not about life, work or a small business, answer briefly and kindly.
 ${notes ? "Facts about the KELSON app you may use:\n" + notes + "\n" : ""}`;
   const t0 = Date.now(); let st = 0;
-  for (const model of [...(await models(key)).slice(0, 3), ...BACKUP]) {
+  for (const model of await chain(key)) {
     const left = 48_000 - (Date.now() - t0); if (left < 5_000) break;
     try {
-      const r = await gen(key, model, { generationConfig: { temperature: 0.5, maxOutputTokens: 500 }, contents: [{ role: "user", parts: [{ text: rules + "\nQuestion: " + q }] }] }, Math.min(/gemini/.test(model) ? 15_000 : 22_000, left));
+      const r = await gen(key, model, { generationConfig: { temperature: 0.5, ...(model === FIRST ? { maxOutputTokens: 1300, thinkingConfig: { thinkingBudget: 768 } } : { maxOutputTokens: 500 }) }, contents: [{ role: "user", parts: [{ text: rules + "\nQuestion: " + q }] }] }, Math.min(model === LAST ? 12_000 : model === FIRST ? 20_000 : 22_000, left));
       st = r.status; if (!r.ok) { console.log("kw-chat", model, r.status, (await r.text()).replace(/\s+/g, " ").slice(0, 200)); continue; }
       const j = await r.json(), c = j?.candidates?.[0];
       const text = (c?.content?.parts || []).filter((x: { thought?: boolean }) => !x?.thought).map((x: { text?: string }) => x?.text || "").join("").trim();

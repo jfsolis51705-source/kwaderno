@@ -884,7 +884,7 @@
   **Online helper fix (owner, 2026-12-25: "make it work now i want smart online"):** the logs showed Google answering 503 (busy) for both Gemma 4 models, so
   `kw-chat` (v2) and `kw-admin-gemma` (v2) now try a busy model once more after 1.5 s, log Google's reason, and after every Gemma 4 model fails use Google's
   free Gemini Flash models on the same key as a backup (store screens still name no vendor). `.github/workflows/aicheck.yml` (run by hand) asks `kw-chat`
-  for a status check: one fixed "Reply with the word OK." per model, status codes only, at most once a minute.
+  for a status check: one fixed "Reply with the word OK." per model, status codes only, at most once a minute. In every edition from site v221 (and the MVP).
 - **Lag fix 2 (owner, 2026-12-25: "Fix chat lag … Fix app lag … 10x effort"):** measured on the demo store at 4× slower CPU: the daily chat self-test froze the chat
   55–70 s on its first open of the day → now runs in idle slices (≤12 ms, same results); first chat answer 523 → 184 ms; opening the app 1,154 → 993 ms of long tasks;
   a POS product tap 334 → 162 ms over 5 taps (POS tiles reused when unchanged); chat matcher caches, number/date formatters cached, device store keeps a folder index,

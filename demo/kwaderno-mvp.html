@@ -6191,24 +6191,27 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     return { ok: s >= FACE.t && s - other >= FACE.gap, score: Math.round(s * 100) / 100, file: f };
   }
   /** Registration (staff PIN first, then they agree): fingerprint when this phone has one and HR wants it, face when HR wants it or there is no fingerprint. */
-  async function staffRegister(st, need) {
-    const C = hrCfg(), way = await bioWay(), wantBio = C.verify !== "face" && way, wantFace = C.verify !== "bio" || !way;
+  async function staffRegister(st, need, only) { // only: "bio" or "face"; else both (owner, 2026-12-25: "Put face recognition and finger print")
+    const way = await bioWay(), wantBio = only !== "face" && way, wantFace = only !== "bio";
+    if (only === "bio" && !way) { toast(L3("Walang fingerprint sensor ang phone na ito: gamitin ang mukha.", "This phone has no fingerprint sensor: use the face.", "HP ini tidak punya sensor sidik jari: pakai wajah.")); return false; }
     const ok = await new Promise((res) => { const agree = h("input", { type: "checkbox", id: "bioAgree" });
       openDialog(L3(`I-register: ${st.name}`, `Register: ${st.name}`, `Daftar: ${st.name}`), h("div", { class: "grid", id: "bioReg" },
         h("p", { style: "margin:0", text: [wantBio ? L3("👆 Fingerprint ng phone na ito", "👆 This phone's fingerprint", "👆 Sidik jari HP ini") : null, wantFace ? L3("🙂 Mukha: 3 selfie", "🙂 Face: 3 selfies", "🙂 Wajah: 3 swafoto") : null].filter(Boolean).join(" · ") }),
+        wantBio ? h("p", { class: "muted small", style: "margin:0", text: L3("Lalabas ang sariling fingerprint prompt ng phone, gaya sa ibang app: idikit ang daliri na naka-save sa phone. Nasa phone lang ang fingerprint; hindi ito nakokopya o nakikita ng KELSON.", "The phone's own fingerprint prompt opens, like in other apps: touch the sensor with a finger saved on this phone. The fingerprint stays in the phone; KELSON can't copy or see it.", "Muncul permintaan sidik jari HP sendiri, seperti di aplikasi lain: sentuh sensor dengan jari yang tersimpan di HP. Sidik jari tetap di HP; KELSON tidak bisa menyalin atau melihatnya.") }) : null,
         h("label", { class: "row", style: "gap:8px;align-items:flex-start" }, agree, h("span", { class: "small", text: L3("Pumapayag ako na gamitin ang fingerprint at/o mukha ko para sa attendance at sa mga pahintulot na ibinigay sa akin. Nasa device ng tindahan lang ito; mga numero lang ang naka-save mula sa mukha, hindi ang larawan. Puwede itong burahin ng HR anumang oras.", "I agree to use my fingerprint and/or face for attendance and the access I'm given. It stays on the store's device; only numbers made from my face are kept, never the photo. HR can delete it any time.", "Saya setuju sidik jari dan/atau wajah saya dipakai untuk absensi dan akses yang diberikan. Hanya di perangkat toko; dari wajah hanya angka yang disimpan, bukan fotonya. HR bisa menghapusnya kapan saja.") })),
         h("button", { class: "btn primary big", id: "bioRegGo", onclick: () => { if (!agree.checked) return toast(L3("Lagyan muna ng check", "Tick the box first", "Centang dulu")); dlg.close(); res(true); } }, L3("Simulan", "Start", "Mulai")),
         h("button", { class: "btn", onclick: () => { dlg.close(); res(false); } }, L3("Mamaya", "Later", "Nanti")),
         st.finger || st.bioPhone || st.face ? h("button", { class: "btn danger", id: "bioDel", onclick: () => { dlg.close(); res(false); hrGate(async () => { const s2 = S.staff.find((x) => x.id === st.id) || st, { finger, bioPhone, face, ...rest } = strip(s2); await write("staff/" + st.id, rest).catch(() => {}); toast(L3("Nabura ang fingerprint at mukha", "Fingerprint and face deleted", "Sidik jari dan wajah dihapus")); render(); }); } }, "🗑 " + L3("Burahin ang fingerprint at mukha", "Delete fingerprint and face", "Hapus sidik jari dan wajah")) : null)); });
     if (!ok) return false; let done = true;
-    if (wantBio) { if (way === "webauthn") done = await fingerRegister(st); else { done = !!(await phoneCheck()); if (done) await write("staff/" + st.id, { ...strip(st), bioPhone: { at: new Date().toISOString() } }); } }
+    if (wantBio) { if (way === "webauthn") done = await fingerRegister(st); else { done = !!(await phoneCheck()); if (done) { await write("staff/" + st.id, { ...strip(st), bioPhone: { at: new Date().toISOString() } }); toast(L3(`Naka-register ang fingerprint ni ${st.name}`, `${st.name}'s fingerprint is registered`, `Sidik jari ${st.name} terdaftar`)); } } }
     const st2 = S.staff.find((x) => x.id === st.id) || st;
-    if (done && wantFace) done = await faceRegister(st2);
+    if (wantFace && (done || !wantBio)) done = await faceRegister(st2);
     return done || !need;
   }
   /** Who is this? The HR setting's check (fingerprint, face or both). Resolves to { ok, method, file } or { ok:false }. */
   async function staffVerify(st, opts = {}) {
-    const C = hrCfg(), way = await bioWay(), useBio = C.verify !== "face" && way && bioSet(st, way), useFace = (C.verify !== "bio" || !way) && faceSet(st);
+    const C = hrCfg(), way = await bioWay(); let useBio = C.verify !== "face" && way && bioSet(st, way), useFace = (C.verify !== "bio" || !way) && faceSet(st);
+    if (!useBio && !useFace) { useBio = !!(way && bioSet(st, way)); useFace = !useBio && faceSet(st); } // HR's choice isn't registered yet: use the one that is
     const methods = []; let file = null;
     if (useBio) { const ok = way === "webauthn" ? await fingerCheck(st) : !!(await phoneCheck()); if (!ok) return { ok: false }; methods.push("fingerprint"); }
     if (useFace && (C.verify !== "bio" || !methods.length)) { const r = await faceCheck(st, opts.file); file = r.file || null;
@@ -6388,14 +6391,25 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       pinPad(["owner"], () => { dlg.close(); hrOkUntil = Date.now() + 600000; onOk(); }), acc,
       h("button", { class: "btn", onclick: () => { dlg.close(); forgotPin(); } }, L("Nakalimutan ang PIN?", "Forgot PIN?"))));
   }
-  function accessForm(st) {
-    const cur = st.access || {}, boxes = ACCESS().map(([k, l]) => { const c = h("input", { type: "checkbox", id: "acc-" + k, checked: !!cur[k] }); return [k, c, h("label", { class: "row", style: "gap:8px" }, c, h("span", { text: l }))]; });
+  function accessForm(st, ticks) {
+    const cur = ticks || st.access || {}, boxes = ACCESS().map(([k, l]) => { const c = h("input", { type: "checkbox", id: "acc-" + k, checked: !!cur[k] }); return [k, c, h("label", { class: "row", style: "gap:8px" }, c, h("span", { text: l }))]; });
     const reg = st.finger || st.bioPhone || faceSet(st);
     const btn = h("button", { class: "btn primary big", id: "accSave", onclick: async () => { btn.disabled = true; const access = {}; for (const [k, c] of boxes) if (c.checked) access[k] = true;
       if (await hrSaveStaff(st, { access })) { dlg.close(); toast(L("Na-save", "Saved")); } else btn.disabled = false; } }, L("I-save", "Save"));
     openDialog(L3(`🔑 Access: ${st.name}`, `🔑 Access: ${st.name}`, `🔑 Akses: ${st.name}`), h("div", { class: "grid" },
       h("p", { class: "muted small", style: "margin:0", text: L3("Ang naka-check lang ang mabubuksan niya, gamit ang sarili niyang fingerprint o mukha. Ang Gov IDs, owner PIN at QR keys ay para sa may-ari lang.", "They can open only what is ticked, with their own fingerprint or face. Gov IDs, the owner PIN and QR keys stay owner-only.", "Hanya yang dicentang yang bisa dibuka, dengan sidik jari atau wajahnya sendiri. ID pemerintah, PIN pemilik dan kunci QR hanya untuk pemilik.") }),
-      ...boxes.map((b) => b[2]), reg ? null : h("div", { class: "note", text: L3("Hindi pa naka-register ang fingerprint o mukha niya: i-register muna para magamit ito.", "Their fingerprint or face isn't registered yet: register it to use this access.", "Sidik jari atau wajahnya belum terdaftar: daftarkan dulu.") }), btn));
+      ...boxes.map((b) => b[2]), reg ? null : h("div", { class: "note", text: L3("Hindi pa naka-register ang fingerprint o mukha niya: i-register muna para magamit ito.", "Their fingerprint or face isn't registered yet: register it to use this access.", "Sidik jari atau wajahnya belum terdaftar: daftarkan dulu.") }),
+      regBox(st, () => { const t = {}; for (const [k, c] of boxes) if (c.checked) t[k] = true; return t; }), btn));
+  }
+  /** Fingerprint and face, each with its own Register button (owner, 2026-12-25). Ticks not saved yet are kept when the form opens again. */
+  function regBox(st, ticksNow) {
+    const fp = !!(st.finger || st.bioPhone), fc = faceSet(st), ok = "✅ " + L3("Naka-register", "Registered", "Terdaftar"), no = L3("Wala pa", "Not yet", "Belum");
+    const again = async (only) => { const t = ticksNow(); dlg.close(); await staffRegister(st, false, only); accessForm(S.staff.find((x) => x.id === st.id) || st, t); };
+    const row = (id, icon, name, on, only) => h("div", { class: "row", style: "gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap" },
+      h("span", { text: `${icon} ${name}: ${on ? ok : no}` }), h("button", { class: "btn sm", id, onclick: () => again(only) }, on ? L3("Ulitin", "Register again", "Daftar ulang") : L3("I-register", "Register", "Daftar")));
+    return h("div", { class: "grid", id: "regBox", style: "gap:6px;padding:10px;border:1px solid var(--line, #2a3a44);border-radius:12px" },
+      row("regFinger", "👆", L3("Fingerprint", "Fingerprint", "Sidik jari"), fp, "bio"), row("regFace", "🙂", L3("Mukha", "Face", "Wajah"), fc, "face"),
+      h("p", { class: "muted small", style: "margin:0", text: L3("Fingerprint: ang sariling prompt ng phone, gaya sa ibang app (nasa phone lang). Mukha: 3 selfie, offline (mga numero lang ang naka-save).", "Fingerprint: the phone's own prompt, like other apps (it stays in the phone). Face: 3 selfies, offline (only numbers are kept).", "Sidik jari: permintaan HP sendiri, seperti aplikasi lain (tetap di HP). Wajah: 3 swafoto, offline (hanya angka yang disimpan).") }));
   }
   const HR_STATUS = () => [["regular", L("Regular", "Regular")], ["prob", L("Probationary", "Probationary")], ["contract", L("Kontraktwal", "Contractual")], ["part", L("Part-time", "Part-time")]];
   const HR_LEAVE = () => [["vl", L("Vacation leave (VL)", "Vacation leave (VL)")], ["sl", L("Sick leave (SL)", "Sick leave (SL)")], ["other", L("Iba pa (walang bayad)", "Other (unpaid)")]];

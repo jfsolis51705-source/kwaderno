@@ -24,5 +24,10 @@ const { chromium } = require('playwright'); const SP = process.argv[2];
   await p.goto('http://localhost:8765/phone-test.html#home-shelf'); await p.waitForTimeout(2500);
   if (await p.locator('#shelfAgreeOn').count()) { await p.locator('#shelfAgreeOn').click(); await p.waitForTimeout(1500); }
   T(/Agreed in Settings/.test(await p.locator('#shelfAgree').innerText()), 'the agreement can be turned on here (same Settings switch) and then shows as agreed');
+  // "Choose photos and send" in the phone app (local assets stand-in) or without the agreement: reads here, never opens Settings
+  await p.evaluate(() => { window.__kwOwnDevice = true; });
+  const send = p.locator('button', { hasText: 'Choose photos and send' });
+  if (await send.count()) { const [fc2] = await Promise.all([p.waitForEvent('filechooser'), send.first().click()]); await fc2.setFiles(SP + '/fake-receipt.png'); await p.waitForTimeout(3000); }
+  T(/shelfscan/.test(p.url()) && !/settings/.test(p.url()), 'Choose photos and send reads the photo in the app (not Settings)', p.url());
   T(!errs.length, 'no page errors', errs.join(' | '));
   console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); await b.close(); })();

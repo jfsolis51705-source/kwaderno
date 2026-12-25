@@ -1,7 +1,7 @@
 // Super Admin terminal: Gemma 4 hosted by Google (owner, 2026-12-25: "Google's free 31B free on desktop").
 // - Super Admin accounts only (public.admins). The terminal asks here first; when Google is busy, over its free limit or
 //   offline, the terminal answers with Gemma 4 on the Super Admin's own computer instead.
-// - Models: 31B first (the biggest Gemma 4), then 26B-A4B (fast, nearly as good). Google hosts no E4B / E2B for this key.
+// - Models, smartest first: Gemini Flash, Gemma 4 31B, Gemma 4 26B-A4B, then Gemini Flash-Lite (Google hosts no Gemma E4B / E2B for this key).
 // - The terminal sends the chat (store questions already have names, numbers and links taken out; summaries hold counts only).
 //   Nothing is kept here. On Google's free tier Google may use what is sent.
 // - The key is the project secret GOOGLE_AI_KEY (set by the owner in the Supabase dashboard), never in code.
@@ -10,9 +10,9 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, apikey, authorization", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const out = (status: number, body: Record<string, unknown>) => new Response(JSON.stringify(body), { status, headers: { ...cors, "content-type": "application/json" } });
 const GOOGLE = "https://generativelanguage.googleapis.com/v1beta";
-const ORDER = ["gemma-4-31b-it", "gemma-4-26b-a4b-it"];
-// Google's free backups on the same key, only after both Gemma 4 models failed (owner, 2026-12-25: "make it work now")
-const BACKUP = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+// smartest first (owner, 2026-12-25: "use the smartest first"): Gemini Flash, Gemma 4 31B, Gemma 4 26B-A4B, Gemini Flash-Lite
+const ORDER = ["gemini-2.5-flash", "gemma-4-31b-it", "gemma-4-26b-a4b-it"];
+const BACKUP = ["gemini-2.5-flash-lite"];
 type Part = { type?: string; text?: string; image_url?: { url?: string } };
 type Msg = { role?: string; content?: string | Part[] };
 
@@ -49,10 +49,10 @@ Deno.serve(async (req) => {
     try {
       let r: Response | null = null;
       for (let i = 0; i < 2; i++) { // a busy (503/500) answer is tried once more after a short wait
-        const ac = new AbortController(), tm = setTimeout(() => ac.abort(), Math.min(/gemini/.test(model) ? 40_000 : 70_000, 140_000 - (Date.now() - t0)));
+        const ac = new AbortController(), tm = setTimeout(() => ac.abort(), Math.min(/lite/.test(model) ? 40_000 : 70_000, 140_000 - (Date.now() - t0)));
         r = await fetch(`${GOOGLE}/models/${model}:generateContent`, { method: "POST", signal: ac.signal,
           headers: { "content-type": "application/json", "x-goog-api-key": key },
-          body: JSON.stringify({ generationConfig: { temperature: temp, maxOutputTokens: maxTok }, contents }) }).finally(() => clearTimeout(tm));
+          body: JSON.stringify({ generationConfig: { temperature: temp, ...(model === "gemini-2.5-flash" ? { maxOutputTokens: maxTok + 1024, thinkingConfig: { thinkingBudget: 1024 } } : { maxOutputTokens: maxTok }) }, contents }) }).finally(() => clearTimeout(tm));
         if (r.ok || i === 1 || (r.status !== 503 && r.status !== 500)) break;
         console.log("kw-admin-gemma", model, r.status, (await r.text()).replace(/\s+/g, " ").slice(0, 200)); await new Promise((f) => setTimeout(f, 1500)); }
       st = r!.status;

@@ -534,8 +534,8 @@
   tips"; steps show one per line (`stepLines`); "grow my store" in any Tagalog, English or Bahasa form goes to one answer (`growAsk`), and a Tagalog question gets Tagalog. An entry may carry
   `need` (words the question must have). `gemma_knowledge.js` now puts `biz-kb.json` in the store app too. Tests: `weblib.js`, `zweb.js`, `zlearnnet.js`.
   **Free online Gemma 4 in about 10 s (owner, 2026-12-26: "Super admin gemma4 online. The free"; "Make it fast reply 10 seconds"):** `GOOGLE_AI_KEY` was already set; the first
-  real questions failed because Google's free Gemma 4 was full (503) or slower than 25 s. `kw-chat` now turns thinking off, starts the next model at once on a 503 or after 4 s,
-  takes the first good answer and gives up at 18 s (then the phone's own answer); Gemini Flash (see Shared learning) joins after both Gemma 4 models were busy or 8 s passed. Tested against a made-up Google only: `backend/gemma-space/kwchattest.ts`.
+  real questions failed because Google's free Gemma 4 was full (503) or slower than 25 s. `kw-chat` now asks the smartest model first (order: see Shared learning; only that one thinks, briefly), starts the next at once on a 503 or after 4 s,
+  takes the first good answer and gives up at 18 s (then the phone's own answer). Tested against a made-up Google only: `backend/gemma-space/kwchattest.ts`.
 - **Terminal answers and shared memory (owner's requests, 2026-12-15):** the Super Admin terminal checks the store chat questions every
   3 s. Each question has an answer box (✨ Gemma 4 fills it; the Super Admin checks it, then "Send to this store" or "Send + save for all
   stores"; phone numbers, emails and links are refused for all stores). Auto-answer never overwrites a draft and never answers a question
@@ -897,7 +897,7 @@
   Admin's approval. Tests: `sharedlearn.js` (3/3 store wordings, 3/3 new wordings, 3/3 unrelated left alone), `admin-terminal/sharedlearntest.js` (8/8).
   **Online helper fix (owner, 2026-12-25: "make it work now i want smart online"):** the logs showed Google answering 503 (busy) for both Gemma 4 models, so
   `kw-chat` (v2) and `kw-admin-gemma` (v2) now try a busy model once more after 1.5 s, log Google's reason, and after every Gemma 4 model fails use Google's
-  free Gemini Flash models on the same key as a backup, Flash first, then Flash-Lite (owner: "Flash first yes"; kw-chat v3; store screens still name no vendor). `.github/workflows/aicheck.yml` (run by hand) asks `kw-chat`
+  Google models on the same free key, **smartest first** (owner, 2026-12-25: "use the smartest first"): Gemini 2.5 Flash (a short think, 768 tokens in the chat, 1024 in the terminal), Gemma 4 31B, Gemma 4 26B-A4B, then Gemini Flash-Lite (kw-chat v4, kw-admin-gemma v3; the terminal panel says "Google first, smartest first" and names the model that answered; store screens still name no vendor; messy handwriting in `kw-read` keeps 31B first; site v222). `.github/workflows/aicheck.yml` (run by hand) asks `kw-chat`
   for a status check: one fixed "Reply with the word OK." per model, status codes only, at most once a minute. In every edition from site v221 (and the MVP).
 - **Lag fix 2 (owner, 2026-12-25: "Fix chat lag … Fix app lag … 10x effort"):** measured on the demo store at 4× slower CPU: the daily chat self-test froze the chat
   55–70 s on its first open of the day → now runs in idle slices (≤12 ms, same results); first chat answer 523 → 184 ms; opening the app 1,154 → 993 ms of long tasks;

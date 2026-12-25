@@ -2,7 +2,7 @@
 // reply and talk so that when [offline] it will be smart also"): a signed-in KELSON phone sends ONE question the chat wasn't sure of
 // (names, numbers, emails and links already taken out on the phone, and again here; no store data) and gets a short answer from Gemma 4
 // hosted by Google. The phone keeps the answer and learns from it (its own small network), so the same kind of question is answered offline.
-// - Phones: E4B first whenever Google offers it for this key, then the fast 26B-A4B, then 31B (in Dec 2026 Google offered only 26B-A4B and 31B).
+// - Order (owner, 2026-12-25: "use the smartest first"): Gemini Flash, Gemma 4 31B, Gemma 4 26B-A4B, Gemini Flash-Lite.
 // - Only signed-in accounts; shares the 40-a-day / 1500-a-day limit of the reading server (kw_read_allowed). Nothing is kept here.
 // - On Google's free tier Google may use what is sent. The key is the project secret GOOGLE_AI_KEY, never in code.
 // - Internet search (owner, 2026-12-26: "build it using internet search of gemma4"): the phone searches Wikipedia, Wikibooks and Wikivoyage for the
@@ -13,7 +13,7 @@ const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers
 const out = (status: number, body: Record<string, unknown>) => new Response(JSON.stringify(body), { status, headers: { ...cors, "content-type": "application/json" } });
 const GOOGLE = "https://generativelanguage.googleapis.com/v1beta";
 const HEDGE = Number(Deno.env.get("KW_CHAT_HEDGE")) || 4_000, LIMIT = Number(Deno.env.get("KW_CHAT_LIMIT")) || 18_000, TRIES = 8;
-const ORDER = [/e4b/, /26b-a4b/, /31b/, /e2b/];
+const ORDER = [/31b/, /26b-a4b/, /e4b/, /e2b/]; // smartest Gemma 4 first
 let gModels: string[] = [], gAt = 0;
 async function models(key: string) {
   if (gModels.length && Date.now() - gAt < 6 * 3600_000) return gModels;
@@ -23,9 +23,10 @@ async function models(key: string) {
   gModels = (j?.models || []).map((m: { name?: string }) => String(m?.name || "")).filter((n: string) => /^models\/gemma-4[a-z0-9.-]*-it$/.test(n)).map((n: string) => n.slice(7)).sort((a: string, b: string) => rank(a) - rank(b));
   if (!gModels.length) gModels = ["gemma-4-26b-a4b-it", "gemma-4-31b-it"]; gAt = Date.now(); return gModels;
 }
-// Google's free backups on the same key, tried only after every Gemma 4 model failed (owner, 2026-12-25: "make it work now, i want smart online";
-// "Flash first yes"): Flash (smarter) first, then Flash-Lite (lighter, faster)
-const BACKUP = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+// Google's models on the same free key, smartest first (owner, 2026-12-25: "make it work now, i want smart online"; "use the smartest first"):
+// Gemini Flash (thinks briefly: its thinking counts toward the output limit, so the limit is higher), then Gemma 4 31B, 26B-A4B, then Flash-Lite (lightest) last
+const FIRST = "gemini-2.5-flash", LAST = "gemini-2.5-flash-lite", THINK = 768;
+const chain = async (key: string) => [FIRST, ...(await models(key)).slice(0, 2), LAST];
 let lastDiag = 0;
 // one call to Google; a 503 (busy) or 500 is tried once more after a short wait
 async function gen(key: string, model: string, body: unknown, ms: number) {
@@ -48,8 +49,8 @@ Deno.serve(async (req) => {
   let dg = false; try { const b = await req.clone().json(); dg = !!(b?.probe && b?.diag); } catch { /* not a check */ }
   if (dg && !key) return out(503, { error: "not_set" });
   if (dg) { if (Date.now() - lastDiag < 60_000) return out(429, { error: "wait" }); lastDiag = Date.now(); const res: Record<string, unknown> = {};
-    for (const m of [...(await models(key)).slice(0, 3), BACKUP[0]]) { const t = Date.now();
-      try { const r = await gen(key, m, { generationConfig: { maxOutputTokens: 8 }, contents: [{ role: "user", parts: [{ text: "Reply with the word OK." }] }] }, 20_000);
+    for (const m of await chain(key)) { const t = Date.now();
+      try { const r = await gen(key, m, { generationConfig: { maxOutputTokens: 8, ...(/gemini/.test(m) ? { thinkingConfig: { thinkingBudget: 0 } } : {}) }, contents: [{ role: "user", parts: [{ text: "Reply with the word OK." }] }] }, 20_000);
         res[m] = { status: r.status, ms: Date.now() - t, ...(r.ok ? {} : { why: (await r.text()).replace(/\s+/g, " ").slice(0, 160) }) }; } catch (e) { res[m] = { error: String((e as Error)?.name || e).slice(0, 40) }; } }
     console.log("kw-chat diag", JSON.stringify(res)); return out(200, { ok: true, models: res }); }
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -78,13 +79,13 @@ ${notes ? "Facts about the KELSON app you may use:\n" + notes + "\n" : ""}${web.
 ${web.map((x, i) => `[${i + 1}] ${x.title}: ${x.text}`).join("\n")}
 After the answer, write one last line: "USED: " and the numbers of the pages you really used, or "USED: none".
 ` : ""}`;
-  // About 10 seconds (owner, 2026-12-26): thinking is off, and Google's free Gemma 4 is often full (503) or slow (first two real questions, 2026-12-25:
+  // About 10 seconds (owner, 2026-12-26): only the first, smartest model thinks (briefly), and Google's free Gemma 4 is often full (503) or slow (first two real questions, 2026-12-25:
   // 503 + a 25 s wait, then 503 + 503). So the next model starts as soon as one is busy, or after HEDGE ms without an answer; the first good answer
-  // wins, Google's free backups come after the Gemma 4 models, and busy ones are asked again until LIMIT.
-  const t0 = Date.now(), list = [...(await models(key)).slice(0, 3), ...BACKUP], stop = new AbortController(); let st = 0; const plain = new Set<string>();
+  // wins, and busy ones are asked again until LIMIT.
+  const t0 = Date.now(), list = await chain(key), stop = new AbortController(); let st = 0; const plain = new Set<string>();
   type Got = { text: string; used: number[]; model: string; tokens: number } | null;
   const ask = async (model: string): Promise<Got> => {
-    const cfg: Record<string, unknown> = { temperature: 0.5, maxOutputTokens: web.length ? 700 : 400 }; if (!plain.has(model)) cfg.thinkingConfig = /gemini/.test(model) ? { thinkingBudget: 0 } : { thinkingLevel: "minimal" };
+    const cfg: Record<string, unknown> = { temperature: 0.5, maxOutputTokens: (web.length ? 700 : 400) + (model === FIRST ? THINK : 0) }; if (!plain.has(model)) cfg.thinkingConfig = /gemini/.test(model) ? { thinkingBudget: model === FIRST ? THINK : 0 } : { thinkingLevel: "minimal" };
     const r = await fetch(`${GOOGLE}/models/${model}:generateContent`, { method: "POST", signal: stop.signal, headers: { "content-type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify({ generationConfig: cfg, contents: [{ role: "user", parts: [{ text: rules + "\nQuestion: " + q }] }] }) });
     if (!r.ok) { st = r.status; const again = st === 400 && !plain.has(model); if (again) plain.add(model); console.log("kw-chat", model, st, Date.now() - t0, "ms", (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)); return again ? ask(model) : null; }

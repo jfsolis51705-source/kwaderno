@@ -19,7 +19,7 @@ const URL0 = process.argv[2]; let ok = 0, bad = 0; const t = (n, c, x) => { c ? 
   await p.fill("#siEmail", "admin@example.com"); await p.fill("#siPass", "password123"); await p.click("#siBtn");
   await p.waitForSelector("#tiles .tile"); await p.waitForTimeout(3500);
   t("Gemma 4 panel: Google's 31B switch, on by default", await p.isChecked("#g31On"), await p.textContent("#gemmaBody"));
-  t("with no Gemma 4 on this computer, the terminal still runs on Google's 31B", /running on Google \(31B\)/.test(await p.textContent("#gemmaState")), await p.textContent("#gemmaState"));
+  t("with no Gemma 4 on this computer, the terminal still runs on Google's 31B", /running on Google \(smartest first\)/.test(await p.textContent("#gemmaState")), await p.textContent("#gemmaState"));
   t("the panel says questions go to Google and what happens when busy", /go to Google/.test(await p.textContent("#g31Box")) && /this computer's Gemma 4/.test(await p.textContent("#g31Box")));
   await p.fill("#cmd", "How many photo reads today?"); await p.press("#cmd", "Enter");
   await p.waitForFunction(() => /Fourteen photo reads today/.test(document.body.innerText), null, { timeout: 20000 }).catch(() => {});

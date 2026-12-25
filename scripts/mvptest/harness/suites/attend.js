@@ -1,6 +1,6 @@
 // 🕒 Real attendance, kitchen style (owner, 2026-12-25: "Clock in · 15 mins coffee break · Break out 60 mins · Break in · coffee break · Clock out,
 // settings in HR"; "use kitchen style like we build in fastfood"): full screen, big clock, Not in / Working / On break columns, break timers,
-// 🔒 lock screen. Adding staff and hours & pay are in HR (locked). No fingerprint here: the PIN backup is used.
+// 🔒 lock screen. Adding staff and hours & pay are in HR (locked). Face only (no fingerprint): the password backup is used here.
 const { chromium } = require('playwright'); const SP = process.argv[2];
 (async () => { const b = await chromium.launch(); const errors = []; let fails = 0;
   const check = (l, c, got = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${c ? '' : ' | got: ' + String(got).slice(0, 300)}`); if (!c) fails++; };
@@ -16,9 +16,9 @@ const { chromium } = require('playwright'); const SP = process.argv[2];
   await d.click('#hrSetPin'); await d.waitForTimeout(400); await d.fill('#newPin', '2580'); await d.fill('#newPin2', '2580'); await d.locator('#dlg button', { hasText: /Save|I-save/ }).first().click(); await d.waitForTimeout(600);
   await d.click('#hrUnlock'); await d.waitForTimeout(300); await d.fill('#lockPin', '2580'); await d.press('#lockPin', 'Enter'); await d.waitForTimeout(500);
   await d.locator('#hrTabs button', { hasText: 'Settings' }).click(); await d.waitForTimeout(300);
-  await d.fill('#hrIn', '08:00'); await d.fill('#hrCbN', '2'); await d.fill('#hrCbMin', '15'); await d.fill('#hrLunch', '60'); await d.selectOption('#hrVerify', 'bio'); await d.click('#hrSetSave'); await d.waitForTimeout(500);
+  await d.fill('#hrIn', '08:00'); await d.fill('#hrCbN', '2'); await d.fill('#hrCbMin', '15'); await d.fill('#hrLunch', '60'); await d.click('#hrSetSave'); await d.waitForTimeout(500);
   const hr = await d.evaluate(() => window.__store.get('store/profile').hr);
-  check('HR settings: clock-in 08:00, 2 coffee breaks of 15 min, 60-min break, fingerprint', hr.clockIn === '08:00' && hr.coffeeN === 2 && hr.coffeeMin === 15 && hr.lunch === 60 && hr.verify === 'bio' && hr.pinBackup === true, JSON.stringify(hr));
+  check('HR settings: clock-in 08:00, 2 coffee breaks of 15 min, 60-min break, face check', hr.clockIn === '08:00' && hr.coffeeN === 2 && hr.coffeeMin === 15 && hr.lunch === 60 && hr.verify === 'face' && hr.pinBackup === true, JSON.stringify(hr));
   await d.locator('#hrView button', { hasText: '+ Staff' }).first().click(); await d.fill('#stName', 'Ana'); await d.fill('#stPin', '1234'); await d.fill('#stRate', '400'); await d.locator('#dlg button', { hasText: 'Save' }).first().click(); await d.waitForTimeout(300);
   const ana = await d.evaluate(() => [...window.__store.entries()].filter(([k]) => /^staff\//.test(k)).map(([k, v]) => ({ id: k.split('/')[1], ...v }))[0]);
   check('staff saved, PIN stored only as a hash', /^[0-9a-f]{64}$/.test(ana.pinHash) && !JSON.stringify(ana).includes('1234'));
@@ -29,8 +29,8 @@ const { chromium } = require('playwright'); const SP = process.argv[2];
   await d.goto(U + '#home-attendance'); await d.waitForTimeout(600);
   check('kitchen-style full screen: big clock, 3 columns, lock button', await d.locator('.view.att.kfull').count() === 1 && await d.locator('#attClock').count() === 1 && /Not in \(1\)[\s\S]*Working \(0\)[\s\S]*On break \(0\)/.test(await d.textContent('#attView')) && await d.locator('#attLock').count() === 1);
   await d.click('[data-staff] [data-act="in"]'); await d.waitForTimeout(300);
-  check('first clock-in offers to register the fingerprint or face', /Register Ana first/.test(await d.textContent('#dlg')));
-  await d.getByRole('button', { name: 'PIN this time' }).click(); await d.waitForTimeout(200);
+  check('first clock-in offers to register the face', /Register Ana first/.test(await d.textContent('#dlg')));
+  await d.getByRole('button', { name: 'Password this time' }).click(); await d.waitForTimeout(200);
   await d.fill('#attPin', '9999'); await d.getByRole('button', { name: /Continue/ }).click(); await d.waitForTimeout(100);
   check('wrong PIN refused', (await d.locator('#toast').textContent()).includes('Wrong PIN'));
   await d.fill('#attPin', '1234');

@@ -4035,6 +4035,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (sub === "hr") return viewHR();
     if (sub === "inventory") return viewInventory();
     if (sub === "jobs") return viewJobs();
+    if (sub === "bookings") return viewBookings();
+    if (sub === "qrmake") { codeMode = "qr"; return viewCodes(); }
+    if (sub === "barmake") { codeMode = "bar"; return viewCodes(); }
     if (sub === "hwcount") return viewHwCount();
     if (sub === "hwout") return viewHwMove("out");
     if (sub === "hwin") return viewHwMove("in");
@@ -4086,7 +4089,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         // a barber shop or salon its supplies. Sell, Stock, Credit, Reports and Branch are on the bottom bar.
         ...homeTiles({ low: low.length, expSoon: expired + soon, tips: T?.count || 0 }),
         appTile(L("Setting ng tindahan", "Store settings"), "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z", "var(--muted)", () => go("home", "settings")),
-        ...sampleTiles())),
+        ...sampleTiles().filter(Boolean))),
       aiCard(), tipsCard(), storeCfg().lvm ? shelfCard() : null,
       h("div", { class: "grid two" },
         h("div", { class: "card" }, h("div", { style: "display:flex;justify-content:space-between;align-items:baseline;gap:8px" }, h("h2", { text: "Recent sales" }), h("button", { class: "btn sm", onclick: () => go("home", "history") }, "All ›")),
@@ -5969,7 +5972,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const bnSel = new Set(Array.isArray(st.bnCats) ? st.bnCats : cats.filter((c) => BN_RE.test(c))), medSel = new Set(Array.isArray(st.medCats) ? st.medCats : cats.filter((c) => MED_RE.test(c)));
     let biz = C.biz, vat = C.vatReg, dineOn = !!st.dineOpt, kioskOn = !!st.kiosk, callOn = st.callOut !== false, callBy = st.callBy === "name" ? "name" : "number";
     const save = async (btn) => { btn.disabled = true;
-      try { await write("store/profile", { ...S.store, bizType: biz, bizBy: "owner", bizFrom: null, ...(/^svc/.test(biz) && !S.store.incent ? { incent: { on: true, pct: biz === "svc-salon" ? 15 : 20, staff: {} } } : {}), vatReg: vat, kiosk: /^(food|coffee)/.test(biz) && kioskOn, dineOpt: /^(retail|grocery)$/.test(biz) && dineOn, callOut: callOn, callBy, bnCats: [...bnSel], medCats: [...medSel], updatedAt: new Date().toISOString() }); toast(L("Na-save ang setting", "Settings saved"));
+      try { await write("store/profile", { ...S.store, bizType: biz, bizBy: "owner", bizFrom: null, ...(/^svc/.test(biz) && !S.store.incent ? { incent: { on: true, pct: incPct(biz), staff: {} } } : {}), vatReg: vat, kiosk: /^(food|coffee)/.test(biz) && kioskOn, dineOpt: /^(retail|grocery)$/.test(biz) && dineOn, callOut: callOn, callBy, bnCats: [...bnSel], medCats: [...medSel], updatedAt: new Date().toISOString() }); toast(L("Na-save ang setting", "Settings saved"));
         // a food business with no menu yet: offer the sample menu (made to order, edit or delete any item)
         const kit = menuKit(biz);
         if (/^(food|coffee)/.test(biz) && !S.products.some((p) => p.menu && !p.archived) && (await askYes(L("Lagyan ng sample na menu?", "Add a sample menu?"),
@@ -5981,7 +5984,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const checks = (set, list) => h("div", { style: "display:flex;flex-wrap:wrap;gap:6px 14px" }, list.map((c) => h("label", { class: "small", style: "display:flex;gap:6px;align-items:center" },
       h("input", { type: "checkbox", checked: set.has(c), onchange: (e) => { e.target.checked ? set.add(c) : set.delete(c); } }), c)));
     const bizBox = h("div", { class: "methods", style: "grid-template-columns:repeat(auto-fit,minmax(150px,1fr))", role: "radiogroup" });
-    const drawBiz = () => bizBox.replaceChildren(...[["retail", L("Tingi / sari-sari", "Retail / sari-sari")], ["grocery", L("Grocery / mini-mart", "Grocery / mini-mart")], ["food-pay", L("🍔 Burger / fast food (bayad agad)", "🍔 Burger / fast food (pay as you order)")], ["food-tab", L("🍽️ Kainan / canteen (open bill)", "🍽️ Restaurant / canteen (open bill)")], ["coffee", L("☕ Coffee shop", "☕ Coffee shop")], ["food-drinks", L("🧋 Milk tea / juice bar", "🧋 Milk tea / juice bar")], ["food-bakery", L("🥐 Bakery / pastry shop", "🥐 Bakery / pastry shop")], ["food-stall", L("🍢 Food stall / karinderya", "🍢 Food stall / eatery")], ["svc-barber", L("💈 Barber shop", "💈 Barber shop")], ["svc-salon", L("💇 Salon / parlor", "💇 Salon")], ["shop-hardware", L("🔩 Hardware", "🔩 Hardware")], ["shop-moto", L("🏍️ Motorsiklo: piyesa at shop", "🏍️ Motorcycle parts & shop")], ["shop-auto", L("🚗 Car / auto supply", "🚗 Car / auto supply")], ["shop-flower", L("💐 Flower shop", "💐 Flower shop")], ["shop-pharmacy", L("💊 Botika / pharmacy", "💊 Pharmacy / botika")], ["shop-other", L("🏬 Ibang tindahan", "🏬 Other shop")], ["online", L("🛍️ Online na tindahan", "🛍️ Online selling shop")], ["service", L("🧰 Ibang serbisyo (salon, laundry, repair…)", "🧰 Other service (salon, laundry, repair…)")]].map(([k, l]) =>
+    const drawBiz = () => bizBox.replaceChildren(...[["retail", L("Tingi / sari-sari", "Retail / sari-sari")], ["grocery", L("Grocery / mini-mart", "Grocery / mini-mart")], ["food-pay", L("🍔 Burger / fast food (bayad agad)", "🍔 Burger / fast food (pay as you order)")], ["food-tab", L("🍽️ Kainan / canteen (open bill)", "🍽️ Restaurant / canteen (open bill)")], ["coffee", L("☕ Coffee shop", "☕ Coffee shop")], ["food-drinks", L("🧋 Milk tea / juice bar", "🧋 Milk tea / juice bar")], ["food-bakery", L("🥐 Bakery / pastry shop", "🥐 Bakery / pastry shop")], ["food-stall", L("🍢 Food stall / karinderya", "🍢 Food stall / eatery")], ["svc-barber", L("💈 Barber shop", "💈 Barber shop")], ["svc-salon", L("💇 Salon / parlor", "💇 Salon")], ["svc-travel", L("🧳 Travel at tours", "🧳 Travel & tours")], ["shop-hardware", L("🔩 Hardware", "🔩 Hardware")], ["shop-moto", L("🏍️ Motorsiklo: piyesa at shop", "🏍️ Motorcycle parts & shop")], ["shop-auto", L("🚗 Car / auto supply", "🚗 Car / auto supply")], ["shop-flower", L("💐 Flower shop", "💐 Flower shop")], ["shop-pharmacy", L("💊 Botika / pharmacy", "💊 Pharmacy / botika")], ["shop-other", L("🏬 Ibang tindahan", "🏬 Other shop")], ["online", L("🛍️ Online na tindahan", "🛍️ Online selling shop")], ["service", L("🧰 Ibang serbisyo (salon, laundry, repair…)", "🧰 Other service (salon, laundry, repair…)")]].map(([k, l]) =>
       h("button", { role: "radio", "aria-checked": String(biz === k), onclick: () => { biz = k; drawBiz(); drawKiosk(); } }, l)));
     // 🧍 Self-order kiosk: only offered to food businesses (restaurant / canteen, fast food, coffee shop, milk tea, bakery, food stall)
     const kioskBox = h("div", { class: "grid", id: "kioskSet", style: "gap:6px" });
@@ -6025,6 +6028,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         h("div", { class: "muted small", text: { high: L("Ginagamit ng KELSON ang buong teknolohiya ng phone: mas malinaw na pagbasa ng resibo (2 beses), graphics chip para sa shelf check, at hanggang 800 litrato ng produkto sa phone.", "KELSON uses all of this phone's technology: sharper receipt reading (two passes every time), the graphics chip for the shelf check, and up to 800 product photos kept on the phone."),
           mid: L("Balanseng setting: graphics chip para sa shelf check, at hanggang 400 litrato ng produkto sa phone.", "Balanced: the graphics chip for the shelf check, and up to 400 product photos kept on the phone."),
           light: L("Para sa simpleng phone: mas maliit na litrato at hanggang 150 litrato ng produkto sa phone, para mabilis pa rin ang KELSON.", "For a simpler phone: smaller photos and up to 150 product photos kept on the phone, so KELSON stays quick.") }[DEV.tier] })),
+      specialIconsCard(),
       h("div", { class: "card grid" }, h("h2", { text: L("Uri ng negosyo", "Business type") }),
         // chosen when the account (or the branch) is made (owner, 2026-12-20); a store's kind is changed only with ✏️ Edit store (Branches / Which store?)
         h("div", { id: "bizNow", style: "font-weight:700;padding:4px 2px" }, (STORE_KINDS().find((x) => x[0] === biz) || [0, biz])[1]), void bizBox, kioskBox,
@@ -6331,8 +6335,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   // shown inside the app (Inventory, Staff & HR), made-up data, labelled Sample / Next. Nothing here reads or writes store data.
   const INV_IC = "M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10";
   const sampleTiles = () => [
-    appTile("Inventory", INV_IC, "var(--s3)", () => go("home", "inventory")), // official (owner, 2026-12-25: "make it official"); the design sample stays at #home-sample-inv
-    appTile("HR", HR_IC, "var(--s1)", () => go("home", "hr")) // official (owner, 2026-12-25: "make it official"): real staff, leave and attendance; the design sample stays at #home-sample-hr
+    tileOn("inventory") && appTile("Inventory", INV_IC, "var(--s3)", () => go("home", "inventory")), // official (owner, 2026-12-25: "make it official"); the design sample stays at #home-sample-inv
+    tileOn("hr") && appTile("HR", HR_IC, "var(--s1)", () => go("home", "hr")) // official (owner, 2026-12-25: "make it official"): real staff, leave and attendance; the design sample stays at #home-sample-hr
   ];
   function viewSample(k) {
     // only the screen itself: the app already has its own header, menus and bottom bar (owner, 2026-12-25: crossed out the doubled ones and the note)
@@ -6400,7 +6404,11 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   SAMPLE_MENU.salon = [["Women's haircut", "Hair", 200, 15], ["Blow-dry & style", "Hair", 150, 10], ["Hair color", "Color", 800, 250], ["Highlights", "Color", 1200, 380],
     ["Rebond", "Treatment", 1500, 450], ["Keratin treatment", "Treatment", 1800, 600], ["Hair spa", "Treatment", 400, 90], ["Manicure", "Nails", 120, 20], ["Pedicure", "Nails", 150, 25],
     ["Foot spa", "Nails", 250, 50], ["Eyebrow threading", "Face", 100, 5], ["Event makeup", "Face", 800, 150]];
-  const menuKit = (biz) => SAMPLE_MENU[{ "svc-barber": "barber", "svc-salon": "salon" }[biz]] || SAMPLE_MENU[{ coffee: "coffee", "food-tab": "canteen", "food-drinks": "drinks", "food-bakery": "bakery", "food-stall": "stall" }[biz] || "burger"];
+  // travel agency (owner, 2026-12-25): tour packages, tickets and fees (made-up prices, no airline or hotel names)
+  SAMPLE_MENU.travel = [["Island beach 3D2N package", "Domestic tours", 8500, 7000], ["Palawan island hopping 4D3N", "Domestic tours", 12500, 10500], ["Cebu and Bohol 3D2N", "Domestic tours", 9800, 8200],
+    ["City day tour", "Domestic tours", 2500, 1800], ["Hong Kong 4D3N", "International tours", 18900, 16000], ["Singapore 4D3N", "International tours", 21500, 18500], ["Seoul 5D4N", "International tours", 32900, 28500],
+    ["Flight ticket service fee", "Tickets & fees", 500, 0], ["Hotel booking fee", "Tickets & fees", 300, 0], ["Visa assistance", "Visa & documents", 1500, 400], ["Travel insurance", "Add-ons", 650, 450], ["Airport transfer", "Add-ons", 1200, 800]];
+  const menuKit = (biz) => SAMPLE_MENU[{ "svc-barber": "barber", "svc-salon": "salon", "svc-travel": "travel" }[biz]] || SAMPLE_MENU[{ coffee: "coffee", "food-tab": "canteen", "food-drinks": "drinks", "food-bakery": "bakery", "food-stall": "stall" }[biz] || "burger"];
   // 🍽️ Food menu for any branch: pick a ready menu of real dishes (made to order, with food pictures); edit prices or delete what you don't sell
   const MENU_KITS = [["canteen", "food-tab", "🍽️", () => L("Kainan / canteen (lutong-bahay)", "Filipino restaurant / canteen")], ["burger", "food-pay", "🍔", () => L("Burger / fast food", "Burger / fast food")],
     ["coffee", "coffee", "☕", () => "Coffee shop"], ["drinks", "food-drinks", "🧋", () => L("Milk tea / juice bar", "Milk tea / juice bar")], ["bakery", "food-bakery", "🥐", () => L("Bakery", "Bakery")], ["stall", "food-stall", "🍢", () => L("Food stall / karinderya", "Food stall / eatery")],
@@ -6422,11 +6430,11 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           h("button", { class: "btn primary big", onclick: () => { dlg.close(); if (S.branch) return switchBranch("", false, "home", () => { go("home", "branches"); setTimeout(() => branchForm(biz), 300); }); go("home", "branches"); setTimeout(() => branchForm(biz), 400); } }, L(`+ Bagong branch: ${name()}`, `+ New branch: ${name()}`)))); }
         e.currentTarget.disabled = true; const have = new Set(S.products.filter((p) => !p.archived).map((p) => p.name.toLowerCase())), now = new Date().toISOString(); let n = 0;
         for (const [nm, cat, pr, co] of SAMPLE_MENU[key]) { if (have.has(nm.toLowerCase())) continue; await write("products/m" + uid().replace(/-/g, "").slice(0, 10), { name: nm, category: cat, price: pr * 100, cost: co * 100, unit: "pc", reorder: 0, barcodes: [], menu: true, ...(/^svc/.test(biz) ? { svc: true, unit: "service" } : kitOpts(nm, cat) ? { opts: kitOpts(nm, cat) } : {}), archived: false, createdAt: now, sample: true }); n++; }
-        if (!isFood && S.branch) { await write("store/profile", { ...S.store, bizType: biz, bizFrom: S.store.bizType || "retail", ...(/^svc/.test(biz) && !S.store.incent ? { incent: { on: true, pct: biz === "svc-salon" ? 15 : 20, staff: {} } } : {}), updatedAt: now }); try { if (S.branches.some((x) => x.id === S.branch)) await saveBranchDoc({ list: S.branches.map((x) => x.id === S.branch ? { ...x, biz } : x) }); } catch {} } // the branch becomes a food business (its own look, Dine-in/Takeout, kitchen)
+        if (!isFood && S.branch) { await write("store/profile", { ...S.store, bizType: biz, bizFrom: S.store.bizType || "retail", ...(/^svc/.test(biz) && !S.store.incent ? { incent: { on: true, pct: incPct(biz), staff: {} } } : {}), updatedAt: now }); try { if (S.branches.some((x) => x.id === S.branch)) await saveBranchDoc({ list: S.branches.map((x) => x.id === S.branch ? { ...x, biz } : x) }); } catch {} } // the branch becomes a food business (its own look, Dine-in/Takeout, kitchen)
         dlg.close(); toast(L(`${n} pagkain ang naidagdag sa ${branchName(S.branch)}`, `${n} dishes added to ${branchName(S.branch)}`)); go("products"); } },
         h("span", { style: "font-size:1.6em", text: emo }), " " + name() + ` (${SAMPLE_MENU[key].length})`))));
   }
-  const BR_BIZ = { retail: "🏪 Sari-sari", grocery: "🛒 Grocery", "food-pay": "🍔 Fast food", "food-tab": "🍽️ Canteen", coffee: "☕ Coffee shop", "food-drinks": "🧋 Milk tea", "food-bakery": "🥐 Bakery", "food-stall": "🍢 Food stall", "svc-barber": "💈 Barber shop", "svc-salon": "💇 Salon", "shop-hardware": "🔩 Hardware", "shop-moto": "🏍️ Motorcycle parts & shop", "shop-auto": "🚗 Car / auto supply", "shop-flower": "💐 Flower shop", "shop-pharmacy": "💊 Pharmacy / botika", "shop-other": "🏬 Other shop", service: "🧰 Service" };
+  const BR_BIZ = { retail: "🏪 Sari-sari", grocery: "🛒 Grocery", "food-pay": "🍔 Fast food", "food-tab": "🍽️ Canteen", coffee: "☕ Coffee shop", "food-drinks": "🧋 Milk tea", "food-bakery": "🥐 Bakery", "food-stall": "🍢 Food stall", "svc-barber": "💈 Barber shop", "svc-salon": "💇 Salon", "svc-travel": "🧳 Travel & tours", "shop-hardware": "🔩 Hardware", "shop-moto": "🏍️ Motorcycle parts & shop", "shop-auto": "🚗 Car / auto supply", "shop-flower": "💐 Flower shop", "shop-pharmacy": "💊 Pharmacy / botika", "shop-other": "🏬 Other shop", service: "🧰 Service" };
   /** "Which store?" — the main store and every branch, each with its name and kind; tapping one opens it (with its PIN if locked),
    *  so a coffee shop branch opens with its coffee menu, POS and order set-up, a sari-sari branch as a sari-sari store. */
   // "Which store?" always lists the main store and every branch (owner, 2026-12-23: "what happen to other branches … bring it back asap");
@@ -6504,8 +6512,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const name = h("input", { type: "text", id: "brName", maxlength: 60, placeholder: L("hal. Aling Nena — Brgy. San Roque", "e.g. Aling Nena — Brgy. San Roque") }), addr = h("input", { type: "text", id: "brAddr", maxlength: 120 });
     const bizSel = h("select", { id: "brBiz", onchange: () => { menuRow.hidden = !/^(food|coffee|svc)/.test(bizSel.value); } },
       [["", L("Kapareho ng pangunahing tindahan", "Same as the main store")], ["retail", L("🏪 Tingi / sari-sari", "🏪 Retail / sari-sari")], ["grocery", "🛒 Grocery / mini-mart"],
-        ["food-pay", L("🍔 Burger / fast food (bayad agad)", "🍔 Burger / fast food (pay as you order)")], ["food-tab", L("🍽️ Kainan (open bill)", "🍽️ Restaurant / canteen (open bill)")], ["coffee", "☕ Coffee shop"], ["food-drinks", L("🧋 Milk tea / juice bar", "🧋 Milk tea / juice bar")], ["food-bakery", L("🥐 Bakery / pastry shop", "🥐 Bakery / pastry shop")], ["food-stall", L("🍢 Food stall / karinderya", "🍢 Food stall / eatery")], ["svc-barber", L("💈 Barber shop", "💈 Barber shop")], ["svc-salon", L("💇 Salon / parlor", "💇 Salon")], ["shop-hardware", "🔩 Hardware"], ["shop-moto", L("🏍️ Motorsiklo: piyesa at shop", "🏍️ Motorcycle parts & shop")], ["shop-auto", "🚗 Car / auto supply"]].map(([k, l]) => h("option", { value: k, text: l })));
-    if (typeof preBiz === "string") { bizSel.value = preBiz; name.value = { retail: L("Bagong sari-sari store", "New sari-sari store"), coffee: "Coffee shop", "food-pay": L("Burger, fries at drinks", "Burger, fries & drinks"), "svc-barber": "Barber shop", "svc-salon": "Salon" }[preBiz] || ""; }
+        ["food-pay", L("🍔 Burger / fast food (bayad agad)", "🍔 Burger / fast food (pay as you order)")], ["food-tab", L("🍽️ Kainan (open bill)", "🍽️ Restaurant / canteen (open bill)")], ["coffee", "☕ Coffee shop"], ["food-drinks", L("🧋 Milk tea / juice bar", "🧋 Milk tea / juice bar")], ["food-bakery", L("🥐 Bakery / pastry shop", "🥐 Bakery / pastry shop")], ["food-stall", L("🍢 Food stall / karinderya", "🍢 Food stall / eatery")], ["svc-barber", L("💈 Barber shop", "💈 Barber shop")], ["svc-salon", L("💇 Salon / parlor", "💇 Salon")], ["svc-travel", L("🧳 Travel at tours", "🧳 Travel & tours")], ["shop-hardware", "🔩 Hardware"], ["shop-moto", L("🏍️ Motorsiklo: piyesa at shop", "🏍️ Motorcycle parts & shop")], ["shop-auto", "🚗 Car / auto supply"]].map(([k, l]) => h("option", { value: k, text: l })));
+    if (typeof preBiz === "string") { bizSel.value = preBiz; name.value = { retail: L("Bagong sari-sari store", "New sari-sari store"), coffee: "Coffee shop", "food-pay": L("Burger, fries at drinks", "Burger, fries & drinks"), "svc-barber": "Barber shop", "svc-salon": "Salon", "svc-travel": "Travel & Tours" }[preBiz] || ""; }
     const menuChk = h("input", { type: "checkbox", id: "brMenu", checked: true }), menuRow = h("label", { class: "small", hidden: !/^(food|coffee|svc)/.test(typeof preBiz === "string" ? preBiz : ""), style: "display:flex;gap:8px;align-items:center" }, menuChk,
       L("Simulan sa sample na menu (puwedeng palitan o burahin)", "Start with a sample menu (edit or delete any item)"));
     const bp = pinIn("brPin"), bp2 = pinIn("brPin2"), needOwner = !lockOf("owner"), op = pinIn("brOwnerPin"), op2 = pinIn("brOwnerPin2");
@@ -6533,10 +6541,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       } catch (e) { btn.disabled = false; msg.textContent = L("Hindi na-save: ", "Could not save: ") + (e?.code || ""); }
     } }, L("Gawin ang branch account", "Create branch account"));
     // quick picks: the kind of branch, inside + Branch (owner's request, 2026-12-16)
-    const PRESET = { retail: L("Bagong sari-sari store", "New sari-sari store"), coffee: "Coffee shop", "food-pay": L("Burger, fries at drinks", "Burger, fries & drinks"), "svc-barber": "Barber shop", "svc-salon": "Salon", "shop-hardware": "Hardware store", "shop-moto": L("Motorsiklo: piyesa at shop", "Motorcycle parts"), "shop-auto": "Car / auto supply" };
+    const PRESET = { retail: L("Bagong sari-sari store", "New sari-sari store"), coffee: "Coffee shop", "food-pay": L("Burger, fries at drinks", "Burger, fries & drinks"), "svc-barber": "Barber shop", "svc-salon": "Salon", "svc-travel": "Travel & Tours", "shop-hardware": "Hardware store", "shop-moto": L("Motorsiklo: piyesa at shop", "Motorcycle parts"), "shop-auto": "Car / auto supply" };
     const quick = h("div", { class: "pills", id: "brQuick", style: "gap:8px;flex-wrap:wrap" },
       [["retail", L("🏪 Bagong sari-sari (zero stock)", "🏪 New sari-sari store (zero stock)")], ["coffee", L("☕ Coffee shop", "☕ Coffee shop")], ["food-pay", L("🍔 Burger, fries at drinks", "🍔 Burger, fries & drinks")],
-        ["svc-barber", "💈 Barber shop"], ["svc-salon", "💇 Salon"], ["shop-hardware", L("🔩 Hardware store", "🔩 Hardware store")], ["shop-moto", L("🏍️ Motorsiklo: piyesa", "🏍️ Motorcycle parts")], ["shop-auto", "🚗 Car / auto supply"]].map(([k, t]) => h("button", { class: "btn sm" + (preBiz === k ? " primary" : ""), type: "button", "data-new": k, onclick: (ev) => {
+        ["svc-barber", "💈 Barber shop"], ["svc-salon", "💇 Salon"], ["svc-travel", L("🧳 Travel at tours", "🧳 Travel & tours")], ["shop-hardware", L("🔩 Hardware store", "🔩 Hardware store")], ["shop-moto", L("🏍️ Motorsiklo: piyesa", "🏍️ Motorcycle parts")], ["shop-auto", "🚗 Car / auto supply"]].map(([k, t]) => h("button", { class: "btn sm" + (preBiz === k ? " primary" : ""), type: "button", "data-new": k, onclick: (ev) => {
           const cur = name.value.trim(); if (!cur || Object.values(PRESET).includes(cur)) name.value = PRESET[k];
           bizSel.value = k; menuRow.hidden = !/^(food|coffee|svc)/.test(k);
           quick.querySelectorAll("button").forEach((b) => b.classList.toggle("primary", b === ev.currentTarget)); name.focus();
@@ -6601,7 +6609,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
    *  goes back to shop goods. Goods of the old kind are archived (can be brought back in Products), never deleted. Runs in the open store. */
   const STORE_KINDS = () => [["retail", L("🏪 Sari-sari store", "🏪 Sari-sari store")], ["grocery", "🛒 Grocery / mini-mart"], ["coffee", "☕ Coffee shop"],
     ["food-pay", L("🍔 Burger, fries at drinks (fast food)", "🍔 Burger, fries & drinks (fast food)")], ["food-tab", L("🍽️ Kainan / canteen", "🍽️ Restaurant / canteen")], ["food-drinks", "🧋 Milk tea / juice bar"],
-    ["food-bakery", "🥐 Bakery"], ["food-stall", L("🍢 Food stall / karinderya", "🍢 Food stall / eatery")], ["svc-barber", "💈 Barber shop"], ["svc-salon", "💇 Salon"],
+    ["food-bakery", "🥐 Bakery"], ["food-stall", L("🍢 Food stall / karinderya", "🍢 Food stall / eatery")], ["svc-barber", "💈 Barber shop"], ["svc-salon", "💇 Salon"], ["svc-travel", L("🧳 Travel at tours", "🧳 Travel & tours")],
     ["shop-hardware", L("🔩 Hardware", "🔩 Hardware")], ["shop-moto", L("🏍️ Motorsiklo: piyesa at shop", "🏍️ Motorcycle parts & shop")], ["shop-auto", L("🚗 Car / auto supply", "🚗 Car / auto supply")], ["shop-flower", L("💐 Flower shop", "💐 Flower shop")], ["shop-pharmacy", L("💊 Botika / pharmacy", "💊 Pharmacy / botika")], ["shop-other", L("🏬 Ibang tindahan", "🏬 Other shop")]];
   function storeEditDialog(id) {
     id = id || "";
@@ -6624,7 +6632,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       btn.disabled = true; const now = new Date().toISOString();
       try {
         const st = { ...S.store, name: nm, bizType: k, bizBy: "owner", kiosk: isFoodK(k) ? (S.store.kiosk ?? true) : false, callOut: isFoodK(k) ? S.store.callOut ?? true : S.store.callOut, updatedAt: now };
-        if (isSvcK(k) && !S.store.incent) st.incent = { on: true, pct: k === "svc-salon" ? 15 : 20, staff: {} };
+        if (isSvcK(k) && !S.store.incent) st.incent = { on: true, pct: incPct(k), staff: {} };
         delete st.bizFrom; delete st.id; await write("store/profile", st);
         if (!offRow.hidden && offChk.checked) for (const d of other(k)) { const { id: _i, ...rest } = d; await write("products/" + d.id, { ...rest, archived: true, offFor: k, updatedAt: now }); }
         if (!menuRow.hidden && menuChk.checked) { const have = new Set(live().map((p) => p.name.toLowerCase()));
@@ -7081,7 +7089,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     ["Rice (Well-milled) 1 kg", "Rice & basics", 52, 46], ["Egg (1 pc)", "Rice & basics", 9, 7.5], ["Safeguard Pure White 60g", "Personal care", 32, 27],
     ["Palmolive Shampoo 12ml sachet", "Personal care", 7, 5.6], ["Tide Bar 125g", "Household", 22, 18.5], ["Kandila (candle) 1 pc", "Household", 10, 7.5],
   ];
-  const DEMO_BRANCHES = [["Burger & Fries", "1357", "food-pay"], ["Coffee Shop", "2468", "coffee"], ["Barber Shop", "3579", "svc-barber"], ["Salon", "4680", "svc-salon"], ["Motorcycle Parts", "5791", "shop-moto"]];
+  const DEMO_BRANCHES = [["Burger & Fries", "1357", "food-pay"], ["Coffee Shop", "2468", "coffee"], ["Barber Shop", "3579", "svc-barber"], ["Salon", "4680", "svc-salon"], ["Motorcycle Parts", "5791", "shop-moto"], ["Travel & Tours", "6802", "svc-travel"]];
   // owner, 2026-12-25: "show me motorcycle branch complete data also" (made-up prices)
   const MOTO_SKUS = [["Engine oil 10W-40 1L", "Oil & fluids", 320, 250, "bottle", 6], ["Oil filter", "Engine", 150, 95, "pc", 5], ["Spark plug", "Engine", 180, 120, "pc", 6], ["Air filter", "Engine", 280, 180, "pc", 4],
     ["Brake shoe set", "Brakes", 250, 170, "set", 4], ["Brake fluid DOT3", "Oil & fluids", 150, 100, "bottle", 3], ["Drive chain 428", "Chain & sprocket", 650, 480, "pc", 3], ["Sprocket set", "Chain & sprocket", 900, 650, "set", 2],
@@ -7092,6 +7100,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     return [{ id: "djob1", st: "wait", veh: "Honda Click 125", plate: "", who: "", work: "Change oil, spark plug", labor: 15000, parts: [{ id: "demo000", q: 1 }, { id: "demo002", q: 1 }], at: at(1), demo: true },
       { id: "djob2", st: "work", veh: "Yamaha Mio i 125", plate: "", who: "", work: "Brake shoe, brake fluid", labor: 20000, parts: [{ id: "demo004", q: 1 }, { id: "demo005", q: 1 }], at: at(3), demo: true },
       { id: "djob3", st: "done", veh: "Suzuki Raider 150", plate: "", who: "", work: "Chain and sprocket set", labor: 30000, parts: [{ id: "demo006", q: 1 }, { id: "demo007", q: 1 }], at: at(6), demo: true }]; };
+  const demoBookings = () => { const d = (n) => new Date(Date.now() + n * DAYMS).toISOString().slice(0, 10), at = new Date().toISOString(); // made-up bookings
+    return [{ id: "dbk1", st: "book", pkg: "Island beach 3D2N package", pid: "demo000", date: d(5), pax: 2, total: 1700000, got: 510000, who: "", note: "", at, demo: true },
+      { id: "dbk2", st: "paid", pkg: "Hong Kong 4D3N", pid: "demo004", date: d(12), pax: 3, total: 5670000, got: 5670000, who: "", note: "", at, demo: true },
+      { id: "dbk3", st: "inq", pkg: "Cebu and Bohol 3D2N", pid: "demo002", date: d(30), pax: 4, total: 3920000, got: 0, who: "", note: "", at, demo: true }]; };
   const demoSkusFor = (biz, i) => (biz === "coffee" || biz.startsWith("food") || biz.startsWith("svc") ? menuKit(biz) || SAMPLE_MENU.coffee : biz === "shop-moto" ? MOTO_SKUS : DEMO_SKUS.filter((_, k) => (k + i) % (i + 2) !== 0)); // owner, 2026-12-20: the main sari-sari store (no Dine-in) + burger, coffee shop (Dine-in/Takeout), barber and salon (staff incentives)
   const demoLoaded = () => S.products.some((p) => p.demo) || (S.branches || []).some((b) => b.demo);
   // fills one store (main or a branch) at path prefix `base`: products, opening stock (a few left low on purpose) and sales since the 1st of the month 3 months back
@@ -7119,7 +7131,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       // restock like a real store: an item that runs low gets a delivery that morning (not in the last 10 days, so a few stay low on purpose)
       if (!menu && d > 10) for (const p of prods) if ((left.get(p.id) || 0) < 8) { const q = top.get(p.id) - left.get(p.id), at = new Date(now - d * DAYMS); at.setHours(6, 30, 0, 0);
         out.push([base + "moves/" + p.id + "-r" + d, { productId: p.id, kind: "stock_in", qty: q, cost: p.cost, at: at.toISOString(), note: "Demo delivery", demo: true }]); left.set(p.id, left.get(p.id) + q); }
-      const n = 4 + Math.floor(rnd() * 7);
+      const n = skus === SAMPLE_MENU.travel ? Math.floor(rnd() * 3) : 4 + Math.floor(rnd() * 7); // a travel agency: 0-2 bookings paid a day
       for (let k = 0; k < n; k++) {
         const at = new Date(now - d * DAYMS); at.setHours(7 + Math.floor(rnd() * 13), Math.floor(rnd() * 60), 0, 0); if (at.getTime() > now || at < first) continue;
         const lines = [];
@@ -7148,8 +7160,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     "svc-salon": [["Shampoo 1L", "bottle", 260, 0.05], ["Conditioner 1L", "bottle", 280, 0.04], ["Hair color 60g", "tube", 180, 0.25], ["Developer 1L", "bottle", 320, 0.03], ["Foils (100)", "pack", 140, 0.02], ["Cotton 200g", "pack", 75, 0.03]],
   };
   const DEMO_SUKI = ["Aling Cora", "Mang Ben", "Kuya Jun", "Ate Liza", "Tita Mel"];
-  const DEMO_STAFF = { retail: [["Joy", 450]], grocery: [["Joy", 450]], "food-pay": [["Mark", 520], ["Ana", 520], ["Rey", 500]], coffee: [["Bea", 520], ["Carlo", 520]], "svc-barber": [["Ben", 500], ["Rico", 500], ["Dan", 480]], "svc-salon": [["Mae", 500], ["Liza", 500], ["Cora", 480]] };
-  const DEMO_RENT = { retail: 0, grocery: 0, "food-pay": 15000, coffee: 18000, "svc-barber": 8000, "svc-salon": 10000 };
+  const DEMO_STAFF = { retail: [["Joy", 450]], grocery: [["Joy", 450]], "food-pay": [["Mark", 520], ["Ana", 520], ["Rey", 500]], coffee: [["Bea", 520], ["Carlo", 520]], "svc-barber": [["Ben", 500], ["Rico", 500], ["Dan", 480]], "svc-salon": [["Mae", 500], ["Liza", 500], ["Cora", 480]], "svc-travel": [["Pia", 560], ["Leo", 560]] };
+  const DEMO_RENT = { retail: 0, grocery: 0, "food-pay": 15000, coffee: 18000, "svc-barber": 8000, "svc-salon": 10000, "svc-travel": 12000 };
   // staff with daily clock in / out, and the monthly bills (rent, power, water, internet) and weekly pay, from 3 months back to today
   function demoExtras(st, mark, end, pairs, si) {
     const k = st.key + ":x", first = (() => { const t = new Date(); t.setDate(1); t.setMonth(t.getMonth() - 3); t.setHours(0, 0, 0, 0); return t.getTime(); })();
@@ -7184,7 +7196,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       if ((S.branches || []).some((b) => b.demo)) { const list = [...S.branches], now = new Date().toISOString(), np = [];
         for (const [i, [name, pin, biz]] of DEMO_BRANCHES.entries()) { const id = "bdemo" + (i + 1); if (list.some((x) => x.id === id)) continue;
           list.push({ id, name, address: null, biz, createdAt: now, lock: await makeLock(pin), demo: true });
-          np.push([S.rootBase + `branches/${id}/store/profile`, { name, address: null, bizType: biz, vatReg: !!S.store.vatReg, createdAt: now, branchOf: S.me || null, demo: true, ...(biz === "shop-moto" ? { jobs: demoJobs() } : {}) }]);
+          np.push([S.rootBase + `branches/${id}/store/profile`, { name, address: null, bizType: biz, vatReg: !!S.store.vatReg, createdAt: now, branchOf: S.me || null, demo: true, ...(biz === "shop-moto" ? { jobs: demoJobs() } : {}), ...(biz === "svc-travel" ? { bookings: demoBookings() } : {}) }]);
           demoFill(S.rootBase + `branches/${id}/`, demoSkusFor(biz, i), 11 + i * 17, np, false); mark[id] = now; }
         if (np.length) { await demoPutAll(np); await saveBranchDoc({ list }); } }
       const lastMain = S.sales.filter((s) => s.demo).reduce((a, s) => (s.at > a ? s.at : a), "");
@@ -7216,7 +7228,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         if (credOk && !mark[st.key + ":cus"]) { DEMO_SUKI.forEach((n, i) => pairs.push([st.base + "customers/dcus" + i, { name: n, phone: null, limit: 150000, createdAt: new Date((histFrom || startDay.getTime()) - DAYMS).toISOString(), demo: true }])); mark[st.key + ":cus"] = true; }
         for (let t = histFrom || startDay.getTime(); t <= end; t += DAYMS) {
           const day = new Date(t), dow = day.getDay(), dom = day.getDate(), pay = [14, 15, 16, 29, 30, 31, 1].includes(dom), hist = t < startDay.getTime(); // hist: days the demo load already sold on
-          const base = food ? 14 : svc ? 7 : 10, wk = dow === 0 || dow === 6 ? (food || svc ? 1.45 : 1.15) : dow === 5 ? 1.2 : 1;
+          const base = food ? 14 : st.biz === "svc-travel" ? 1.2 : svc ? 7 : 10, wk = dow === 0 || dow === 6 ? (food || svc ? 1.45 : 1.15) : dow === 5 ? 1.2 : 1;
           let n = Math.round(base * wk * (pay ? 1.25 : 1) * (0.75 + rnd() * 0.5)); let usedToday = hist ? Math.round(n * 1.6) : 0;
           if (hist) n = credOk ? (rnd() < 0.6 ? 1 : 0) : 0; // on those days only a credit sale now and then
           for (let k = 0; k < n; k++) {
@@ -7293,7 +7305,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           if (!list.some((x) => x.id === id)) list.push({ id, name, address: null, biz, createdAt: now, lock: await makeLock(pin), demo: true });
           const food = biz === "coffee" || biz.startsWith("food"), svc = biz.startsWith("svc"), skus = demoSkusFor(biz, i); // each store sells a different part of the list; food and barber branches sell their menu
           pairs.push([S.rootBase + `branches/${id}/store/profile`, { name, address: null, bizType: biz, vatReg: !!S.store.vatReg, createdAt: now, branchOf: S.me || null, demo: true,
-            ...(food ? { kiosk: true, callOut: true } : {}), ...(svc ? { incent: { on: true, pct: biz === "svc-salon" ? 15 : 20, staff: {} } } : {}), ...(biz === "shop-moto" ? { jobs: demoJobs() } : {}) }]);
+            ...(food ? { kiosk: true, callOut: true } : {}), ...(svc ? { incent: { on: true, pct: incPct(biz), staff: {} } } : {}), ...(biz === "shop-moto" ? { jobs: demoJobs() } : {}), ...(biz === "svc-travel" ? { bookings: demoBookings() } : {}) }]);
           made.push(demoFill(S.rootBase + `branches/${id}/`, skus, 11 + i * 17, pairs, svc ? "svc" : food));
         }
         await demoPutAll(pairs); await saveBranchDoc({ list });
@@ -7815,6 +7827,156 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       open.length ? h("div", { class: "grid", style: "gap:10px" }, open.map(card)) : h("div", { class: "empty", text: L("Wala pang job order. Pindutin ang + Job order.", "No job orders yet. Tap + Job order.") }),
       paid.length ? h("h2", { text: L("Bayad na", "Paid"), style: "margin-top:14px" }) : null, paid.length ? h("div", { class: "grid", style: "gap:8px" }, paid.map(card)) : null);
   }
+  // ---------- QR AND BARCODE MAKER (owner, 2026-12-25: "have qr code generator and barcode generator icon"). Made on the phone, nothing sent.
+  // QR: qrcode-generator 1.4.4 (vendored, MIT). Barcodes: EAN-13 (12 or 13 digits, check digit worked out) or Code 128 (any other text), drawn by KELSON.
+  // A product without a barcode can get a store code (EAN-13 starting 20-29, the range kept for in-store use); it is saved only when the owner taps Save.
+  const C128 = "212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232".split(" ");
+  const eanCheck = (d12) => { let s = 0; for (let i = 0; i < 12; i++) s += Number(d12[i]) * (i % 2 ? 3 : 1); return String((10 - (s % 10)) % 10); };
+  function barModules(text) { // → {mods: "1010…" (1 = bar), kind, text}
+    const t = String(text || "").trim();
+    if (/^\d{12,13}$/.test(t) && (t.length === 12 || eanCheck(t.slice(0, 12)) === t[12])) {
+      const d = t.slice(0, 12) + eanCheck(t.slice(0, 12));
+      const L = "0001101 0011001 0010011 0111101 0100011 0110001 0101111 0111011 0110111 0001011".split(" "), G = "0100111 0110011 0011011 0100001 0011101 0111001 0000101 0010001 0001001 0010111".split(" ");
+      const R = "1110010 1100110 1101100 1000010 1011100 1001110 1010000 1000100 1001000 1110100".split(" "), P = "LLLLLL LLGLGG LLGGLG LLGGGL LGLLGG LGGLLG LGGGLL LGLGLG LGLGGL LGGLGL".split(" ")[d[0]];
+      let m = "101"; for (let i = 1; i <= 6; i++) m += (P[i - 1] === "L" ? L : G)[d[i]]; m += "01010"; for (let i = 7; i <= 12; i++) m += R[d[i]]; m += "101";
+      return { mods: m, kind: "EAN-13", text: d };
+    }
+    if (!t || [...t].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) > 126)) return null;
+    const vals = [104, ...[...t].map((c) => c.charCodeAt(0) - 32)]; let sum = 104; vals.slice(1).forEach((v, i) => (sum += v * (i + 1))); vals.push(sum % 103);
+    let m = ""; for (const v of vals) [...C128[v]].forEach((w, i) => (m += (i % 2 ? "0" : "1").repeat(Number(w))));
+    m += "11000111010" + "11"; // stop (2331112)
+    return { mods: m, kind: "Code 128", text: t };
+  }
+  function barCanvas(b, scale = 3) {
+    const q = 10, w = (b.mods.length + q * 2) * scale, hgt = 70 * scale, c = document.createElement("canvas"); c.width = w; c.height = hgt + 22 * scale; const x = c.getContext("2d");
+    x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.fillStyle = "#000";
+    for (let i = 0; i < b.mods.length; i++) if (b.mods[i] === "1") x.fillRect((q + i) * scale, 6 * scale, scale, hgt - 6 * scale);
+    x.font = `${12 * scale}px monospace`; x.textAlign = "center"; x.fillText(b.text, w / 2, hgt + 15 * scale); return c;
+  }
+  function qrCanvas(text, scale = 8) {
+    const q = qrcode(0, "M"); q.addData(text); q.make(); const n = q.getModuleCount(), m = 4, c = document.createElement("canvas"); c.width = c.height = (n + m * 2) * scale; const x = c.getContext("2d");
+    x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.fillStyle = "#000";
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) x.fillRect((k + m) * scale, (r + m) * scale, scale, scale); return c;
+  }
+  const savePng = (e, file, canvas) => { const url = canvas.toDataURL("image/png"), f = typeof kwFile === "function" ? kwFile() : null;
+    if (f) { e.preventDefault(); if (typeof f.saveBase64 !== "function") return toast(L3("I-update ang KELSON app para ma-save bilang larawan.", "Update the KELSON app to save it as a picture.", "Perbarui aplikasi KELSON untuk menyimpannya sebagai gambar."));
+      let at = ""; try { at = f.saveBase64(file, "image/png", url.split(",")[1]); } catch { /* fine */ } return toast(at ? "📷 " + L3("Na-save sa Gallery (", "Saved in your Gallery (", "Tersimpan di Galeri (") + at + ")" : L("Hindi na-save", "Couldn't save")); }
+    e.currentTarget.download = file; e.currentTarget.href = url; };
+  let codeMode = "qr", codeTxt = "", codePid = "", qrKind = "text", wifi = { s: "", p: "" };
+  function viewCodes() {
+    const prev = h("div", { id: "codePrev", style: "background:#fff;border-radius:12px;padding:12px;display:grid;place-items:center;min-height:120px" }), info = h("div", { class: "muted small", id: "codeInfo" });
+    const saveA = h("a", { class: "btn primary", id: "codeSave", href: "#", role: "button" }, "💾 " + L("I-save ang larawan", "Save picture")); let cv = null;
+    const draw = () => { cv = null; prev.replaceChildren(); saveA.style.display = "none";
+      const txt = codeMode === "qr" && qrKind === "wifi" ? (wifi.s ? `WIFI:T:WPA;S:${wifi.s.replace(/([\\;,:"])/g, "\\$1")};P:${wifi.p.replace(/([\\;,:"])/g, "\\$1")};;` : "") : codeTxt.trim();
+      if (!txt) { info.textContent = L("I-type ang laman sa itaas.", "Type what the code should hold, above."); return; }
+      try { if (codeMode === "qr") { cv = qrCanvas(txt); info.textContent = L(`QR code · ${txt.length} titik`, `QR code · ${txt.length} characters`); }
+        else { const b = barModules(txt); if (!b) { info.textContent = L("Letra, numero at simbolo lang (walang emoji o ñ).", "Letters, numbers and symbols only (no emoji or accents)."); return; } cv = barCanvas(b); info.textContent = `${b.kind} · ${b.text}` + (b.kind === "EAN-13" && b.text !== txt ? L(" (dinagdag ang check digit)", " (check digit added)") : ""); }
+      } catch { info.textContent = L("Masyadong mahaba para sa code.", "Too long for a code."); return; }
+      cv.style.cssText = "max-width:100%;height:auto;image-rendering:pixelated"; cv.id = "codeCanvas"; prev.append(cv); saveA.style.display = "";
+      saveA.onclick = (e) => savePng(e, `kelson-${codeMode === "qr" ? "qr" : "barcode"}-${Date.now()}.png`, cv); };
+    const inp = h("input", { type: "text", id: "codeText", maxlength: codeMode === "qr" ? 600 : 48, value: codeTxt, placeholder: codeMode === "qr" ? L("Text o link (https://…)", "Text or a link (https://…)") : L("Numero ng barcode o text", "Barcode number or text"), oninput: (e) => { codeTxt = e.target.value; draw(); } });
+    const tab = (k, t) => h("button", { class: "inv-pill" + (codeMode === k ? " on" : ""), type: "button", onclick: () => { codeMode = k; go("home", k === "qr" ? "qrmake" : "barmake"); } }, t);
+    const prods = activeProducts().filter((p) => !p.svc && !p.menu).sort((a, b) => a.name.localeCompare(b.name));
+    const psel = h("select", { id: "codeProd", onchange: () => { codePid = psel.value; const p = productById(codePid); if (p) { codeTxt = (p.barcodes && p.barcodes[0]) || ""; inp.value = codeTxt; draw(); paintStore(); } } },
+      h("option", { value: "", text: L("— Mula sa aking mga produkto —", "— From my products —") }), ...prods.map((p) => h("option", { value: p.id, selected: codePid === p.id, text: p.name + ((p.barcodes || [])[0] ? "" : L(" (walang barcode)", " (no barcode)")) })));
+    const storeBox = h("div", { class: "grid", style: "gap:8px" });
+    const paintStore = () => { storeBox.replaceChildren(); const p = productById(codePid); if (!p || (p.barcodes || []).length) return;
+      storeBox.append(h("button", { class: "btn", id: "codeMakeStore", onclick: () => { const d12 = "2" + String(Math.floor(Math.random() * 10)) + String(Date.now()).slice(-10); codeTxt = d12 + eanCheck(d12); inp.value = codeTxt; draw(); paintStore(); } }, "✨ " + L("Gumawa ng store code para dito", "Make a store code for this product")));
+      if (/^2\d{12}$/.test(codeTxt.trim())) storeBox.append(h("button", { class: "btn primary", id: "codeSaveProd", onclick: async () => { try { await write(`products/${p.id}`, { ...p, barcodes: [codeTxt.trim()], updatedAt: new Date().toISOString() }); toast(L("Na-save sa produkto. Puwede na itong i-scan.", "Saved on the product. It can be scanned now.")); paintStore(); } catch (e) { toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || "")); } } }, "✅ " + L(`I-save ang code kay ${p.name}`, `Save this code on ${p.name}`)),
+        h("div", { class: "muted small", text: L("Ang store code (nagsisimula sa 2) ay para sa tindahang ito lang. I-print at idikit sa produkto.", "A store code (starts with 2) works in this store only. Print it and stick it on the product.") })); };
+    const qrKinds = codeMode === "qr" ? h("div", { style: "display:flex;gap:8px;flex-wrap:wrap" }, ...[["text", L("Text o link", "Text or link")], ["wifi", "Wi-Fi"]].map(([k, t]) => h("button", { class: "btn sm" + (qrKind === k ? " primary" : ""), type: "button", onclick: () => { qrKind = k; render(); } }, t))) : null;
+    const wifiBox = codeMode === "qr" && qrKind === "wifi" ? h("div", { class: "hw-two", style: "margin-top:0" }, h("label", { class: "f" }, L("Pangalan ng Wi-Fi", "Wi-Fi name"), h("input", { type: "text", id: "wifiS", maxlength: 32, value: wifi.s, oninput: (e) => { wifi.s = e.target.value; draw(); } })),
+      h("label", { class: "f" }, "Password", h("input", { type: "text", id: "wifiP", maxlength: 63, value: wifi.p, oninput: (e) => { wifi.p = e.target.value; draw(); } }))) : null;
+    const v = h("div", { class: "view", id: "codesView" }, h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: codeMode === "qr" ? L("QR maker", "QR maker") : L("Barcode maker", "Barcode maker"), style: "margin-top:8px" }),
+        h("div", { class: "muted small", text: L("Ginagawa sa phone, walang ipinapadala.", "Made on this phone, nothing is sent.") }))),
+      h("div", { class: "inv-tabs" }, tab("qr", "🔳 QR code"), tab("bar", "▮▯▮ Barcode")),
+      h("div", { class: "card grid" }, qrKinds, wifiBox || h("label", { class: "f" }, codeMode === "qr" ? L("Laman ng QR", "What the QR holds") : L("Laman ng barcode", "What the barcode holds"), inp),
+        codeMode === "bar" ? psel : null, codeMode === "bar" ? storeBox : null, prev, info, saveA,
+        h("p", { class: "muted small", style: "margin:0", text: codeMode === "qr" ? L("Gamit: link ng tindahan o Facebook page, Wi-Fi para sa customer, o anumang text.", "Use it for your shop or Facebook page link, Wi-Fi for customers, or any text.") : L("12 o 13 numero = EAN-13 (gaya sa pakete). Iba pang text = Code 128. Parehong nababasa ng KELSON scanner.", "12 or 13 digits = EAN-13 (like on packs). Any other text = Code 128. The KELSON scanner reads both.") })));
+    setTimeout(() => { draw(); paintStore(); }, 0); return v;
+  }
+  // ---------- TRAVEL & TOURS (owner, 2026-12-25: "add travel and tour branch, add special icons, all file and icon built for travel agencies")
+  // Tour packages, tickets and fees are services (no stock). Bookings: first name only (optional), package, travel date, pax, total, collected; Inquiry → Booked →
+  // Fully paid → Done (or Cancelled). 💵 Collect in POS loads the deposit or the balance as one sale line. No passport, ID or flight numbers are kept.
+  // Kept in the store profile (store.bookings, owner only, ≤200).
+  const incPct = (k) => (k === "svc-salon" ? 15 : k === "svc-travel" ? 10 : 20); // staff incentive default; travel = agent commission
+  const isTravel = () => (S.store?.bizType || "") === "svc-travel";
+  const BK_ST = { inq: L("Nagtanong", "Inquiry"), book: L("Naka-book", "Booked"), paid: L("Bayad na lahat", "Fully paid"), done: L("Tapos ang biyahe", "Trip done"), cxl: L("Kinansela", "Cancelled") };
+  const bookingsOf = () => (Array.isArray(S.store?.bookings) ? S.store.bookings : []);
+  const bkDep = () => Math.min(100, Math.max(0, Number(S.store?.travel?.dep ?? 30)));
+  async function saveBookings(list) { const open = list.filter((b) => !/done|cxl/.test(b.st)), old = list.filter((b) => /done|cxl/.test(b.st)).slice(0, Math.max(0, 200 - open.length));
+    await write("store/profile", { ...S.store, bookings: [...open, ...old].slice(0, 200), updatedAt: new Date().toISOString() }); }
+  const bkDays = (b) => Math.ceil((new Date(b.date + "T00:00").getTime() - new Date(todayKey() + "T00:00").getTime()) / DAYMS);
+  const bkSoon = () => bookingsOf().filter((b) => /book|paid/.test(b.st) && b.date && bkDays(b) >= 0 && bkDays(b) <= 14);
+  function bookingDialog(bk) {
+    const b = bk ? JSON.parse(JSON.stringify(bk)) : { id: uid(), st: "inq", pax: 1, total: 0, got: 0, at: new Date().toISOString() };
+    const pk = activeProducts().filter((p) => p.svc || p.menu), tot = h("input", { type: "text", inputmode: "decimal", id: "bkTotal", value: b.total ? String(b.total / 100) : "", oninput: (e) => (b.total = toCentavos(e.target.value) || 0) });
+    const sel = h("select", { id: "bkPkg", onchange: () => { const p = productById(sel.value); b.pid = p?.id || null; if (p) { b.pkg = p.name; b.total = (p.price || 0) * (Number(b.pax) || 1); tot.value = String(b.total / 100); } } },
+      h("option", { value: "", text: L("— Pumili ng package —", "— Pick a package —") }), ...pk.map((p) => h("option", { value: p.id, selected: b.pid === p.id, text: `${p.name} · ${peso(p.price || 0)}` })));
+    const pax = h("input", { type: "number", min: 1, max: 99, id: "bkPax", value: b.pax || 1, oninput: (e) => { b.pax = Math.max(1, Math.min(99, Number(e.target.value) || 1)); const p = productById(b.pid); if (p) { b.total = (p.price || 0) * b.pax; tot.value = String(b.total / 100); } } });
+    const txt = (k, ph, max, id) => h("input", { type: "text", id, maxlength: max || 60, value: b[k] || "", placeholder: ph, oninput: (e) => (b[k] = e.target.value) });
+    const save = h("button", { class: "btn primary big", id: "bkSave", onclick: async () => {
+      if (!(b.pkg || "").trim()) return toast(L("Ilagay ang package o destinasyon", "Enter the package or destination"));
+      if (!b.date) return toast(L("Ilagay ang petsa ng biyahe", "Enter the travel date"));
+      b.who = (b.who || "").replace(/[^\p{L} .'-]/gu, "").trim().split(/\s+/)[0] || ""; save.disabled = true;
+      try { await saveBookings([b, ...bookingsOf().filter((x) => x.id !== b.id)]); dlg.close(); toast(L("Na-save ang booking", "Booking saved")); } catch (e) { save.disabled = false; toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || "")); } } }, L("I-save", "Save"));
+    openDialog(bk ? "Booking" : L("Bagong booking", "New booking"), h("div", { class: "grid" },
+      h("label", { class: "f" }, L("Tour package", "Tour package"), sel),
+      h("label", { class: "f" }, L("O i-type ang destinasyon", "Or type the package / destination"), txt("pkg", "e.g. Boracay 3D2N", 80, "bkPkgName")),
+      h("div", { class: "hw-two", style: "margin-top:0" }, h("label", { class: "f" }, L("Petsa ng biyahe", "Travel date"), h("input", { type: "date", id: "bkDate", value: b.date || "", oninput: (e) => (b.date = e.target.value) })),
+        h("label", { class: "f" }, L("Ilang tao", "Travellers (pax)"), pax)),
+      h("div", { class: "hw-two", style: "margin-top:0" }, h("label", { class: "f" }, L("Pangalan (opsyonal)", "First name (optional)"), txt("who", "", 30, "bkWho")), h("label", { class: "f" }, L("Kabuuan (₱)", "Total (₱)"), tot)),
+      h("label", { class: "f" }, L("Paalala (opsyonal)", "Note (optional)"), txt("note", L("hal. hotel, pickup", "e.g. hotel, pickup time"), 120, "bkNote")), save,
+      h("p", { class: "muted small", style: "margin:0", text: L("Walang passport, ID o flight number na itinatago. Unang pangalan lang, sa tindahang ito lang.", "No passport, ID or flight numbers are kept. Only a first name, in this store only.") })));
+  }
+  function viewBookings() {
+    const list = bookingsOf(), open = list.filter((b) => !/done|cxl/.test(b.st)).sort((a, b) => String(a.date).localeCompare(String(b.date))), old = list.filter((b) => /done|cxl/.test(b.st)).slice(0, 20);
+    const setSt = async (b, st) => { try { await saveBookings(list.map((x) => (x.id === b.id ? { ...x, st } : x))); } catch (e) { toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || "")); } };
+    const collect = async (b) => { const bal = Math.max(0, (b.total || 0) - (b.got || 0)); if (!bal) return toast(L("Bayad na lahat", "Already fully paid"));
+      const dep = b.got ? bal : Math.min(bal, Math.round(((b.total || 0) * bkDep()) / 100) || bal), kindTxt = b.got ? L("balanse", "balance") : L("deposit", "deposit");
+      cart.lines = [{ productId: "custom-" + uid(), qty: "1", custom: { name: `Booking: ${b.pkg} (${kindTxt})`.slice(0, 60), price: dep, ...(b.pid ? { of: b.pid, cost: 0 } : {}) } }];
+      try { await saveBookings(list.map((x) => (x.id === b.id ? { ...x, got: (x.got || 0) + dep, st: (x.got || 0) + dep >= (x.total || 0) ? "paid" : "book" } : x))); } catch { /* the sale still loads */ }
+      go("sell"); toast(L(`Nasa POS na ang ${kindTxt}. Tanggapin ang bayad.`, `The ${kindTxt} is in the POS. Take the payment.`)); };
+    const card = (b) => { const d = b.date ? bkDays(b) : null, bal = Math.max(0, (b.total || 0) - (b.got || 0));
+      return h("div", { class: "card grid", style: "gap:6px" }, h("div", { style: "display:flex;justify-content:space-between;gap:8px;align-items:flex-start" },
+          h("div", {}, h("b", { text: b.pkg }), h("div", { class: "muted small", text: [b.who, `${b.pax || 1} pax`, b.date ? new Date(b.date + "T00:00").toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" }) : "", d != null && d >= 0 && !/done|cxl/.test(b.st) ? (d === 0 ? L("ngayon", "today") : L(`${d} araw pa`, `in ${d} days`)) : ""].filter(Boolean).join(" · ") })),
+          h("span", { class: "inv-badge" + (b.st === "inq" || b.st === "cxl" ? " low" : ""), text: BK_ST[b.st] })),
+        h("div", { class: "small muted", text: `${L("Kabuuan", "Total")} ${peso(b.total || 0)} · ${L("Nakuha", "Collected")} ${peso(b.got || 0)} · ${L("Balanse", "Balance")} ${peso(bal)}${b.note ? " · " + b.note : ""}` }),
+        /done|cxl/.test(b.st) ? null : h("div", { style: "display:flex;gap:8px;flex-wrap:wrap" }, h("button", { class: "btn sm", onclick: () => bookingDialog(b) }, "✏️ " + L("Ayusin", "Edit")),
+          b.st === "inq" ? h("button", { class: "btn sm", onclick: () => setSt(b, "book") }, "✅ " + L("I-book", "Book")) : null,
+          bal ? h("button", { class: "btn sm primary", onclick: () => collect(b) }, "💵 " + (b.got ? L("Singilin ang balanse", "Collect balance") : L("Singilin ang deposit", "Collect deposit"))) : null,
+          b.st === "paid" ? h("button", { class: "btn sm", onclick: () => setSt(b, "done") }, "✔ " + L("Tapos ang biyahe", "Trip done")) : null,
+          h("button", { class: "btn sm", onclick: () => setSt(b, "cxl") }, "✕ " + L("Kanselahin", "Cancel")))); };
+    const soon = bkSoon(), owed = open.reduce((a, b) => a + Math.max(0, (b.total || 0) - (b.got || 0)), 0);
+    return h("div", { class: "view", id: "bkView" }, h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: "Bookings", style: "margin-top:8px" }),
+        h("div", { class: "muted small", text: L("Mga tour, ticket at hotel na naka-book", "Tours, tickets and hotels booked") })), h("button", { class: "btn primary", id: "bkNew", onclick: () => bookingDialog(null) }, "+ Booking")),
+      h("div", { class: "inv-hero", style: "grid-template-columns:repeat(3,1fr)" },
+        h("div", { class: "inv-kpi" }, h("div", { class: "small", text: L("Biyahe sa 14 araw", "Trips in 14 days") }), h("b", { text: String(soon.length) })),
+        h("div", { class: "inv-kpi" }, h("div", { class: "small", text: L("Bukas na booking", "Open bookings") }), h("b", { text: String(open.length) })),
+        h("div", { class: "inv-kpi" }, h("div", { class: "small", text: L("Sisingilin pa", "Still to collect") }), h("b", { text: peso(owed) }))),
+      open.length ? h("div", { class: "grid", style: "gap:10px" }, open.map(card)) : h("div", { class: "empty", text: L("Wala pang booking. Pindutin ang + Booking.", "No bookings yet. Tap + Booking.") }),
+      old.length ? h("h2", { text: L("Tapos / kinansela", "Done or cancelled"), style: "margin-top:14px" }) : null, old.length ? h("div", { class: "grid", style: "gap:8px" }, old.map(card)) : null,
+      h("p", { class: "muted small", text: L(`Deposit: ${bkDep()}% ng kabuuan (Store settings → Mga espesyal na icon).`, `Deposit: ${bkDep()}% of the total (Store settings → Special icons).`) }));
+  }
+  // ---------- SPECIAL ICONS PER BRANCH (owner, 2026-12-25: "all branch icons and settings built per branch use"): Store settings shows this store's kind's
+  // special icons with a switch each (all on by default; store.tileOff), plus that kind's own settings (travel deposit %, hardware stock helper).
+  const SPECIAL = () => { const k = S.store?.bizType || "retail", C = storeCfg();
+    return [["inventory", "📦 Inventory"], ["hr", "👥 HR"], ["qrmake", "🔳 QR maker"], ["barmake", "▮▯▮ Barcode maker"],
+      ...(k === "shop-hardware" ? [["hwcount", "Count my stock"], ["hwout", "Take out stock"], ["hwhelp", "Stock helper"]] : /^shop-(moto|auto)$/.test(k) ? [["jobs", "🔧 Job orders"], ["hwcount", "Count my stock"]] : /^shop-/.test(k) ? [["hwcount", "Count my stock"]] : []),
+      ...(C.food ? [["kitchen", "👨‍🍳 Kitchen"], ["menu", "🍽️ Menu"]] : []),
+      ...(k === "svc-travel" ? [["bookings", "🧳 Bookings"], ["services", L("🗺️ Tour packages", "🗺️ Tour packages")], ["incent", L("💼 Komisyon ng agent", "💼 Agent commissions")]] : C.svc ? [["services", "💈 Services"], ["incent", "💈 Staff incentives"]] : [])]; };
+  const tileOn = (k) => !(Array.isArray(S.store?.tileOff) && S.store.tileOff.includes(k));
+  function specialIconsCard() {
+    const list = SPECIAL(), k = S.store?.bizType || "retail";
+    const sw = ([key, label]) => h("label", { class: "small", style: "display:flex;gap:10px;align-items:center;min-height:36px" }, h("input", { type: "checkbox", "data-tile": key, checked: tileOn(key),
+      onchange: async (e) => { const off = new Set(Array.isArray(S.store.tileOff) ? S.store.tileOff : []); e.target.checked ? off.delete(key) : off.add(key);
+        try { await write("store/profile", { ...S.store, tileOff: [...off], updatedAt: new Date().toISOString() }); toast(L("Na-save", "Saved")); } catch (er) { e.target.checked = !e.target.checked; toast(L("Hindi na-save: ", "Could not save: ") + (er?.code || "")); } } }), h("span", { text: label }));
+    const dep = k === "svc-travel" ? h("label", { class: "f" }, L("Deposit kapag nag-book (%)", "Deposit when booking (%)"), h("input", { type: "number", min: 0, max: 100, id: "bkDepPct", value: bkDep(),
+      onchange: async (e) => { const v = Math.min(100, Math.max(0, Number(e.target.value) || 0)); try { await write("store/profile", { ...S.store, travel: { ...(S.store.travel || {}), dep: v }, updatedAt: new Date().toISOString() }); toast(L("Na-save", "Saved")); } catch { toast(L("Hindi na-save", "Could not save")); } } })) : null;
+    return h("div", { class: "card grid", id: "specialIcons" }, h("h2", { text: L("Mga espesyal na icon ng tindahang ito", "Special icons for this store") }),
+      h("div", { class: "muted small", text: L("Para sa uri ng negosyong ito. Patayin ang hindi ginagamit; walang nabubura.", "For this kind of business. Turn off the ones you don't use; nothing is deleted.") }),
+      ...list.map(sw), dep, k === "shop-hardware" ? h("button", { class: "btn", onclick: () => go("home", "hwhelp") }, L("Stock helper: ayusin ›", "Stock helper settings ›")) : null);
+  }
   // ---------- HARDWARE STOCK TOOLS (owner, 2026-12-25: "build it icon for hardware only"; design: hardware stock tools preview v2)
   // Count my stock, Take out / Add stock and the Stock helper. They write to the same stock history (moves), so there is one stock number.
   const isHW = () => (S.store?.bizType || "") === "shop-hardware";
@@ -7953,8 +8115,11 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       live: () => !LIVE_ON() ? null : appTile("🔴 Live sale", "M12 12a2 2 0 1 0 0 .1M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.6 4.6a10.5 10.5 0 0 0 0 14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8", "var(--bad)", () => go("home", "live")),
       kitchen: () => appTile(L("👨‍🍳 Kusina", "👨‍🍳 Kitchen"), "M6 3v8a3 3 0 0 0 6 0V3M9 3v18M17 3c-2 2-2 6 0 8v10", "var(--warn)", () => go("home", "kitchen")),
       menu: () => appTile(L("Menu", "Menu"), "M5 4h14v16H5zM8 8h8M8 12h8M8 16h5", "var(--s1)", () => go("products")),
-      services: () => appTile(L("Mga serbisyo", "Services"), "M6 6l12 12M6 18L18 6M5 5a2 2 0 1 0 0 .1M5 19a2 2 0 1 0 0 .1", "var(--s1)", () => go("products")),
-      incent: () => appTile(L("💈 Insentibo ng staff", "💈 Staff incentives"), "M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6", "var(--good)", () => (C.incent ? incentReport() : incentDialog())),
+      qrmake: () => appTile(L("QR maker", "QR maker"), "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2zM6.5 6.5h1v1h-1zM16.5 6.5h1v1h-1zM6.5 16.5h1v1h-1z", "var(--s3)", () => { codeMode = "qr"; go("home", "qrmake"); }),
+      barmake: () => appTile(L("Barcode maker", "Barcode maker"), "M3 5v14M6 5v14M8 5v14M11 5v14M14 5v14M16 5v14M19 5v14M21 5v14", "var(--s3)", () => { codeMode = "bar"; go("home", "barmake"); }),
+      bookings: () => (isTravel() ? appTile("Bookings", "M3 8h18v11H3zM8 8V5h8v3M3 13h18M10 13v2h4v-2", "var(--s2)", () => go("home", "bookings"), bkSoon().length) : null),
+      services: () => appTile(isTravel() ? L("Tour packages", "Tour packages") : L("Mga serbisyo", "Services"), "M6 6l12 12M6 18L18 6M5 5a2 2 0 1 0 0 .1M5 19a2 2 0 1 0 0 .1", "var(--s1)", () => go("products")),
+      incent: () => appTile(isTravel() ? L("Komisyon ng agent", "Agent commissions") : L("💈 Insentibo ng staff", "💈 Staff incentives"), "M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6", "var(--good)", () => (C.incent ? incentReport() : incentDialog())),
       // hardware branches only (owner, 2026-12-25: "icon for hardware only")
       jobs: () => (isParts() ? appTile(L("Job orders", "Job orders"), "M14 7a4 4 0 0 1-5 5l-5 5 2 2 5-5a4 4 0 0 0 5-5l-2 2-2-2zM16 16h5M18.5 13.5v5", "var(--s1)", () => go("home", "jobs"), jobsOf().filter((j) => j.st !== "paid").length) : null),
       hwcount: () => ((isHW() || isShopKind()) && hwMay("count") ? appTile(L("Bilangin ang stock", "Count my stock"), "M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11", "var(--s2)", () => go("home", "hwcount")) : null),
@@ -7962,10 +8127,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       hwhelp: () => (isHW() && !hwHelperOn() ? appTile(L("Stock helper", "Stock helper"), "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0M9 4h6", "var(--s3)", () => go("home", "hwhelp")) : null),
       shelf: () => (!S.owner && C.lvm ? appTile("Shelf photo", IC.photo, "var(--s2)", () => go("home", "shelf")) : null),
     };
-    const order = kind === "food" ? ["kitchen", "menu", "stockin", "low", "expiry", "history", "cash", "attend", "expenses", "bills", "orders", "scanner", "tips", "live", "shop"]
-      : kind === "svc" ? ["services", "incent", "attend", "history", "cash", "stockin", "low", "expenses", "bills", "orders", "scanner", "tips", "shop", "expiry"]
-      : ["jobs", "scanner", "live", "stockin", "hwcount", "hwout", "hwhelp", "low", "cash", "expenses", "bills", "orders", "history", "expiry", "tips", "attend", "shop", "shelf"];
-    return order.map((k) => t[k]()).filter(Boolean);
+    const order = kind === "food" ? ["kitchen", "menu", "stockin", "low", "expiry", "history", "cash", "attend", "expenses", "bills", "orders", "scanner", "qrmake", "barmake", "tips", "live", "shop"]
+      : kind === "svc" ? ["bookings", "services", "incent", "attend", "history", "cash", "stockin", "low", "expenses", "bills", "orders", "scanner", "qrmake", "barmake", "tips", "shop", "expiry"]
+      : ["jobs", "scanner", "live", "stockin", "hwcount", "hwout", "hwhelp", "low", "cash", "expenses", "bills", "orders", "history", "expiry", "qrmake", "barmake", "tips", "attend", "shop", "shelf"];
+    return order.filter(tileOn).map((k) => t[k]()).filter(Boolean);
   }
   function storeCfg() {
     const st = S.store || {}, biz = st.bizType || "retail";
@@ -9122,7 +9287,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     return { workerId: cart.workerId, incentPct: pct, incentive: Math.round((share * pct) / 100) };
   }
   function incentDialog() {
-    const inc = { on: true, pct: storeCfg().kind === "svc-salon" ? 15 : 20, staff: {}, ...(S.store.incent || {}) };
+    const inc = { on: true, pct: incPct(storeCfg().kind), staff: {}, ...(S.store.incent || {}) };
     const on = h("input", { type: "checkbox", id: "incOn", checked: inc.on !== false });
     const pct = h("input", { type: "number", id: "incPct", min: 0, max: 100, step: "0.5", inputmode: "decimal", value: String(inc.pct ?? 0), style: "max-width:110px" });
     const rows = activeStaff().map((x) => [x, h("input", { type: "number", min: 0, max: 100, step: "0.5", inputmode: "decimal", "data-staff": x.id, placeholder: L("pareho", "same"), value: inc.staff?.[x.id] ?? "", style: "max-width:110px" })]);
@@ -14159,7 +14324,7 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
         if (!$("#su-consent").checked) return toast(L("Kailangan ang pahintulot sa Abiso sa Privacy", "Please agree to the Privacy Notice to continue"));
         const birthMD = suBirthday.value(); if (!zodiacOf(birthMD)) return toast(L("Ilagay ang buwan at araw ng birthday mo", "Enter the month and day of your birthday"));
         const sbz = $("#su-biz")?.value || "retail", sFood = /^(food|coffee)/.test(sbz), sSvc = /^svc/.test(sbz);
-        try { await write("store/profile", { name, country: deviceCountry, bizType: sbz, bizBy: "owner", ...(sFood ? { kiosk: true, callOut: true } : {}), ...(sSvc ? { incent: { on: true, pct: sbz === "svc-salon" ? 15 : 20, staff: {} } } : {}), barangay: val("su-brgy"), city: val("su-city"), district: geo?.district || null, division: geo?.division || null, province: geo?.province || null, createdAt: new Date().toISOString(),
+        try { await write("store/profile", { name, country: deviceCountry, bizType: sbz, bizBy: "owner", ...(sFood ? { kiosk: true, callOut: true } : {}), ...(sSvc ? { incent: { on: true, pct: incPct(sbz), staff: {} } } : {}), barangay: val("su-brgy"), city: val("su-city"), district: geo?.district || null, division: geo?.division || null, province: geo?.province || null, createdAt: new Date().toISOString(),
           privacy: { version: PRIVACY_VERSION, at: new Date().toISOString() }, aiPhotos: false, share: { learn: false, sales: false, at: new Date().toISOString() }, birthMD, helperVoice: suVoice }); /* sharing levels are chosen later in Settings; the birthday stays on this phone */ toast("Store ready!"); go("home"); setTimeout(() => tourAfterSignup(), 900);
         }
         catch (err) { toast(err?.code === "permission_denied" ? "Ask the app owner to give you access to use the app (not just view)" : "Could not save: " + (err?.code || "try again")); }

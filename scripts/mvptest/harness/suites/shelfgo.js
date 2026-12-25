@@ -14,6 +14,13 @@ const { chromium } = require('playwright'); const SP = process.argv[2];
   T(/shelfscan/.test(url) && shown >= 1, 'an upload goes to Shelf Scan and reads (or says why)', url + ' ' + (await p.locator('.view').first().innerText()).slice(0, 200));
   const txt = await p.evaluate(() => window.__kwShelfText([{ name: 'Argentina Corned Beef 150g', count: 12, facings: 4 }, { name: 'Ligo Sardines', fixed: 'Ligo Sardines Red 155g', count: NaN, facings: 6 }]));
   T(/1\. Argentina Corned Beef 150g — ~12/.test(txt) && /2\. Ligo Sardines Red 155g — ~6/.test(txt), 'shelf results as text (fixed names, counts)', txt);
+  // the owner's shelf (2026-12-25): 4 shelves, top to bottom, as a table
+  const rows = await p.evaluate(() => { const B = (x, y) => [[x, y, 0.1, 0.18]];
+    const it = [['Ligo Sardines', 0.3, 0.62], ['CDO Karne Norte', 0.1, 0.12], ['Century Tuna', 0.8, 0.38], ['Club Mix', 0.4, 0.86], ['Argentina Corned Beef', 0.25, 0.14], ['555 Tuna Adobo', 0.3, 0.37], ['Mega Sardines', 0.5, 0.63], ['Emperador Light', 0.55, 0.87], ['Unboxed item', 0, 0]]
+      .map(([name, x, y]) => ({ name, count: 3, boxes: y ? B(x, y) : [] }));
+    return { r: window.__kwShelfRows(it), t: window.__kwShelfText(it) }; });
+  T(rows.r.rows.length === 4 && rows.r.rows[0].join() === 'CDO Karne Norte,Argentina Corned Beef' && rows.r.rows[3].join() === 'Club Mix,Emperador Light' && rows.r.rest.join() === 'Unboxed item', 'shelf by shelf, top to bottom', JSON.stringify(rows.r));
+  T(/Shelf · Products\n1 · CDO Karne Norte, Argentina Corned Beef\n2 · 555 Tuna Adobo, Century Tuna/.test(rows.t), 'text copy has the Shelf · Products table', rows.t);
   await p.goto('http://localhost:8765/phone-test.html#home-shelf'); await p.waitForTimeout(2500);
   if (await p.locator('#shelfAgreeOn').count()) { await p.locator('#shelfAgreeOn').click(); await p.waitForTimeout(1500); }
   T(/Agreed in Settings/.test(await p.locator('#shelfAgree').innerText()), 'the agreement can be turned on here (same Settings switch) and then shows as agreed');

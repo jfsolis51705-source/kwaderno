@@ -799,6 +799,12 @@
   the sale gets `channel: "online"`, `shopOrder`, and paying marks the order done). The store reaches its orders signed in (owner) or with the shop's
   own key (`sh.pubKey`). Orders and chats go after 30 days; KELSON doesn't check payments. The claude.ai preview can't reach KELSON online, so it
   says to open the app or the web app. Test: `orderchat.js` (needs the gh-pages shop page on :8799).
+- **👥 HR icon (owner, 2026-12-25: "add to kelson app HR icon"):** Home → **HR** (every kind of store, beside Staff & attendance, which stays; also in the
+  tablet side grid) opens Staff & HR (`viewHR`, `home/hr`): Overview (staff in today, on leave, late, leave to approve, missing clock-outs, birthdays, HR tiles),
+  Staff (HR details `staff/<id>.hr`: position, department, status, date hired, birthday, mobile, emergency contact; 🔒 Gov IDs: SSS/PhilHealth/Pag-IBIG/TIN or
+  NIK/BPJS/NPWP, owner PIN, length check only), Leave (`staff/<id>.leave`: file, owner PIN approves/rejects, yearly balances, rest day left out), Settings
+  (`store.hr`: VL/SL credits, rest day, departments; owner PIN), CSVs (Gov IDs only behind the owner PIN). Clock in/out and Hours & pay open the existing
+  attendance screens. Nothing goes into the store summary. Editing a staff member now keeps its other fields (HR, leave, fingerprint). Test: `hr.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

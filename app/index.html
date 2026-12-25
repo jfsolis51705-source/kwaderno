@@ -26,6 +26,7 @@
 .inv-chart{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;height:150px}.inv-col{display:flex;flex-direction:column;align-items:center;gap:6px}.inv-bars{display:flex;gap:3px;align-items:flex-end;height:124px}.inv-bars i{width:12px;border-radius:4px 4px 0 0;display:block}.inv-dot{display:inline-block;width:10px;height:10px;border-radius:2px}
 .inv-filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.inv-filters input{flex:1 1 200px}.inv-link{padding:0;border:0;background:none;color:var(--accent);font-weight:600;text-decoration:underline;cursor:pointer;text-align:left}
 .inv-badge{font-size:12px;font-weight:600;padding:3px 9px;border-radius:99px;background:rgba(95,207,149,.15);color:var(--good)}.inv-badge.low{background:rgba(255,100,90,.16);color:var(--bad)}.inv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}.inv-big{font-size:22px;font-weight:700}
+.hw-kpis{padding:12px}.hw-kpis .stats{grid-template-columns:1fr 1fr}
 .hw-step{display:flex;align-items:center;gap:10px;justify-content:center}.hw-sb{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-size:22px;font-weight:600;cursor:pointer}.hw-sb.big{width:60px;height:60px;border-radius:16px;font-size:28px}
 .hw-num{min-width:44px;border:0;background:none;color:var(--fg);font-size:18px;font-weight:700;cursor:pointer}.hw-num.big{min-width:90px;font-size:44px}
 .hw-item{justify-items:center;text-align:center;gap:10px;padding:20px}.hw-emo{width:64px;height:64px;border-radius:16px;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:34px;object-fit:cover}.hw-name{font-size:1.2rem}
@@ -4033,6 +4034,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (sub === "attendance") return viewAttendance();
     if (sub === "hr") return viewHR();
     if (sub === "inventory") return viewInventory();
+    if (sub === "jobs") return viewJobs();
     if (sub === "hwcount") return viewHwCount();
     if (sub === "hwout") return viewHwMove("out");
     if (sub === "hwin") return viewHwMove("in");
@@ -4070,6 +4072,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           stat("Gastos · Spent", money(spentToday), () => go("home", "expenses"))),
         h("div", { class: "small", style: "opacity:.85", text: hideMoney ? "Amounts hidden" : `Cash ${peso(by("cash"))} · E-wallet ${peso(by("gcash"))} · Credit ${peso(by("credit"))}` }),
         ),
+      // hardware only (owner, 2026-12-25: ticked "Stock value" and "Taken out today" on the preview): under the sales card, the same look
+      isHW() ? h("section", { class: "hero hw-kpis", "aria-label": "Stock" }, h("div", { class: "stats" },
+        stat(L("Halaga ng stock", "Stock value"), money(invGoods().reduce((x, p) => x + Math.max(0, stockOf(p.id)) * (p.cost || 0), 0)), () => go("home", "inventory")),
+        stat(L("Nailabas ngayon", "Taken out today"), (() => { const t = todayKey(), trips = new Set(S.moves.filter((m) => m.kind === "released" && dayKey(m.at) === t).map((m) => m.at)); return trips.size + " " + L(trips.size === 1 ? "biyahe" : "biyahe", trips.size === 1 ? "trip" : "trips"); })(), () => go("home", "hwout")))) : null,
       expired || soon ? h("button", { class: "note" + (expired ? " err" : ""), style: "text-align:left;border:0", onclick: () => go("products", "expiry") }, expired ? `${expired} batch(es) expired` + (soon ? `, ${soon} more expire this week` : "") + " — check the expiry list" : `${soon} batch(es) expire within 7 days — check the expiry list`) : null,
       billsDue().length ? h("button", { class: "note", style: "text-align:left;border:0", onclick: () => go("home", "bills") }, `${billsDue().length} bill(s) due soon or overdue — ${billsDue().map((b) => b.name).slice(0, 3).join(", ")}`) : null,
       h("div", { class: "apps-block grid", style: "gap:12px" },
@@ -6326,7 +6332,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const INV_IC = "M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10";
   const sampleTiles = () => [
     appTile("Inventory", INV_IC, "var(--s3)", () => go("home", "inventory")), // official (owner, 2026-12-25: "make it official"); the design sample stays at #home-sample-inv
-    appTile(L("HR design (sample)", "HR design (sample)"), HR_IC, "var(--s1)", () => go("home", "sample-hr"))
+    appTile("HR", HR_IC, "var(--s1)", () => go("home", "hr")) // official (owner, 2026-12-25: "make it official"): real staff, leave and attendance; the design sample stays at #home-sample-hr
   ];
   function viewSample(k) {
     // only the screen itself: the app already has its own header, menus and bottom bar (owner, 2026-12-25: crossed out the doubled ones and the note)
@@ -7082,6 +7088,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     ["Chain lube", "Oil & fluids", 250, 170, "can", 4], ["Inner tube 2.75-17", "Tires", 220, 150, "pc", 6], ["Tire 2.75-17", "Tires", 1250, 950, "pc", 3], ["Clutch cable", "Cables", 180, 120, "pc", 4],
     ["Throttle cable", "Cables", 170, 110, "pc", 4], ["Headlight bulb 12V", "Electrical", 120, 75, "pc", 6], ["Battery 12V 5Ah", "Electrical", 1350, 1050, "pc", 2], ["Side mirror (pair)", "Accessories", 350, 220, "pair", 3],
     ["Coolant 1L", "Oil & fluids", 220, 150, "bottle", 4], ["Fuel filter", "Engine", 90, 55, "pc", 5], ["Bolts & nuts pack", "Hardware", 60, 35, "pack", 10], ["Helmet, half face", "Accessories", 1200, 850, "pc", 2]];
+  const demoJobs = () => { const t = Date.now(), at = (h) => new Date(t - h * 3600e3).toISOString(); // made-up job orders for the demo motorcycle branch (part ids = MOTO_SKUS order)
+    return [{ id: "djob1", st: "wait", veh: "Honda Click 125", plate: "", who: "", work: "Change oil, spark plug", labor: 15000, parts: [{ id: "demo000", q: 1 }, { id: "demo002", q: 1 }], at: at(1), demo: true },
+      { id: "djob2", st: "work", veh: "Yamaha Mio i 125", plate: "", who: "", work: "Brake shoe, brake fluid", labor: 20000, parts: [{ id: "demo004", q: 1 }, { id: "demo005", q: 1 }], at: at(3), demo: true },
+      { id: "djob3", st: "done", veh: "Suzuki Raider 150", plate: "", who: "", work: "Chain and sprocket set", labor: 30000, parts: [{ id: "demo006", q: 1 }, { id: "demo007", q: 1 }], at: at(6), demo: true }]; };
   const demoSkusFor = (biz, i) => (biz === "coffee" || biz.startsWith("food") || biz.startsWith("svc") ? menuKit(biz) || SAMPLE_MENU.coffee : biz === "shop-moto" ? MOTO_SKUS : DEMO_SKUS.filter((_, k) => (k + i) % (i + 2) !== 0)); // owner, 2026-12-20: the main sari-sari store (no Dine-in) + burger, coffee shop (Dine-in/Takeout), barber and salon (staff incentives)
   const demoLoaded = () => S.products.some((p) => p.demo) || (S.branches || []).some((b) => b.demo);
   // fills one store (main or a branch) at path prefix `base`: products, opening stock (a few left low on purpose) and sales since the 1st of the month 3 months back
@@ -7174,7 +7184,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       if ((S.branches || []).some((b) => b.demo)) { const list = [...S.branches], now = new Date().toISOString(), np = [];
         for (const [i, [name, pin, biz]] of DEMO_BRANCHES.entries()) { const id = "bdemo" + (i + 1); if (list.some((x) => x.id === id)) continue;
           list.push({ id, name, address: null, biz, createdAt: now, lock: await makeLock(pin), demo: true });
-          np.push([S.rootBase + `branches/${id}/store/profile`, { name, address: null, bizType: biz, vatReg: !!S.store.vatReg, createdAt: now, branchOf: S.me || null, demo: true }]);
+          np.push([S.rootBase + `branches/${id}/store/profile`, { name, address: null, bizType: biz, vatReg: !!S.store.vatReg, createdAt: now, branchOf: S.me || null, demo: true, ...(biz === "shop-moto" ? { jobs: demoJobs() } : {}) }]);
           demoFill(S.rootBase + `branches/${id}/`, demoSkusFor(biz, i), 11 + i * 17, np, false); mark[id] = now; }
         if (np.length) { await demoPutAll(np); await saveBranchDoc({ list }); } }
       const lastMain = S.sales.filter((s) => s.demo).reduce((a, s) => (s.at > a ? s.at : a), "");
@@ -7283,7 +7293,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           if (!list.some((x) => x.id === id)) list.push({ id, name, address: null, biz, createdAt: now, lock: await makeLock(pin), demo: true });
           const food = biz === "coffee" || biz.startsWith("food"), svc = biz.startsWith("svc"), skus = demoSkusFor(biz, i); // each store sells a different part of the list; food and barber branches sell their menu
           pairs.push([S.rootBase + `branches/${id}/store/profile`, { name, address: null, bizType: biz, vatReg: !!S.store.vatReg, createdAt: now, branchOf: S.me || null, demo: true,
-            ...(food ? { kiosk: true, callOut: true } : {}), ...(svc ? { incent: { on: true, pct: biz === "svc-salon" ? 15 : 20, staff: {} } } : {}) }]);
+            ...(food ? { kiosk: true, callOut: true } : {}), ...(svc ? { incent: { on: true, pct: biz === "svc-salon" ? 15 : 20, staff: {} } } : {}), ...(biz === "shop-moto" ? { jobs: demoJobs() } : {}) }]);
           made.push(demoFill(S.rootBase + `branches/${id}/`, skus, 11 + i * 17, pairs, svc ? "svc" : food));
         }
         await demoPutAll(pairs); await saveBranchDoc({ list });
@@ -7750,6 +7760,61 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     return h("div", { class: "view", id: "invView" }, h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: "Inventory", style: "margin-top:8px" }))),
       tabs, note, ...body);
   }
+  // ---------- JOB ORDERS: motorcycle and car shops (owner, 2026-12-25: "build special icon for motorcycle shop and automotive car shop and more")
+  // A repair job: vehicle, plate no. (optional), first name (optional), the work, labor and the parts used. Waiting → Working → Done → 💵 Charge loads
+  // the parts and the labor into the POS as one sale (stock goes down with the sale, as usual). Kept in the store profile (store.jobs, owner only, ≤150).
+  const isParts = () => /^shop-(moto|auto)$/.test(S.store?.bizType || "");
+  const isShopKind = () => /^shop-/.test(S.store?.bizType || "");
+  const JOB_ST = { wait: L("Naghihintay", "Waiting"), work: L("Ginagawa", "Working"), done: L("Tapos", "Done"), paid: L("Bayad na", "Paid") };
+  const jobsOf = () => (Array.isArray(S.store?.jobs) ? S.store.jobs : []);
+  async function saveJobs(list) { const open = list.filter((j) => j.st !== "paid"), paid = list.filter((j) => j.st === "paid").slice(0, 150 - Math.min(open.length, 150));
+    await write("store/profile", { ...S.store, jobs: [...open, ...paid].slice(0, 150), updatedAt: new Date().toISOString() }); }
+  const jobTotal = (j) => (j.parts || []).reduce((a, x) => a + (productById(x.id)?.price || 0) * x.q, 0) + (j.labor || 0);
+  function jobDialog(job) {
+    const j = job ? JSON.parse(JSON.stringify(job)) : { id: uid(), st: "wait", parts: [], labor: 0, at: new Date().toISOString() };
+    const moto = (S.store?.bizType || "") === "shop-moto";
+    const inp = (k, ph, max) => h("input", { type: "text", maxlength: max || 60, value: j[k] || "", placeholder: ph, oninput: (e) => (j[k] = e.target.value) });
+    const labor = h("input", { type: "text", inputmode: "decimal", id: "jobLabor", value: j.labor ? String(j.labor / 100) : "", placeholder: "0", oninput: (e) => { j.labor = toCentavos(e.target.value) || 0; paintTot(); } });
+    const partsBox = h("div", { class: "grid", style: "gap:6px" }), tot = h("b", {}), paintTot = () => (tot.textContent = L("Kabuuan: ", "Total: ") + peso(jobTotal(j)));
+    const drawParts = () => { partsBox.replaceChildren(...j.parts.filter((x) => productById(x.id)).map((x) => h("div", { class: "hw-line" }, h("div", { class: "grow" }, h("b", { text: productById(x.id).name }), h("small", { text: peso(productById(x.id).price || 0) + " · " + qtyFmt(stockOf(x.id)) + " " + L("sa stock", "in stock") })),
+      hwStep(() => x.q, (v) => { x.q = Math.max(1, v); paintTot(); }), h("button", { class: "btn sm", "aria-label": L("Alisin", "Remove"), text: "✕", onclick: () => { j.parts = j.parts.filter((y) => y !== x); drawParts(); paintTot(); } })))); };
+    const find = h("input", { type: "search", id: "jobFind", placeholder: L("Magdagdag ng piyesa…", "Add a part…"), autocomplete: "off" }), hits = h("div", { class: "grid", style: "gap:6px" });
+    find.oninput = () => { const q = normName(find.value); hits.replaceChildren(...(!q ? [] : invGoods().filter((p) => normName(p.name).includes(q)).slice(0, 6).map((p) => h("button", { class: "btn", style: "justify-content:space-between", onclick: () => {
+      const ex = j.parts.find((x) => x.id === p.id); if (ex) ex.q++; else j.parts.push({ id: p.id, q: 1 }); find.value = ""; hits.replaceChildren(); drawParts(); paintTot(); } }, h("span", { text: p.name }), h("span", { class: "muted small", text: peso(p.price || 0) }))))); };
+    drawParts(); paintTot();
+    const save = h("button", { class: "btn primary big", id: "jobSave", onclick: async () => {
+      if (!(j.veh || "").trim()) return toast(moto ? L("Ilagay ang motor", "Enter the motorcycle") : L("Ilagay ang sasakyan", "Enter the vehicle"));
+      save.disabled = true; j.who = (j.who || "").replace(/[^\p{L} .'-]/gu, "").trim().split(/\s+/)[0] || ""; // first name only
+      const list = jobsOf().filter((x) => x.id !== j.id); try { await saveJobs([j, ...list]); dlg.close(); toast(L("Na-save ang job order", "Job order saved")); } catch (e) { save.disabled = false; toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || "")); } } }, L("I-save", "Save"));
+    openDialog(job ? L("Job order", "Job order") : L("Bagong job order", "New job order"), h("div", { class: "grid" },
+      h("label", { class: "f" }, moto ? L("Motor (modelo)", "Motorcycle (model)") : L("Sasakyan (modelo)", "Vehicle (model)"), inp("veh", moto ? "e.g. Honda Click 125" : "e.g. Toyota Vios 2018")),
+      h("div", { class: "hw-two", style: "margin-top:0" }, h("label", { class: "f" }, L("Plate no. (opsyonal)", "Plate no. (optional)"), inp("plate", "ABC 1234", 12)), h("label", { class: "f" }, L("Pangalan (opsyonal)", "First name (optional)"), inp("who", "", 30))),
+      h("label", { class: "f" }, L("Gagawin / sira", "Work / problem"), inp("work", moto ? "e.g. change oil, brake shoe" : "e.g. PMS, brake pads", 120)),
+      h("label", { class: "f" }, L("Bayad sa labor (₱)", "Labor (₱)"), labor),
+      h("b", { text: L("Mga piyesa", "Parts") }), partsBox, find, hits, tot, save,
+      h("p", { class: "muted small", style: "margin:0", text: L("Unang pangalan lang ang nakatago, sa tindahang ito lang.", "Only a first name is kept, in this store only.") })));
+  }
+  function viewJobs() {
+    const list = jobsOf(), open = list.filter((j) => j.st !== "paid"), paid = list.filter((j) => j.st === "paid").slice(0, 20), moto = (S.store?.bizType || "") === "shop-moto";
+    const setSt = async (j, st) => { try { await saveJobs(list.map((x) => (x.id === j.id ? { ...x, st, [st + "At"]: new Date().toISOString() } : x))); } catch (e) { toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || "")); } };
+    const charge = async (j) => { const miss = (j.parts || []).filter((x) => productById(x.id) && x.q > stockOf(x.id)); if (miss.length) return toast(L("Kulang ang stock: ", "Not enough stock: ") + miss.map((x) => productById(x.id).name).join(", "));
+      cart.lines = (j.parts || []).filter((x) => productById(x.id)).map((x) => ({ productId: x.id, qty: String(x.q) }));
+      if (j.labor) cart.lines.push({ productId: "custom-" + uid(), qty: "1", custom: { name: (L("Labor: ", "Labor: ") + (j.work || j.veh)).slice(0, 60), price: j.labor } });
+      await setSt(j, "paid"); go("sell"); toast(L("Nasa POS na ang job order. Tanggapin ang bayad.", "The job order is in the POS. Take the payment.")); };
+    const card = (j) => h("div", { class: "card grid", style: "gap:6px" }, h("div", { style: "display:flex;justify-content:space-between;gap:8px;align-items:flex-start" },
+        h("div", {}, h("b", { text: j.veh + (j.plate ? " · " + j.plate : "") }), h("div", { class: "muted small", text: [j.who, j.work].filter(Boolean).join(" · ") })), h("span", { class: "inv-badge" + (j.st === "wait" ? " low" : ""), text: JOB_ST[j.st] })),
+      h("div", { class: "small muted", text: `${(j.parts || []).length} ${L("piyesa", "parts")} · Labor ${peso(j.labor || 0)} · ${L("Kabuuan", "Total")} ${peso(jobTotal(j))} · ${when(j.at)}` }),
+      j.st === "paid" ? null : h("div", { style: "display:flex;gap:8px;flex-wrap:wrap" }, h("button", { class: "btn sm", onclick: () => jobDialog(j) }, "✏️ " + L("Ayusin", "Edit")),
+        j.st === "wait" ? h("button", { class: "btn sm", onclick: () => setSt(j, "work") }, "▶ " + L("Simulan", "Start")) : null,
+        j.st === "work" ? h("button", { class: "btn sm", onclick: () => setSt(j, "done") }, "✔ " + L("Tapos", "Done")) : null,
+        h("button", { class: "btn sm primary", onclick: () => charge(j) }, "💵 " + L("Singilin sa POS", "Charge in POS"))));
+    return h("div", { class: "view", id: "jobsView" }, h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: L("Job orders", "Job orders"), style: "margin-top:8px" }),
+        h("div", { class: "muted small", text: moto ? L("Mga motor na inaayos", "Motorcycles in the shop") : L("Mga sasakyang inaayos", "Vehicles in the shop") })),
+        h("button", { class: "btn primary", id: "jobNew", onclick: () => jobDialog(null) }, "+ " + L("Job order", "Job order"))),
+      h("div", { class: "inv-hero", style: "grid-template-columns:repeat(3,1fr)" }, ...["wait", "work", "done"].map((k) => h("div", { class: "inv-kpi" }, h("div", { class: "small", text: JOB_ST[k] }), h("b", { text: String(open.filter((j) => j.st === k).length) })))),
+      open.length ? h("div", { class: "grid", style: "gap:10px" }, open.map(card)) : h("div", { class: "empty", text: L("Wala pang job order. Pindutin ang + Job order.", "No job orders yet. Tap + Job order.") }),
+      paid.length ? h("h2", { text: L("Bayad na", "Paid"), style: "margin-top:14px" }) : null, paid.length ? h("div", { class: "grid", style: "gap:8px" }, paid.map(card)) : null);
+  }
   // ---------- HARDWARE STOCK TOOLS (owner, 2026-12-25: "build it icon for hardware only"; design: hardware stock tools preview v2)
   // Count my stock, Take out / Add stock and the Stock helper. They write to the same stock history (moves), so there is one stock number.
   const isHW = () => (S.store?.bizType || "") === "shop-hardware";
@@ -7891,14 +7956,15 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       services: () => appTile(L("Mga serbisyo", "Services"), "M6 6l12 12M6 18L18 6M5 5a2 2 0 1 0 0 .1M5 19a2 2 0 1 0 0 .1", "var(--s1)", () => go("products")),
       incent: () => appTile(L("💈 Insentibo ng staff", "💈 Staff incentives"), "M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6", "var(--good)", () => (C.incent ? incentReport() : incentDialog())),
       // hardware branches only (owner, 2026-12-25: "icon for hardware only")
-      hwcount: () => (isHW() && hwMay("count") ? appTile(L("Bilangin ang stock", "Count my stock"), "M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11", "var(--s2)", () => go("home", "hwcount")) : null),
+      jobs: () => (isParts() ? appTile(L("Job orders", "Job orders"), "M14 7a4 4 0 0 1-5 5l-5 5 2 2 5-5a4 4 0 0 0 5-5l-2 2-2-2zM16 16h5M18.5 13.5v5", "var(--s1)", () => go("home", "jobs"), jobsOf().filter((j) => j.st !== "paid").length) : null),
+      hwcount: () => ((isHW() || isShopKind()) && hwMay("count") ? appTile(L("Bilangin ang stock", "Count my stock"), "M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11", "var(--s2)", () => go("home", "hwcount")) : null),
       hwout: () => (isHW() && hwMay("out") ? appTile(L("Ilabas ang stock", "Take out stock"), "M7 17L17 7M8 7h9v9M4 21h16", "var(--warn)", () => go("home", "hwout")) : null),
       hwhelp: () => (isHW() && !hwHelperOn() ? appTile(L("Stock helper", "Stock helper"), "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0M9 4h6", "var(--s3)", () => go("home", "hwhelp")) : null),
       shelf: () => (!S.owner && C.lvm ? appTile("Shelf photo", IC.photo, "var(--s2)", () => go("home", "shelf")) : null),
     };
     const order = kind === "food" ? ["kitchen", "menu", "stockin", "low", "expiry", "history", "cash", "attend", "expenses", "bills", "orders", "scanner", "tips", "live", "shop"]
       : kind === "svc" ? ["services", "incent", "attend", "history", "cash", "stockin", "low", "expenses", "bills", "orders", "scanner", "tips", "shop", "expiry"]
-      : ["scanner", "live", "stockin", "hwcount", "hwout", "hwhelp", "low", "cash", "expenses", "bills", "orders", "history", "expiry", "tips", "attend", "shop", "shelf"];
+      : ["jobs", "scanner", "live", "stockin", "hwcount", "hwout", "hwhelp", "low", "cash", "expenses", "bills", "orders", "history", "expiry", "tips", "attend", "shop", "shelf"];
     return order.map((k) => t[k]()).filter(Boolean);
   }
   function storeCfg() {

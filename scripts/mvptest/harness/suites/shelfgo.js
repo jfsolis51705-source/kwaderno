@@ -13,14 +13,14 @@ const { chromium } = require('playwright'); const SP = process.argv[2];
   const url = p.url(), shown = await p.locator('#ssReading, #ssErr, #ssList, #ssNone').count();
   T(/shelfscan/.test(url) && shown >= 1, 'an upload goes to Shelf Scan and reads (or says why)', url + ' ' + (await p.locator('.view').first().innerText()).slice(0, 200));
   const txt = await p.evaluate(() => window.__kwShelfText([{ name: 'Argentina Corned Beef 150g', count: 12, facings: 4 }, { name: 'Ligo Sardines', fixed: 'Ligo Sardines Red 155g', count: NaN, facings: 6 }]));
-  T(/Argentina Corned Beef 150g,\n/.test(txt) && /Ligo Sardines Red 155g,/.test(txt) && /Estimated total: ~18 pcs/.test(txt), 'shelf results as text (fixed names, total)', txt);
+  T(/Argentina Corned Beef 150g  12 pcs\n/.test(txt) && /Ligo Sardines Red 155g  6 pcs/.test(txt) && /Estimated total: ~18 pcs/.test(txt), 'shelf results as text (fixed names, pieces, total)', txt);
   // the owner's shelf (2026-12-25): 4 shelves, top to bottom, as a table
   const rows = await p.evaluate(() => { const B = (x, y) => [[x, y, 0.1, 0.18]];
     const it = [['Ligo Sardines', 0.3, 0.62], ['CDO Karne Norte', 0.1, 0.12], ['Century Tuna', 0.8, 0.38], ['Club Mix', 0.4, 0.86], ['Argentina Corned Beef', 0.25, 0.14], ['555 Tuna Adobo', 0.3, 0.37], ['Mega Sardines', 0.5, 0.63], ['Emperador Light', 0.55, 0.87], ['Unboxed item', 0, 0]]
       .map(([name, x, y]) => ({ name, count: 3, boxes: y ? B(x, y) : [] }));
     return { r: window.__kwShelfRows(it), t: window.__kwShelfText(it) }; });
   T(rows.r.rows.length === 4 && rows.r.rows[0].join() === 'CDO Karne Norte,Argentina Corned Beef' && rows.r.rows[3].join() === 'Club Mix,Emperador Light' && rows.r.rest.join() === 'Unboxed item' && rows.r.total === 27, 'shelf by shelf, top to bottom', JSON.stringify(rows.r));
-  T(/^Shelf · Products\n\n1 · CDO Karne Norte,\n    Argentina Corned Beef\n    \(~6 pcs\)\n\n2 · 555 Tuna Adobo,\n    Century Tuna/.test(rows.t) && /Estimated total: ~27 pcs$/.test(rows.t) && !/Counts \(estimate\)/.test(rows.t), 'text copy = the sample table, one product per line, pieces per shelf and the estimated total', rows.t);
+  T(/^Shelf · Products\n\nCDO Karne Norte  3 pcs\nArgentina Corned Beef  3 pcs\n555 Tuna Adobo  3 pcs\nCentury Tuna  3 pcs\n/.test(rows.t) && /\nUnboxed item  3 pcs\n\nEstimated total: ~27 pcs$/.test(rows.t), 'text copy = the owner\'s sample: one product a line with its pieces, shelf by shelf, estimated total', rows.t);
   await p.goto('http://localhost:8765/phone-test.html#home-shelf'); await p.waitForTimeout(2500);
   if (await p.locator('#shelfAgreeOn').count()) { await p.locator('#shelfAgreeOn').click(); await p.waitForTimeout(1500); }
   T(/Agreed in Settings/.test(await p.locator('#shelfAgree').innerText()), 'the agreement can be turned on here (same Settings switch) and then shows as agreed');

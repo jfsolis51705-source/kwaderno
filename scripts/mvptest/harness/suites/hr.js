@@ -10,12 +10,12 @@ const { chromium, devices } = require('playwright');
     await d.evaluate(async (bz) => { const db = await window.claude.use('db'); const p = window.__store.get('store/profile') || {}; await db.doc('store/profile').set({ ...p, bizType: bz }); }, biz);
     await d.goto(U + '#home'); await d.waitForTimeout(800);
     const t = await d.locator('nav.apps').innerText();
-    T(/(^|\n)HR(\n|$)/.test(t) && /Attendance|Staff & attendance/.test(t), biz + ': Home has the HR icon, Attendance kept', t.replace(/\n/g, ' | '));
+    T(!/(^|\n)HR(\n|$)/.test(t) && /Attendance|Staff & attendance/.test(t) && /HR design \(sample\)/.test(t), biz + ': HR icon off Home (owner 2026-12-25), Attendance and HR design kept', t.replace(/\n/g, ' | '));
   }
   await d.evaluate(async () => { const db = await window.claude.use('db'); const p = window.__store.get('store/profile') || {}; await db.doc('store/profile').set({ ...p, bizType: 'retail' }); });
   await d.goto(U + '#home'); await d.waitForTimeout(800);
-  await d.locator('nav.apps button', { hasText: /^HR$/ }).click(); await d.waitForTimeout(600);
-  T(/home-hr/.test(d.url()) && await d.locator('h1', { hasText: 'Staff & HR' }).count() === 1, 'HR icon opens Staff & HR');
+  await d.goto(U + '#home-hr'); await d.waitForTimeout(800);
+  T(await d.locator('h1', { hasText: 'Staff & HR' }).count() === 1, 'Staff & HR screen still opens');
   // add a staff member through the existing form
   await d.locator('#hrView button', { hasText: '+ Staff' }).first().click(); await d.fill('#stName', 'Test Staff'); await d.fill('#stPin', '4826');
   await d.locator('#dlg button', { hasText: 'Save' }).click(); await d.waitForTimeout(800);

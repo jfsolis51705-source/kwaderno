@@ -799,7 +799,7 @@
   the sale gets `channel: "online"`, `shopOrder`, and paying marks the order done). The store reaches its orders signed in (owner) or with the shop's
   own key (`sh.pubKey`). Orders and chats go after 30 days; KELSON doesn't check payments. The claude.ai preview can't reach KELSON online, so it
   says to open the app or the web app. Test: `orderchat.js` (needs the gh-pages shop page on :8799).
-- **👥 HR icon (owner, 2026-12-25: "add to kelson app HR icon"):** Home → **HR** (every kind of store, beside Staff & attendance, which stays; also in the
+- **👥 HR icon (owner, 2026-12-25: "add to kelson app HR icon"; later the same day he crossed the Home icon out: it is off Home, the screen stays at `#home-hr` and in the tablet side grid):** Home → **HR** (every kind of store, beside Staff & attendance, which stays; also in the
   tablet side grid) opens Staff & HR (`viewHR`, `home/hr`): Overview (staff in today, on leave, late, leave to approve, missing clock-outs, birthdays, HR tiles),
   Staff (HR details `staff/<id>.hr`: position, department, status, date hired, birthday, mobile, emergency contact; 🔒 Gov IDs: SSS/PhilHealth/Pag-IBIG/TIN or
   NIK/BPJS/NPWP, owner PIN, length check only), Leave (`staff/<id>.leave`: file, owner PIN approves/rejects, yearly balances, rest day left out), Settings
@@ -807,8 +807,8 @@
   attendance screens. Nothing goes into the store summary. Editing a staff member now keeps its other fields (HR, leave, fingerprint). Test: `hr.js`.
 - **🧪 Sample icons: Inventory + HR design (owner, 2026-12-25: "sample icons goes here … when click this will show"):** after Store settings, Home shows
   **Inventory (sample)** and **HR design (sample)** (`sampleTiles`); each opens `viewSample` (`home/sample-inv`, `home/sample-hr`): the design preview inside the app
-  (a sandboxed srcdoc frame from the embedded `#kwSampleInv` / `#kwSampleHr`, made-up data, phone / tablet / desktop by the screen), labelled "Sample design …
-  Next: not connected to your store yet"; its ‹ Home goes back. Nothing reads or writes store data. Focus inside that frame doesn't trigger the view-only shield.
+  (a sandboxed srcdoc frame from the embedded `#kwSampleInv` / `#kwSampleHr`, made-up data). Only the screen shows: its own KELSON header, menus and bottom bar
+  are hidden and there is no note above it (owner crossed them out, 2026-12-25); the icon names say "(sample)". Its ‹ Home goes back. Nothing reads or writes store data. Focus inside that frame doesn't trigger the view-only shield.
   The previews' source is the two design canvases (HRIS preview, Inventory preview). In every edition from site v207. Test: `samplescreens.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new

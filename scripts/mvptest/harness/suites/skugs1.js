@@ -13,6 +13,19 @@ const { chromium } = require('playwright');
   await c2.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'desktop'); });
   const d = await c2.newPage(); d.on('pageerror', (e) => errs.push(e.message)); d.on('dialog', (x) => x.accept());
   await d.goto('http://localhost:8765/lock-test.html#admin-skus'); await d.waitForTimeout(800);
+  // POS look (owner, 2026-12-25): tiles with pictures and a category rail; a tap opens the editor
+  T(await d.locator('#skuTiles .skuTile').count() > 0 && await d.locator('#skuCats button').count() > 1, 'SKU universe shows product tiles and a category rail like the POS', await d.locator('#skuTiles .skuTile').count());
+  await d.locator('#skuTiles .skuTile').first().click(); await d.waitForTimeout(300);
+  T(await d.locator('#dlgBody .skuOk').count() === 1, 'tapping a tile opens its check / edit box'); await d.keyboard.press('Escape');
+  T(await d.locator('#skuPos #skuCats .skuRail').count() > 1 && !(await d.locator('#skuPos').innerText()).match(/Scan/), 'POS look: category rail on the left with counts, no scanner');
+  T(/GS1 \d{8,14}/.test(await d.locator('#skuTiles .skuTile').first().innerText()), 'tiles show the details (size, GS1 barcode, shelf life)', await d.locator('#skuTiles .skuTile').first().innerText());
+  T(await d.locator('#skuTiles .skuTile img').count() > 0, 'GS1 products show their pack photo from the base list');
+  // 🖼 Photos + fingerprints for all GS1: barcode lookups saved apart (network/gs1ph-<k>), shown on the tiles
+  await d.evaluate(() => { window.__kwPhotoApi = { gap: 0, getJson: async (u) => { const c = (u.match(/product\/(\d+)\.json/) || [])[1]; return c ? { status: 1, product: { code: c, image_front_url: 'https://images.openfoodfacts.org/images/products/t/' + c + '.jpg' } } : { status: 0 }; }, getBlob: async () => { throw new Error('offline'); } }; });
+  await d.locator('#skuGs1Photos').click(); await d.waitForTimeout(3000); if (await d.locator('#skuGs1Photos', { hasText: 'Stop' }).count()) { await d.locator('#skuGs1Photos').click(); await d.waitForTimeout(1500); }
+  const gp = await d.evaluate(() => { let n = 0; for (let k = 0; k < 40; k++) n += Object.keys(window.__store.get('network/gs1ph-' + k)?.items || {}).length; return n; });
+  T(gp > 0, 'Photos for all GS1: found photos are saved for every phone (apart from the checked list), stoppable', gp);
+  await d.locator('#skuListBtn').click(); await d.waitForTimeout(300); await d.reload(); await d.waitForTimeout(1000);
   await d.waitForFunction(() => /from the Philippine GS1 list/.test(document.getElementById('skuBaseCount')?.innerText || ''), null, { timeout: 15000 }).catch(() => {});
   const baseTxt = await d.innerText('#skuBaseCount').catch(() => '');
   const baseN = Number((baseTxt.match(/\+ (\d+)/) || [])[1] || 0);

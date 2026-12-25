@@ -818,7 +818,7 @@
   sales and payday payments (sari-sari and burger, 5 made-up customers), food / coffee / barber / salon supplies (`DEMO_SUP`) used daily ("Taken out · Used
   in the kitchen / shop") and restocked weekly, and (`demoExtras`, from 3 months back) staff with daily clock in / out, weekly pay, rent, power, water,
   internet and fares. Never in the future. Marks in `store.demoTop`; all records `demo: true` and removed by Remove demo data (now also expenses,
-  customers, payments, staff, attendance). Real records are never touched. Test: `demotopup.js` (`demostore.js`, `storepick.js` now expect 5 branches).
+  customers, payments, staff, attendance). Real records are never touched. Test: `demotopup.js` (`demostore.js`, `storepick.js` now expect 5 branches). In every edition from site v209.
 - **🔩 Hardware stock tools (owner, 2026-12-25: "build it icon for hardware only"; "dont hurt the existing data"):** + Branch quick picks add 🔩 Hardware store,
   🏍️ Motorcycle parts and 🚗 Car / auto supply (and the type list has them). Only a `shop-hardware` store's Home (existing design) adds **Count my stock**
   (`viewHwCount`: a category, one item at a time with − / + or a typed number, ✓ same / N missing / N extra, scan to jump; Save writes `correction` moves,

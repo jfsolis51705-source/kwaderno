@@ -360,12 +360,12 @@ try { window.__kwDemoApp = window.__kwWebEdition === "demo" || !!(window.KelsonA
     shelf: async (prompt, image) => { if (!(await srvReady())) throw aiErr("unavailable"); return srvSample.json(prompt, { images: [image], kind: "shelf" }); } };
   // 💬 the chat helper online (owner, 2026-12-25): one question the chat wasn't sure of → Gemma 4 hosted by Google (kw-chat), short answer back;
   // the chat keeps it and learns from it for offline use. Signed-in only, never the store's data.
-  window.kwChatServer = { ask: async (q, lang, notes) => { if (!hub.s || navigator.onLine === false) throw aiErr("unavailable");
+  window.kwChatServer = { ask: async (q, lang, notes, web) => { if (!hub.s || navigator.onLine === false) throw aiErr("unavailable");
     const go = async () => fetch(HUB.url + "/functions/v1/kw-chat", { method: "POST", credentials: "omit", referrerPolicy: "no-referrer",
-      headers: { apikey: HUB.key, authorization: "Bearer " + (await hub.token()), "content-type": "application/json" }, body: JSON.stringify({ q, lang, notes: notes || "" }) });
+      headers: { apikey: HUB.key, authorization: "Bearer " + (await hub.token()), "content-type": "application/json" }, body: JSON.stringify({ q, lang, notes: notes || "", web: web || [] }) });
     const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 50000);
     try { let r = await go(); if (r.status === 401 && hub.s) { hub.s.exp = 0; r = await go(); } const j = await r.json().catch(() => ({}));
-      if (!r.ok || !String(j.a || "").trim()) throw aiErr(r.status === 429 ? "rate_limited" : "unavailable", j.error || String(r.status)); return { a: String(j.a), model: j.model || "" }; }
+      if (!r.ok || !String(j.a || "").trim()) throw aiErr(r.status === 429 ? "rate_limited" : "unavailable", j.error || String(r.status)); return { a: String(j.a), model: j.model || "", used: Array.isArray(j.used) ? j.used : [] }; }
     finally { clearTimeout(tm); } } };
   const caps = { db: { doc, collection }, user, assets, downloads };
   window.claude = { use: async (name) => (name === "sample" ? ((await keyStore("get", AIK)) ? sample : (await srvReady()) ? srvSample : null) : caps[name] || null) };

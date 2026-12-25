@@ -521,6 +521,18 @@
   right" forgets it. Fragments and the helper's own name heard back (`zJunk`) are never searched or sent. Settings switch `kw-zweb`.
   This replaces "phones never browse" for the chat only. The Super Admin terminal falls back to Gemma 4 on its computer (streamed, ≤60 s,
   timed) when Claude AI isn't set up or fails; `/ask` asks Gemma 4 directly. Test: `zweb.js`.
+- **Related answers only + internet search read by Gemma 4 (owner, 2026-12-26: "Not related to kelson"; "build it using internet search of gemma4";
+  "It's ok to search as long. At its related to the app business"; "How to grow my business it will search on reliable source"):** the app searches the open library
+  (`webFind`: Wikipedia, Wikibooks, and Wikivoyage for travel; no key, credited; law and tax add the store's country), drops songs, films, bands and people, and Gemma 4
+  (`kw-chat` with `web` pages for a signed-in phone, else KELSON AI on the phone) ignores pages that don't fit, answers in simple words and names the pages it used
+  (`used` → "Sources: …"). A how-to or advice question shows KELSON's own tip at once, then "🔎 I also looked it up online" (`lookMore`; only when a page was used;
+  counts in the 40-a-day limit). Without Gemma 4 only a "what is…" question shows a page, and only one about that very thing (`wikiAsk`, `wikiFit`); wrong ones a
+  phone kept are dropped (`wikiKept`). Gemma 4 with Google's own search isn't used: Google's price list says not available for Gemma 4, and its terms forbid learning from the
+  results. **Wrong guesses:** an answer that never names the asked subject or kind of shop (`STUDY_RE`, `KIND_RE`) counts as unsure and is looked up; growth and promotion
+  questions never take a loose app answer (`GROW_RE`). Business Knowledge Pack 215 adds good business owner, restaurant, salon and hardware advice and 10 short lessons (accounting basic / advanced,
+  finance, management, obligations and contracts, logistics process, critical thinking, logic, data science, tourism; EN/TL/ID, our own words), shown as buttons for "I want learning
+  tips"; steps show one per line (`stepLines`); "grow my store" in any Tagalog, English or Bahasa form goes to one answer (`growAsk`), and a Tagalog question gets Tagalog. An entry may carry
+  `need` (words the question must have). `gemma_knowledge.js` now puts `biz-kb.json` in the store app too. Tests: `weblib.js`, `zweb.js`, `zlearnnet.js`.
 - **Terminal answers and shared memory (owner's requests, 2026-12-15):** the Super Admin terminal checks the store chat questions every
   3 s. Each question has an answer box (✨ Gemma 4 fills it; the Super Admin checks it, then "Send to this store" or "Send + save for all
   stores"; phone numbers, emails and links are refused for all stores). Auto-answer never overwrites a draft and never answers a question

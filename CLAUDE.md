@@ -1044,6 +1044,11 @@
   fingerprints for all GS1" (`gs1PhotosAll`, ~1 barcode a second, saved every 40, stoppable) looks up the rest by barcode and makes each photo's fingerprint;
   they are kept apart in `network/gs1ph-<0..39>` (`gs1phLoad`), and every phone's offline ⚡ shelf check compares with them (`shelfCatalog`). The online shelf
   read names only checked / store-added universe products. Not run against the real databases or a real shelf here.
+  **Shelf read fixes (owner's shelf, 2026-12-25: "Compare what you read"; 186 s, a whole tuna shelf missed, Maggi named but not there, names one letter a line):**
+  `kw-read` v17 races the smart kinds (shelf, text, notebook): Flash at 0 s, Flash-Lite at 6 s (or when Flash fails), Gemma 4 at 15 s; first good answer
+  wins (logs: gemini-3.8-flash 503 busy, Flash-Lite 44-69 s, Gemma 4 503s one after another). Flash-Lite may write 3000 tokens for them. `shelfPromptAll`
+  goes shelf by shelf, every group left to right, a list number only when the printed brand matches, `shelf` per entry. shim.js keeps the whole entries of a
+  list cut off at the token limit. The count rows use inline flex styles (a global input width squeezed the name).
 - **Shelf Audit reads with Gemma 4 first (owner's decision, 2026-12-15):** the Super Admin's "Count facings (AI)" / "Read N photos"
   (`scanAuditPhoto`) uses Gemma 4 on this computer (127.0.0.1:8080), else the desktop through the admin-only hub doc `admin/link-app`
   (the terminal's `deskServe` answers it into `admin/link-desk`, photos up to 1200 answer tokens), else the online reader. Gemma 4 reads in

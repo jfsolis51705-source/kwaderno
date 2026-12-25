@@ -23,6 +23,19 @@ async function models(key: string) {
   gModels = (j?.models || []).map((m: { name?: string }) => String(m?.name || "")).filter((n: string) => /^models\/gemma-4[a-z0-9.-]*-it$/.test(n)).map((n: string) => n.slice(7)).sort((a: string, b: string) => rank(a) - rank(b));
   if (!gModels.length) gModels = ["gemma-4-26b-a4b-it", "gemma-4-31b-it"]; gAt = Date.now(); return gModels;
 }
+// Google's free backups on the same key, tried only after every Gemma 4 model failed (owner, 2026-12-25: "make it work now, i want smart online")
+const BACKUP = ["gemini-2.5-flash-lite", "gemini-2.5-flash"];
+let lastDiag = 0;
+// one call to Google; a 503 (busy) or 500 is tried once more after a short wait
+async function gen(key: string, model: string, body: unknown, ms: number) {
+  for (let i = 0; i < 2; i++) {
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms);
+    const r = await fetch(`${GOOGLE}/models/${model}:generateContent`, { method: "POST", signal: ac.signal, headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) }).finally(() => clearTimeout(tm));
+    if (r.ok || i === 1 || (r.status !== 503 && r.status !== 500)) return r;
+    console.log("kw-chat", model, r.status, (await r.text()).replace(/\s+/g, " ").slice(0, 200)); await new Promise((f) => setTimeout(f, 1500));
+  }
+  throw new Error("unreachable");
+}
 const LANG: Record<string, string> = { en: "English", tl: "Tagalog (natural Taglish is fine)", id: "Bahasa Indonesia" };
 const scrub = (s: string) => s.replace(/https?:\/\/\S+|www\.\S+/gi, "[link]").replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email]").replace(/(\+?\d[\d\s-]{6,}\d)/g, "[number]");
 
@@ -30,6 +43,14 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   if (req.method !== "POST") return out(405, { error: "method" });
   const key = Deno.env.get("GOOGLE_AI_KEY") || "";
+  // status check (fixed tiny prompt, status only, at most once a minute; no sign-in needed, sends nothing of anyone's)
+  let dg = false; try { const b = await req.clone().json(); dg = !!(b?.probe && b?.diag); } catch { /* not a check */ }
+  if (dg && !key) return out(503, { error: "not_set" });
+  if (dg) { if (Date.now() - lastDiag < 60_000) return out(429, { error: "wait" }); lastDiag = Date.now(); const res: Record<string, unknown> = {};
+    for (const m of [...(await models(key)).slice(0, 3), BACKUP[0]]) { const t = Date.now();
+      try { const r = await gen(key, m, { generationConfig: { maxOutputTokens: 8 }, contents: [{ role: "user", parts: [{ text: "Reply with the word OK." }] }] }, 20_000);
+        res[m] = { status: r.status, ms: Date.now() - t, ...(r.ok ? {} : { why: (await r.text()).replace(/\s+/g, " ").slice(0, 160) }) }; } catch (e) { res[m] = { error: String((e as Error)?.name || e).slice(0, 40) }; } }
+    return out(200, { ok: true, models: res }); }
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
   const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   const { data: who } = jwt ? await admin.auth.getUser(jwt) : { data: null };
@@ -58,25 +79,25 @@ After the answer, write one last line: "USED: " and the numbers of the pages you
 ` : ""}`;
   // About 10 seconds (owner, 2026-12-26): thinking is off, and Google's free Gemma 4 is often full (503) or slow (first two real questions, 2026-12-25:
   // 503 + a 25 s wait, then 503 + 503). So the next model starts as soon as one is busy, or after HEDGE ms without an answer; the first good answer
-  // wins, and busy models are asked again until LIMIT.
-  const t0 = Date.now(), list = (await models(key)).slice(0, 3), stop = new AbortController(); let st = 0, plain = false;
-  const ask = async (model: string) => {
-    const cfg: Record<string, unknown> = { temperature: 0.5, maxOutputTokens: web.length ? 700 : 400 }; if (!plain) cfg.thinkingConfig = { thinkingLevel: "minimal" };
+  // wins, Google's free backups come after the Gemma 4 models, and busy ones are asked again until LIMIT.
+  const t0 = Date.now(), list = [...(await models(key)).slice(0, 3), ...BACKUP], stop = new AbortController(); let st = 0; const plain = new Set<string>();
+  type Got = { text: string; used: number[]; model: string; tokens: number } | null;
+  const ask = async (model: string): Promise<Got> => {
+    const cfg: Record<string, unknown> = { temperature: 0.5, maxOutputTokens: web.length ? 700 : 400 }; if (!plain.has(model)) cfg.thinkingConfig = /gemini/.test(model) ? { thinkingBudget: 0 } : { thinkingLevel: "minimal" };
     const r = await fetch(`${GOOGLE}/models/${model}:generateContent`, { method: "POST", signal: stop.signal, headers: { "content-type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify({ generationConfig: cfg, contents: [{ role: "user", parts: [{ text: rules + "\nQuestion: " + q }] }] }) });
-    if (!r.ok) { st = r.status; if (st === 400) plain = true; console.log("kw-chat", model, st, Date.now() - t0, "ms"); await r.body?.cancel(); return null; }
+    if (!r.ok) { st = r.status; const again = st === 400 && !plain.has(model); if (again) plain.add(model); console.log("kw-chat", model, st, Date.now() - t0, "ms", (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)); return again ? ask(model) : null; }
     const j = await r.json(), c = j?.candidates?.[0];
     const raw = (c?.content?.parts || []).filter((x: { thought?: boolean }) => !x?.thought).map((x: { text?: string }) => x?.text || "").join("").trim();
     const um = raw.match(/(?:^|\n)\W*USED\W*:\W*([\d,\s]*|none)\W*$/i), text = um ? raw.slice(0, um.index).trim() : raw;
     const used = [...new Set<number>((um?.[1].match(/\d+/g) || []).map(Number))].filter((n) => n >= 1 && n <= web.length);
     return text ? { text, used, model, tokens: (j?.usageMetadata?.promptTokenCount || 0) + (j?.usageMetadata?.candidatesTokenCount || 0) } : null;
   };
-  type Got = Awaited<ReturnType<typeof ask>>;
   const got = await new Promise<Got>((done) => {
     let next = 0, live = 0, over = false, hedge = 0;
     const end = (g: Got) => { if (over) return; over = true; clearTimeout(limit); clearTimeout(hedge); done(g); stop.abort(); };
     const limit = setTimeout(() => end(null), LIMIT);
-    const start = () => { if (over || live >= 2 || next >= TRIES) return;
+    const start = () => { if (over || live >= 3 || next >= TRIES) return;
       const n = next++, model = list[n % list.length]; live++; clearTimeout(hedge); hedge = setTimeout(start, HEDGE);
       ask(model).catch((e) => { if (!over) console.log("kw-chat failed", model, String((e as Error)?.name || e).slice(0, 60)); return null; }).then((g) => { live--; if (g) return end(g); if (over) return;
         if (st === 401 || st === 403 || (next >= TRIES && !live)) return end(null); // a refused key won't get better

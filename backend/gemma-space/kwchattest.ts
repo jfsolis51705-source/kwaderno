@@ -25,7 +25,9 @@ T("a free model answers: one call, thinking off, no thinking shown", r.a === "An
 r = await ask((m) => /26b/.test(m) ? { st: 503 } : {}); T("a busy model hands over at once", /31b/.test(r.a) && r.ms < 200, r);
 r = await ask((m) => /26b/.test(m) ? { ms: 60_000 } : {}); T("a slow model: the next one starts beside it and answers", /31b/.test(r.a) && r.ms < 600, r);
 r = await ask((m) => /26b/.test(m) ? { ms: 400 } : { ms: 60_000 }); T("the first one still wins when it answers first", /26b/.test(r.a) && r.ms < 800, r);
-r = await ask((_m, n) => n < 4 ? { st: 503 } : {}); T("all busy: asked again until one is free", !!r.a && calls.length === 4, r);
+r = await ask((m) => /gemma/.test(m) ? { st: 503 } : {}); T("both Gemma 4 models busy: the free backup answers", /gemini/.test(r.a) && r.ms < 300 && calls[2].body.includes('"thinkingBudget":0'), r);
+r = await ask((m) => /gemma/.test(m) ? { ms: 60_000 } : {}); T("both Gemma 4 models silent: the backup joins", /gemini/.test(r.a) && r.ms < 800, r);
+r = await ask((_m, n) => n < 6 ? { st: 503 } : {}); T("all busy: asked again until one is free", !!r.a && calls.length === 6, r);
 r = await ask(() => ({ st: 503 })); T("always busy: gives up in time, with 503", r.st === 503 && r.ms < 3600 && calls.length <= 8, [r, calls.length]);
 r = await ask(() => ({ ms: 60_000 })); T("never answers: gives up at the limit", r.st === 503 && r.ms < 3600, r);
 r = await ask(() => ({ st: 429 })); T("free limit reached: 429", r.st === 429, r);

@@ -11,6 +11,8 @@ const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers
 const out = (status: number, body: Record<string, unknown>) => new Response(JSON.stringify(body), { status, headers: { ...cors, "content-type": "application/json" } });
 const GOOGLE = "https://generativelanguage.googleapis.com/v1beta";
 const ORDER = ["gemma-4-31b-it", "gemma-4-26b-a4b-it"];
+// Google's free backups on the same key, only after both Gemma 4 models failed (owner, 2026-12-25: "make it work now")
+const BACKUP = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
 type Part = { type?: string; text?: string; image_url?: { url?: string } };
 type Msg = { role?: string; content?: string | Part[] };
 
@@ -42,16 +44,20 @@ Deno.serve(async (req) => {
   if (!contents.length || contents[contents.length - 1].role !== "user") return out(400, { error: "messages" });
   if (sys) contents[0].parts.unshift({ text: sys + "\n\n" });
   const t0 = Date.now(); let st = 0;
-  for (const model of ORDER) {
-    const left = 140_000 - (Date.now() - t0); if (left < 15_000) break;
-    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), Math.min(90_000, left));
+  for (const model of [...ORDER, ...BACKUP]) {
+    const left = 140_000 - (Date.now() - t0); if (left < 10_000) break;
     try {
-      const r = await fetch(`${GOOGLE}/models/${model}:generateContent`, { method: "POST", signal: ac.signal,
-        headers: { "content-type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({ generationConfig: { temperature: temp, maxOutputTokens: maxTok }, contents }) }).finally(() => clearTimeout(tm));
-      st = r.status;
-      if (!r.ok) { console.log("kw-admin-gemma", model, r.status); continue; } // busy or refused: next model
-      const j = await r.json(), c = j?.candidates?.[0];
+      let r: Response | null = null;
+      for (let i = 0; i < 2; i++) { // a busy (503/500) answer is tried once more after a short wait
+        const ac = new AbortController(), tm = setTimeout(() => ac.abort(), Math.min(/gemini/.test(model) ? 40_000 : 70_000, 140_000 - (Date.now() - t0)));
+        r = await fetch(`${GOOGLE}/models/${model}:generateContent`, { method: "POST", signal: ac.signal,
+          headers: { "content-type": "application/json", "x-goog-api-key": key },
+          body: JSON.stringify({ generationConfig: { temperature: temp, maxOutputTokens: maxTok }, contents }) }).finally(() => clearTimeout(tm));
+        if (r.ok || i === 1 || (r.status !== 503 && r.status !== 500)) break;
+        console.log("kw-admin-gemma", model, r.status, (await r.text()).replace(/\s+/g, " ").slice(0, 200)); await new Promise((f) => setTimeout(f, 1500)); }
+      st = r!.status;
+      if (!r!.ok) { console.log("kw-admin-gemma", model, r!.status, (await r!.text()).replace(/\s+/g, " ").slice(0, 200)); continue; } // busy or refused: next model
+      const j = await r!.json(), c = j?.candidates?.[0];
       const text = (c?.content?.parts || []).filter((x: { thought?: boolean }) => !x?.thought).map((x: { text?: string }) => x?.text || "").join("");
       console.log("kw-admin-gemma ok", model, Date.now() - t0, "ms");
       if (text.trim()) return out(200, { text, model, ms: Date.now() - t0, truncated: c?.finishReason === "MAX_TOKENS" });

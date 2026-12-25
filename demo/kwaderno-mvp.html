@@ -12048,8 +12048,14 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     // Super Admin to train KELSON's TensorFlow handwriting reader: single letters as 16×16 ink dots, never photos, words, names or numbers in context
     const hl = hwScores(), hw = hl.length ? { pages: hl.length, first: hwAvg(hl.slice(0, 5)), recent: hwAvg(hl.slice(-5)), mem: pm.length, m: hl[hl.length - 1].m || 0 } : null;
     const penS = pm.slice(-400);
-    return receipt.length || billers.length || hand.length || test || scan || glyph.length || pen || sku.length || hw ? { receipt: receipt.slice(-40), billers, hand, test, scan, glyph, pen, sku, hw, penS } : null;
+    // 🧠 shared learning (owner, 2026-12-25): what the chat learned online (KELSON's helper online, or the web): [question, answer, lang], the question
+    // already without names, numbers and links (sq); answers with a phone, email or link are left out. Only with "Help KELSON learn".
+    let zl = []; try { zl = JSON.parse(localStorage.getItem("kw-zlearned") || "[]"); } catch { zl = []; }
+    const chat = zl.filter((x) => x && x.sq && x.a && /^(cloud|web)$/.test(x.src || "") && !/\+?\d[\d\s-]{8,}\d|\S+@\S+|https?:\/\//.test(x.a))
+      .slice(-40).map((x) => [String(x.sq).slice(0, 200), String(x.a).slice(0, 1200), /^(tl|en|id)$/.test(x.lang) ? x.lang : "tl"]);
+    return receipt.length || billers.length || hand.length || test || scan || glyph.length || pen || sku.length || hw || chat.length ? { receipt: receipt.slice(-40), billers, hand, test, scan, glyph, pen, sku, hw, penS, chat } : null;
   }
+  window.__kwLearnedChat = () => collectLearned()?.chat || []; // tests: what "Help KELSON learn" would share from the chat
   function shareFilter(sh, b) {
     const out = { ...b };
     if (!sh.sales) {
@@ -13878,7 +13884,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         if (gem) { const t0 = Date.now(), tick = setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); if (s >= 4) dots.querySelector(".ztyping").title = s + " s"; let n = dots.querySelector(".zthink"); if (s >= 4) { if (!n) { n = h("span", { class: "muted small zthink", style: "margin-left:6px" }); dots.append(n); } n.textContent = L3(`Nag-iisip pa ako… ${s} s`, `Still thinking… ${s} s`, `Masih mikir… ${s} d`); } }, 1000);
           const done = () => { clearInterval(tick); dots.remove(); };
           const uns = UNSURE_RE.test(t), mem = uns ? netAnsMatch(q) || zLearnedMatch(q, webOk(q, force)) : null, lgw = ctx.lang || lang; if (mem) { done(); say("z", mem.a, START); return; }
-          (uns && webOk(q, force) ? webAnswer(q, lgw).then((r) => (r ? (webSave(q, r.a, lgw), [r.a, webChips(q, lgw)]) : aiAnswer(q, "").then((a) => [a, START])))
+          (uns && webOk(q, force) ? webAnswer(q, lgw).then((r) => (r ? (webSave(q, r.a, lgw, r.cloud ? "cloud" : "web"), [r.a, webChips(q, lgw)]) : aiAnswer(q, "").then((a) => [a, START])))
             : (!uns && advOk(q, force) ? webFind(q, lgw, true).catch(() => null) : Promise.resolve(null)).then((lib) => aiAnswer(q, uns ? "" : t, lib?.found)).then((a) => [a, chips && !uns ? chips : START])).then(([a, c]) => { done(); say("z", a, c); }).catch(() => { done(); say("z", t, chips); }); return; }
         // KELSON AI already answered this question for this store before (through the Super Admin): answer it right away, offline
         if (!force && ctx.src === "unsure") { const m = netAnsMatch(q) || zLearnedMatch(q, webOk(q, force) && !!window.kwChatServer && !!S.me); if (m) { dots.remove(); say("z", m.a, START); return; } }
@@ -13907,7 +13913,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         dots.remove(); say("z", t, chips); if (["biz", "advice"].includes(ctx.src) && advOk(q, force)) lookMore(q, ctx.lang || lang); };
         // not sure: look it up online right away (only the question's words); the answer is kept for next time
         if (ctx.src === "unsure" && webOk(q, force) && !/(permit|clearance|dti|bir\b|lisensya|license|izin usaha|nib\b|npwp)/i.test(q)) { const lgw = ctx.lang || lang;
-          webAnswer(q, lgw).then((r) => { if (!r) return rest(); webSave(q, r.a, lgw); dots.remove(); say("z", r.a, webChips(q, lgw)); }).catch(rest); return; }
+          webAnswer(q, lgw).then((r) => { if (!r) return rest(); webSave(q, r.a, lgw, r.cloud ? "cloud" : "web"); dots.remove(); say("z", r.a, webChips(q, lgw)); }).catch(rest); return; }
         rest(); }, Math.min(900, 350 + q.length * 12)); };
     // after a web answer: "👎 Not right" forgets it (so it isn't reused) and offers the usual find-out
     function webChips(q, lg) { GO["go:webbad"] = [withLang(lg, () => L3("👎 Hindi tama", "👎 Not right", "👎 Kurang tepat")), () => { webForget(q); chipsBox.replaceChildren();
@@ -13980,7 +13986,10 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
       const fit = (x) => { const hay = (x.title + " " + x.text.slice(0, 600)).toLowerCase(); const hit = x.words.filter((w) => hay.includes(w.slice(0, 6))).length; return hit >= Math.max(1, Math.ceil(x.words.length / 2)); };
       const good = got.filter((x) => fit(x) && (loose ? !WIKI_WORK.test(x.text.slice(0, 250)) : wikiFit(clean, x.title, x.text))); return good.length ? { query, found: good.slice(0, loose ? 4 : 3) } : null; }
     const webSay = (x) => { const s1 = (x.text.match(/[^.!?]+[.!?]+/g) || [x.text]).slice(0, 3).join(" ").trim(); return s1.length > 480 ? s1.slice(0, 477).replace(/\s+\S*$/, "") + "…" : s1; };
-    function webSave(q, a, lg, src) { try { const kept = zLearned().filter((x) => x.q !== q); kept.push({ q, a, lang: lg, web: true, ...(src ? { src: true } : {}), at: Date.now() }); localStorage.setItem("kw-zlearned", JSON.stringify(kept.slice(-300))); zNetDrop(); } catch { /* fine */ } }
+    function webSave(q, a, lg, src, pages) { try { const kept = zLearned().filter((x) => x.q !== q);
+      // the shareable copy (🧠 shared learning, only with "Help KELSON learn"): names, numbers, links and bad words out; nothing shared when too little is left
+      const sq = zScrub(q).replace(new RegExp(BAD_RE.source, "gi"), " ").replace(/\[(name|email|link|number)\]/g, " ").replace(/\s+/g, " ").trim();
+      kept.push({ q, a, lang: lg, web: true, at: Date.now(), src: src || "web", ...(pages ? { pages: true } : {}), ...(sq.split(" ").length >= 2 && !zIsBad(q) ? { sq } : {}) }); localStorage.setItem("kw-zlearned", JSON.stringify(kept.slice(-300))); zNetDrop(); } catch { /* fine */ } }
     function webForget(q) { try { localStorage.setItem("kw-zlearned", JSON.stringify(zLearned().filter((x) => !(x.web && x.q === q)))); } catch { /* fine */ } zNetDrop(); }
     // the internet only for business and store questions (owner, 2026-12-23: "stop using Wikipedia if it's not in our industry … users have
     // their own AI and Google search"): anything else stays with the store, KELSON and the find-out path
@@ -13989,9 +13998,9 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     // "How to grow my business: it will search on reliable source" (owner, 2026-12-26): KELSON's own tip shows at once, then what Gemma 4 read in the open
     // library follows, with its sources; only for how-to and advice questions about business, and only when a page really fitted.
     const advOk = (q, force) => webOk(q, force) && WIKI_ADVICE.test(q);
-    async function lookMore(q, lg) { if (!window.kwChatServer || !S.me) return; const kept = zLearned().find((x) => x.q === q && x.src), n = zChat.length;
+    async function lookMore(q, lg) { if (!window.kwChatServer || !S.me) return; const kept = zLearned().find((x) => x.q === q && x.pages), n = zChat.length;
       const r = kept || await webAnswer(q, lg, true).catch(() => null); if (!r?.a || !r.src || zChat.length !== n || !log.isConnected) return; // the owner moved on: don't interrupt
-      if (!kept) webSave(q, r.a, lg, true); say("z", `${withLang(lg, () => L3("🔎 Naghanap din ako online:", "🔎 I also looked it up online:", "🔎 Saya juga mencari online:"))}\n${r.a}`, webChips(q, lg)); }
+      if (!kept) webSave(q, r.a, lg, "cloud", true); say("z", `${withLang(lg, () => L3("🔎 Naghanap din ako online:", "🔎 I also looked it up online:", "🔎 Saya juga mencari online:"))}\n${r.a}`, webChips(q, lg)); }
     // the answer: Gemma 4 on the phone writes it from what was found; else the found summary in the helper's words
     async function webAnswer(q, lg, more) {
       // 1st: KELSON's helper online (Gemma 4 hosted by Google through kw-chat; signed-in phone app, only the question): smarter than a page summary
@@ -14036,7 +14045,8 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     // question is a trigger, in any order; rare words count more than common ones (weights from all saved questions), and the best question needs
     // half its weight in the asker's words and a share of the asker's words in it, plus 2 shared words (1 when the saved question is one word)
     function netAnsMatch(q) { const qt = [...new Set(c100Toks(window.__kwTglOff ? q : tglExpand(q, true)))]; if (qt.length < 1) return null; const lg = ctx.lang || lang;
-      const items = (S.netAns?.items || []).filter((x) => x?.q && x?.a && !x.off).map((x) => ({ x, t: new Set(c100Toks(window.__kwTglOff ? x.q : tglExpand(x.q, true))) })).filter((r) => r.t.size);
+      // every wording the Super Admin approved (qs, 🧠 shared learning from all stores) counts as the same question
+      const items = (S.netAns?.items || []).filter((x) => x?.q && x?.a && !x.off).flatMap((x) => [x.q, ...(Array.isArray(x.qs) ? x.qs.slice(0, 12) : [])].map((w) => ({ x, t: new Set(c100Toks(window.__kwTglOff ? w : tglExpand(w, true))) }))).filter((r) => r.t.size);
       if (!items.length) return null; const df = new Map(); for (const r of items) for (const w of r.t) df.set(w, (df.get(w) || 0) + 1);
       const W = (w) => Math.log(1 + (items.length + 1) / ((df.get(w) || 0) + 0.5));
       const qw = qt.reduce((v, w) => v + W(w), 0) || 1; let best = null;
@@ -14061,21 +14071,26 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     function zFeats(q) { const t = [...new Set(c100Toks(window.__kwTglOff ? q : tglExpand(q)))], f = new Map(), hsh = (s) => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); return (x >>> 0) % ZN.dim; };
       for (const w of t) f.set(hsh("w:" + w), 1); const srt = [...t].sort(); for (let i = 0; i < srt.length; i++) for (let j = i + 1; j < Math.min(srt.length, i + 4); j++) f.set(hsh("p:" + srt[i] + "|" + srt[j]), 0.5);
       return { t, f }; }
-    function zNetBuild() { const items = zLearned().filter((x) => x?.q && x?.a); if (items.length < 1) return null; const C = items.length, W = new Float32Array(C * ZN.dim), B = new Float32Array(C);
-      const ex = []; items.forEach((x, c) => { const { t } = zFeats(x.q); ex.push([zFeats(x.q).f, c]); if (t.length >= 3) for (let k = 0; k < t.length; k++) ex.push([zFeats(t.filter((_, i) => i !== k).join(" ")).f, c]); });
-      const z = new Float32Array(C);
-      for (let ep = 0; ep < 25; ep++) for (const [f, c] of ex) { let mx = -1e9; for (let k = 0; k < C; k++) { let v = B[k]; const o = k * ZN.dim; for (const [i, x] of f) v += W[o + i] * x; z[k] = v; if (v > mx) mx = v; }
+    // lessons: this phone's own (kw-zlearned) + every answer the Super Admin approved for all stores with its wordings (🧠 shared learning)
+    const zNetSig = () => zLearned().length + ":" + (S.netAns?.v || 0) + ":" + (S.netAns?.items || []).length;
+    function zNetBuild() { const own = zLearned().filter((x) => x?.q && x?.a).map((x) => ({ ...x, ws: [x.q] }));
+      const shared = (S.netAns?.items || []).filter((x) => x?.q && x?.a && !x.off && Array.isArray(x.qs) && x.qs.length).map((x) => ({ q: x.q, a: x.a, lang: x.lang, shared: true, ws: [x.q, ...x.qs.slice(0, 12)] }));
+      const items = [...shared, ...own].slice(-800); if (items.length < 1) return null; const C = items.length, W = new Float32Array(C * ZN.dim), B = new Float32Array(C);
+      const ex = []; items.forEach((x, c) => { for (const w of x.ws) { const { t, f } = zFeats(w); ex.push([f, c]); if (t.length >= 3 && x.ws.length < 4) for (let k = 0; k < t.length; k++) ex.push([zFeats(t.filter((_, i) => i !== k).join(" ")).f, c]); } });
+      const z = new Float32Array(C), EP = Math.max(4, Math.min(25, Math.floor(6e7 / Math.max(1, ex.length * C * 12)))); // keeps a cheap phone under ~1 s
+      for (let ep = 0; ep < EP; ep++) for (const [f, c] of ex) { let mx = -1e9; for (let k = 0; k < C; k++) { let v = B[k]; const o = k * ZN.dim; for (const [i, x] of f) v += W[o + i] * x; z[k] = v; if (v > mx) mx = v; }
         let sum = 0; for (let k = 0; k < C; k++) { z[k] = Math.exp(z[k] - mx); sum += z[k]; }
         for (let k = 0; k < C; k++) { const g = z[k] / sum - (k === c ? 1 : 0); if (Math.abs(g) < 1e-4) continue; const o = k * ZN.dim; B[k] -= 0.3 * g; for (const [i, x] of f) W[o + i] -= 0.5 * g * x; } }
-      const df = new Map(); for (const x of items) for (const w of new Set(zFeats(x.q).t)) df.set(w, (df.get(w) || 0) + 1);
-      return { items, W, B, C, df }; }
-    function zNetMatch(q) { if (!ZN.net) ZN.net = zNetBuild(); const N = ZN.net; if (!N || N.C < 2) return null; const { t, f } = zFeats(q); if (t.length < 2) return null;
+      const df = new Map(); for (const x of items) for (const w of new Set(x.ws.flatMap((v) => zFeats(v).t))) df.set(w, (df.get(w) || 0) + 1);
+      return { items, W, B, C, df, sig: zNetSig() }; }
+    function zNetMatch(q) { if (!ZN.net || ZN.net.sig !== zNetSig()) ZN.net = zNetBuild(); const N = ZN.net; if (!N || N.C < 2) return null; const { t, f } = zFeats(q); if (t.length < 2) return null;
       const z = new Float32Array(N.C); let mx = -1e9; for (let k = 0; k < N.C; k++) { let v = N.B[k]; const o = k * ZN.dim; for (const [i, x] of f) v += N.W[o + i] * x; z[k] = v; if (v > mx) mx = v; }
       let sum = 0; for (let k = 0; k < N.C; k++) { z[k] = Math.exp(z[k] - mx); sum += z[k]; } const p = [...z].map((v) => v / sum), o = p.map((v, k) => [v, k]).sort((a, b) => b[0] - a[0]);
-      const [p1, k1] = o[0], p2 = o[1]?.[0] || 0, x = N.items[k1], xt = new Set(zFeats(x.q).t), rare = t.some((w) => xt.has(w) && (N.df.get(w) || 0) <= Math.max(1, Math.floor(N.C / 4)));
-      const own = t.filter((w) => xt.has(w)).length / t.length; // half of what is asked must be in the lesson ("logistics proper process" isn't "logistics")
-      return p1 >= 0.55 && p1 - p2 >= 0.2 && rare && own >= 0.5 ? { ...x, sc: p1, net: true } : null; }
-    window.__kwZNet = { match: (q) => { const r = zNetMatch(q); return r ? { q: r.q, a: r.a, sc: Math.round(r.sc * 100) / 100 } : null; }, drop: zNetDrop, size: () => zLearned().length };
+      const [p1, k1] = o[0], p2 = o[1]?.[0] || 0, x = N.items[k1], xt = new Set(x.ws.flatMap((v) => zFeats(v).t)), rare = t.some((w) => xt.has(w) && (N.df.get(w) || 0) <= Math.max(1, Math.floor(N.C / 4)));
+      // with few lessons the softmax is sure of almost anything: the question must also share 2+ words (a third of its words) with that lesson
+      const hit = t.filter((w) => xt.has(w)).length, share = hit >= Math.min(2, t.length) && hit / t.length >= 0.34;
+      return p1 >= 0.55 && p1 - p2 >= 0.2 && rare && share ? { ...x, sc: p1, net: true } : null; }
+    window.__kwZNet = { match: (q) => { const r = zNetMatch(q); return r ? { q: r.q, a: r.a, sc: Math.round(r.sc * 100) / 100, shared: !!r.shared } : null; }, drop: zNetDrop, size: () => zLearned().length, classes: () => (ZN.net || (ZN.net = zNetBuild()))?.C || 0 };
     // extra permits for common kinds of small business (general guidance; the city or barangay has the final word)
 const bizPermitExtra = (q) => {
   const x = String(q || "").toLowerCase();

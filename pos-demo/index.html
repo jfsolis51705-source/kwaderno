@@ -786,6 +786,7 @@ dialog .db * { min-width: 0; }
 .ss-row { display: flex; gap: 8px; align-items: center; }
 .ss-row .grow { min-width: 0; overflow-wrap: anywhere; }
 .ss-row .ss-pick { flex: none; }
+.ss-row .ss-count { flex: none; width: 64px; } .ss-row .ss-on, .ss-row .ss-add { flex: none; width: auto; } /* the count box took the whole row: names showed one letter a line (owner's video 2026-12-25) */
 .ss-row .ss-fix { white-space: nowrap; }
 .ss-row .ss-n { flex: none; width: 22px; height: 22px; border-radius: 6px; background: #84cc16; color: #000; font-weight: 700; font-size: 12px; display: grid; place-items: center; }
 .ss-row.new .ss-n { background: #f59e0b; }
@@ -5469,7 +5470,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       const arr = res[i];
       for (const x of arr || []) {
         const name = String(x?.name || "").replace(/\s+/g, " ").trim().slice(0, 80), n = Number(x?.n) || 0, f = Math.max(1, Math.min(300, Math.round(Number(x?.count) || Number(x?.facings) || 1)));
-        let p = n >= 1 && n <= list.length ? list[n - 1] : null, sku = null; if (p?.sku) { sku = p.sku; p = null; }
+        let p = n >= 1 && n <= list.length ? list[n - 1] : null, sku = null;
+        // the reader's list number only counts when its printed name shares a word with that product (owner's video 2026-12-25: every can became "CDO Karne Norte")
+        if (p && name) { const w = new Set(fold(name).split(/\s+/).filter((x) => x.length > 2)); if (![...fold(p.name).split(/\s+/)].some((x) => x.length > 2 && w.has(x))) p = null; }
+        if (p?.sku) { sku = p.sku; p = null; }
         if (!p && !sku && name) p = shelfMatch(name); if (!p && !sku && !/[a-z]{2}/i.test(name)) continue;
         const b = Array.isArray(x?.box_2d) && x.box_2d.length === 4 ? x.box_2d.map(Number) : null;
         const box = b && b.every(Number.isFinite) && b[2] > b[0] && b[3] > b[1] ? [pt.x0 + pt.w * b[1] / 1000, pt.y0 + pt.h * b[0] / 1000, pt.w * (b[3] - b[1]) / 1000, pt.h * (b[2] - b[0]) / 1000] : null;

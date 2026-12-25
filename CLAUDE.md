@@ -474,6 +474,10 @@
   The Super Admin's saved questions match word by word, any order, rare words weigh more (`netAnsMatch`: 0.6 × share of the saved question + 0.4 × share of the asker's
   words ≥ 0.55, 2 shared words or 1 for a one-word question); their 10 answers come from the deck. Before/after on 20 wordings + 5 unrelated: 18 → 19 found, 5/5 left
   alone both. A bad word stays unanswered unless the Super Admin saved a reply for it. "How to use stocks" → the add-stock slide. Tests: `chatslides.js`, `netanswords.js`.
+- **📊 Today at a glance (owner, 2026-12-25: sample dashboard and slides "Net Sales · Gross Profit · Transactions · Voided · Inventory Value", "Sales Trends",
+  "Best Selling Products"; ideas only, our own look and words):** Reports opens with `glanceCard`: net sales, gross profit, transactions (→ transaction report),
+  voided (amount + % of sales), stock value (qty × cost, → Inventory) and today's best seller; each against yesterday **up to the same hour** (↑/↓ %), with a line on
+  why it matters; Store ▾ opens Which store?. Today and yesterday only (open to everyone like today's report). Test: `glance.js`.
 - **🧾 Transaction report (owner, 2026-12-24: "report data can help … daily monthly yearly … 1 transaction report look like sample … text only so that user can
   copy it … searchable per transaction per day per week per month per year, can be download"; "just follow philippine law or indonesian if indonesian settings"):**
   Reports → `txnCard`: each sale as a plain-text receipt (`txnText`: store, `Txn YYYYMMDD-NNN` from the day's order, date/time, cashier, lines with price each,

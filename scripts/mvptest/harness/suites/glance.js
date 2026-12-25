@@ -1,0 +1,31 @@
+// 📊 Today at a glance (owner, 2026-12-25, from sample screens; our own look): Reports opens with net sales, gross profit, transactions,
+// voided, stock value and today's best seller, each against yesterday (up to the same hour), with a line on why it matters.
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); let fails = 0; const errs = []; const T = (c, m, g = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c ? '' : ' | ' + String(g).slice(0, 400))); if (!c) fails++; };
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-autospeak', '0'); localStorage.setItem('kw-zvoice', '0'); });
+  const d = await ctx.newPage(); d.on('pageerror', (e) => errs.push(e.message)); d.setDefaultTimeout(15000);
+  const U = 'http://localhost:8765/phone-test.html';
+  await d.goto(U + '#reports'); await d.waitForTimeout(3000);
+  await d.evaluate(async () => { const db = await window.claude.use('db'); const at = (daysAgo, mins) => { const t = new Date(Date.now() - daysAgo * 864e5 - mins * 60000); return t.toISOString(); };
+    const today0 = new Date(); today0.setHours(0, 0, 0, 0); const sinceMidnight = (Date.now() - today0) / 60000; const m = Math.min(30, Math.max(1, sinceMidnight / 2));
+    await db.doc('sales/g1').set({ at: at(0, m), method: 'cash', subtotal: 20000, total: 20000, discount: 0, lines: [{ productId: 'gp1', name: 'Glance Softdrink', qty: 4, price: 5000, cost: 4000 }] });
+    await db.doc('sales/g2').set({ at: at(0, m), method: 'cash', subtotal: 10000, total: 10000, discount: 0, lines: [{ name: 'Glance Bread', qty: 1, price: 10000, cost: 6000 }] });
+    await db.doc('sales/g3').set({ at: at(0, m), method: 'cash', subtotal: 5000, total: 5000, discount: 0, voided: true, voidReason: 'test', lines: [{ name: 'Glance Rice', qty: 1, price: 5000 }] });
+    await db.doc('sales/g4').set({ at: at(1, m + 1), method: 'cash', subtotal: 15000, total: 15000, discount: 0, lines: [{ name: 'Glance Bread', qty: 1, price: 15000, cost: 9000 }] });
+    await db.doc('sales/g5').set({ at: at(1, -120), method: 'cash', subtotal: 99900, total: 99900, discount: 0, lines: [{ name: 'Later Yesterday', qty: 1, price: 99900, cost: 0 }] }); });
+  await d.goto(U + '#home'); await d.waitForTimeout(400); await d.goto(U + '#reports'); await d.waitForTimeout(2000);
+  T(await d.locator('#glanceCard').count() === 1, 'Reports opens with Today at a glance');
+  const tx = async (id) => (await d.locator('#' + id).innerText()).replace(/\s+/g, ' ');
+  const net = await tx('gNet'), pr = await tx('gProfit'), tr = await tx('gTxn'), vo = await tx('gVoid'), be = await tx('gBest'), st = await tx('gStock');
+  T(/₱300\.00/.test(net) && /↑ 100\.00% vs yesterday/.test(net), 'net sales ₱300 vs ₱150 yesterday by this hour = ↑ 100% (later sales yesterday not counted)', net);
+  T(/₱80\.00/.test(pr) && /↑ 33\.33% vs yesterday/.test(pr), 'gross profit ₱80 (₱300 − ₱220 cost) vs ₱60 = ↑ 33.33%', pr);
+  T(/\b2\b/.test(tr) && /↑ 100\.00%/.test(tr), 'transactions 2 vs 1', tr);
+  T(/₱50\.00/.test(vo) && /14\.3% of sales/.test(vo), 'voided ₱50, 14.3% of sales', vo);
+  T(/Glance Softdrink/.test(be) && /4 sold/.test(be), "best seller today", be);
+  T(/Stock value/.test(st) && /Money sitting on the shelf/.test(st), 'stock value with why it matters', st);
+  T(/Is the store growing/.test(net) && /grows the store/.test(pr), 'each tile says why it matters');
+  await d.locator('#gStock').click(); await d.waitForTimeout(800);
+  T(/inventory/.test(d.url()), 'stock value opens Inventory', d.url());
+  T(!errs.length, 'no page errors', errs.join(' | '));
+  console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); await b.close(); })();

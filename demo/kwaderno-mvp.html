@@ -984,6 +984,15 @@ dialog .db * { min-width: 0; }
 .boxlegend i { width: 12px; height: 12px; border: 2px solid #ccff00; border-radius: 2px; display: inline-block; }
 a.btn { text-decoration: none; }
 .kpis.wide { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+/* Today at a glance (owner, 2026-12-25): today vs yesterday, our own look */
+.glance { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 720px) { .glance { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.glance .g { background: var(--card, #fff); border: 1px solid var(--line, #e5e7eb); border-radius: 16px; padding: 12px 14px; text-align: left; min-width: 0; }
+.glance .g .l { color: var(--muted); font-size: .8rem; display: flex; justify-content: space-between; gap: 6px; }
+.glance .g .v { font-family: var(--font-display); font-size: 1.35rem; font-weight: 700; margin: 2px 0; overflow-wrap: anywhere; }
+.glance .g .d { font-size: .78rem; font-weight: 600; }
+.glance .g .d.up { color: var(--good); } .glance .g .d.down { color: var(--bad); } .glance .g .d.flat { color: var(--muted); }
+.glance .g .why { color: var(--muted); font-size: .72rem; margin-top: 4px; line-height: 1.3; }
 .cart.desktop * { min-width: 0; }
 .cart.desktop .grid, dialog .db .grid { grid-template-columns: minmax(0, 1fr); }
 .layout-toggle { position: fixed; right: 16px; bottom: 16px; z-index: 60; box-shadow: 0 6px 18px rgb(0 0 0 / .15); }
@@ -11631,6 +11640,36 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const f = typeof kwFile === "function" ? kwFile() : null; if (f && typeof f.save === "function") { let at = ""; try { at = f.save(name, mime, text); } catch { at = ""; } return toast(at ? "💾 " + L3("Na-save (", "Saved (", "Tersimpan (") + at + "): " + name : L("Hindi na-save", "Couldn't save")); }
     try { const dl = await window.claude?.use?.("downloads"); if (dl) return await dl.save({ filename: name, data: text }); } catch (e) { if (e?.code === "dismissed") return; }
     try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: mime })); a.download = name; document.body.append(a); a.click(); a.remove(); } catch { toast("Download isn't available here"); } }
+  /** 📊 Today at a glance (owner, 2026-12-25, from sample screens; our own look and words): net sales, gross profit, transactions, voided,
+   *  stock value and today's best seller, each against yesterday; one line says why it matters. Today and yesterday only (open to everyone, like today's report). */
+  function glanceCard() {
+    const t0 = new Date(); t0.setHours(0, 0, 0, 0); const y0 = new Date(t0); y0.setDate(y0.getDate() - 1); const now = Date.now(), ySame = now - DAYMS;
+    const inDay = (s, a, b) => { const t = new Date(s.at).getTime(); return t >= a && t < b; };
+    const sum = (a, b) => { const all = S.sales.filter((s) => inDay(s, a, b)), ok = all.filter((s) => !s.voided), vo = all.filter((s) => s.voided);
+      const net = ok.reduce((x, s) => x + (s.total || 0), 0), cost = ok.reduce((x, s) => x + (s.lines || []).reduce((c, l) => c + Math.round(l.qty * (l.cost || 0)), 0), 0);
+      return { net, profit: net - cost, n: ok.length, void: vo.reduce((x, s) => x + (s.total || 0), 0), sales: ok }; };
+    const T = sum(t0.getTime(), now + 1), Y = sum(y0.getTime(), ySame + 1); // yesterday up to this same hour, so the morning isn't compared with a whole day
+    const chg = (a, b) => { if (!b) return a ? { c: "up", t: L3("bago ngayon", "new today", "baru hari ini") } : { c: "flat", t: L3("pareho kahapon", "same as yesterday", "sama dgn kemarin") };
+      const p = ((a - b) / Math.abs(b)) * 100; return { c: p > 0.05 ? "up" : p < -0.05 ? "down" : "flat", t: `${p > 0.05 ? "↑" : p < -0.05 ? "↓" : "→"} ${Math.abs(p).toFixed(2)}% ${L3("vs kahapon", "vs yesterday", "vs kemarin")}` }; };
+    const stockVal = activeProducts().reduce((a, p) => a + Math.max(0, stockOf(p.id)) * (p.cost || 0), 0);
+    const best = new Map(); for (const s of T.sales) for (const l of s.lines || []) { const k = l.productId || l.name; const x = best.get(k) || { name: l.name, q: 0 }; x.q += l.qty; best.set(k, x); }
+    const top = [...best.values()].sort((a, b) => b.q - a.q)[0];
+    const tile = (id, label, value, d, why, go2) => h(go2 ? "button" : "div", { class: "g", id, ...(go2 ? { onclick: go2 } : {}) },
+      h("div", { class: "l" }, h("span", { text: label }), go2 ? h("span", { text: "›" }) : null), h("div", { class: "v num", text: value }),
+      d ? h("div", { class: "d " + d.c, text: d.t }) : null, h("div", { class: "why", text: why }));
+    const pct = T.net + T.void ? Math.round((T.void / (T.net + T.void)) * 1000) / 10 : 0;
+    return h("div", { class: "card", id: "glanceCard" },
+      h("div", { style: "display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px" },
+        h("h2", { style: "margin:0", text: "📊 " + L3("Ngayong araw", "Today at a glance", "Hari ini sekilas") + " · " + (S.store?.name || "KELSON") }),
+        (S.branches || []).length ? h("button", { class: "btn sm", id: "glanceStore", onclick: () => storePicker() }, L3("Tindahan ▾", "Store ▾", "Toko ▾")) : null),
+      h("div", { class: "glance" },
+        tile("gNet", L3("Net na benta", "Net sales", "Penjualan bersih"), peso(T.net), chg(T.net, Y.net), L3("Lumalago ba ang tindahan? Ihambing araw-araw.", "Is the store growing? Compare day by day.", "Apakah toko tumbuh? Bandingkan tiap hari.")),
+        tile("gProfit", L3("Gross profit", "Gross profit", "Laba kotor"), peso(T.profit), chg(T.profit, Y.profit), L3("Ang kita pagkatapos ng puhunan ang nagpapalago.", "What you earn after cost is what grows the store.", "Laba setelah modal yang membuat toko tumbuh.")),
+        tile("gTxn", L3("Transaksyon", "Transactions", "Transaksi"), String(T.n), chg(T.n, Y.n), L3("Ilang beses kang nakabenta ngayon.", "How many sales you made today.", "Berapa kali Anda menjual hari ini."), () => { const c = document.getElementById("txnCard"); c ? c.scrollIntoView({ behavior: "smooth" }) : null; }),
+        tile("gVoid", L3("Na-void", "Voided", "Dibatalkan"), peso(T.void), { c: T.void ? "down" : "flat", t: `${pct}% ${L3("ng benta", "of sales", "dari penjualan")}` }, L3("Bantayan: maraming void = tanungin ang kahera.", "Watch it: many voids = ask the cashier.", "Pantau: banyak batal = tanya kasir.")),
+        tile("gStock", L3("Halaga ng stock", "Stock value", "Nilai stok"), peso(stockVal), null, L3("Puhunang nasa estante: iwasan ang sobra o kulang.", "Money sitting on the shelf: avoid too much or running out.", "Modal di rak: hindari kelebihan atau kehabisan."), () => go("home", "inventory")),
+        tile("gBest", L3("Pinakamabenta ngayon", "Best seller today", "Terlaris hari ini"), top ? top.name : "—", top ? { c: "flat", t: `${Math.round(top.q * 100) / 100} ${L3("nabenta", "sold", "terjual")}` } : null, L3("Alamin ang mabenta at ang mabagal para tama ang order.", "Know what sells and what's slow, to order right.", "Ketahui yang laku dan yang lambat agar order tepat."))));
+  }
   function txnCard() {
     if (txPeriod !== "day" && !repOpen()) txPeriod = "day";
     txnNos(); const from = txRange(txPeriod), all = S.sales.filter((x) => dayKey(x.at) >= from).sort((a, b) => (a.at < b.at ? 1 : -1));
@@ -11886,6 +11925,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
         h("button", { class: "btn sm", onclick: () => exportCsv(csv()) }, "Download CSV"),
         repOpen() ? h("button", { class: "btn sm", id: "repLock", onclick: () => { repOkUntil = 0; render(); } }, L("🔒 I-lock", "🔒 Lock")) : null)),
       h("p", { class: "muted small", style: "margin:-4px 0 0", text: repOpen() ? L("Bukas ang report ng may-ari (10 minuto).", "Owner reports are open (10 minutes).") : L("Ang report ngayong araw ay para sa lahat. Ang 7 at 30 araw ay kailangan ng owner PIN.", "Today's report is for everyone. 7 days, 30 days and 1 year need the owner PIN.") }),
+      glanceCard(),
       h("div", { class: "grid kpis" },
         h("div", { class: "card kpi" }, h("div", { class: "label", text: "Sales" }), h("div", { class: "value num", text: peso(tot.total) }), h("div", { class: "muted small", text: `${tot.n} sale(s)` })),
         h("div", { class: "card kpi" }, h("div", { class: "label", text: "Gross profit" }), h("div", { class: "value num", style: "color:var(--good)", text: peso(tot.profit) })),

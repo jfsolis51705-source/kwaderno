@@ -27,7 +27,8 @@ const { chromium, devices } = require('playwright');
   T((await prof(barber.id)).incent?.pct === 20 && (await prof(salon.id)).incent?.pct === 15, 'incentives on by default: barber 20%, salon 15%');
   // open the barber shop, add two barbers, set a different % for one
   await branches(); await d.locator('tbody tr', { hasText: 'Barber shop' }).getByRole('button', { name: /Switch/ }).click(); await d.waitForTimeout(700); await unlock('7391');
-  await d.goto(U + '#home-attendance'); await d.waitForTimeout(1000); await unlock('7391');
+  await d.goto(U + '#home-hr'); await d.waitForTimeout(1000); await unlock('7391'); // staff are added in HR now (locked: owner PIN)
+  if (await d.locator('#hrUnlock').count()) { await d.click('#hrUnlock'); await d.waitForTimeout(300); await unlock('2580'); }
   for (const n of ['Jun', 'Rey']) { await d.getByRole('button', { name: /\+ Staff|Add the first staff member/ }).first().click(); await d.fill('#stName', n); await d.fill('#stPin', n === 'Jun' ? '1357' : '2468'); await d.fill('#stRate', '300'); await d.getByRole('button', { name: 'Save', exact: true }).click(); await d.waitForTimeout(300); }
   await d.goto(U + '#sell'); await d.waitForTimeout(1300); await unlock('7391'); await d.waitForSelector('.tile');
   T(/Service/.test(await d.locator('.tile').first().innerText()) && await d.locator('.tile .ph.food').count() >= 8, 'POS tiles say "Service" with drawings (✂️ 🪒 🎨)');

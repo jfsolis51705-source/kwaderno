@@ -1040,7 +1040,7 @@
   gs1"; "Our ai will get image of the gs1 and help read the shelf fast"):** All products opens as tiles (`#skuPos`: category rail on the left with counts,
   big photo tiles with ✓ Checked / 👀 To check, GS1, size, barcode + country, shelf life; no scanner; "☰ List" = the old list, kept in `kw-admin-skuview`). A tap
   opens the product's details (`skuDetails`: the same editor + 📷 Add photo (240 px, with its fingerprint), 🖼 Find photo online, Remove photo). The base list
-  now carries 3,242 Open Food Facts pack photos (`build_skus.py` item[6] = path under images.openfoodfacts.org, CC BY-SA; `SKU_BASE_V` 1798236255). "🖼 Photos +
+  now carries 4,635 pack photos (3,242 from our Open Food Facts copy + 1,393 looked up by barcode, 2026-12-25) (`build_skus.py` item[6] = path under images.openfoodfacts.org, CC BY-SA; `SKU_BASE_V` 1798240000). "🖼 Photos +
   fingerprints for all GS1" (`gs1PhotosAll`, ~1 barcode a second, saved every 40, stoppable) looks up the rest by barcode and makes each photo's fingerprint;
   they are kept apart in `network/gs1ph-<0..39>` (`gs1phLoad`), and every phone's offline ⚡ shelf check compares with them (`shelfCatalog`). The online shelf
   read names only checked / store-added universe products. Not run against the real databases or a real shelf here.
@@ -1057,6 +1057,13 @@
   **Tier | Category table (owner's example from another reader, 2026-12-25: Top / Upper-mid / Lower-mid / Bottom rack, category, brands, pcs, TOTAL):** the read
   asks for each group's `category`; the screen table is Tier | Category | Products | pcs, shelf by shelf (`shelfTier`), then the estimated total; shelf rows
   split counts by each box's own count. The 📋 text copy keeps the owner's earlier sample format. Test: `shelfonline.js`.
+  **Read on the phone first, smart AI only when unsure (owner, 2026-12-25: "Get the photos get the names of sku … make it 100% complete photo then let's try to
+  read it first then if cannot use smart ai"):** with an online reader available, Shelf Scan first runs KELSON's photo reader on the phone (`shelfReadPhoto`:
+  the store's photos, confirmed views, SKU universe fingerprints and the GS1 pack photos' fingerprints, ≤30 s); 3+ groups at ≥0.85 → its result shows (nothing
+  sent) with "🧠 Read with the smart AI (online)" (`#ssSmart`); else the smart AI reads as before. GS1 pack photos: `scripts/open-products/find_photos.py`
+  looks each barcode without a photo up on Open Food / Beauty / Products Facts (~95 a minute per site), `build_skus.py <photos.json>` adds them (item[6] may be
+  `b:`/`p:` + path for the Beauty / Products sites). Products none of them has a photo for (and the no-barcode products) still need a photo by hand
+  (SKU universe → 📷 Add photo) or from stores. Fingerprints of the base photos are made in the Super Admin's browser ("🖼 Photos + fingerprints for all GS1").
 - **Shelf Audit reads with Gemma 4 first (owner's decision, 2026-12-15):** the Super Admin's "Count facings (AI)" / "Read N photos"
   (`scanAuditPhoto`) uses Gemma 4 on this computer (127.0.0.1:8080), else the desktop through the admin-only hub doc `admin/link-app`
   (the terminal's `deskServe` answers it into `admin/link-desk`, photos up to 1200 answer tokens), else the online reader. Gemma 4 reads in

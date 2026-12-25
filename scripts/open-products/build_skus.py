@@ -9,9 +9,20 @@ Every phone keeps this file offline (it ships with the app, like gs1/ph.json).
 
 Run from the repo root: python3 -I scripts/open-products/build_skus.py
 """
-import json, re, os, time
+import json, re, os, sys, time
 
 SRC, OUT = "data/open-products/ph-products.jsonl", "demo/gs1/ph-skus.json"
+# optional: python3 -I scripts/open-products/build_skus.py <photos.json> = {barcode: photo URL} looked up by barcode on Open Food / Beauty /
+# Products Facts (scripts/open-products/find_photos.py) for products our copy has no photo for
+PHOTOS = json.load(open(sys.argv[1])) if len(sys.argv) > 1 else {}
+HOSTS = {"https://images.openfoodfacts.org/images/products/": "", "https://images.openbeautyfacts.org/images/products/": "b:", "https://images.openproductsfacts.org/images/products/": "p:"}
+
+def img_path(url):
+    for pre, tag in HOSTS.items():
+        rest = url[len(pre):] if url.startswith(pre) else ""
+        if rest and re.fullmatch(r"[\w./-]+\.(jpg|png|webp)", rest):
+            return tag + rest
+    return ""
 
 def gtin_ok(code):
     d = [int(x) for x in code.zfill(14)]
@@ -101,14 +112,12 @@ def main():
             size = ""  # "1" or "big" is not a size
         cat, life = classify(name, d.get("categories"))
         seen.add(code)
-        img = str(d.get("image_front_url") or "")
-        pre = "https://images.openfoodfacts.org/images/products/"
-        img = img[len(pre):] if img.startswith(pre) and re.fullmatch(r"[\w./-]+\.jpg", img[len(pre):]) else ""  # pack photo (CC BY-SA, Open Food Facts), path only
+        img = img_path(str(d.get("image_front_url") or "")) or img_path(str(PHOTOS.get(code) or ""))  # pack photo (CC BY-SA), path only
         items.append([code, brand, name, size, cat, life] + ([img] if img else []))
     for i, (name, cat, life) in enumerate(NON_GS1):
         items.append(["", "", name, "", cat, life or None])
     items.sort(key=lambda x: (x[4], (x[1] + " " + x[2]).lower()))
-    out = {"v": int(time.time()), "photos": "item[6] = pack photo path under https://images.openfoodfacts.org/images/products/ (Open Food Facts contributors, CC BY-SA)", "source": "Open Food Facts (ODbL): products sold in the Philippines, GS1 check digit verified (local 480 and imported); plus common products with no barcode",
+    out = {"v": int(time.time()), "photos": "item[6] = pack photo path under https://images.openfoodfacts.org/images/products/, or b: / p: + path under images.openbeautyfacts.org / images.openproductsfacts.org (their contributors, CC BY-SA)", "source": "Open Food Facts (ODbL): products sold in the Philippines, GS1 check digit verified (local 480 and imported); plus common products with no barcode",
            "note": "life = typical shelf life in days for that kind of product: a guide only; the date printed on the pack is the real one",
            "n": len(items), "typical": TYPICAL, "items": items}
     os.makedirs(os.path.dirname(OUT), exist_ok=True)

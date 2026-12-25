@@ -6197,6 +6197,27 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     return { ok: s >= FACE.t && s - other >= FACE.gap, score: Math.round(s * 100) / 100, file: f };
   }
   /** Registration (staff PIN first, then they agree): fingerprint when this phone has one and HR wants it, face when HR wants it or there is no fingerprint. */
+  /** Adding a person's finger to the phone itself (owner, 2026-12-25: "I need a system that register finger print"): Android's own
+   *  "Add fingerprint" screen (place the finger again and again), opened by KelsonBio.enroll in APK 51+, else the steps to open it.
+   *  Android keeps the fingerprint; KELSON never gets it, and Android never tells an app whose finger passed. */
+  const bioEnrollOk = () => { try { return typeof window.KelsonBio?.enroll === "function"; } catch { return false; } };
+  function fingerAddBox(st, way) {
+    const nm = st?.name || L3("ang tauhan", "the staff member", "staf");
+    const steps = h("ol", { id: "fingerSteps", class: "small", style: "margin:4px 0 0;padding-left:18px;display:none" },
+      h("li", { text: L3("Buksan ang Settings ng phone → Security / Biometrics → Fingerprint.", "Open the phone's Settings → Security / Biometrics → Fingerprint.", "Buka Pengaturan HP → Keamanan / Biometrik → Sidik jari.") }),
+      h("li", { text: L3("Ilagay ang PIN ng phone (hinihingi ito ng Android).", "Enter the phone's PIN (Android asks for it).", "Masukkan PIN HP (Android memintanya).") }),
+      h("li", { text: L3(`Add fingerprint: idikit at iangat ni ${nm} ang parehong daliri nang paulit-ulit hanggang 100%.`, `Add fingerprint: ${nm} touches and lifts the same finger again and again until it reaches 100%.`, `Tambah sidik jari: ${nm} menyentuh dan mengangkat jari yang sama berulang kali sampai 100%.`) }),
+      h("li", { text: L3("Bumalik sa KELSON, lagyan ng check ang kahon at pindutin ang Simulan.", "Come back to KELSON, tick the box and tap Start.", "Kembali ke KELSON, centang kotak dan ketuk Mulai.") }));
+    const btn = h("button", { class: "btn sm", id: "fingerAdd", type: "button", onclick: () => {
+      if (way === "android" && bioEnrollOk()) { let opened = false; try { opened = !!window.KelsonBio.enroll(); } catch { /* steps below */ }
+        if (opened) { steps.style.display = ""; return toast(L3(`Idagdag ang daliri ni ${nm}, tapos bumalik dito.`, `Add ${nm}'s finger there, then come back here.`, `Tambahkan jari ${nm} di sana, lalu kembali ke sini.`)); } }
+      steps.style.display = steps.style.display ? "" : "none"; } }, "➕ " + L3(`Idagdag muna ang daliri ni ${nm} sa phone`, `Add ${nm}'s finger to this phone first`, `Tambahkan jari ${nm} ke HP ini dulu`));
+    return h("div", { class: "grid", id: "fingerAddBox", style: "gap:4px;padding:8px;border:1px dashed var(--line, #2a3a44);border-radius:10px" },
+      h("span", { class: "small", text: L3("Hindi pa naka-save ang daliri niya sa phone?", "Finger not saved on this phone yet?", "Jarinya belum tersimpan di HP?") }), btn, steps,
+      h("p", { class: "muted small", style: "margin:0", text: L3("Kahit anong daliri na naka-save sa phone ay papasa sa check ng Android, at hindi sinasabi ng Android kung kanino ito. Kaya pipiliin muna ng tao ang sariling pangalan; para siguradong siya, i-on din ang mukha (HR → Settings → Pareho). Sa screen recording, nagiging itim ang screen: itinatago ng Android ang fingerprint window.",
+        "Any finger saved on the phone passes Android's check, and Android never says whose it is. So each person taps their own name first; to be sure it's them, turn on the face too (HR → Settings → Both). In a screen recording the screen goes black: Android hides its fingerprint window.",
+        "Jari apa pun yang tersimpan di HP lolos pemeriksaan Android, dan Android tidak memberi tahu milik siapa. Jadi tiap orang memilih namanya dulu; agar pasti, nyalakan juga wajah (HR → Pengaturan → Keduanya). Di rekaman layar, layar jadi hitam: Android menyembunyikan jendela sidik jarinya.") }));
+  }
   async function staffRegister(st, need, only) { // only: "bio" or "face"; else both (owner, 2026-12-25: "Put face recognition and finger print")
     const way = await bioWay(), wantBio = only !== "face" && way, wantFace = only !== "bio";
     if (only === "bio" && !way) { toast(L3("Walang fingerprint sensor ang phone na ito: gamitin ang mukha.", "This phone has no fingerprint sensor: use the face.", "HP ini tidak punya sensor sidik jari: pakai wajah.")); return false; }
@@ -6204,6 +6225,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       openDialog(L3(`I-register: ${st.name}`, `Register: ${st.name}`, `Daftar: ${st.name}`), h("div", { class: "grid", id: "bioReg" },
         h("p", { style: "margin:0", text: [wantBio ? L3("👆 Fingerprint ng phone na ito", "👆 This phone's fingerprint", "👆 Sidik jari HP ini") : null, wantFace ? L3("🙂 Mukha: 3 selfie", "🙂 Face: 3 selfies", "🙂 Wajah: 3 swafoto") : null].filter(Boolean).join(" · ") }),
         wantBio ? h("p", { class: "muted small", style: "margin:0", text: L3("Lalabas ang sariling fingerprint prompt ng phone, gaya sa ibang app: idikit ang daliri na naka-save sa phone. Nasa phone lang ang fingerprint; hindi ito nakokopya o nakikita ng KELSON.", "The phone's own fingerprint prompt opens, like in other apps: touch the sensor with a finger saved on this phone. The fingerprint stays in the phone; KELSON can't copy or see it.", "Muncul permintaan sidik jari HP sendiri, seperti di aplikasi lain: sentuh sensor dengan jari yang tersimpan di HP. Sidik jari tetap di HP; KELSON tidak bisa menyalin atau melihatnya.") }) : null,
+        wantBio ? fingerAddBox(st, way) : null,
         h("label", { class: "row", style: "gap:8px;align-items:flex-start" }, agree, h("span", { class: "small", text: L3("Pumapayag ako na gamitin ang fingerprint at/o mukha ko para sa attendance at sa mga pahintulot na ibinigay sa akin. Nasa device ng tindahan lang ito; mga numero lang ang naka-save mula sa mukha, hindi ang larawan. Puwede itong burahin ng HR anumang oras.", "I agree to use my fingerprint and/or face for attendance and the access I'm given. It stays on the store's device; only numbers made from my face are kept, never the photo. HR can delete it any time.", "Saya setuju sidik jari dan/atau wajah saya dipakai untuk absensi dan akses yang diberikan. Hanya di perangkat toko; dari wajah hanya angka yang disimpan, bukan fotonya. HR bisa menghapusnya kapan saja.") })),
         h("button", { class: "btn primary big", id: "bioRegGo", onclick: () => { if (!agree.checked) return toast(L3("Lagyan muna ng check", "Tick the box first", "Centang dulu")); dlg.close(); res(true); } }, L3("Simulan", "Start", "Mulai")),
         h("button", { class: "btn", onclick: () => { dlg.close(); res(false); } }, L3("Mamaya", "Later", "Nanti")),

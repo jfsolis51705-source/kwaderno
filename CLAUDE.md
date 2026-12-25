@@ -848,7 +848,7 @@
 - **Demo branches always complete (owner, 2026-12-25: "Mvp not updated … make sure demo app and mvp and real account always same update"):** the MVP had marked
   today's demo top-up before Travel & Tours existed, so it lacked that branch until the next day. `demoTopUp` now ignores today's mark when a `DEMO_BRANCHES`
   entry is missing, and a branch added today still gets its staff, attendance and bills (`demoExtras`). Every change still goes to the MVP, `app/`, `demo/`,
-  `pos/`, `pos-demo/`, `admin/` together (publish_all + the MVP artifact). Test: `demotopup.js` (Travel & Tours taken out, comes back the same day).
+  `pos/`, `pos-demo/`, `admin/` together (publish_all + the MVP artifact). Test: `demotopup.js` (Travel & Tours taken out, comes back the same day). In every edition from site v217 (and the MVP artifact); the blink check and kit 1.2.5 too.
 - **Gemma 4 31B on the Super Admin desktop (owner, 2026-12-25: "use Gemma 4 - 31B to my desktop super admin terminal"):** kit 1.2.5 (`start-windows.ps1`, `start.sh`)
   adds Gemma 4 31B (dense, Q4_0 18.0 GB + vision 0.8 GB, ggml-org/gemma-4-31B-it-GGUF at rev f39d3801…, SHA-256 checked, Apache-2.0). Picked by itself with 48 GB+
   memory; on any computer by Start menu → KELSON → "KELSON with Gemma 4 31B" (Mac/Linux `KELSON_MODEL=31b`), remembered in `model.txt`; "KELSON Gemma 4 - pick by

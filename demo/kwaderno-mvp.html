@@ -786,6 +786,7 @@ dialog .db * { min-width: 0; }
 .ss-row { display: flex; gap: 8px; align-items: center; }
 .ss-row .grow { min-width: 0; overflow-wrap: anywhere; }
 .ss-row .ss-pick { flex: none; }
+.ss-row .ss-count { flex: none; width: 64px; } .ss-row .ss-on, .ss-row .ss-add { flex: none; width: auto; } /* the count box took the whole row: names showed one letter a line (owner's video 2026-12-25) */
 .ss-row .ss-fix { white-space: nowrap; }
 .ss-row .ss-n { flex: none; width: 22px; height: 22px; border-radius: 6px; background: #84cc16; color: #000; font-weight: 700; font-size: 12px; display: grid; place-items: center; }
 .ss-row.new .ss-n { background: #f59e0b; }
@@ -5290,6 +5291,13 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const SHELF_IC = "M3 4h18v2H3zM3 11h18v2H3zM3 18h18v2H3zM5 6v5M19 6v5M5 13v5M19 13v5";
   const listIn = (t) => { if (Array.isArray(t)) return t; if (t && Array.isArray(t.items)) return t.items; const s = String(t || "").replace(/```(?:json)?/gi, ""), a = s.indexOf("["), b = s.lastIndexOf("]");
     if (a >= 0 && b > a) { try { const v = JSON.parse(s.slice(a, b + 1)); if (Array.isArray(v)) return v; } catch { /* below */ } } const o = jsonIn(s); return Array.isArray(o?.items) ? o.items : null; };
+  // one read of the whole shelf photo (owner's sample, 2026-12-25): every product and flavour, its estimated pieces and where it sits
+  function shelfPromptAll(list) {
+    return "This is a photo of a store shelf." + (list.length ? " The store already sells these products (number. name):\n" + list.map((p, i) => `${i + 1}. ${p.name}`).join("\n") + "\n" : " ") +
+      "List every product you can see, one entry per brand and flavour or variant (e.g. \"555 Tuna Adobo\" and \"555 Tuna Caldereta\" are separate). Answer only a JSON array: " +
+      '[{"n": <its number in the list, or 0>, "name": "<brand and product as printed>", "count": <estimated number of packs of it you can see, stacked ones included>, "box_2d": [ymin, xmin, ymax, xmax]}]' +
+      " with box_2d around all its packs on a 0-1000 scale. Never invent a name you cannot read; for unreadable bottles or packs use a short plain name like \"other liquor\". If you see no product, answer []";
+  }
   function shelfPrompt(list) {
     return "This is part of a photo of a store shelf. The store sells these products (number. name):\n" + list.map((p, i) => `${i + 1}. ${p.name}`).join("\n") +
       "\nFind every product pack you can really see in this picture. Answer only a JSON array, one entry per product: " +
@@ -5416,13 +5424,14 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const shelfSrvOk = async () => !!window.kwReadServer?.shelf && scanAiPref() !== "off" && navigator.onLine !== false && (await window.kwReadServer.check?.().catch(() => false)) !== false && (await scanAiAsk());
   async function shelfRead(file, quick) {
     const phone = !!window.kwAI?.ready?.(), srvOk = !phone && !quick && (await shelfSrvOk());
-    if (quick || (!phone && !srvOk && (photoCount() || (S.netSkus?.items || []).some((x) => (x.ems || []).length)))) {
+    // no KELSON AI on the phone and no online reader (e.g. the Demo app, which sends nothing): always try the offline quick check
+    if (quick || (!phone && !srvOk)) {
       if (shelfScan.url) URL.revokeObjectURL(shelfScan.url);
       Object.assign(shelfScan, { stage: "reading", items: [], url: URL.createObjectURL(file), part: 0, parts: 0, t0: Date.now(), by: "photo", err: "", saved: false }); render();
       let its = null; try { its = await shelfReadPhoto(file); } catch { its = null; }
       if (shelfScan.stage !== "reading") return;
       if (!its) { Object.assign(shelfScan, { stage: "start", err: L("Hindi ma-load ang photo reader ng KELSON. Subukan ulit online (isang beses, 2.5 MB).", "KELSON's photo reader could not load. Try again online (once, 2.5 MB).") }); render(); return; }
-      if (!its.length && !(await shelfCatalog()).length) { Object.assign(shelfScan, { stage: "start", err: L("Kailangan ng mabilis na check ang larawan ng mga produkto mo (Products → 📸).", "The quick check needs photos of your products (Products → 📸).") }); render(); return; }
+      if (!its.length && !(await shelfCatalog()).length) { Object.assign(shelfScan, { stage: "start", err: L("Kailangan ng mabilis na check ang larawan ng mga produkto mo (Products → 📸).", "The quick check needs photos of your products (Products → 📸).") + (window.__kwDemoApp ? L(" Offline lang ang Demo app. Para basahin online, gamitin ang KELSON app na naka-sign in.", " The Demo app reads offline only. To read online, use the KELSON app, signed in.") : "") }); render(); return; }
       for (const it of its) { it.stock = it.p ? stockOf(it.p.id) : null; it.on = !!it.p; }
       Object.assign(shelfScan, { stage: "done", items: its, ms: Date.now() - shelfScan.t0 }); render(); return; }
     if (!phone && !srvOk) {
@@ -5438,11 +5447,15 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       for (const it of its) { it.stock = it.p ? stockOf(it.p.id) : null; it.on = !!it.p; }
       Object.assign(shelfScan, { stage: "done", items: its, ms: Date.now() - shelfScan.t0 }); render(); return; }
     shelfScan.unit = "part";
-    const parts = await shelfParts(file, shelfScan.rows), found = []; shelfScan.parts = parts.length;
+    // online (owner, 2026-12-25: "Super duper slow", 6 parts): the whole photo in ONE read (~1600 px) with a short product list; parts only on the phone
+    let parts, found = [], prompt1 = prompt;
+    if (!phone) { const blob = await fitJpeg(file, 1600); parts = [{ blob, x0: 0, y0: 0, w: 1, h: 1 }]; prompt1 = shelfPromptAll(own.slice(0, 80)); list.length = 0; list.push(...own.slice(0, 80)); }
+    else parts = await shelfParts(file, shelfScan.rows);
+    shelfScan.parts = parts.length;
     // online (owner, 2026-12-24: "super slow"): the parts are read 3 at a time instead of one after another; on the phone's own KELSON AI still one by one
     const res = new Array(parts.length).fill(null); let next = 0, done = 0;
     const worker = async () => { while (next < parts.length && shelfScan.stage === "reading") { const i = next++, pt = parts[i];
-      try { res[i] = phone ? listIn(await window.kwAI.ask({ user: prompt, image: pt.url, max: 900, timeout: 240000 })) : listIn(await window.kwReadServer.shelf(prompt, pt.blob)); } catch { res[i] = null; }
+      try { res[i] = phone ? listIn(await window.kwAI.ask({ user: prompt, image: pt.url, max: 900, timeout: 240000 })) : listIn(await window.kwReadServer.shelf(prompt1, pt.blob)); } catch { res[i] = null; }
       done++; if (shelfScan.stage === "reading") { shelfScan.part = Math.min(parts.length, done + 1); render(); } } };
     shelfScan.part = 1; render(); await Promise.all(Array.from({ length: phone ? 1 : Math.min(3, parts.length) }, worker));
     if (shelfScan.stage !== "reading") return;
@@ -5456,8 +5469,11 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       if (shelfScan.stage !== "reading") return;
       const arr = res[i];
       for (const x of arr || []) {
-        const name = String(x?.name || "").replace(/\s+/g, " ").trim().slice(0, 80), n = Number(x?.n) || 0, f = Math.max(1, Math.min(60, Math.round(Number(x?.facings) || 1)));
-        let p = n >= 1 && n <= list.length ? list[n - 1] : null, sku = null; if (p?.sku) { sku = p.sku; p = null; }
+        const name = String(x?.name || "").replace(/\s+/g, " ").trim().slice(0, 80), n = Number(x?.n) || 0, f = Math.max(1, Math.min(300, Math.round(Number(x?.count) || Number(x?.facings) || 1)));
+        let p = n >= 1 && n <= list.length ? list[n - 1] : null, sku = null;
+        // the reader's list number only counts when its printed name shares a word with that product (owner's video 2026-12-25: every can became "CDO Karne Norte")
+        if (p && name) { const w = new Set(fold(name).split(/\s+/).filter((x) => x.length > 2)); if (![...fold(p.name).split(/\s+/)].some((x) => x.length > 2 && w.has(x))) p = null; }
+        if (p?.sku) { sku = p.sku; p = null; }
         if (!p && !sku && name) p = shelfMatch(name); if (!p && !sku && !/[a-z]{2}/i.test(name)) continue;
         const b = Array.isArray(x?.box_2d) && x.box_2d.length === 4 ? x.box_2d.map(Number) : null;
         const box = b && b.every(Number.isFinite) && b[2] > b[0] && b[3] > b[1] ? [pt.x0 + pt.w * b[1] / 1000, pt.y0 + pt.h * b[0] / 1000, pt.w * (b[3] - b[1]) / 1000, pt.h * (b[2] - b[0]) / 1000] : null;
@@ -5492,6 +5508,26 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       it.p = { id, name: nm }; it.name = nm; it.stock = +it.count || 0; it.on = false; toast(L("Naidagdag. Ilagay ang presyo sa Products.", "Added. Set its price in Products.")); render(); }
     catch (e) { toast(L("Hindi naidagdag: ", "Could not add: ") + (e?.code || e?.message || "")); }
   }
+  // shelf by shelf, top to bottom (owner, 2026-12-25: his shelf as a table "Shelf · Products"): each box's middle height, a new shelf where the gap is big
+  // owner, 2026-12-25: "make it like this sample only but add estimate total of cans": one product per line, each shelf's estimated
+  // pieces and the total (counts are estimates from the photo; each product's count split over its boxes)
+  // owner's sample, 2026-12-25: "Shelf · Products", then one product a line with its pieces ("Argentina Corned Beef 10 pcs"), shelf by
+  // shelf top to bottom, and the estimated total last (counts are estimates from the photo; a product's count is split over its boxes)
+  const shelfRows = (items) => {
+    const cnt = (it) => Math.max(0, Number.isFinite(+it.count) ? +it.count : +it.facings || 0);
+    const pts = []; items.forEach((it) => { const bs = (it.boxes || []).filter(Boolean); bs.forEach((b) => pts.push({ y: b[1] + b[3] / 2, h: b[3], nm: it.fixed || it.name, n: cnt(it) / bs.length })); });
+    pts.sort((a, b) => a.y - b.y); const rows = [];
+    for (const q of pts) { const r = rows[rows.length - 1]; if (r && q.y - r.y < Math.max(0.06, Math.min(r.h, q.h) * 0.45)) { r.m.set(q.nm, (r.m.get(q.nm) || 0) + q.n); r.y = (r.y + q.y) / 2; } else rows.push({ y: q.y, h: q.h, m: new Map([[q.nm, q.n]]) }); }
+    const placed = new Set(pts.map((q) => q.nm)), lines = [];
+    rows.forEach((r, ri) => r.m.forEach((n, nm) => lines.push({ name: nm, n: Math.max(1, Math.round(n)), shelf: ri + 1 })));
+    const restM = new Map(); items.filter((it) => !placed.has(it.fixed || it.name)).forEach((it) => restM.set(it.fixed || it.name, (restM.get(it.fixed || it.name) || 0) + cnt(it)));
+    restM.forEach((n, nm) => lines.push({ name: nm, n: Math.round(n), shelf: 0 }));
+    return { lines, rows: rows.map((r) => [...r.m.keys()]), rest: [...restM.keys()], total: lines.reduce((a, x) => a + x.n, 0) };
+  };
+  const shelfText = (items) => { const { lines, total } = shelfRows(items), pc = L("piraso", "pcs");
+    return [L("Estante · Mga produkto", "Shelf · Products"), "", ...lines.map((x) => `${x.name}  ${x.n} ${pc}`), "", `${L("Tantiyang kabuuan", "Estimated total")}: ~${total} ${pc}`].join("\n"); };
+  window.__kwShelfRows = (items) => shelfRows(items); // tests
+  window.__kwShelfText = (items) => shelfText(items); // tests
   function viewShelfScan() {
     const s = shelfScan, head = h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home", "scanner") }, "‹ Scanner"), h("h1", { text: "📷 Shelf Scan", style: "margin-top:8px" })));
     const take = async (camera) => { const f = await pickPhoto(camera); if (f) shelfRead(f); };
@@ -5526,10 +5562,18 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           h("h2", { text: L("Suriin ang mga bilang", "Check the counts"), style: "margin:0" }),
           h("div", { class: "note small", id: "ssEstimate", style: "margin:0", text: L("⚠️ Tantiya lang ang mga bilang: gabay ito, hindi eksaktong bilang. Bilangin at itama bago i-save. Pindutin ang ✏️ kung mali ang pangalan.", "⚠️ The counts are only an estimate to guide you, not an exact count. Count and correct them before saving. Tap ✏️ if a name is wrong.") }),
           h("p", { class: "muted small", style: "margin:0", text: L("Ang bilang ay ang nakita sa estante. Kung may stock pa sa likod, idagdag ito bago i-save. Naka-check = papalitan ang stock sa app.", "The count is what is on the shelf. If you keep more in the back, add it before saving. Ticked = the app's stock is set to this count.") }),
+          (() => { const { lines, total } = shelfRows(s.items), pc = L("piraso", "pcs"), td = "padding:4px 6px", line = "border-top:1px solid var(--line, #2a3b44)";
+            return lines.length ? h("table", { id: "ssShelves", class: "small", style: "width:100%;border-collapse:collapse;margin:6px 0" },
+              h("tr", {}, h("th", { style: td + ";text-align:left", text: L("Mga produkto sa estante", "Shelf · Products") }), h("th", { style: td + ";text-align:right;width:5em", text: pc })),
+              ...lines.map((x, k) => h("tr", { style: k && lines[k - 1].shelf !== x.shelf ? "border-top:2px solid var(--line, #2a3b44)" : line }, h("td", { style: td, text: x.name }), h("td", { style: td + ";text-align:right", text: `${x.n} ${pc}` }))),
+              h("tr", { id: "ssTotal", style: "border-top:2px solid var(--line, #2a3b44);font-weight:700" }, h("td", { style: "padding:6px", text: L("Tantiyang kabuuan", "Estimated total") }), h("td", { style: "padding:6px;text-align:right", text: `~${total} ${pc}` }))) : null; })(),
           s.items.length ? h("ul", { class: "list", id: "ssList" }, s.items.map(row)) : h("p", { class: "small", id: "ssNone", text: L("Walang produktong malinaw na nakita. Lumapit nang kaunti at subukan ulit.", "No product could be seen clearly. Step a little closer and try again.") }),
           h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" },
             h("button", { class: "btn primary", id: "ssSave", disabled: s.saved || !s.items.some((x) => x.p) || null, onclick: shelfSave }, s.saved ? L("Na-save ✓", "Saved ✓") : L("I-save ang mga bilang", "Save the counts") + (changes ? ` (${changes})` : "")),
-            h("button", { class: "btn", id: "ssAgain", onclick: () => { s.stage = "start"; render(); } }, L("Bagong larawan", "New photo")))));
+            h("button", { class: "btn", id: "ssAgain", onclick: () => { s.stage = "start"; render(); } }, L("Bagong larawan", "New photo"))),
+          // owner, 2026-12-25: "read the shelf and learn what products there and make text"
+          s.items.length ? h("button", { class: "btn", id: "ssText", onclick: async () => { const txt = shelfText(s.items);
+            try { await navigator.clipboard.writeText(txt); toast(L("Nakopya ang listahan", "List copied")); } catch { openDialog(L("Listahan ng estante", "Shelf list"), h("textarea", { rows: "12", style: "width:100%", text: txt })); } } }, L("📋 Kopyahin bilang text", "📋 Copy as text")) : null));
     }
     return h("div", { class: "view" }, head, h("div", { class: "card grid", id: "ssCard" },
       h("p", { class: "small", style: "margin:0", text: L("Kunan ang isang estante: makikita ng KELSON AI ang mga produkto mo (berdeng parisukat), bibilangin, at maaari mong i-update ang stock. Hindi pinapalitan ang stock hangga't hindi mo pinipindot ang I-save.", "Photograph one shelf: KELSON AI finds your products (lime squares), counts them, and you can update your stock. Nothing changes until you tap Save.") }),
@@ -16065,11 +16109,16 @@ At most 40 items. Skip anything you cannot read clearly; do not guess.`, { image
     if (!storeCfg().lvm) return h("div", { class: "view" }, h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: "Shelf photos", style: "margin-top:8px" }))),
       h("div", { class: "card", text: L("Hindi kailangan ng shelf photo sa uring ito ng negosyo. Palitan sa Setting ng tindahan kung tindahan ka na may estante.", "Shelf photos are not needed for this business type. Change it in Store settings if you run a store with shelves.") }));
     watchMySubs();
-    let display = "shelf"; const consent = h("input", { type: "checkbox", id: "shelfConsent" });
+    // the agreement lives in Settings (owner, 2026-12-25: "The agreement must be in the settings"): "Help KELSON learn" covers shelf photos
+    // (aiPhotos) and stays on until the owner turns it off there; this screen only shows it
+    let display = "shelf"; const agreed = !!(S.store?.aiPhotos || shareOf(S.store).learn);
+    const readNow = async () => { const f = await pickPhoto(false); if (!f) return; shelfScan.err = ""; go("home", "shelfscan"); shelfRead(f); };
     const submit = async () => {
-      if (!consent.checked) return toast("Please tick the consent box first");
+      // the phone apps have no photo uploader: the photo is read on the spot (owner, 2026-12-25: "upload photo and it will read the shelf ... and make text")
+      // the phone apps' "assets" is only a local stand-in (shim.js), and without the agreement nothing may be sent: read the photo here
+      // instead of opening Settings (owner, 2026-12-25: "choose photo not working still directing to settings")
+      const assets = window.__kwOwnDevice || !agreed ? null : await window.claude?.use?.("assets"); if (!assets) return readNow();
       const files = await pickFiles(); if (!files.length) return;
-      const assets = await window.claude?.use?.("assets"); if (!assets) return toast("Uploading photos is not available for your access level");
       let ok = 0;
       for (const [n, f] of files.entries()) { toast(`Sending photo ${n + 1} of ${files.length}…`);
         try { const a = await assets.upload(await fitJpeg(f, 1280)); await write("submissions/" + uid(), { id: a.id, url: a.url, display, date: todayKey(), at: new Date().toISOString(), consent: true, status: "pending", points: 0 }); ok++; } catch { /* skip */ } }
@@ -16078,14 +16127,23 @@ At most 40 items. Skip anything you cannot read clearly; do not guess.`, { image
     const sorted = [...mySubs].sort((a, b) => (b.at || "").localeCompare(a.at || ""));
     return h("div", { class: "view" },
       h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: "Shelf photos", style: "margin-top:8px" }))),
-      shelfCheckCard(),
+      // owner, 2026-12-25: "Just make it take photo or upload and get results": the same reader as Scanner → Shelf Scan
+      h("div", { class: "card grid", id: "shelfGo", style: "gap:10px" },
+        h("h2", { style: "margin:0", text: L("📷 Suriin ang estante", "📷 Check my shelf") }),
+        h("p", { class: "muted small", style: "margin:0", text: L("Kunan o i-upload ang larawan ng estante: makikita mo ang mga produkto at bilang. Walang nase-save hangga't hindi mo pinipindot ang I-save.", "Take or upload a shelf photo: see the products and counts. Nothing is saved until you tap Save.") }),
+        h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" },
+          h("button", { class: "btn primary big", id: "shelfGoTake", onclick: async () => { const f = await pickPhoto(true); if (!f) return; shelfScan.err = ""; go("home", "shelfscan"); shelfRead(f); } }, camIcon(), L("Kunan", "Take photo")),
+          h("button", { class: "btn big", id: "shelfGoPick", onclick: async () => { const f = await pickPhoto(false); if (!f) return; shelfScan.err = ""; go("home", "shelfscan"); shelfRead(f); } }, upIcon(), L("I-upload", "Upload")))),
+      S.enginePack || window.kwAI?.ready?.() ? shelfCheckCard() : null,
       h("div", { class: "grid kpis" }, h("div", { class: "card kpi" }, h("div", { class: "label", text: "Your points" }), h("div", { class: "value num", text: String(myPoints()) }), h("div", { class: "muted small", text: `${sorted.filter((x) => x.status === "approved").length} approved photo(s)` })),
         h("div", { class: "card kpi" }, h("div", { class: "label", text: "Waiting for approval" }), h("div", { class: "value num", text: String(sorted.filter((x) => (x.status || "pending") === "pending").length) }))),
       h("div", { class: "card grid", style: "gap:12px" },
         h("h2", { text: "Send new photos" }),
         h("label", { class: "f" }, "What are you photographing?", h("select", { onchange: (e) => (display = e.target.value) }, Object.entries(DISPLAYS).map(([v, l]) => h("option", { value: v, text: l, selected: v === "shelf" || null })))),
         h("ul", { class: "small muted", style: "margin:0;padding-left:18px" }, h("li", { text: "Stand back so the whole shelf or fridge fits, in good light." }), h("li", { text: "No people's faces, IDs or receipts with names." })),
-        h("label", { style: "display:flex;gap:10px;align-items:flex-start" }, consent, h("span", { class: "small", text: "I agree that KELSON may use these photos to measure which products are on display and in stock, and to share totals (never my store's name) with other stores. I can ask KELSON to delete them anytime." })),
+        h("div", { class: "note small", id: "shelfAgree", style: "margin:0" }, agreed ? L("✅ Pumayag ka na sa Settings (“Tulungan matuto ang KELSON”): magagamit ng KELSON ang mga larawang ito para sukatin kung aling produkto ang nakadisplay at may stock, at magbahagi ng kabuuan (hindi ang pangalan ng tindahan mo). Maaari mo itong patayin sa Settings at ipabura ang mga larawan.", "✅ Agreed in Settings (“Help KELSON learn”): KELSON may use these photos to measure which products are on display and in stock, and share totals (never your store's name). You can turn it off in Settings and ask KELSON to delete the photos.")
+          : h("span", {}, L("Para magpadala, buksan ang “Tulungan matuto ang KELSON” (Settings, isang beses lang). ", "To send photos, turn on “Help KELSON learn” (Settings, once). "),
+            h("button", { class: "btn sm primary", id: "shelfAgreeOn", onclick: async () => { try { const sh = shareOf(S.store); await saveConsent(true, sh.legacy ? false : sh.sales); toast(L("Naka-on na sa Settings. Salamat!", "Turned on in Settings. Thank you!")); render(); } catch (e) { toast(e?.message || "error"); } } }, L("I-on", "Turn on")))),
         h("button", { class: "btn primary big", onclick: submit }, upIcon(), "Choose photos and send")),
       h("div", { class: "card" }, h("h2", { text: "Your submissions", style: "margin-bottom:6px" }),
         sorted.length ? h("ul", { class: "list" }, sorted.map((x) => h("li", {}, h("img", { src: x.url, alt: "", style: "width:56px;height:42px;object-fit:cover;border-radius:6px" }),

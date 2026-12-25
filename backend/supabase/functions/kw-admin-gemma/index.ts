@@ -11,8 +11,24 @@ const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers
 const out = (status: number, body: Record<string, unknown>) => new Response(JSON.stringify(body), { status, headers: { ...cors, "content-type": "application/json" } });
 const GOOGLE = "https://generativelanguage.googleapis.com/v1beta";
 // smartest first (owner, 2026-12-25: "use the smartest first"): Gemini Flash, Gemma 4 31B, Gemma 4 26B-A4B, Gemini Flash-Lite
-const ORDER = ["gemini-2.5-flash", "gemma-4-31b-it", "gemma-4-26b-a4b-it"];
-const BACKUP = ["gemini-2.5-flash-lite"];
+const GEMMA = ["gemma-4-31b-it", "gemma-4-26b-a4b-it"];
+// Google retired Gemini 2.5 Flash / Flash-Lite for new keys (404 "no longer available to new users", logs 2026-12-25): use the newest
+// Flash and Flash-Lite this key may use, asked once and kept 6 h. Gemini 3+ thinks by level (low), 2.x by a token budget.
+let gemAt = 0, gemPick = { flash: "gemini-3.5-flash", lite: "gemini-3.5-flash-lite" };
+async function gemini(key: string) {
+  if (Date.now() - gemAt < 6 * 3600_000) return gemPick;
+  try {
+    const r = await fetch(`${GOOGLE}/models?pageSize=1000`, { headers: { "x-goog-api-key": key } });
+    if (r.ok) { const j = await r.json(), best = (lite: boolean) => { let b = "", bv = -1;
+        for (const m of (j?.models || []) as { name?: string; supportedGenerationMethods?: string[] }[]) { const n = String(m?.name || "").slice(7), x = /^gemini-(\d+(?:\.\d+)?)-flash(-lite)?$/.exec(n);
+          if (!x || !!x[2] !== lite || !(m.supportedGenerationMethods || ["generateContent"]).includes("generateContent")) continue; if (+x[1] > bv) { bv = +x[1]; b = n; } }
+        return b; };
+      gemPick = { flash: best(false) || gemPick.flash, lite: best(true) || gemPick.lite }; gemAt = Date.now(); console.log("gemini models", gemPick.flash, gemPick.lite); }
+  } catch { /* keep the last pick */ }
+  return gemPick;
+}
+const thinkCfg = (model: string, budget: number) => /^gemini-2\./.test(model) ? { thinkingConfig: { thinkingBudget: budget } } : /^gemini-/.test(model) ? { thinkingConfig: { thinkingLevel: "low" } } : {};
+
 type Part = { type?: string; text?: string; image_url?: { url?: string } };
 type Msg = { role?: string; content?: string | Part[] };
 
@@ -32,7 +48,7 @@ Deno.serve(async (req) => {
   let msgs: Msg[] = [], maxTok = 800, temp = 0.4, probe = false;
   try { const b = await req.json(); probe = !!b.probe; msgs = Array.isArray(b.messages) ? b.messages.slice(-40) : [];
     maxTok = Math.max(64, Math.min(4000, Number(b.max_tokens) || 800)); temp = Math.max(0, Math.min(1.5, Number(b.temperature ?? 0.4))); } catch { return out(400, { error: "bad_request" }); }
-  if (probe) return out(200, { ok: true, models: ORDER });
+  if (probe) { const g = await gemini(Deno.env.get("GOOGLE_AI_KEY") || ""); return out(200, { ok: true, models: [g.flash, ...GEMMA, g.lite] }); }
   // Gemma on Google takes no separate system text: the rules go first in the first user turn
   const sys = msgs.filter((m) => m.role === "system").map((m) => typeof m.content === "string" ? m.content : "").join("\n\n").slice(0, 60000);
   const parts = (c: Msg["content"]) => { if (typeof c === "string") return [{ text: c.slice(0, 60000) }];
@@ -44,7 +60,8 @@ Deno.serve(async (req) => {
   if (!contents.length || contents[contents.length - 1].role !== "user") return out(400, { error: "messages" });
   if (sys) contents[0].parts.unshift({ text: sys + "\n\n" });
   const t0 = Date.now(); let st = 0;
-  for (const model of [...ORDER, ...BACKUP]) {
+  const gp = await gemini(key);
+  for (const model of [gp.flash, ...GEMMA, gp.lite]) {
     const left = 140_000 - (Date.now() - t0); if (left < 10_000) break;
     try {
       let r: Response | null = null;
@@ -52,7 +69,8 @@ Deno.serve(async (req) => {
         const ac = new AbortController(), tm = setTimeout(() => ac.abort(), Math.min(/lite/.test(model) ? 40_000 : 70_000, 140_000 - (Date.now() - t0)));
         r = await fetch(`${GOOGLE}/models/${model}:generateContent`, { method: "POST", signal: ac.signal,
           headers: { "content-type": "application/json", "x-goog-api-key": key },
-          body: JSON.stringify({ generationConfig: { temperature: temp, ...(model === "gemini-2.5-flash" ? { maxOutputTokens: maxTok + 1024, thinkingConfig: { thinkingBudget: 1024 } } : { maxOutputTokens: maxTok }) }, contents }) }).finally(() => clearTimeout(tm));
+          body: JSON.stringify({ generationConfig: { temperature: temp, ...(model === gp.flash ? { maxOutputTokens: maxTok + 1024, ...(i === 0 ? thinkCfg(model, 1024) : {}) } : model === gp.lite ? { maxOutputTokens: maxTok + 512, ...(i === 0 ? thinkCfg(model, 0) : {}) } : { maxOutputTokens: maxTok }) }, contents }) }).finally(() => clearTimeout(tm));
+        if (r.status === 400 && i === 0 && /gemini/.test(model)) { console.log("kw-admin-gemma", model, 400, (await r.text()).replace(/\s+/g, " ").slice(0, 160)); continue; } // retried without the thinking setting
         if (r.ok || i === 1 || (r.status !== 503 && r.status !== 500)) break;
         console.log("kw-admin-gemma", model, r.status, (await r.text()).replace(/\s+/g, " ").slice(0, 200)); await new Promise((f) => setTimeout(f, 1500)); }
       st = r!.status;

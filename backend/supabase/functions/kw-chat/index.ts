@@ -25,14 +25,32 @@ async function models(key: string) {
 }
 // Google's models on the same free key, smartest first (owner, 2026-12-25: "make it work now, i want smart online"; "use the smartest first"):
 // Gemini Flash (thinks briefly: its thinking counts toward the output limit, so the limit is higher), then Gemma 4 31B, 26B-A4B, then Flash-Lite (lightest) last
-const FIRST = "gemini-2.5-flash", LAST = "gemini-2.5-flash-lite", THINK = 768;
-const chain = async (key: string) => [FIRST, ...(await models(key)).slice(0, 2), LAST];
+// Google retired Gemini 2.5 Flash / Flash-Lite for new keys (404 "no longer available to new users", logs 2026-12-25): use the newest
+// Flash and Flash-Lite this key may use, asked once and kept 6 h. Gemini 3+ thinks by level (low), 2.x by a token budget.
+let gemAt = 0, gemPick = { flash: "gemini-3.5-flash", lite: "gemini-3.5-flash-lite" };
+async function gemini(key: string) {
+  if (Date.now() - gemAt < 6 * 3600_000) return gemPick;
+  try {
+    const r = await fetch(`${GOOGLE}/models?pageSize=1000`, { headers: { "x-goog-api-key": key } });
+    if (r.ok) { const j = await r.json(), best = (lite: boolean) => { let b = "", bv = -1;
+        for (const m of (j?.models || []) as { name?: string; supportedGenerationMethods?: string[] }[]) { const n = String(m?.name || "").slice(7), x = /^gemini-(\d+(?:\.\d+)?)-flash(-lite)?$/.exec(n);
+          if (!x || !!x[2] !== lite || !(m.supportedGenerationMethods || ["generateContent"]).includes("generateContent")) continue; if (+x[1] > bv) { bv = +x[1]; b = n; } }
+        return b; };
+      gemPick = { flash: best(false) || gemPick.flash, lite: best(true) || gemPick.lite }; gemAt = Date.now(); console.log("gemini models", gemPick.flash, gemPick.lite); }
+  } catch { /* keep the last pick */ }
+  return gemPick;
+}
+const thinkCfg = (model: string, budget: number) => /^gemini-2\./.test(model) ? { thinkingConfig: { thinkingBudget: budget } } : /^gemini-/.test(model) ? { thinkingConfig: { thinkingLevel: "low" } } : {};
+const THINK = 768;
+const chain = async (key: string) => { const g = await gemini(key); return [g.flash, ...(await models(key)).slice(0, 2), g.lite]; };
 let lastDiag = 0;
 // one call to Google; a 503 (busy) or 500 is tried once more after a short wait
 async function gen(key: string, model: string, body: unknown, ms: number) {
   for (let i = 0; i < 2; i++) {
     const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms);
     const r = await fetch(`${GOOGLE}/models/${model}:generateContent`, { method: "POST", signal: ac.signal, headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) }).finally(() => clearTimeout(tm));
+    if (r.status === 400 && /gemini/.test(model) && (body as { generationConfig?: { thinkingConfig?: unknown } })?.generationConfig?.thinkingConfig) { // a thinking setting it doesn't take
+      console.log("kw-chat", model, 400, (await r.text()).replace(/\s+/g, " ").slice(0, 160)); delete (body as { generationConfig: { thinkingConfig?: unknown } }).generationConfig.thinkingConfig; continue; }
     if (r.ok || i === 1 || (r.status !== 503 && r.status !== 500)) return r;
     console.log("kw-chat", model, r.status, (await r.text()).replace(/\s+/g, " ").slice(0, 200)); await new Promise((f) => setTimeout(f, 1500));
   }
@@ -50,7 +68,7 @@ Deno.serve(async (req) => {
   if (dg && !key) return out(503, { error: "not_set" });
   if (dg) { if (Date.now() - lastDiag < 60_000) return out(429, { error: "wait" }); lastDiag = Date.now(); const res: Record<string, unknown> = {};
     for (const m of await chain(key)) { const t = Date.now();
-      try { const r = await gen(key, m, { generationConfig: { maxOutputTokens: 8, ...(/gemini/.test(m) ? { thinkingConfig: { thinkingBudget: 0 } } : {}) }, contents: [{ role: "user", parts: [{ text: "Reply with the word OK." }] }] }, 20_000);
+      try { const r = await gen(key, m, { generationConfig: { maxOutputTokens: 8, ...thinkCfg(m, 0) }, contents: [{ role: "user", parts: [{ text: "Reply with the word OK." }] }] }, 20_000);
         res[m] = { status: r.status, ms: Date.now() - t, ...(r.ok ? {} : { why: (await r.text()).replace(/\s+/g, " ").slice(0, 160) }) }; } catch (e) { res[m] = { error: String((e as Error)?.name || e).slice(0, 40) }; } }
     console.log("kw-chat diag", JSON.stringify(res)); return out(200, { ok: true, models: res }); }
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -79,13 +97,13 @@ ${notes ? "Facts about the KELSON app you may use:\n" + notes + "\n" : ""}${web.
 ${web.map((x, i) => `[${i + 1}] ${x.title}: ${x.text}`).join("\n")}
 After the answer, write one last line: "USED: " and the numbers of the pages you really used, or "USED: none".
 ` : ""}`;
-  // About 10 seconds (owner, 2026-12-26): only the first, smartest model thinks (briefly), and Google's free Gemma 4 is often full (503) or slow (first two real questions, 2026-12-25:
+  // About 10 seconds (owner, 2026-12-26): Gemma 4's thinking is off, Gemini's is short (it counts toward the output limit, so its limit is higher), and Google's free Gemma 4 is often full (503) or slow (first two real questions, 2026-12-25:
   // 503 + a 25 s wait, then 503 + 503). So the next model starts as soon as one is busy, or after HEDGE ms without an answer; the first good answer
   // wins, and busy ones are asked again until LIMIT.
   const t0 = Date.now(), list = await chain(key), stop = new AbortController(); let st = 0; const plain = new Set<string>();
   type Got = { text: string; used: number[]; model: string; tokens: number } | null;
   const ask = async (model: string): Promise<Got> => {
-    const cfg: Record<string, unknown> = { temperature: 0.5, maxOutputTokens: (web.length ? 700 : 400) + (model === FIRST ? THINK : 0) }; if (!plain.has(model)) cfg.thinkingConfig = /gemini/.test(model) ? { thinkingBudget: model === FIRST ? THINK : 0 } : { thinkingLevel: "minimal" };
+    const cfg: Record<string, unknown> = { temperature: 0.5, maxOutputTokens: (web.length ? 700 : 400) + (/gemini/.test(model) ? THINK : 0) }; if (!plain.has(model)) Object.assign(cfg, /gemini/.test(model) ? thinkCfg(model, model === list[0] ? THINK : 0) : { thinkingConfig: { thinkingLevel: "minimal" } });
     const r = await fetch(`${GOOGLE}/models/${model}:generateContent`, { method: "POST", signal: stop.signal, headers: { "content-type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify({ generationConfig: cfg, contents: [{ role: "user", parts: [{ text: rules + "\nQuestion: " + q }] }] }) });
     if (!r.ok) { st = r.status; const again = st === 400 && !plain.has(model); if (again) plain.add(model); console.log("kw-chat", model, st, Date.now() - t0, "ms", (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)); return again ? ask(model) : null; }

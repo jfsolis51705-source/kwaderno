@@ -16841,7 +16841,8 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
       openDialog("Paste a product list", h("div", { class: "grid" }, h("p", { class: "muted small", style: "margin:0", text: "One product a line: Brand, Product, Variant, Size, Barcode, Shelf life (18m, 90d, 2y), Category. Copy columns from a spreadsheet or type them with commas. Barcodes are checked (GS1 check digit); a wrong one isn't saved. New products are added as “to check”." }),
         ta, note, h("button", { class: "btn primary", id: "skuPasteSave", onclick: () => { const r = parse(); if (!r.add && !r.upd) return toast("Nothing to add"); dlg.close(); skuSave(r.next, `Saved: ${r.add} new, ${r.upd} filled in`); } }, "Save for all stores"))); };
     // 📥 products the stores added (with "Help KELSON learn"): name, barcode, size, category, pack picture, how many stores and pieces in stock
-    const known = new Set(all.map((x) => fold(skuFull(x)))), knownCode = new Set(all.map((x) => x.code && normCode(x.code)).filter(Boolean));
+    const known = new Set(all.flatMap((x) => [fold(skuFull(x)), ...(x.alias || []).map(fold)])), // the store's own wording is kept as an alias, so an added product leaves the 📥 list
+      knownCode = new Set(all.map((x) => x.code && normCode(x.code)).filter(Boolean));
     const fromStores = (() => { const m = new Map();
       for (const st of S.storesAll || S.stores || []) { if (st.sample || !Array.isArray(st.items)) continue;
         for (const it of st.items) { const code = normCode(it.bc || ""), name = String(it.name || "").trim(); if (!name || /\d{7,}.*\d{4}|@|https?:/i.test(name)) continue;
@@ -16851,7 +16852,7 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
       return [...m.values()].map((x) => ({ ...x, n: x.stores.size })).sort((a, b) => b.n - a.n || b.sold - a.sold); })();
     const addFromStore = (list) => { const add = list.map((x) => { const words = x.name.split(/\s+/), gc = gs1Check(x.code);
         return { id: uid(), brand: words[0], name: words.slice(1).join(" "), variant: "", size: x.size, cat: CATS.includes(x.cat) ? x.cat : "Others", code: gc?.ok ? x.code : "", ph: x.ph || null,
-          life: S.skuTypical?.[x.cat] || null, lifeTyp: !!S.skuTypical?.[x.cat], alias: [], ok: false, from: "stores" }; });
+          life: S.skuTypical?.[x.cat] || null, lifeTyp: !!S.skuTypical?.[x.cat], alias: [x.name], ok: false, from: "stores" }; });
       return skuSave([...items, ...add], `Added ${add.length} from stores (to check)`); };
     const approve = (x, to) => { to = to.trim(); if (!to) return; const hit = items.find((s) => fold(skuFull(s)) === fold(to));
       const next = hit ? items.map((s) => s === hit ? { ...s, alias: [...new Set([...(s.alias || []), ...(x.from && fold(x.from) !== fold(to) ? [x.from] : [])])].slice(-20), code: s.code || x.code } : s)

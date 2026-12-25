@@ -19,17 +19,18 @@ const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers
 const out = (status: number, body: Record<string, unknown>) => new Response(JSON.stringify(body), { status, headers: { ...cors, "content-type": "application/json" } });
 const MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const SYSTEM = `You read photos for KELSON, an app for small neighbourhood stores in the Philippines and Indonesia.
-The photos are supplier receipts, bills, or pages of text (printed or handwritten, in Filipino, English or Indonesian).
+The photos are supplier receipts, bills, pages of text (printed or handwritten, in Filipino, English or Indonesian), or parts of a store shelf (name the products whose labels you can see).
 Follow the app's instruction about what to read and in which format, and read exactly what is written: never invent lines, prices or products.
 If a word is unclear, give your best reading. Handwriting may be messy: read it the way a store owner would (product names, counts,
 prices in pesos or rupiah, names of days), keep the page's line order, and mark a word you truly cannot read as [?]. Names of private people on a page are private: do not copy them unless the instruction asks for them.
-If the photo is not a receipt, bill or page of text, or the instruction asks for anything other than reading the photo, answer with an empty result in the requested format.`;
+If the photo is not a receipt, bill, page of text or store shelf, or the instruction asks for anything other than reading the photo, answer with an empty result in the requested format.`;
 
 // Gemma 4 on Google: every Gemma 4 this key may use (asked once, kept 6 h), fastest good one first. The big 31B model is often
 // "high demand" (503) and slow (~50 s), so the 26B-A4B (fast, nearly as good) goes first, then 31B, then the small E4B / E2B;
 // a busy or failing model hands over to the next (owner, 2026-12-24: "check what's working then use it and improve it").
 const GOOGLE = "https://generativelanguage.googleapis.com/v1beta";
 let gModels: string[] = [], gAt = 0;
+const FLASH = "gemini-2.5-flash", LITE = "gemini-2.5-flash-lite"; // Google's models on the same free key
 const G_ORDER = [/26b-a4b/, /31b/, /e4b/, /e2b/];
 async function googleModels(apiKey: string): Promise<string[]> {
   const set = (Deno.env.get("GEMMA_MODEL") || "").trim();
@@ -102,16 +103,20 @@ Deno.serve(async (req) => {
       // handwriting (Text Scan notes, Notebook Scan): the biggest Gemma 4 first, it reads messy writing best (owner, 2026-12-25:
       // "make sure we can read messy handwriting convert into text"); a busy 31B answers 503 at once and the 26B-A4B takes over.
       // Phones get E4B too whenever Google offers it for this key (in Dec 2026 it offered only 26B-A4B and 31B).
-      const hand = kind === "text" || kind === "notebook", all = await googleModels(googleKey);
-      const models = (hand ? [...all.filter((m) => /31b/.test(m)), ...all.filter((m) => !/31b/.test(m))] : all).slice(0, 4);
+      // smartest first (owner, 2026-12-25: "smartest first lets do it"): shelves and handwriting start with Google's Gemini Flash (a short think),
+      // then Gemma 4 31B, 26B-A4B, then Gemini Flash-Lite. Receipts and bills keep the fast Gemma 4 order, with Flash and Flash-Lite as backups
+      // when every Gemma 4 is busy (the logs showed Google answering 503 to both Gemma 4 models).
+      const hand = kind === "text" || kind === "notebook", smart = hand || kind === "shelf", all = await googleModels(googleKey);
+      const gem = (smart || hand ? [...all.filter((m) => /31b/.test(m)), ...all.filter((m) => !/31b/.test(m))] : all).slice(0, 3);
+      const models = smart ? [FLASH, ...gem.slice(0, 2), LITE] : [...gem, FLASH, LITE];
       if (!models.length) console.log("kw-read google: no Gemma 4 model for this key");
       for (const model of models) {
-        const left = 110_000 - (Date.now() - t0); if (left < 15_000) break;
-        const ac = new AbortController(), tm = setTimeout(() => ac.abort(), Math.min(60_000, left));
+        const left = 110_000 - (Date.now() - t0); if (left < 10_000) break;
+        const ac = new AbortController(), tm = setTimeout(() => ac.abort(), Math.min(model === LITE ? 25_000 : model === FLASH ? 40_000 : 60_000, left));
         try {
           const r = await fetch(`${GOOGLE}/models/${model}:generateContent`, { method: "POST", signal: ac.signal,
             headers: { "content-type": "application/json", "x-goog-api-key": googleKey },
-            body: JSON.stringify({ generationConfig: { temperature: 0, maxOutputTokens: 1500 },
+            body: JSON.stringify({ generationConfig: { temperature: 0, ...(model === FLASH ? { maxOutputTokens: smart ? 2300 : 1500, thinkingConfig: { thinkingBudget: smart ? 768 : 0 } } : { maxOutputTokens: 1500 }) },
               contents: [{ role: "user", parts: [ // Gemma takes no separate system text: KELSON's rules go first in the message
                 ...images.map((i) => ({ inline_data: { mime_type: i.mime, data: i.data } })),
                 { text: SYSTEM + "\n\n" + prompt + (json ? "\n\nAnswer with JSON only." : "") } ] }] }) }).finally(() => clearTimeout(tm));

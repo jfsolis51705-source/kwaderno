@@ -12,5 +12,10 @@ const { chromium } = require('playwright'); const SP = process.argv[2];
   await fc.setFiles(SP + '/fake-receipt.png'); await p.waitForTimeout(4000);
   const url = p.url(), shown = await p.locator('#ssReading, #ssErr, #ssList, #ssNone').count();
   T(/shelfscan/.test(url) && shown >= 1, 'an upload goes to Shelf Scan and reads (or says why)', url + ' ' + (await p.locator('.view').first().innerText()).slice(0, 200));
+  const txt = await p.evaluate(() => window.__kwShelfText([{ name: 'Argentina Corned Beef 150g', count: 12, facings: 4 }, { name: 'Ligo Sardines', fixed: 'Ligo Sardines Red 155g', count: NaN, facings: 6 }]));
+  T(/1\. Argentina Corned Beef 150g — ~12/.test(txt) && /2\. Ligo Sardines Red 155g — ~6/.test(txt), 'shelf results as text (fixed names, counts)', txt);
+  await p.goto('http://localhost:8765/phone-test.html#home-shelf'); await p.waitForTimeout(2500);
+  if (await p.locator('#shelfAgreeOn').count()) { await p.locator('#shelfAgreeOn').click(); await p.waitForTimeout(1500); }
+  T(/Agreed in Settings/.test(await p.locator('#shelfAgree').innerText()), 'the agreement can be turned on here (same Settings switch) and then shows as agreed');
   T(!errs.length, 'no page errors', errs.join(' | '));
   console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); await b.close(); })();

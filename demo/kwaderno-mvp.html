@@ -5493,6 +5493,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       it.p = { id, name: nm }; it.name = nm; it.stock = +it.count || 0; it.on = false; toast(L("Naidagdag. Ilagay ang presyo sa Products.", "Added. Set its price in Products.")); render(); }
     catch (e) { toast(L("Hindi naidagdag: ", "Could not add: ") + (e?.code || e?.message || "")); }
   }
+  const shelfText = (items) => [L("Nakita sa estante", "Seen on the shelf") + " · " + new Date().toLocaleDateString(), ...items.map((it, i) => `${i + 1}. ${it.fixed || it.name} — ~${Number.isFinite(+it.count) ? +it.count : it.facings}`)].join("\n");
+  window.__kwShelfText = (items) => shelfText(items); // tests
   function viewShelfScan() {
     const s = shelfScan, head = h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home", "scanner") }, "‹ Scanner"), h("h1", { text: "📷 Shelf Scan", style: "margin-top:8px" })));
     const take = async (camera) => { const f = await pickPhoto(camera); if (f) shelfRead(f); };
@@ -5530,7 +5532,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           s.items.length ? h("ul", { class: "list", id: "ssList" }, s.items.map(row)) : h("p", { class: "small", id: "ssNone", text: L("Walang produktong malinaw na nakita. Lumapit nang kaunti at subukan ulit.", "No product could be seen clearly. Step a little closer and try again.") }),
           h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" },
             h("button", { class: "btn primary", id: "ssSave", disabled: s.saved || !s.items.some((x) => x.p) || null, onclick: shelfSave }, s.saved ? L("Na-save ✓", "Saved ✓") : L("I-save ang mga bilang", "Save the counts") + (changes ? ` (${changes})` : "")),
-            h("button", { class: "btn", id: "ssAgain", onclick: () => { s.stage = "start"; render(); } }, L("Bagong larawan", "New photo")))));
+            h("button", { class: "btn", id: "ssAgain", onclick: () => { s.stage = "start"; render(); } }, L("Bagong larawan", "New photo"))),
+          // owner, 2026-12-25: "read the shelf and learn what products there and make text"
+          s.items.length ? h("button", { class: "btn", id: "ssText", onclick: async () => { const txt = shelfText(s.items);
+            try { await navigator.clipboard.writeText(txt); toast(L("Nakopya ang listahan", "List copied")); } catch { openDialog(L("Listahan ng estante", "Shelf list"), h("textarea", { rows: "12", style: "width:100%", text: txt })); } } }, L("📋 Kopyahin bilang text", "📋 Copy as text")) : null));
     }
     return h("div", { class: "view" }, head, h("div", { class: "card grid", id: "ssCard" },
       h("p", { class: "small", style: "margin:0", text: L("Kunan ang isang estante: makikita ng KELSON AI ang mga produkto mo (berdeng parisukat), bibilangin, at maaari mong i-update ang stock. Hindi pinapalitan ang stock hangga't hindi mo pinipindot ang I-save.", "Photograph one shelf: KELSON AI finds your products (lime squares), counts them, and you can update your stock. Nothing changes until you tap Save.") }),
@@ -16025,10 +16030,12 @@ At most 40 items. Skip anything you cannot read clearly; do not guess.`, { image
     // the agreement lives in Settings (owner, 2026-12-25: "The agreement must be in the settings"): "Help KELSON learn" covers shelf photos
     // (aiPhotos) and stays on until the owner turns it off there; this screen only shows it
     let display = "shelf"; const agreed = !!(S.store?.aiPhotos || shareOf(S.store).learn);
+    const readNow = async () => { const f = await pickPhoto(false); if (!f) return; shelfScan.err = ""; go("home", "shelfscan"); shelfRead(f); };
     const submit = async () => {
+      // the phone apps have no photo uploader: the photo is read on the spot (owner, 2026-12-25: "upload photo and it will read the shelf ... and make text")
+      const assets = await window.claude?.use?.("assets"); if (!assets) return readNow();
       if (!agreed) { toast(L("Buksan muna ang “Tulungan matuto ang KELSON” sa Settings.", "Turn on “Help KELSON learn” in Settings first.")); return go("home", "settings"); }
       const files = await pickFiles(); if (!files.length) return;
-      const assets = await window.claude?.use?.("assets"); if (!assets) return toast("Uploading photos is not available for your access level");
       let ok = 0;
       for (const [n, f] of files.entries()) { toast(`Sending photo ${n + 1} of ${files.length}…`);
         try { const a = await assets.upload(await fitJpeg(f, 1280)); await write("submissions/" + uid(), { id: a.id, url: a.url, display, date: todayKey(), at: new Date().toISOString(), consent: true, status: "pending", points: 0 }); ok++; } catch { /* skip */ } }
@@ -16052,7 +16059,8 @@ At most 40 items. Skip anything you cannot read clearly; do not guess.`, { image
         h("label", { class: "f" }, "What are you photographing?", h("select", { onchange: (e) => (display = e.target.value) }, Object.entries(DISPLAYS).map(([v, l]) => h("option", { value: v, text: l, selected: v === "shelf" || null })))),
         h("ul", { class: "small muted", style: "margin:0;padding-left:18px" }, h("li", { text: "Stand back so the whole shelf or fridge fits, in good light." }), h("li", { text: "No people's faces, IDs or receipts with names." })),
         h("div", { class: "note small", id: "shelfAgree", style: "margin:0" }, agreed ? L("✅ Pumayag ka na sa Settings (“Tulungan matuto ang KELSON”): magagamit ng KELSON ang mga larawang ito para sukatin kung aling produkto ang nakadisplay at may stock, at magbahagi ng kabuuan (hindi ang pangalan ng tindahan mo). Maaari mo itong patayin sa Settings at ipabura ang mga larawan.", "✅ Agreed in Settings (“Help KELSON learn”): KELSON may use these photos to measure which products are on display and in stock, and share totals (never your store's name). You can turn it off in Settings and ask KELSON to delete the photos.")
-          : L("Para magpadala, buksan ang “Tulungan matuto ang KELSON” sa Settings (isang beses lang).", "To send photos, turn on “Help KELSON learn” in Settings (once).")),
+          : h("span", {}, L("Para magpadala, buksan ang “Tulungan matuto ang KELSON” (Settings, isang beses lang). ", "To send photos, turn on “Help KELSON learn” (Settings, once). "),
+            h("button", { class: "btn sm primary", id: "shelfAgreeOn", onclick: async () => { try { const sh = shareOf(S.store); await saveConsent(true, sh.legacy ? false : sh.sales); toast(L("Naka-on na sa Settings. Salamat!", "Turned on in Settings. Thank you!")); render(); } catch (e) { toast(e?.message || "error"); } } }, L("I-on", "Turn on")))),
         h("button", { class: "btn primary big", onclick: submit }, upIcon(), "Choose photos and send")),
       h("div", { class: "card" }, h("h2", { text: "Your submissions", style: "margin-bottom:6px" }),
         sorted.length ? h("ul", { class: "list" }, sorted.map((x) => h("li", {}, h("img", { src: x.url, alt: "", style: "width:56px;height:42px;object-fit:cover;border-radius:6px" }),

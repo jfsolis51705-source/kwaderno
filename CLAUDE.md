@@ -809,7 +809,7 @@
   **Inventory (sample)** and **HR design (sample)** (`sampleTiles`); each opens `viewSample` (`home/sample-inv`, `home/sample-hr`): the design preview inside the app
   (a sandboxed srcdoc frame from the embedded `#kwSampleInv` / `#kwSampleHr`, made-up data, phone / tablet / desktop by the screen), labelled "Sample design …
   Next: not connected to your store yet"; its ‹ Home goes back. Nothing reads or writes store data. Focus inside that frame doesn't trigger the view-only shield.
-  The previews' source is the two design canvases (HRIS preview, Inventory preview). Test: `samplescreens.js`.
+  The previews' source is the two design canvases (HRIS preview, Inventory preview). In every edition from site v207. Test: `samplescreens.js`.
 - **Restore as a branch (owner's request, 2026-12-14):** Settings → Backup → Restore on a device that already has its own products
   asks "Keep this phone's store as a branch?": the backup becomes the main store and the device's own store moves, whole, to a new
   branch ("Branch N · old name"); nothing is deleted. Test: `branchmove.js`.

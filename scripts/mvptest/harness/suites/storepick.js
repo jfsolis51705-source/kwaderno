@@ -30,7 +30,7 @@ const { chromium } = require('playwright');
   await d.screenshot({ path: S + '/storepick-coffee.png' });
   // "Which store?" always lists every store (owner, 2026-12-23: "what happen to other branches … bring it back")
   await d.click('#posHome'); await d.waitForTimeout(300); await d.click('#brandMenu'); await d.click('#menuStores'); await d.waitForSelector('#storePick');
-  T((await d.locator('#storePick [data-store]').count()) === 5 && (await d.locator('#storeInOut').count()) === 0, 'logged in: the KELSON menu\'s "Which store?" still lists every store (main + 4 branches)');
+  T((await d.locator('#storePick [data-store]').count()) === 6 && (await d.locator('#storeInOut').count()) === 0, 'logged in: the KELSON menu\'s "Which store?" still lists every store (main + 5 branches)');
   await d.locator('#storePick [data-store="bdemo3"]').click(); await d.waitForSelector('#switchGate');
   T(await d.locator('#swPw').isVisible() && await d.locator('#swQr').isVisible(), 'changing store asks the owner PIN / password and offers the QR scanner');
   await d.fill('#swPw', '0000'); await d.click('#swGo'); await d.waitForTimeout(300);
@@ -41,7 +41,7 @@ const { chromium } = require('playwright');
   await d.keyboard.press('Escape'); await d.waitForTimeout(400); await d.click('#brandMenu');
   T(await d.locator('#menuQr').count() === 0, 'the KELSON menu has no QR codes button (owner: "remove this")'); await d.keyboard.press('Escape');
   const relogin = async () => { await d.evaluate(() => { localStorage.removeItem('kw-store-in'); localStorage.setItem('kw-pick-store', '1'); }); await d.goto(U + '#home'); await d.reload(); await d.waitForSelector('#storePick', { timeout: 20000 }); };
-  await relogin(); T((await d.locator('#storePick [data-store]').count()) === 5, 'after log out and log in again: every store is listed again');
+  await relogin(); T((await d.locator('#storePick [data-store]').count()) === 6, 'after log out and log in again: every store is listed again');
   await d.locator('#storePick [data-store="bdemo3"]').click(); await d.waitForTimeout(300); await gate(); await d.waitForTimeout(600); await unlock('3579'); await d.waitForTimeout(800);
   await d.goto(U + '#sell'); await d.waitForTimeout(1500); await unlock('3579'); await d.waitForSelector('.tile');
   const pos1 = await d.locator('body').innerText();

@@ -6149,109 +6149,101 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   // KELSON keeps only the id of the key the phone made for this staff member. PIN stays as the backup.
   const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-  async function fingerAvailable() { try { return !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); } catch { return false; } }
-  async function fingerRegister(st) {
-    if (!(await fingerAvailable())) { toast(L("Walang fingerprint sa device o browser na ito. Gamitin ang PIN.", "This device or browser has no fingerprint check here. Use the PIN.")); return false; }
-    try {
-      const cred = await navigator.credentials.create({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: "KELSON" },
-        user: { id: new TextEncoder().encode(st.id).slice(0, 64), name: st.name, displayName: st.name }, pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
-        authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" }, timeout: 60000, attestation: "none" } });
-      await write("staff/" + st.id, { ...strip(st), finger: { id: b64u(cred.rawId), at: new Date().toISOString() } });
-      toast(L(`Naka-set ang fingerprint/mukha ni ${st.name} (nasa phone lang)`, `${st.name}'s fingerprint or face is set (it stays on this phone)`)); render(); return true;
-    } catch (e) { toast(L("Hindi naitakda ang fingerprint: ", "Fingerprint not set: ") + (e?.name === "NotAllowedError" ? L("kinansela o hindi pinayagan dito", "cancelled or not allowed here") : e?.name || "")); return false; }
-  }
-  async function fingerCheck(st) {
-    try { await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: "public-key", id: unb64u(st.finger.id) }], userVerification: "required", timeout: 60000 } }); return true; }
-    catch { toast(L("Hindi nakilala ang fingerprint. Subukan ulit o gamitin ang PIN.", "Fingerprint not recognised. Try again or use the PIN.")); return false; }
-  }
-  // ---------- staff identity: phone biometrics and the offline face check (owner, 2026-12-25) ----------
-  // HR settings choose fingerprint (the phone's own sensor), face (offline, TensorFlow.js on this phone) or both. Fingerprint first;
-  // a phone without a fingerprint sensor uses the face check. Each person registers once (their PIN first, and they agree).
-  // The face check keeps only numbers made from the face (KELSON's photo reader, MobileNetV4 on TensorFlow.js), never the photo,
-  // on this store's device data; it is a simple check, not a security system (no liveness test), so the PIN backup can stay on.
-  // The phone's fingerprint only proves a finger saved on THIS phone: with several people's fingers saved it can't tell them apart.
-  const FACE = { t: 0.86, gap: 0.02 }; // not yet checked on real faces: change only with a before/after test
-  async function bioWay() { if (await fingerAvailable()) return "webauthn"; try { if ((await phoneLockAvail()) === "android") return "android"; } catch { /* none */ } return null; }
-  const bioSet = (st, way) => way === "webauthn" ? !!st.finger : way === "android" ? !!st.bioPhone : false;
-  const faceSet = (st) => !!(st.face?.em?.length && st.face.v === PFM.name);
-  async function faceCanvas(file) { // the face in the photo: the phone's face finder when it has one, else the middle of the photo (the face guide)
-    const bmp = await createImageBitmap(file), w = bmp.width, hh = bmp.height; let box = null;
-    try { if (window.FaceDetector) { const f = (await new FaceDetector({ fastMode: true, maxDetectedFaces: 1 }).detect(bmp))[0]; if (f) { const b = f.boundingBox, s = Math.max(b.width, b.height) * 1.3; box = [b.x + b.width / 2 - s / 2, b.y + b.height / 2 - s / 2, s]; } } } catch { /* not offered */ }
-    if (!box) { const s = Math.min(w, hh) * 0.62; box = [(w - s) / 2, (hh - s) * 0.42, s]; }
-    const c = Object.assign(document.createElement("canvas"), { width: 256, height: 256 }); c.getContext("2d").drawImage(bmp, box[0], box[1], box[2], box[2], 0, 0, 256, 256); return c;
-  }
-  async function faceNumbers(file) { try { return await pfEmbed(await faceCanvas(file)); } catch { return null; } }
-  const faceScore = (e, st) => Math.max(0, ...(st.face?.em || []).map((t) => emCos(e, emDec(t))));
+  // ---------- staff identity: face only (owner, 2026-12-25: "remove finger print permanent in the attendances and employee access";
+  // "just focus on face recognition"; "tensor flow … FaceNet, ArcFace, or BlazeFace … fast, deterministic identity matching";
+  // "if not working use password all will set up on hr settings") ----------
+  // KELSON's face reader: face-api 1.7.15 (vladmandic, MIT) on TensorFlow.js 4.22.0: a tiny face finder, 68 face points to line the face
+  // up, and a FaceNet-style ResNet that turns a face into 128 numbers (the same face → the same numbers every time). Files (~7.8 MB once)
+  // come from KELSON's site (ai/face/), SHA-256 checked, kept in the cache kw-engine, then offline. Only the 128 numbers are kept on the
+  // store's data, never the photo. Each person agrees first. No liveness test (a photo of the person can pass): the staff password (PIN)
+  // stays as the backup, set in HR → Settings.
+  const FAPI = { name: "fapi128-1", t: 0.55, gap: 0.06, // t: largest distance that counts as the same person; gap: how much closer than anyone else
+    sha: { "face-api.js": "0160f7af3a8c78cece45c7ecc765383bad74becfd438bb787cdd627b2d6f2cf6",
+      "tiny_face_detector_model-weights_manifest.json": "5d1af4849ac48d5b985f4a9b16010c512353ddd6fcc63d50fd0bc9e9e64296e5", "tiny_face_detector_model.bin": "b7503ce7df31039b1c43316a9b865cab6a70dd748cc602d3fa28b551503c3871",
+      "face_landmark_68_tiny_model-weights_manifest.json": "9a1a5dd19fd814fd5095c3cb58f8e0d3193b8c5b9a6715b30a69d559aea31ad4", "face_landmark_68_tiny_model.bin": "b98e9f2f7da76f8a6dda9741a36ed485b224b889d552de2b2c1bb16217f67bfc",
+      "face_recognition_model-weights_manifest.json": "cbaffa501b0b9275a12b63357a6843e7e30c054e1c9151e1a5f879b26e32986b", "face_recognition_model.bin": "b413e420d6840b2775fba32008db6f3cddb07d485967fb42cfcf379c16a8c589" } };
+  const fapiSrc = () => [...(window.__kwFaceSrc ? [window.__kwFaceSrc] : []), ...(/\/(app|demo|pos|pos-demo|admin-app)\/[^/]*$/.test(location.pathname) ? [new URL("../ai/face/", location.href).href] : []),
+    "https://jfsolis51705-source.github.io/kwaderno/ai/face/", "https://shop.kelsonstore.workers.dev/ai/face/"];
+  let fapiP = null;
+  function fapiLoad() { return (fapiP ||= (async () => { let err = null;
+    for (const base of fapiSrc()) { try {
+      const get = async (f) => { const b = await pfBytes(base + f); if (pfHex(await crypto.subtle.digest("SHA-256", b)) === FAPI.sha[f]) return b;
+        try { (await caches.open("kw-engine")).delete(base + f); } catch { /* none */ } throw new Error("not KELSON's file: " + f); };
+      if (!window.faceapi) { const sc = document.createElement("script"); sc.textContent = new TextDecoder().decode(await get("face-api.js")); document.head.append(sc); }
+      const fa = window.faceapi; if (!fa?.nets) throw new Error("no face reader");
+      try { await fa.tf.setBackend(DEV.gl ? "webgl" : "cpu"); } catch { /* default */ } await fa.tf.ready();
+      for (const [net, m] of [[fa.nets.tinyFaceDetector, "tiny_face_detector"], [fa.nets.faceLandmark68TinyNet, "face_landmark_68_tiny"], [fa.nets.faceRecognitionNet, "face_recognition"]]) {
+        if (net.isLoaded) continue; const man = JSON.parse(new TextDecoder().decode(await get(m + "_model-weights_manifest.json")));
+        net.loadFromWeightMap(fa.tf.io.decodeWeights(await get(m + "_model.bin"), man.flatMap((g) => g.weights))); }
+      return fa; } catch (e) { err = e; } }
+    throw err || new Error("face reader"); })().catch((e) => { fapiP = null; throw e; })); }
+  window.__kwFace = { load: fapiLoad, desc: (f) => faceDesc(f) }; // for the tests
+  /** 128 numbers for the clearest face in the photo, or { why: "noface" | "reader" }. */
+  async function faceDesc(file) {
+    if (typeof window.__kwFaceTest === "function") return window.__kwFaceTest(file); // tests only: made-up face numbers, no model download
+    let fa; try { fa = await fapiLoad(); } catch { return { why: "reader" }; }
+    try { const bmp = await createImageBitmap(file), k = Math.min(1, 640 / Math.max(bmp.width, bmp.height)), c = Object.assign(document.createElement("canvas"), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+      // a selfie's face is big: the quick 320 look first, then 224 (closer still), then 416 (a smaller face), each a little less strict
+      let r = null; for (const [inputSize, scoreThreshold] of [[320, 0.5], [224, 0.45], [416, 0.4]]) { r = await fa.detectSingleFace(c, new fa.TinyFaceDetectorOptions({ inputSize, scoreThreshold })).withFaceLandmarks(true).withFaceDescriptor(); if (r) break; }
+      return r ? { d: Array.from(r.descriptor, (x) => Math.round(x * 1e4) / 1e4) } : { why: "noface" }; } catch { return { why: "reader" }; } }
+  const faceDist = (a, b) => { let s = 0; for (let i = 0; i < 128; i++) { const x = a[i] - b[i]; s += x * x; } return Math.sqrt(s); };
+  const faceSet = (st) => !!(st.face?.d?.length && st.face.v === FAPI.name);
+  const faceBest = (d, st) => Math.min(9, ...(faceSet(st) ? st.face.d.map((t) => faceDist(d, t)) : [9]));
+  const faceWhy = (why) => why === "noface" ? L3("Walang nakitang mukha. Maliwanag, nakaharap, mukha sa gitna.", "No face found. Good light, look at the camera, face in the middle.", "Wajah tidak terlihat. Terang, menghadap kamera, wajah di tengah.")
+    : L3("Hindi pa handa ang face reader (kailangan ng internet minsan). Gamitin ang password.", "The face reader isn't ready (it needs the internet once). Use the password.", "Pembaca wajah belum siap (perlu internet sekali). Pakai kata sandi.");
   async function faceRegister(st) {
-    const shots = []; for (let i = 0; i < 3; i++) {
-      toast(L3(`Selfie ${i + 1} sa 3: ilagay ang mukha sa gitna`, `Selfie ${i + 1} of 3: face in the middle`, `Swafoto ${i + 1} dari 3: wajah di tengah`));
-      const f = await pickPhoto("user"); if (!f) return false; const e = await faceNumbers(f);
-      if (!e) { toast(L3("Hindi pa handa ang face reader (kailangan ng internet minsan). Subukan ulit.", "The face reader isn't ready (it needs the internet once). Try again.", "Pembaca wajah belum siap (perlu internet sekali). Coba lagi.")); return false; }
-      shots.push(emText(e)); }
-    await write("staff/" + st.id, { ...strip(st), face: { em: shots, v: PFM.name, at: new Date().toISOString() } }); toast(L3(`Naka-register ang mukha ni ${st.name}`, `${st.name}'s face is registered`, `Wajah ${st.name} terdaftar`)); render(); return true;
+    const shots = [];
+    for (let i = 0, tries = 0; i < 3 && tries < 8; tries++) {
+      toast(L3(`Selfie ${i + 1} sa 3: nakaharap, maliwanag`, `Selfie ${i + 1} of 3: look at the camera, good light`, `Swafoto ${i + 1} dari 3: menghadap kamera, terang`));
+      const f = await pickPhoto("user"); if (!f) return false; const r = await faceDesc(f);
+      if (!r.d) { toast(faceWhy(r.why)); if (r.why === "reader") return false; continue; }
+      if (shots.length && faceDist(shots[0], r.d) > FAPI.t) { toast(L3("Mukhang ibang mukha ito. Ulitin ang selfie.", "That looks like a different face. Take the selfie again.", "Sepertinya wajah lain. Ulangi swafoto.")); continue; }
+      const twin = activeStaff().find((x) => x.id !== st.id && faceBest(r.d, x) <= FAPI.t);
+      if (twin) { toast(L3(`Naka-register na ang mukhang ito kay ${twin.name}.`, `This face is already registered to ${twin.name}.`, `Wajah ini sudah terdaftar atas nama ${twin.name}.`)); return false; }
+      shots.push(r.d); i++; }
+    if (shots.length < 3) return false;
+    await write("staff/" + st.id, { ...strip(st), face: { d: shots, v: FAPI.name, at: new Date().toISOString() } }); toast(L3(`Naka-register ang mukha ni ${st.name}`, `${st.name}'s face is registered`, `Wajah ${st.name} terdaftar`)); render(); return true;
   }
   async function faceCheck(st, file) {
     const f = file || await pickPhoto("user"); if (!f) return { ok: false };
-    const e = await faceNumbers(f); if (!e) return { ok: false, why: "reader", file: f };
-    const s = faceScore(e, st), other = Math.max(0, ...activeStaff().filter((x) => x.id !== st.id && faceSet(x)).map((x) => faceScore(e, x)));
-    return { ok: s >= FACE.t && s - other >= FACE.gap, score: Math.round(s * 100) / 100, file: f };
+    const r = await faceDesc(f); if (!r.d) return { ok: false, why: r.why, file: f };
+    const me = faceBest(r.d, st), other = Math.min(9, ...activeStaff().filter((x) => x.id !== st.id).map((x) => faceBest(r.d, x)));
+    return { ok: me <= FAPI.t && other - me >= FAPI.gap, dist: Math.round(me * 100) / 100, file: f };
   }
-  /** Registration (staff PIN first, then they agree): fingerprint when this phone has one and HR wants it, face when HR wants it or there is no fingerprint. */
-  /** Adding a person's finger to the phone itself (owner, 2026-12-25: "I need a system that register finger print"): Android's own
-   *  "Add fingerprint" screen (place the finger again and again), opened by KelsonBio.enroll in APK 51+, else the steps to open it.
-   *  Android keeps the fingerprint; KELSON never gets it, and Android never tells an app whose finger passed. */
-  const bioEnrollOk = () => { try { return typeof window.KelsonBio?.enroll === "function"; } catch { return false; } };
-  function fingerAddBox(st, way) {
-    const nm = st?.name || L3("ang tauhan", "the staff member", "staf");
-    const steps = h("ol", { id: "fingerSteps", class: "small", style: "margin:4px 0 0;padding-left:18px;display:none" },
-      h("li", { text: L3("Buksan ang Settings ng phone → Security / Biometrics → Fingerprint.", "Open the phone's Settings → Security / Biometrics → Fingerprint.", "Buka Pengaturan HP → Keamanan / Biometrik → Sidik jari.") }),
-      h("li", { text: L3("Ilagay ang PIN ng phone (hinihingi ito ng Android).", "Enter the phone's PIN (Android asks for it).", "Masukkan PIN HP (Android memintanya).") }),
-      h("li", { text: L3(`Add fingerprint: idikit at iangat ni ${nm} ang parehong daliri nang paulit-ulit hanggang 100%.`, `Add fingerprint: ${nm} touches and lifts the same finger again and again until it reaches 100%.`, `Tambah sidik jari: ${nm} menyentuh dan mengangkat jari yang sama berulang kali sampai 100%.`) }),
-      h("li", { text: L3("Bumalik sa KELSON, lagyan ng check ang kahon at pindutin ang Simulan.", "Come back to KELSON, tick the box and tap Start.", "Kembali ke KELSON, centang kotak dan ketuk Mulai.") }));
-    const btn = h("button", { class: "btn sm", id: "fingerAdd", type: "button", onclick: () => {
-      if (way === "android" && bioEnrollOk()) { let opened = false; try { opened = !!window.KelsonBio.enroll(); } catch { /* steps below */ }
-        if (opened) { steps.style.display = ""; return toast(L3(`Idagdag ang daliri ni ${nm}, tapos bumalik dito.`, `Add ${nm}'s finger there, then come back here.`, `Tambahkan jari ${nm} di sana, lalu kembali ke sini.`)); } }
-      steps.style.display = steps.style.display ? "" : "none"; } }, "➕ " + L3(`Idagdag muna ang daliri ni ${nm} sa phone`, `Add ${nm}'s finger to this phone first`, `Tambahkan jari ${nm} ke HP ini dulu`));
-    return h("div", { class: "grid", id: "fingerAddBox", style: "gap:4px;padding:8px;border:1px dashed var(--line, #2a3a44);border-radius:10px" },
-      h("span", { class: "small", text: L3("Hindi pa naka-save ang daliri niya sa phone?", "Finger not saved on this phone yet?", "Jarinya belum tersimpan di HP?") }), btn, steps,
-      h("p", { class: "muted small", style: "margin:0", text: L3("Kahit anong daliri na naka-save sa phone ay papasa sa check ng Android, at hindi sinasabi ng Android kung kanino ito. Kaya pipiliin muna ng tao ang sariling pangalan; para siguradong siya, i-on din ang mukha (HR → Settings → Pareho). Sa screen recording, nagiging itim ang screen: itinatago ng Android ang fingerprint window.",
-        "Any finger saved on the phone passes Android's check, and Android never says whose it is. So each person taps their own name first; to be sure it's them, turn on the face too (HR → Settings → Both). In a screen recording the screen goes black: Android hides its fingerprint window.",
-        "Jari apa pun yang tersimpan di HP lolos pemeriksaan Android, dan Android tidak memberi tahu milik siapa. Jadi tiap orang memilih namanya dulu; agar pasti, nyalakan juga wajah (HR → Pengaturan → Keduanya). Di rekaman layar, layar jadi hitam: Android menyembunyikan jendela sidik jarinya.") }));
-  }
-  async function staffRegister(st, need, only) { // only: "bio" or "face"; else both (owner, 2026-12-25: "Put face recognition and finger print")
-    const way = await bioWay(), wantBio = only !== "face" && way, wantFace = only !== "bio";
-    if (only === "bio" && !way) { toast(L3("Walang fingerprint sensor ang phone na ito: gamitin ang mukha.", "This phone has no fingerprint sensor: use the face.", "HP ini tidak punya sensor sidik jari: pakai wajah.")); return false; }
+  /** The staff password (PIN, set in HR) when the face check can't run or doesn't match: only when HR → Settings allows it. */
+  function staffPass(st) { return new Promise((res) => { if (hrCfg().pinBackup === false || !st.pinHash) return res(false);
+    const pin = h("input", { type: "password", inputmode: "numeric", id: "staffPass", maxlength: 6, autocomplete: "off", placeholder: "••••" });
+    const go2 = async () => { if ((await sha256(st.id + ":" + pin.value)) !== st.pinHash) { pin.value = ""; return toast(L3("Mali ang password", "Wrong password", "Kata sandi salah")); } dlg.close(); res(true); };
+    pin.addEventListener("keydown", (e) => { if (e.key === "Enter") go2(); });
+    openDialog(L3(`Password ni ${st.name}`, `${st.name}'s password`, `Kata sandi ${st.name}`), h("div", { class: "grid" }, pin, h("button", { class: "btn primary big", id: "staffPassGo", onclick: go2 }, L3("Tuloy", "Continue", "Lanjut"))));
+    dlg.addEventListener("close", () => res(false), { once: true }); setTimeout(() => pin.focus(), 60); }); }
+  /** Registration (staff password first, then they agree): the face, 3 selfies. */
+  async function staffRegister(st, need) {
     const ok = await new Promise((res) => { const agree = h("input", { type: "checkbox", id: "bioAgree" });
-      openDialog(L3(`I-register: ${st.name}`, `Register: ${st.name}`, `Daftar: ${st.name}`), h("div", { class: "grid", id: "bioReg" },
-        h("p", { style: "margin:0", text: [wantBio ? L3("👆 Fingerprint ng phone na ito", "👆 This phone's fingerprint", "👆 Sidik jari HP ini") : null, wantFace ? L3("🙂 Mukha: 3 selfie", "🙂 Face: 3 selfies", "🙂 Wajah: 3 swafoto") : null].filter(Boolean).join(" · ") }),
-        wantBio ? h("p", { class: "muted small", style: "margin:0", text: L3("Lalabas ang sariling fingerprint prompt ng phone, gaya sa ibang app: idikit ang daliri na naka-save sa phone. Nasa phone lang ang fingerprint; hindi ito nakokopya o nakikita ng KELSON.", "The phone's own fingerprint prompt opens, like in other apps: touch the sensor with a finger saved on this phone. The fingerprint stays in the phone; KELSON can't copy or see it.", "Muncul permintaan sidik jari HP sendiri, seperti di aplikasi lain: sentuh sensor dengan jari yang tersimpan di HP. Sidik jari tetap di HP; KELSON tidak bisa menyalin atau melihatnya.") }) : null,
-        wantBio ? fingerAddBox(st, way) : null,
-        h("label", { class: "row", style: "gap:8px;align-items:flex-start" }, agree, h("span", { class: "small", text: L3("Pumapayag ako na gamitin ang fingerprint at/o mukha ko para sa attendance at sa mga pahintulot na ibinigay sa akin. Nasa device ng tindahan lang ito; mga numero lang ang naka-save mula sa mukha, hindi ang larawan. Puwede itong burahin ng HR anumang oras.", "I agree to use my fingerprint and/or face for attendance and the access I'm given. It stays on the store's device; only numbers made from my face are kept, never the photo. HR can delete it any time.", "Saya setuju sidik jari dan/atau wajah saya dipakai untuk absensi dan akses yang diberikan. Hanya di perangkat toko; dari wajah hanya angka yang disimpan, bukan fotonya. HR bisa menghapusnya kapan saja.") })),
+      openDialog(L3(`I-register: ${st.name}`, `Register: ${st.name}`, `Daftar: ${st.name}`), h("div", { class: "grid" + "", id: "bioReg" },
+        h("p", { style: "margin:0", text: L3("🙂 Mukha: 3 selfie", "🙂 Face: 3 selfies", "🙂 Wajah: 3 swafoto") }),
+        h("p", { class: "muted small", style: "margin:0", text: L3("Binabasa ng KELSON ang mukha sa phone na ito, offline (TensorFlow.js). 128 numero lang ang naka-save, hindi ang larawan.", "KELSON reads the face on this phone, offline (TensorFlow.js). Only 128 numbers are kept, never the photo.", "KELSON membaca wajah di HP ini, offline (TensorFlow.js). Hanya 128 angka yang disimpan, bukan fotonya.") }),
+        h("label", { class: "row", style: "gap:8px;align-items:flex-start" }, agree, h("span", { class: "small", text: L3("Pumapayag ako na gamitin ang mukha ko para sa attendance at sa mga pahintulot na ibinigay sa akin. Nasa device ng tindahan lang ito; mga numero lang ang naka-save mula sa mukha, hindi ang larawan. Puwede itong burahin ng HR anumang oras.", "I agree to use my face for attendance and the access I'm given. It stays on the store's device; only numbers made from my face are kept, never the photo. HR can delete it any time.", "Saya setuju wajah saya dipakai untuk absensi dan akses yang diberikan. Hanya di perangkat toko; dari wajah hanya angka yang disimpan, bukan fotonya. HR bisa menghapusnya kapan saja.") })),
         h("button", { class: "btn primary big", id: "bioRegGo", onclick: () => { if (!agree.checked) return toast(L3("Lagyan muna ng check", "Tick the box first", "Centang dulu")); dlg.close(); res(true); } }, L3("Simulan", "Start", "Mulai")),
         h("button", { class: "btn", onclick: () => { dlg.close(); res(false); } }, L3("Mamaya", "Later", "Nanti")),
-        st.finger || st.bioPhone || st.face ? h("button", { class: "btn danger", id: "bioDel", onclick: () => { dlg.close(); res(false); hrGate(async () => { const s2 = S.staff.find((x) => x.id === st.id) || st, { finger, bioPhone, face, ...rest } = strip(s2); await write("staff/" + st.id, rest).catch(() => {}); toast(L3("Nabura ang fingerprint at mukha", "Fingerprint and face deleted", "Sidik jari dan wajah dihapus")); render(); }); } }, "🗑 " + L3("Burahin ang fingerprint at mukha", "Delete fingerprint and face", "Hapus sidik jari dan wajah")) : null)); });
-    if (!ok) return false; let done = true;
-    if (wantBio) { if (way === "webauthn") done = await fingerRegister(st); else { done = !!(await phoneCheck()); if (done) { await write("staff/" + st.id, { ...strip(st), bioPhone: { at: new Date().toISOString() } }); toast(L3(`Naka-register ang fingerprint ni ${st.name}`, `${st.name}'s fingerprint is registered`, `Sidik jari ${st.name} terdaftar`)); } } }
-    const st2 = S.staff.find((x) => x.id === st.id) || st;
-    if (wantFace && (done || !wantBio)) done = await faceRegister(st2);
+        st.face || st.finger || st.bioPhone ? h("button", { class: "btn danger", id: "bioDel", onclick: () => { dlg.close(); res(false); hrGate(async () => { const s2 = S.staff.find((x) => x.id === st.id) || st, { finger, bioPhone, face, ...rest } = strip(s2); await write("staff/" + st.id, rest).catch(() => {}); toast(L3("Nabura ang mukha", "Face deleted", "Wajah dihapus")); render(); }); } }, "🗑 " + L3("Burahin ang mukha", "Delete the face", "Hapus wajah")) : null)); });
+    if (!ok) return false;
+    const done = await faceRegister(S.staff.find((x) => x.id === st.id) || st);
     return done || !need;
   }
-  /** Who is this? The HR setting's check (fingerprint, face or both). Resolves to { ok, method, file } or { ok:false }. */
+  /** Who is this? The face (TensorFlow.js, offline). Resolves to { ok, method, file } or { ok:false }. */
   async function staffVerify(st, opts = {}) {
-    const C = hrCfg(), way = await bioWay(); let useBio = C.verify !== "face" && way && bioSet(st, way), useFace = (C.verify !== "bio" || !way) && faceSet(st);
-    if (!useBio && !useFace) { useBio = !!(way && bioSet(st, way)); useFace = !useBio && faceSet(st); } // HR's choice isn't registered yet: use the one that is
-    const methods = []; let file = null;
-    if (useBio) { const ok = way === "webauthn" ? await fingerCheck(st) : !!(await phoneCheck()); if (!ok) return { ok: false }; methods.push("fingerprint"); }
-    if (useFace && (C.verify !== "bio" || !methods.length)) { const r = await faceCheck(st, opts.file); file = r.file || null;
-      if (!r.ok) { toast(r.why === "reader" ? L3("Hindi pa handa ang face reader. Gamitin ang PIN.", "The face reader isn't ready. Use the PIN.", "Pembaca wajah belum siap. Pakai PIN.") : L3("Hindi nakilala ang mukha. Subukan ulit (maliwanag, nasa gitna).", "Face not recognised. Try again (good light, face in the middle).", "Wajah tidak dikenali. Coba lagi (terang, di tengah).")); return { ok: false, file }; }
-      methods.push("face"); }
-    return methods.length ? { ok: true, method: methods.join("+"), file } : { ok: false, none: true };
+    if (!faceSet(st)) return { ok: false, none: true };
+    const r = await faceCheck(st, opts.file);
+    if (!r.ok) { toast(r.why ? faceWhy(r.why) : L3("Hindi nakilala ang mukha. Subukan ulit (maliwanag, nakaharap).", "Face not recognised. Try again (good light, look at the camera).", "Wajah tidak dikenali. Coba lagi (terang, menghadap kamera).")); return { ok: false, file: r.file || null }; }
+    return { ok: true, method: "face", file: r.file || null };
   }
-  const attNeedsReg = (st, way) => { const C = hrCfg(); if (C.verify === "bio") return way ? !bioSet(st, way) : !faceSet(st); if (C.verify === "face") return !faceSet(st); return (way ? !bioSet(st, way) : false) || !faceSet(st); };
+  const attNeedsReg = (st) => !faceSet(st);
   const ATT_LABEL = () => ({ in: L3("Clock in", "Clock in", "Absen masuk"), out: L3("Clock out", "Clock out", "Absen pulang"), cb: L3("☕ Coffee break", "☕ Coffee break", "☕ Istirahat kopi"), cbe: L3("☕ Tapos ang coffee break", "☕ Coffee break done", "☕ Selesai istirahat kopi"),
     break: L3("🍽️ Break out", "🍽️ Break out", "🍽️ Istirahat keluar"), back: L3("🍽️ Break in", "🍽️ Break in", "🍽️ Istirahat masuk") });
   async function clockFlow(st, type) {
-    const C = hrCfg(), lbl = ATT_LABEL(), way = await bioWay();
+    const C = hrCfg(), lbl = ATT_LABEL();
     const save = async (method, file) => {
       const selfie = type === "in" || type === "out"; let f = file || null;
       if (selfie && !f) { toast(L("Kumuha ng selfie…", "Take a selfie…")); f = await pickPhoto("user"); }
@@ -6266,15 +6258,14 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       const go2 = async (btn) => { if ((await sha256(st.id + ":" + pin.value)) !== st.pinHash) { pin.value = ""; return toast(L("Mali ang PIN", "Wrong PIN")); } btn.disabled = true; dlg.close(); save("pin"); };
       const btn = h("button", { class: "btn primary big", onclick: (e) => go2(e.currentTarget) }, type === "in" || type === "out" ? L("Tuloy — kunan ng selfie", "Continue — take a selfie") : L("Tuloy", "Continue"));
       pin.addEventListener("keydown", (e) => { if (e.key === "Enter") go2(btn); });
-      const fbtn = st.finger && C.verify !== "face" ? h("button", { class: "btn big", id: "attFinger", onclick: async () => { if (await fingerCheck(st)) { dlg.close(); save("fingerprint"); } } }, "👆 " + L("Fingerprint o mukha", "Fingerprint or face")) : null;
-      openDialog(title, h("div", { class: "grid" }, fbtn, h("label", { class: "f" }, L("PIN ng tauhan", "Staff PIN"), pin), btn,
-        h("p", { class: "muted small", style: "margin:0", text: L("Ang fingerprint o mukha ay sinusuri ng phone mismo at hindi umaalis dito. Ang selfie ay naka-save lang sa phone na ito; hindi ito nakikita ng KELSON.", "The phone itself checks the fingerprint or face, and it never leaves the phone. The selfie is saved only on this phone; KELSON never sees it.") })));
-      if (fbtn) fbtn.focus(); else setTimeout(() => pin.focus(), 60); };
+      openDialog(title, h("div", { class: "grid" }, h("label", { class: "f" }, L3("Password ng tauhan (PIN)", "Staff password (PIN)", "Kata sandi staf (PIN)"), pin), btn,
+        h("p", { class: "muted small", style: "margin:0", text: L("Ang selfie ay naka-save lang sa phone na ito; hindi ito nakikita ng KELSON.", "The selfie is saved only on this phone; KELSON never sees it.") })));
+      setTimeout(() => pin.focus(), 60); };
     const title = `${lbl[type]}: ${st.name}`;
     // HR settings decide the check; someone not registered yet registers first (their PIN, then they agree), else the PIN as before
-    if (type === "in" && attNeedsReg(st, way)) { // asked at clock-in only, so breaks stay quick
+    if (type === "in" && attNeedsReg(st)) { // asked at clock-in only, so breaks stay quick
       if (!C.pinBackup && !st.pinHash) return toast(L3("Kailangan munang i-register sa HR.", "Register in HR first.", "Daftar dulu di HR."));
-      return askYes(L3(`I-register muna si ${st.name}`, `Register ${st.name} first`, `Daftarkan ${st.name} dulu`), L3("Ilagay ang PIN ng tauhan, tapos i-register ang fingerprint o mukha (minsan lang).", "Enter the staff PIN, then register the fingerprint or face (once only).", "Masukkan PIN staf, lalu daftarkan sidik jari atau wajah (sekali saja)."), L3("I-register", "Register", "Daftar"), C.pinBackup ? L3("PIN lang muna", "PIN this time", "PIN dulu") : L3("Mamaya", "Later", "Nanti"))
+      return askYes(L3(`I-register muna si ${st.name}`, `Register ${st.name} first`, `Daftarkan ${st.name} dulu`), L3("Ilagay ang password ng tauhan, tapos i-register ang mukha (minsan lang).", "Enter the staff password, then register the face (once only).", "Masukkan kata sandi staf, lalu daftarkan wajah (sekali saja)."), L3("I-register", "Register", "Daftar"), C.pinBackup ? L3("Password muna", "Password this time", "Kata sandi dulu") : L3("Mamaya", "Later", "Nanti"))
         .then((y) => { if (!y) return C.pinBackup ? pinWay(title) : null;
           const pin = h("input", { type: "password", inputmode: "numeric", id: "regPin", maxlength: 6, autocomplete: "off", placeholder: "••••" });
           const b = h("button", { class: "btn primary big", id: "regPinGo", onclick: async () => { if ((await sha256(st.id + ":" + pin.value)) !== st.pinHash) { pin.value = ""; return toast(L("Mali ang PIN", "Wrong PIN")); } dlg.close(); if (await staffRegister(st, true)) clockFlow(S.staff.find((x) => x.id === st.id) || st, type); } }, L3("Tuloy", "Continue", "Lanjut"));
@@ -6358,10 +6349,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       hrIn ? h("div", { class: "cats" }, h("button", { "aria-pressed": "true" }, L("Pasok / Labas", "Clock in / out")), h("button", { onclick: () => { attTab = "report"; render(); } }, L("Ulat at sahod", "Hours & pay"))) : null,
       h("div", { class: "kboard" }, col("out", L3("⚪ Wala pa", "⚪ Not in", "⚪ Belum masuk")), col("in", L3("🟢 Nagtatrabaho", "🟢 Working", "🟢 Bekerja")), col("br", L3("☕ Naka-break", "☕ On break", "☕ Istirahat"))),
       h("div", { class: "card" }, h("h2", { text: L("Ngayong araw", "Today"), style: "margin-bottom:6px" }), today.length ? h("ul", { class: "list", id: "attToday" }, today.map((a) => h("li", {},
-        a.photo ? h("img", { src: a.photo.url, alt: L("Selfie", "Selfie"), class: "thumb", style: "object-fit:cover" }) : h("span", { class: "thumb", style: "display:grid;place-items:center", text: a.method === "face" ? "🙂" : a.method && a.method.includes("finger") ? "👆" : "—" }),
+        a.photo ? h("img", { src: a.photo.url, alt: L("Selfie", "Selfie"), class: "thumb", style: "object-fit:cover" }) : h("span", { class: "thumb", style: "display:grid;place-items:center", text: a.method === "face" ? "🙂" : a.method === "pin" ? "🔑" : "—" }),
         h("div", { class: "grow" }, h("div", { style: "font-weight:600", text: a.name }), h("div", { class: "muted small", text: (lbl[a.type] || a.type) + " · " + hm(a.at) + (a.method ? " · " + a.method : "") + (a.noPhoto ? L(" · walang selfie", " · no selfie") : "") })))))
         : h("div", { class: "empty", text: L("Wala pang pumasok ngayon.", "Nobody has clocked in today.") })),
-      h("p", { class: "muted small", style: "margin:0", text: L3(`Coffee break ${C.coffeeMin} min (${C.coffeeN} sa isang araw) · break ${C.lunch} min · sinusuri: ${({ bio: "fingerprint", face: "mukha", both: "fingerprint + mukha" })[C.verify]}${C.pinBackup ? " (PIN kung hindi gumana)" : ""}. Nasa HR → Setting.`, `Coffee break ${C.coffeeMin} min (${C.coffeeN} a day) · meal break ${C.lunch} min · checked by ${({ bio: "fingerprint", face: "face", both: "fingerprint + face" })[C.verify]}${C.pinBackup ? " (PIN if it can't run)" : ""}. Set in HR → Settings.`, `Istirahat kopi ${C.coffeeMin} menit (${C.coffeeN} sehari) · istirahat makan ${C.lunch} menit · dicek dengan ${({ bio: "sidik jari", face: "wajah", both: "sidik jari + wajah" })[C.verify]}${C.pinBackup ? " (PIN jika tidak bisa)" : ""}. Atur di HR → Pengaturan.`) }));
+      h("p", { class: "muted small", style: "margin:0", text: L3(`Coffee break ${C.coffeeMin} min (${C.coffeeN} sa isang araw) · break ${C.lunch} min · sinusuri: mukha${C.pinBackup ? " (password kung hindi gumana)" : ""}. Nasa HR → Setting.`, `Coffee break ${C.coffeeMin} min (${C.coffeeN} a day) · meal break ${C.lunch} min · checked by face${C.pinBackup ? " (password if it can't run)" : ""}. Set in HR → Settings.`, `Istirahat kopi ${C.coffeeMin} menit (${C.coffeeN} sehari) · istirahat makan ${C.lunch} menit · dicek dengan wajah${C.pinBackup ? " (kata sandi jika tidak bisa)" : ""}. Atur di HR → Pengaturan.`) }));
   }
   function attReportView() {
     const head = h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home", "hr") }, "‹ HR"), h("h1", { text: L("Oras at sahod", "Hours & pay"), style: "margin-top:8px" })));
@@ -6387,7 +6378,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   let hrTab = "dash";
   const HR_IC = "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5M16 4.5a3.5 3.5 0 0 1 0 7M18 15c2 .6 3.2 2.2 3.7 5";
   const hrCfg = () => { const d = country() === "ID" ? { vl: 12, sl: 0 } : { vl: 5, sl: 5 };
-    return { ...d, rest: "sun", depts: "", clockIn: "", clockOut: "", lunch: 60, coffeeN: 2, coffeeMin: 15, coffeePaid: true, verify: "bio", pinBackup: true, ...(S.store?.hr || {}) }; };
+    return { ...d, rest: "sun", depts: "", clockIn: "", clockOut: "", lunch: 60, coffeeN: 2, coffeeMin: 15, coffeePaid: true, pinBackup: true, ...(S.store?.hr || {}), verify: "face" }; };
   // ---------- 🔑 Staff access (owner, 2026-12-25: "allowed to access locked account icons or settings … using biometric and face recognition
   // with checked allowable Access"): the owner ticks what each person may open; they open it with their own fingerprint or face (HR settings'
   // check). Opening lasts 10 minutes on this device. Owner-only data (Gov IDs, owner PIN, QR keys) stays behind the owner PIN.
@@ -6398,16 +6389,17 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const accOpen = (k) => Date.now() < (accUntil[k] || 0);
   var hrOkUntil = 0;
   const hrOpenNow = () => Date.now() < hrOkUntil || accOpen("hr"); // HR is locked (owner, 2026-12-25: "lock the hr icon"): owner PIN or staff with HR access, 10 minutes
-  const accStaff = (k) => activeStaff().filter((s) => s.access?.[k] && (s.finger || s.bioPhone || faceSet(s)));
-  /** "👤 Staff with access": pick yourself, then your fingerprint or face. */
+  const accStaff = (k) => activeStaff().filter((s) => s.access?.[k] && (faceSet(s) || (hrCfg().pinBackup !== false && s.pinHash)));
+  /** "👤 Staff with access": pick yourself, then your face; the staff password when the face check can't run (HR → Settings). */
   function accButton(k, onOk, msg) {
     const list = accStaff(k); if (!list.length) return null;
     return h("button", { class: "btn big", id: "accBtn", onclick: async () => {
       const pick = list.length === 1 ? list[0] : await new Promise((res) => { openDialog(L3("Sino ka?", "Who are you?", "Siapa Anda?"), h("div", { class: "grid", id: "accPick" }, ...list.map((s) => h("button", { class: "btn big", onclick: () => res(s) }, s.name)))); dlg.addEventListener("close", () => res(null), { once: true }); });
       if (!pick) return; if (dlg.open) dlg.close();
-      const r = await staffVerify(pick); if (!r.ok) { if (msg) msg.textContent = L3("Hindi nakumpirma", "Not confirmed", "Tidak terkonfirmasi"); return; }
+      let r = await staffVerify(pick); if (!r.ok && await staffPass(pick)) r = { ok: true, method: "password" };
+      if (!r.ok) { if (msg) msg.textContent = L3("Hindi nakumpirma", "Not confirmed", "Tidak terkonfirmasi"); return; }
       accUntil[k] = Date.now() + 600000; if (k === "hr") hrOkUntil = 0; toast(L3(`Bukas para kay ${pick.name} (10 min)`, `Open for ${pick.name} (10 min)`, `Terbuka untuk ${pick.name} (10 menit)`)); onOk({ id: pick.id, name: pick.name, method: r.method }); } },
-      "👤 " + L3("Tauhan na may access (fingerprint / mukha)", "Staff with access (fingerprint / face)", "Staf dengan akses (sidik jari / wajah)"));
+      "👤 " + L3("Tauhan na may access (mukha)", "Staff with access (face)", "Staf dengan akses (wajah)"));
   }
   function hrGate(onOk) {
     if (hrOpenNow()) return onOk();
@@ -6421,23 +6413,22 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   }
   function accessForm(st, ticks) {
     const cur = ticks || st.access || {}, boxes = ACCESS().map(([k, l]) => { const c = h("input", { type: "checkbox", id: "acc-" + k, checked: !!cur[k] }); return [k, c, h("label", { class: "row", style: "gap:8px" }, c, h("span", { text: l }))]; });
-    const reg = st.finger || st.bioPhone || faceSet(st);
+    const reg = faceSet(st);
     const btn = h("button", { class: "btn primary big", id: "accSave", onclick: async () => { btn.disabled = true; const access = {}; for (const [k, c] of boxes) if (c.checked) access[k] = true;
       if (await hrSaveStaff(st, { access })) { dlg.close(); toast(L("Na-save", "Saved")); } else btn.disabled = false; } }, L("I-save", "Save"));
     openDialog(L3(`🔑 Access: ${st.name}`, `🔑 Access: ${st.name}`, `🔑 Akses: ${st.name}`), h("div", { class: "grid" },
-      h("p", { class: "muted small", style: "margin:0", text: L3("Ang naka-check lang ang mabubuksan niya, gamit ang sarili niyang fingerprint o mukha. Ang Gov IDs, owner PIN at QR keys ay para sa may-ari lang.", "They can open only what is ticked, with their own fingerprint or face. Gov IDs, the owner PIN and QR keys stay owner-only.", "Hanya yang dicentang yang bisa dibuka, dengan sidik jari atau wajahnya sendiri. ID pemerintah, PIN pemilik dan kunci QR hanya untuk pemilik.") }),
-      ...boxes.map((b) => b[2]), reg ? null : h("div", { class: "note", text: L3("Hindi pa naka-register ang fingerprint o mukha niya: i-register muna para magamit ito.", "Their fingerprint or face isn't registered yet: register it to use this access.", "Sidik jari atau wajahnya belum terdaftar: daftarkan dulu.") }),
+      h("p", { class: "muted small", style: "margin:0", text: L3("Ang naka-check lang ang mabubuksan niya, gamit ang sarili niyang mukha (o password kung payag ang HR). Ang Gov IDs, owner PIN at QR keys ay para sa may-ari lang.", "They can open only what is ticked, with their own face (or their password if HR allows it). Gov IDs, the owner PIN and QR keys stay owner-only.", "Hanya yang dicentang yang bisa dibuka, dengan wajahnya sendiri (atau kata sandi jika HR mengizinkan). ID pemerintah, PIN pemilik dan kunci QR hanya untuk pemilik.") }),
+      ...boxes.map((b) => b[2]), reg ? null : h("div", { class: "note", text: L3("Hindi pa naka-register ang mukha niya: i-register muna para magamit ito.", "Their face isn't registered yet: register it to use this access.", "Wajahnya belum terdaftar: daftarkan dulu.") }),
       regBox(st, () => { const t = {}; for (const [k, c] of boxes) if (c.checked) t[k] = true; return t; }), btn));
   }
-  /** Fingerprint and face, each with its own Register button (owner, 2026-12-25). Ticks not saved yet are kept when the form opens again. */
+  /** The face, with its Register button. Ticks not saved yet are kept when the form opens again. */
   function regBox(st, ticksNow) {
-    const fp = !!(st.finger || st.bioPhone), fc = faceSet(st), ok = "✅ " + L3("Naka-register", "Registered", "Terdaftar"), no = L3("Wala pa", "Not yet", "Belum");
-    const again = async (only) => { const t = ticksNow(); dlg.close(); await staffRegister(st, false, only); accessForm(S.staff.find((x) => x.id === st.id) || st, t); };
-    const row = (id, icon, name, on, only) => h("div", { class: "row", style: "gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap" },
-      h("span", { text: `${icon} ${name}: ${on ? ok : no}` }), h("button", { class: "btn sm", id, onclick: () => again(only) }, on ? L3("Ulitin", "Register again", "Daftar ulang") : L3("I-register", "Register", "Daftar")));
+    const fc = faceSet(st), ok = "✅ " + L3("Naka-register", "Registered", "Terdaftar"), no = L3("Wala pa", "Not yet", "Belum");
+    const again = async () => { const t = ticksNow(); dlg.close(); await staffRegister(st, false); accessForm(S.staff.find((x) => x.id === st.id) || st, t); };
     return h("div", { class: "grid", id: "regBox", style: "gap:6px;padding:10px;border:1px solid var(--line, #2a3a44);border-radius:12px" },
-      row("regFinger", "👆", L3("Fingerprint", "Fingerprint", "Sidik jari"), fp, "bio"), row("regFace", "🙂", L3("Mukha", "Face", "Wajah"), fc, "face"),
-      h("p", { class: "muted small", style: "margin:0", text: L3("Fingerprint: ang sariling prompt ng phone, gaya sa ibang app (nasa phone lang). Mukha: 3 selfie, offline (mga numero lang ang naka-save).", "Fingerprint: the phone's own prompt, like other apps (it stays in the phone). Face: 3 selfies, offline (only numbers are kept).", "Sidik jari: permintaan HP sendiri, seperti aplikasi lain (tetap di HP). Wajah: 3 swafoto, offline (hanya angka yang disimpan).") }));
+      h("div", { class: "row", style: "gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap" },
+        h("span", { text: `🙂 ${L3("Mukha", "Face", "Wajah")}: ${fc ? ok : no}` }), h("button", { class: "btn sm", id: "regFace", onclick: again }, fc ? L3("Ulitin", "Register again", "Daftar ulang") : L3("I-register", "Register", "Daftar"))),
+      h("p", { class: "muted small", style: "margin:0", text: L3("Mukha: 3 selfie, offline sa phone na ito (TensorFlow.js); 128 numero lang ang naka-save. Kung hindi gumana: password ng tauhan (HR → Settings).", "Face: 3 selfies, offline on this phone (TensorFlow.js); only 128 numbers are kept. If it can't run: the staff password (HR → Settings).", "Wajah: 3 swafoto, offline di HP ini (TensorFlow.js); hanya 128 angka yang disimpan. Jika tidak bisa: kata sandi staf (HR → Pengaturan).") }));
   }
   const HR_STATUS = () => [["regular", L("Regular", "Regular")], ["prob", L("Probationary", "Probationary")], ["contract", L("Kontraktwal", "Contractual")], ["part", L("Part-time", "Part-time")]];
   const HR_LEAVE = () => [["vl", L("Vacation leave (VL)", "Vacation leave (VL)")], ["sl", L("Sick leave (SL)", "Sick leave (SL)")], ["other", L("Iba pa (walang bayad)", "Other (unpaid)")]];
@@ -6525,7 +6516,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       return h("div", { class: "view", id: "hrView" }, head, tabs, h("div", { class: "card" }, h("ul", { class: "list" }, staff.map((st) => { const x = st.hr || {};
         return h("li", { style: "flex-wrap:wrap" }, h("div", { class: "grow", style: "min-width:60%" }, h("div", { style: "font-weight:600", text: st.name }), h("div", { class: "muted small", text: [x.position, x.dept, sl[x.status || "regular"], x.hired ? L(`mula ${x.hired}`, `since ${x.hired}`) : null].filter(Boolean).join(" · ") || L("Wala pang HR details", "No HR details yet") })),
           h("button", { class: "btn sm", onclick: () => hrForm(st) }, L("HR details", "HR details")), h("button", { class: "btn sm", onclick: () => ownerGate(() => hrGovForm(st), true) }, "🔒 Gov IDs"),
-          h("button", { class: "btn sm", "data-reg": st.id, onclick: () => staffRegister(st) }, (st.finger || st.bioPhone ? "👆" : "") + (faceSet(st) ? "🙂" : "") + (st.finger || st.bioPhone || faceSet(st) ? " " + L3("Naka-register", "Registered", "Terdaftar") : "➕ " + L3("I-register", "Register", "Daftar"))),
+          h("button", { class: "btn sm", "data-reg": st.id, onclick: () => staffRegister(st) }, (faceSet(st) ? "🙂 " + L3("Naka-register", "Registered", "Terdaftar") : "➕ " + L3("I-register ang mukha", "Register face", "Daftar wajah"))),
           h("button", { class: "btn sm", "data-acc": st.id, onclick: () => ownerGate(() => accessForm(st), true) }, "🔑 " + L3("Access", "Access", "Akses") + (Object.keys(st.access || {}).length ? ` (${Object.keys(st.access).length})` : "")), h("button", { class: "btn sm", onclick: () => staffForm(st) }, L("Baguhin", "Edit"))); }))),
         h("div", { class: "toolbar" }, h("button", { class: "btn sm", onclick: () => exportCsv(hrCsv(false), "kelson-staff") }, L("⬇ CSV ng tauhan", "⬇ Staff list CSV")), h("button", { class: "btn sm", onclick: () => ownerGate(() => exportCsv(hrCsv(true), "kelson-staff-ids"), true) }, L("🔒 CSV na may Gov IDs", "🔒 CSV with Gov IDs"))));
     }
@@ -6542,7 +6533,6 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       const vl = h("input", { type: "number", id: "hrVl", min: 0, max: 60, value: C.vl }), sl = h("input", { type: "number", id: "hrSl", min: 0, max: 60, value: C.sl }), depts = h("input", { type: "text", id: "hrDepts", maxlength: 200, value: C.depts, placeholder: L("Hal. Tindahan, Kusina, Delivery", "e.g. Store, Kitchen, Delivery") });
       const cin = h("input", { type: "time", id: "hrIn", value: C.clockIn || "" }), cout = h("input", { type: "time", id: "hrOut", value: C.clockOut || "" }), lunch = h("input", { type: "number", id: "hrLunch", min: 0, max: 240, value: C.lunch });
       const cbn = h("input", { type: "number", id: "hrCbN", min: 0, max: 6, value: C.coffeeN }), cbm = h("input", { type: "number", id: "hrCbMin", min: 1, max: 60, value: C.coffeeMin }), cbp = h("input", { type: "checkbox", id: "hrCbPaid", checked: C.coffeePaid !== false }), pinb = h("input", { type: "checkbox", id: "hrPinB", checked: C.pinBackup !== false });
-      const ver = h("select", { id: "hrVerify" }, [["bio", L3("👆 Fingerprint (mukha kung walang fingerprint ang phone)", "👆 Fingerprint (face if the phone has none)", "👆 Sidik jari (wajah jika HP tidak punya)")], ["face", L3("🙂 Mukha lang", "🙂 Face only", "🙂 Wajah saja")], ["both", L3("👆 + 🙂 Pareho", "👆 + 🙂 Both", "👆 + 🙂 Keduanya")]].map(([k, l]) => h("option", { value: k, text: l, selected: C.verify === k })));
       const rest = h("select", { id: "hrRest" }, h("option", { value: "sun", text: L("Linggo", "Sunday"), selected: C.rest === "sun" }), h("option", { value: "none", text: L("Wala (bukas araw-araw)", "None (open every day)"), selected: C.rest === "none" }));
       return h("div", { class: "view", id: "hrView" }, head, tabs, h("div", { class: "card grid" },
         h("div", { class: "form" }, h("label", { class: "f" }, L("VL bawat taon", "VL credits a year"), vl), h("label", { class: "f" }, L("SL bawat taon", "SL credits a year"), sl), h("label", { class: "f" }, L("Day off ng tindahan", "Store rest day"), rest)),
@@ -6551,11 +6541,11 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         h("div", { class: "form" }, h("label", { class: "f" }, L3("Oras ng clock in", "Clock-in time", "Jam masuk"), cin), h("label", { class: "f" }, L3("Oras ng clock out", "Clock-out time", "Jam pulang"), cout)),
         h("div", { class: "form" }, h("label", { class: "f" }, L3("Break (min)", "Meal break (min)", "Istirahat makan (menit)"), lunch), h("label", { class: "f" }, L3("Coffee break bawat araw", "Coffee breaks a day", "Istirahat kopi per hari"), cbn), h("label", { class: "f" }, L3("Coffee break (min)", "Coffee break (min)", "Istirahat kopi (menit)"), cbm)),
         h("label", { class: "row", style: "gap:8px" }, cbp, h("span", { text: L3("May bayad ang coffee break (hindi ibinabawas sa oras)", "Coffee breaks are paid (not taken off the hours)", "Istirahat kopi dibayar (tidak dipotong dari jam)") })),
-        h("label", { class: "f" }, L3("Paano sinusuri ang tauhan", "How staff are checked", "Cara staf dicek"), ver),
-        h("label", { class: "row", style: "gap:8px" }, pinb, h("span", { text: L3("PIN kung hindi gumana ang fingerprint o mukha", "PIN when the fingerprint or face check can't run", "PIN jika sidik jari atau wajah tidak bisa") })),
-        h("p", { class: "muted small", style: "margin:0", text: L3("Fingerprint: ang sensor ng phone mismo (walang kopya sa KELSON). Mukha: offline sa phone na ito, mga numero lang mula sa mukha ang naka-save, hindi ang larawan; simpleng pagsusuri ito, hindi security system. Kailangan ang pahintulot ng bawat tauhan.", "Fingerprint: the phone's own sensor (KELSON keeps no copy). Face: offline on this phone; only numbers made from the face are kept, never the photo; it is a simple check, not a security system. Each person must agree first.", "Sidik jari: sensor HP sendiri (KELSON tidak menyimpan). Wajah: offline di HP ini; hanya angka dari wajah yang disimpan, bukan fotonya; ini pemeriksaan sederhana, bukan sistem keamanan. Tiap orang harus setuju dulu.") }),
+        h("p", { style: "margin:0", text: L3("Paano sinusuri ang tauhan: 🙂 mukha (TensorFlow.js, offline sa phone na ito)", "How staff are checked: 🙂 face (TensorFlow.js, offline on this phone)", "Cara staf dicek: 🙂 wajah (TensorFlow.js, offline di HP ini)") }),
+        h("label", { class: "row", style: "gap:8px" }, pinb, h("span", { text: L3("Password ng tauhan (PIN) kapag hindi gumana o hindi nakilala ang mukha", "Staff password (PIN) when the face check can't run or doesn't match", "Kata sandi staf (PIN) jika wajah tidak bisa dicek atau tidak cocok") })),
+        h("p", { class: "muted small", style: "margin:0", text: L3("Mukha: offline sa phone na ito; 128 numero lang mula sa mukha ang naka-save, hindi ang larawan. Walang liveness test (puwedeng pumasa ang litrato ng tao), kaya iwanang naka-on ang password kung kailangan. Kailangan ang pahintulot ng bawat tauhan.", "Face: offline on this phone; only 128 numbers made from the face are kept, never the photo. There is no liveness test (a photo of the person can pass), so keep the password on if you need it. Each person must agree first.", "Wajah: offline di HP ini; hanya 128 angka dari wajah yang disimpan, bukan fotonya. Tidak ada uji keaktifan (foto orangnya bisa lolos), jadi biarkan kata sandi menyala bila perlu. Tiap orang harus setuju dulu.") }),
         h("button", { class: "btn primary big", id: "hrSetSave", onclick: () => hrGate(async () => { try { await write("store/profile", { ...S.store, hr: { ...(S.store?.hr || {}), vl: Math.max(0, +vl.value || 0), sl: Math.max(0, +sl.value || 0), rest: rest.value, depts: depts.value.trim(),
-          clockIn: cin.value || "", clockOut: cout.value || "", lunch: Math.max(0, Math.min(240, +lunch.value || 0)), coffeeN: Math.max(0, Math.min(6, +cbn.value || 0)), coffeeMin: Math.max(1, Math.min(60, +cbm.value || 15)), coffeePaid: cbp.checked, verify: ver.value, pinBackup: pinb.checked }, updatedAt: new Date().toISOString() }); toast(L("Na-save", "Saved")); } catch (e) { toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || "")); } }) }, L("I-save", "Save")),
+          clockIn: cin.value || "", clockOut: cout.value || "", lunch: Math.max(0, Math.min(240, +lunch.value || 0)), coffeeN: Math.max(0, Math.min(6, +cbn.value || 0)), coffeeMin: Math.max(1, Math.min(60, +cbm.value || 15)), coffeePaid: cbp.checked, verify: "face", pinBackup: pinb.checked }, updatedAt: new Date().toISOString() }); toast(L("Na-save", "Saved")); } catch (e) { toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || "")); } }) }, L("I-save", "Save")),
         h("p", { class: "muted small", style: "margin:0", text: country() === "ID" ? L("Ikaw ang nagtatakda ng bilang. Karaniwan: 12 araw na cuti tahunan pagkatapos ng 12 buwan. Magtanong sa accountant o abogado.", "You set the numbers. Usual: 12 days of annual leave after 12 months of work. Check with an accountant or a lawyer.")
           : L("Ikaw ang nagtatakda ng bilang. Pinakamababa: 5 araw na service incentive leave pagkatapos ng 1 taon. Magtanong sa accountant o abogado.", "You set the numbers. The minimum is 5 days of service incentive leave after 1 year of work. Check with an accountant or a lawyer.") }),
         h("p", { class: "muted small", style: "margin:0", text: L("Ang pag-apruba ng leave at Gov IDs ay kailangan ng owner PIN.", "Approving leave and Gov IDs need the owner PIN.") })));
@@ -6978,7 +6968,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (pl && keys.some((k) => lockOf(k) && bioId(k))) bioAvailable().then((ok) => { if (ok) pl.hidden = true; });
     return h("div", { class: "grid" }, inp, h("button", { class: "btn primary big", onclick: go_ }, L("Buksan", "Unlock")), bio, pl, qr, msg);
   }
-  function askUnlock(keys, title, onOk, accKey) { // accKey: staff with that access may open it with their fingerprint or face
+  function askUnlock(keys, title, onOk, accKey) { // accKey: staff with that access may open it with their face (or their password, HR → Settings)
     keys = keys.filter((k) => lockOf(k));
     if (!keys.length || keys.some((k) => isUnlocked(k)) || (accKey && accOpen(accKey))) return onOk();
     openDialog(title, h("div", { class: "grid" }, h("p", { class: "muted small", style: "margin:0", text: keys.includes("owner") && keys.length > 1 ? L("PIN ng branch o owner PIN.", "The branch PIN or the owner PIN.") : "" }), pinPad(keys, () => { dlg.close(); onOk(); }), accKey ? accButton(accKey, () => onOk()) : null));
@@ -9664,7 +9654,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       why ? h("p", { style: "margin:0", text: why }) : null,
       hasApprovers() ? h("div", { class: "grid", style: "gap:6px" }, h("b", { class: "small", text: "🔑 " + L("Manager, supervisor o may-ari", "Manager, supervisor or owner") }), pw,
         h("button", { class: "btn primary big", id: "mgrPassGo", onclick: tryPw }, L("Buksan", "Approve"))) : null,
-      qrBtn, bioBtn, msg,
+      qrBtn, bioBtn, accButton("screens", (who) => onOk({ name: who.name, role: "staff", how: who.method === "face" ? L3("mukha", "face", "wajah") : L3("password", "password", "kata sandi") }), msg), msg,
       !hasApprovers() ? h("p", { class: "note err", style: "margin:0", text: L("Wala pang password o QR card. Maglagay ng owner PIN sa Settings, o magdagdag ng manager / supervisor sa Oras ng tindahan.", "No manager password or QR yet. Set an owner PIN in Settings, or add a manager / supervisor in Store hours.") }) : null);
   }
   function managerApprove(title, why, onOk, err) {
@@ -11431,7 +11421,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   // Super Admin is KELSON's company view and is separate from this. Unlocking lasts 10 minutes and ends when you leave Reports.
   var repOkUntil = 0;
   const ownerOpen = () => Date.now() < repOkUntil;
-  const repOpen = () => ownerOpen() || accOpen("reports"); // staff with Reports access (fingerprint / face) see the weekly+ reports too
+  const repOpen = () => ownerOpen() || accOpen("reports"); // staff with Reports access (face) see the weekly+ reports too
   const lockTag = (l) => (repOpen() ? "" : "🔒 ") + tx(l); // translate first: the lock icon would stop the word list from matching
   function ownerGate(onOk, ownerOnly) { // ownerOnly: Gov IDs, staff access, QR keys: the owner PIN only, never staff access
     if (ownerOnly ? ownerOpen() || (view === "home" && sub === "hr" && Date.now() < hrOkUntil) : repOpen()) return onOk(); // HR opened with the owner PIN counts inside HR

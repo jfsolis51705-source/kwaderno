@@ -58,22 +58,6 @@ public class KelsonBio {
         } });
     }
 
-    /** Opens Android's own "Add fingerprint" screen (APK 51+; owner, 2026-12-25: "I need a system that register finger print"): the person
-     *  places the finger again and again there, like adding a finger in the phone's settings; Android asks the phone's PIN first. The
-     *  fingerprint is saved by Android, never by KELSON. Android 11+: the enrol screen; 9-10: the fingerprint enrol screen; else security settings. */
-    @SuppressWarnings("deprecation")
-    @JavascriptInterface public boolean enroll() {
-        java.util.List<android.content.Intent> tries = new java.util.ArrayList<>();
-        if (Build.VERSION.SDK_INT >= 30) tries.add(new android.content.Intent(android.provider.Settings.ACTION_BIOMETRIC_ENROLL)
-            .putExtra(android.provider.Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED, BiometricManager.Authenticators.BIOMETRIC_STRONG | BiometricManager.Authenticators.BIOMETRIC_WEAK));
-        if (Build.VERSION.SDK_INT >= 28) tries.add(new android.content.Intent(android.provider.Settings.ACTION_FINGERPRINT_ENROLL));
-        tries.add(new android.content.Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS));
-        for (android.content.Intent i : tries) { try { act.startActivity(i); return true; } catch (Throwable t) { /* next way */ } }
-        return false;
-    }
-    /** true when Android has a fingerprint saved on this phone (not whose it is: Android never tells apps that). */
-    @JavascriptInterface public boolean hasFinger() { return fingerOk(); }
-
     void done(String id, boolean ok, String why) {
         final String js = "window.__kwBio&&window.__kwBio(" + JSONObject.quote(id == null ? "" : id) + "," + ok + "," + JSONObject.quote(why) + ")";
         web.post(new Runnable() { public void run() { web.evaluateJavascript(js, null); } });

@@ -805,6 +805,25 @@
   NIK/BPJS/NPWP, owner PIN, length check only), Leave (`staff/<id>.leave`: file, owner PIN approves/rejects, yearly balances, rest day left out), Settings
   (`store.hr`: VL/SL credits, rest day, departments; owner PIN), CSVs (Gov IDs only behind the owner PIN). Clock in/out and Hours & pay open the existing
   attendance screens. Nothing goes into the store summary. Editing a staff member now keeps its other fields (HR, leave, fingerprint). Test: `hr.js`.
+- **🕒 Real attendance, kitchen style + staff access + HR lock (owner, 2026-12-25: "Clock in / 15 mins coffee break / Break out 60 mins / Break in / Clock out",
+  settings in HR; "biometric registration using phone technology … if no biometric use face recognition tensorflow offline … owner or hr can choose … both";
+  "Access to employee … locked icons or settings … with checked allowable Access"; "Do it to all branches"; "lock the hr icon"; "use kitchen style like we built in
+  fastfood"):** the Attendance icon stays on Home (every kind, every branch: staff are per store) and opens the attendance terminal (`viewAttendance`): full screen
+  like the kitchen (`kw-attfull`, ⤡ Menu), big live clock, columns Not in / Working / On break, big buttons Clock in → ☕ Coffee break (`cb`/`cbe`, count and
+  minutes from HR) → 🍽️ Break out / Break in (`break`/`back`, minutes from HR) → Clock out, countdown timers that turn red when over, 🔒 Lock screen (`kw-attlock`,
+  hold 1.5 s; owner PIN or staff with Screens access). Adding staff, the staff list and Hours & pay are in HR (Hours & pay adds break hours and minutes over
+  the allowed breaks; coffee breaks paid unless HR says no). **HR settings:** clock-in / clock-out time, meal break, coffee breaks a day and minutes, coffee paid,
+  check by 👆 fingerprint (face when the phone has none) / 🙂 face / both, PIN backup. **Registration** (HR → Staff → ➕ Register, or offered at the first clock-in;
+  staff PIN, then a consent tick): fingerprint = the phone's own sensor (WebAuthn key id, or Android's lock in the APK); face = 3 selfies → numbers from KELSON's
+  photo reader (MobileNetV4, TensorFlow.js, offline once downloaded; never the photo; `FACE` 0.86 / gap 0.02, a simple check, no liveness test, **not checked on real
+  faces yet**); 🗑 delete anytime. **🔑 Access** (owner PIN only): HR, Reports (week/month/year), Branches, Store settings, Unlock screens; the person opens them with
+  their own fingerprint or face (`accButton` in `ownerGate`, `askUnlock(…, accKey)`, `hrGate`), 10 minutes. Gov IDs, staff access and QR keys stay owner-only
+  (`ownerGate(fn, true)`). **HR is locked:** owner PIN (set one first if none) or HR access; it locks again when you leave HR. Tests: `attend.js`, `finger.js` (virtual
+  authenticator), `hr.js`, `svcbranch.js`.
+- **Lag fix 2 (owner, 2026-12-25: "Fix chat lag … Fix app lag … 10x effort"):** measured on the demo store at 4× slower CPU: the daily chat self-test froze the chat
+  55–70 s on its first open of the day → now runs in idle slices (≤12 ms, same results); first chat answer 523 → 184 ms; opening the app 1,154 → 993 ms of long tasks;
+  a POS product tap 334 → 162 ms over 5 taps (POS tiles reused when unchanged); chat matcher caches, number/date formatters cached, device store keeps a folder index,
+  the library photo index kept; the helper badge pulse is off on phones. Not measured on a real phone.
 - **🧳 Travel & tours, special icon switches, QR / barcode maker (owner, 2026-12-25: "add travel and tour branch … built for travel agencies"; "all branch icons
   and settings built per branch use"; "have qr code generator and barcode generator icon"):** new kind `svc-travel` (sign-up, + Branch, Edit store, Accounts):
   services kit `SAMPLE_MENU.travel` (made-up packages, fees, visa help, add-ons; no airline or hotel names), agent commission 10% (`incPct`), Home **Bookings**

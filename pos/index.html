@@ -80,7 +80,7 @@ img, video { -webkit-user-drag: none; user-drag: none; pointer-events: auto; }
 .zorb .zdot { position: absolute; right: 2px; bottom: 3px; width: 11px; height: 11px; border-radius: 50%; background: #34d399; box-shadow: 0 0 8px #34d399; border: 2px solid #050b12 }
 .zorb .zbdg { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #ef4444; color: #fff; font: 700 11px/20px system-ui, sans-serif; text-shadow: none; box-shadow: 0 0 10px rgba(239,68,68,.8); animation: zpulse 1.6s ease-in-out infinite }
 @keyframes zspin { to { transform: rotate(360deg) } }
-.lite .zorb::before, .lite .zorb::after { animation: none } .lite .zorb { box-shadow: 0 0 0 1px color-mix(in srgb, var(--zc) 60%, transparent), 0 6px 14px rgba(0,0,0,.4) }
+.lite .zorb::before, .lite .zorb::after, .lite .zorb .zbdg { animation: none } .lite .zorb { box-shadow: 0 0 0 1px color-mix(in srgb, var(--zc) 60%, transparent), 0 6px 14px rgba(0,0,0,.4) }
 :root.lite.tech header, :root.lite.tech .topbar { backdrop-filter: none; background: #06101a }
 @keyframes zpulse { 50% { transform: scale(1.15) } }
 @media (prefers-reduced-motion: reduce) { .zorb::before, .zorb::after, .zorb .zbdg { animation: none } }
@@ -491,6 +491,15 @@ html:root[data-biz="coffee"] { --accent: #b9773f; --accent-fg: #fff; --accent-so
 .khead .kno { font-size: 1.4rem; }
 .khead .kmin { margin-left: auto; font-size: .8rem; }
 .klines { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 3px; font-size: 1.02rem; }
+/* 🕒 attendance terminal, kitchen style (owner, 2026-12-25) */
+.view.att .att-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 34px; }
+.view.att:not(.kfull) .att-head { padding-top: 0; }
+.att-clock { font-size: clamp(2rem, 8vw, 3.4rem); font-weight: 800; letter-spacing: -.02em; line-height: 1; }
+.att-title { margin: 4px 0 8px; font-size: 1.15rem; }
+.att-card .att-name { font-size: 1.15rem; }
+.att-card.att-in { border-color: #1fb36b; } .att-card.att-cb, .att-card.att-lb { border-color: #e0a100; }
+.att-st { font-weight: 700; font-size: 1.05rem; } .att-timer.over { color: var(--bad); }
+.att-card .att-out { border-color: var(--bad); color: var(--bad); }
 .kbtn b { margin-left: 4px; }
 .pos-dock .minrow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pos-dock .minrow .btn { min-height: 46px; border-radius: 14px; }
@@ -1047,7 +1056,9 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   const INTENT = new Set(["have", "price", "order"]);
   const STOP = new Set("a an the is are am do does did you your we our i me my to of in on at for and or it this that can could would will please po ba ang ng sa na mga ko mo ka ako ikaw kayo ninyo nyo din rin lang naman yung yun ay kay hello hi good morning hey sir maam ma am kya hai ka ki ke se ko main aap ap".split(" "));
   const toks = (s) => norm(s).split(" ").filter((w) => w && !STOP.has(w));
-  const grams = (w) => { const s = ` ${w} `, g = new Set(); for (let i = 0; i < s.length - 2; i++) g.add(s.slice(i, i + 3)); return g; };
+  // speed (owner, 2026-12-25: "fix chat lag"): letter groups, topics and each FAQ's words are worked out once and kept (same results, no repeat work)
+  const GRAMC = new Map(), TOPC = new Map(), FAQC = new Map();
+  const grams = (w) => { let g = GRAMC.get(w); if (g) return g; const s = ` ${w} `; g = new Set(); for (let i = 0; i < s.length - 2; i++) g.add(s.slice(i, i + 3)); if (GRAMC.size > 20000) GRAMC.clear(); GRAMC.set(w, g); return g; };
   const gsim = (a, b) => { if (a === b) return 1; const A = grams(a), B = grams(b); let n = 0; for (const x of A) if (B.has(x)) n++; return n / (A.size + B.size - n || 1); };
   const lev = (a, b, max) => { if (Math.abs(a.length - b.length) > max) return max + 1; let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
     for (let i = 1; i <= a.length; i++) { const cur = [i]; let low = i; for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (cur[j] < low) low = cur[j]; } if (low > max) return max + 1; prev = cur; } return prev[b.length]; };
@@ -1057,12 +1068,15 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
   const fuzzyHas = (list, w) => { let best = 0; for (const x of list) { const s = wsim(x, w); if (s > best) best = s; if (best === 1) break; } return best; };
   const ALIAS = { coke: "coca cola", softdrink: "soft drink", sopdrinks: "soft drink", ciggy: "cigarette", yosi: "cigarette", load: "prepaid load", kape: "coffee", chai: "tea", pandesal: "pan de sal" };
   /** Engine 1: which topics a text is about. */
+  let TOPN = null; // each topic's phrases, normalized once
   function topics(text) {
+    const key = String(text || ""), hit = TOPC.get(key); if (hit) return new Set(hit);
+    TOPN ??= Object.entries(TOPICS).map(([k, list]) => [k, list.map(norm).filter(Boolean)]);
     const t = ` ${norm(text)} `, words = t.trim().split(" "), out = new Set();
-    for (const [k, list] of Object.entries(TOPICS)) for (const p of list) {
-      const n = norm(p); if (!n) continue;
+    for (const [k, list] of TOPN) for (const n of list) {
       if (t.includes(` ${n} `) || (!n.includes(" ") && n.length >= 4 && fuzzyHas(words, n) >= 0.7)) { out.add(k); break; }
     }
+    if (TOPC.size > 4000) TOPC.clear(); TOPC.set(key, [...out]);
     return out;
   }
   /** Engine 2: word likeness, forgiving typos; rare words count more. */
@@ -1086,7 +1100,9 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     return out.sort((a, b) => b.score - a.score).slice(0, max || 4);
   }
   function build(faqs) {
-    const items = (faqs || []).filter((f) => f && f.q && f.a).map((f) => { const all = [f.q, ...(f.alt || [])].join(" "); return { f, t: toks(all), tp: new Set([...topics(all), ...(f.topic ? [f.topic] : [])]) }; });
+    const items = (faqs || []).filter((f) => f && f.q && f.a).map((f) => { const all = [f.q, ...(f.alt || [])].join(" "), ck = all + "\u0001" + (f.topic || "");
+      let c = FAQC.get(ck); if (!c) { c = { t: toks(all), tp: [...topics(all), ...(f.topic ? [f.topic] : [])] }; if (FAQC.size > 3000) FAQC.clear(); FAQC.set(ck, c); }
+      return { f, t: c.t, tp: new Set(c.tp) }; });
     const df = new Map(); for (const it of items) for (const w of new Set(it.t)) df.set(w, (df.get(w) || 0) + 1);
     const N = items.length || 1, idf = (w) => Math.log(1 + N / (df.get(w) || 0.5));
     return { items, idf };
@@ -1368,13 +1384,16 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(tx(String(kid))));
     return el;
   };
-  const peso = (c) => { const k = COUNTRIES[country()], dd = k.dec ?? 2; return k.cur + ((c || 0) / 100).toLocaleString(k.loc, { minimumFractionDigits: dd, maximumFractionDigits: dd }); };
-  const qtyFmt = (q) => (Number.isInteger(q) ? q : Math.round(q * 1000) / 1000).toLocaleString("en-PH");
+  // number and date formats are made once and reused (owner, 2026-12-25: "fix app lag"): toLocaleString with options builds a new one every call
+  const NFC = new Map(), nf = (loc, o) => { const key = loc + JSON.stringify(o || {}); let f = NFC.get(key); if (!f) { f = new Intl.NumberFormat(loc, o); NFC.set(key, f); } return f; };
+  const peso = (c) => { const k = COUNTRIES[country()], dd = k.dec ?? 2; return k.cur + nf(k.loc, { minimumFractionDigits: dd, maximumFractionDigits: dd }).format((c || 0) / 100); };
+  const qtyFmt = (q) => nf("en-PH").format(Number.isInteger(q) ? q : Math.round(q * 1000) / 1000);
   const toCentavos = (s) => { const t = String(s ?? "").replace(/Rs\.?|[₱,\s]/gi, ""); return /^\d+(\.\d{0,2})?$/.test(t) ? Math.round(Number(t) * 100) : null; };
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
   const dayKey = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   const todayKey = () => dayKey(new Date().toISOString());
-  const when = (iso) => new Date(iso).toLocaleString("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const WHENF = new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const when = (iso) => { const d = new Date(iso); return isNaN(d) ? "Invalid Date" : WHENF.format(d); };
   let toastT;
   const toast = (msg) => { const t = $("#toast"); t.textContent = tx(msg); t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 2600); };
 
@@ -1427,6 +1446,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // names), questions for Ask Kwaderno (names removed), and shelf photos the store chooses to share.
   const LDB = (() => {
     const mem = new Map(), subs = new Set(); let dbp = null, loaded = null, pending = new Set(), flushT = null;
+    const kids = new Map(); // folder → its record paths, so a list is read without going through every record on the phone
+    const mset = (k, v) => { if (!mem.has(k)) { const pa = k.slice(0, k.lastIndexOf("/")); let ks = kids.get(pa); if (!ks) kids.set(pa, (ks = new Set())); ks.add(k); } mem.set(k, v); };
+    const mdel = (k) => { if (mem.delete(k)) { const pa = k.slice(0, k.lastIndexOf("/")); const ks = kids.get(pa); if (ks) { ks.delete(k); if (!ks.size) kids.delete(pa); } } };
     const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
     const open = () => (dbp ??= new Promise((res, rej) => {
       const r = indexedDB.open("kwaderno-store", 1);
@@ -1434,8 +1456,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error("blocked"));
     }));
     const load = () => (loaded ??= open().then((db) => new Promise((res) => {
-      const rq = db.transaction("docs").objectStore("docs").openCursor();
-      rq.onsuccess = () => { const c = rq.result; if (c) { mem.set(c.key, c.value); c.continue(); } else res(); }; rq.onerror = () => res();
+      const st = db.transaction("docs").objectStore("docs");
+      if (st.getAll && st.getAllKeys) { // all records in two reads (much faster than one cursor step per record on a phone)
+        const kq = st.getAllKeys(), vq = st.getAll(); let ks = null, vs = null; const done = () => { if (ks && vs) { for (let i = 0; i < ks.length; i++) mset(ks[i], vs[i]); res(); } };
+        kq.onsuccess = () => { ks = kq.result; done(); }; vq.onsuccess = () => { vs = vq.result; done(); }; kq.onerror = vq.onerror = () => res(); return; }
+      const rq = st.openCursor();
+      rq.onsuccess = () => { const c = rq.result; if (c) { mset(c.key, c.value); c.continue(); } else res(); }; rq.onerror = () => res();
     })).catch(() => { S.deviceStoreFailed = true; })); // no IndexedDB (private window): keep data in memory for this visit
     const persist = (path, data) => open().then((db) => new Promise((res) => {
       const tx = db.transaction("docs", "readwrite"), st = tx.objectStore("docs");
@@ -1443,11 +1469,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     })).catch(() => {});
     const parent = (p) => p.slice(0, p.lastIndexOf("/"));
     const snapDoc = (path) => ({ id: path.split("/").pop(), exists: mem.has(path), data: () => clone(mem.get(path)), metadata: { fromCache: false, hasPendingWrites: false } });
-    const snapCol = (path) => { const docs = [...mem.keys()].filter((k) => parent(k) === path).map(snapDoc); return { docs, size: docs.length, empty: !docs.length, metadata: { fromCache: false, hasPendingWrites: false } }; };
+    const snapCol = (path) => { const docs = [...(kids.get(path) || [])].map(snapDoc); return { docs, size: docs.length, empty: !docs.length, metadata: { fromCache: false, hasPendingWrites: false } }; };
     const flush = () => { flushT = null; const ps = pending; pending = new Set();
       for (const sb of subs) if ([...ps].some((p) => (sb.kind === "doc" ? p === sb.path : parent(p) === sb.path))) { try { sb.cb(sb.kind === "doc" ? snapDoc(sb.path) : snapCol(sb.path)); } catch { /* a view error must not stop others */ } } };
     const changed = (path) => { pending.add(path); flushT ??= setTimeout(flush, 0); };
-    const put = async (path, data) => { await load(); if (data === undefined) mem.delete(path); else mem.set(path, clone(data)); changed(path); await persist(path, data === undefined ? undefined : mem.get(path)); };
+    const put = async (path, data) => { await load(); if (data === undefined) mdel(path); else mset(path, clone(data)); changed(path); await persist(path, data === undefined ? undefined : mem.get(path)); };
     const doc = (path) => ({ id: path.split("/").pop(), path,
       get: async () => { await load(); return snapDoc(path); },
       set: (data) => put(path, data),
@@ -1457,12 +1483,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const collection = (path) => ({ path, doc: (id) => doc(path + "/" + (id || uid())),
       get: async () => { await load(); return snapCol(path); },
       onSnapshot: (cb) => { const sb = { kind: "col", path, cb }; subs.add(sb); load().then(() => subs.has(sb) && cb(snapCol(path))); return () => subs.delete(sb); } });
-    const delMany = async (keys) => { await load(); for (const k of keys) { mem.delete(k); changed(k); } const db = await open().catch(() => null); if (!db) return;
+    const delMany = async (keys) => { await load(); for (const k of keys) { mdel(k); changed(k); } const db = await open().catch(() => null); if (!db) return;
       await new Promise((res) => { const tx = db.transaction("docs", "readwrite"), st = tx.objectStore("docs"); for (const k of keys) st.delete(k); tx.oncomplete = res; tx.onerror = res; tx.onabort = res; }); };
     return { doc, collection, load, delMany,
       // everything under a prefix: for backups, counts and the move from the old online copy
       entries: async (prefix) => { await load(); return [...mem.entries()].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k, clone(v)]); },
-      putMany: async (pairs) => { await load(); for (const [k, v] of pairs) { mem.set(k, clone(v)); changed(k); } const db = await open().catch(() => null); if (!db) return;
+      putMany: async (pairs) => { await load(); for (const [k, v] of pairs) { mset(k, clone(v)); changed(k); } const db = await open().catch(() => null); if (!db) return;
         await new Promise((res) => { const tx = db.transaction("docs", "readwrite"), st = tx.objectStore("docs"); for (const [k, v] of pairs) st.put(mem.get(k), k); tx.oncomplete = res; tx.onerror = res; tx.onabort = res; }); } };
   })();
   // Tests can keep everything in the stub cloud store to check old behaviour; the app itself always uses the device.
@@ -1620,11 +1646,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // ---------- routing ----------
   // 🔒 a kitchen device locked to the kitchen screen (kw-kitlock; see kitLockBtn)
   let kitLock = (() => { try { return localStorage.getItem("kw-kitlock") === "1"; } catch { return false; } })();
+  const attLockOn = () => { try { return localStorage.getItem("kw-attlock") === "1"; } catch { return false; } }; // 🕒 attendance terminal lock (see attLockBtn)
   // 🔒 a POS device locked to the POS (kw-poslock, owner 2026-12-20; see posLockBtn): Home, menus and other screens stay closed
   // the POS terminal web apps (gh-pages pos/, pos-demo/; owner 2026-12-23) keep their own lock, so the normal app on the same site never gets locked
   const PLK = window.__kwPosTerm ? "kw-poslock-term" : "kw-poslock";
   let posLock = (() => { try { return localStorage.getItem(PLK) === "1"; } catch { return false; } })();
   function go(v, s = null) { if (hwHelperOn() && !(v === "home" && HW_OK.has(s))) { v = "home"; s = "hwhelp"; } if (posLock && !kitLock && v !== "sell") { v = "sell"; s = null; try { toast(L("Naka-lock sa POS. I-hold ang 🔒 para buksan.", "Locked to the POS. Hold 🔒 to unlock.")); } catch { /* starting up */ } }
+    if (attLockOn() && !(v === "home" && s === "attendance")) { v = "home"; s = "attendance"; try { toast(L3("Naka-lock sa Attendance. I-hold ang 🔒 para buksan.", "Locked to Attendance. Hold 🔒 to unlock.", "Terkunci di Absensi. Tahan 🔒 untuk membuka.")); } catch { /* starting up */ } }
     if (kitLock && !(v === "home" && s === "kitchen")) { v = "home"; s = "kitchen"; try { toast(L("Naka-lock sa kusina. I-hold ang 🔒 para buksan.", "Locked to the kitchen. Hold 🔒 to unlock.")); } catch { /* starting up */ } } formPhoto = null; view = v; sub = s; location.hash = s ? `${v}-${s}` : v; render(); window.scrollTo(0, 0); document.getElementById("screen")?.scrollTo(0, 0); }
   var pendingScan = null; // codes from a #scan-… link, handled once the products are loaded
   function readHash() {
@@ -1741,7 +1769,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         x("home-cash", L("Kaha", "Cash ledger"), IC.cash, 0, at("home", "cash"), () => go("home", "cash")),
         x("home-expenses", L("Gastos", "Expenses"), IC.expense, 0, at("home", "expenses"), () => go("home", "expenses")),
         x("home-bills", L("Bayarin", "Bills"), IC.bill, bills, at("home", "bills"), () => go("home", "bills")),
-        x("home-attendance", "Attendance", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0M17 3l1.5 1.5L21 2", 0, at("home", "attendance"), () => go("home", "attendance")),
+        x("home-attendance", "Attendance", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0M17 3l1.5 1.5L21 2", 0, at("home", "attendance"), () => { attFromHr = false; go("home", "attendance"); }),
         x("home-hr", "HR", HR_IC, 0, at("home", "hr"), () => go("home", "hr")),
         x("home-tips", "Smart tips", IC.tips, tips, at("home", "tips"), () => go("home", "tips")),
         !S.owner ? x("home-shelf", "Shelf photo", IC.photo, 0, at("home", "shelf"), () => go("home", "shelf")) : null,
@@ -1858,6 +1886,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     // a stock-helper phone stays on its stock screens, links and Back too (hardware stock tools)
     if (S.ready && hwHelperOn() && !(view === "home" && HW_OK.has(sub))) { view = "home"; sub = "hwhelp"; try { history.replaceState(null, "", "#home-hwhelp"); } catch { /* fine */ } }
     if (view !== "reports" && typeof repOkUntil !== "undefined") repOkUntil = 0;
+    if (!(view === "home" && (sub === "hr" || sub === "attendance")) && typeof hrOkUntil !== "undefined") { hrOkUntil = 0; if (typeof accUntil !== "undefined") accUntil.hr = 0; } // HR locks again when you leave it
     if (S.ready && S.owner && view !== "admin") setTimeout(() => { ensureDemoCatalog(); }, 0);
     if (pendingScan && S.ready) setTimeout(takePendingScan, 0);
     if (view === "admin" && !autoFindTried && S.photoFinder && S.stores?.length) setTimeout(() => { try { maybeAutoFind(); } catch { /* later */ } }, 1500);
@@ -2587,11 +2616,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   const sizeOf = (t) => (fold(t).match(SIZE_RE) || []).map((x) => x.replace(/\s+/g, "").replace(/(gm|grams?)$/, "g").replace(/(ltr|liters?)$/, "l").replace(/pcs$/, "pc"));
   const nameToks = (t) => fold(t).replace(SIZE_RE, " ").split(" ").filter((w) => w.length >= 2); // sizes are compared on their own
   function libIndex() {
+    if (libIdx && libIdx.arr === S.library) return libIdx; // same list as last time (it is replaced, and libIdx cleared, whenever it changes)
     const key = S.library.length + "|" + S.library.map((it) => it.id + (it.updatedAt || it.createdAt || "")).join(",").length;
     if (libIdx && libIdxKey === key) return libIdx;
     const byCode = new Map(), items = [];
     for (const it of S.library) { if (!photoUrlOk(it.photo?.url)) continue; for (const b of it.barcodes || []) byCode.set(normCode(b), it); items.push(it); }
-    libIdxKey = key; return (libIdx = { byCode, items, memo: new Map() });
+    libIdxKey = key; return (libIdx = { byCode, items, memo: new Map(), arr: S.library });
   }
   function libPhotoFor(p) {
     if (!S.library.length) return null;
@@ -2674,19 +2704,23 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     [/makeup|eyebrow|threading/i, "💄"], [/blow|dry/i, "💨"], [/haircut|fade|undercut|cut\b/i, "✂️"]];
   const foodEmoji = (p) => { const t = p.name + " " + (p.category || ""); if (p.svc) { for (const [re, e] of SVC_PIC) if (re.test(t)) return e; return "✂️"; }
     for (const [re, e] of FOOD_PIC) if (re.test(t)) return e; return p.menu ? "🍽️" : ""; };
-  function productImage(p) {
+  // what a product's picture is (worked out without making it), so the POS can keep a tile that hasn't changed (owner, 2026-12-25: "fix app lag")
+  function productImageSpec(p) {
     const url = p.photo?.url;
-    if (photoUrlOk(url)) return h("img", { class: "pimg", src: offSrc(url), alt: p.name, loading: "lazy", title: p.photo.credit ? `Photo: ${p.photo.credit}` : null });
+    if (photoUrlOk(url)) return { k: "img", a: { class: "pimg", src: offSrc(url), alt: p.name, loading: "lazy", title: p.photo.credit ? `Photo: ${p.photo.credit}` : null } };
     const lib = libPhotoFor(p); // no photo of its own: the KELSON library's photo of this product, if there is one
-    if (lib) return h("img", { class: "pimg", src: offSrc(lib.url), alt: p.name, loading: "lazy", "data-lib": "1", title: lib.credit ? `Photo: ${lib.credit}` : null });
-    for (const b of p.barcodes || []) { const si = scanInfo.get(normCode(b)); if (si) return h("img", { class: "pimg", src: si.url, alt: p.name, "data-scan": "1", title: `Photo: ${si.source} (CC BY-SA)` }); }
-    const fe = foodEmoji(p); if (fe) return h("div", { class: "ph food", "aria-hidden": "true" }, h("span", { text: fe })); // a dish: its food picture
+    if (lib) return { k: "img", a: { class: "pimg", src: offSrc(lib.url), alt: p.name, loading: "lazy", "data-lib": "1", title: lib.credit ? `Photo: ${lib.credit}` : null } };
+    for (const b of p.barcodes || []) { const si = scanInfo.get(normCode(b)); if (si) return { k: "img", a: { class: "pimg", src: si.url, alt: p.name, "data-scan": "1", title: `Photo: ${si.source} (CC BY-SA)` } }; }
+    const fe = foodEmoji(p); if (fe) return { k: "food", fe }; // a dish: its food picture
     queueBarcodePhoto(p); // no photo yet: fetch the real one from its barcode
     const words = p.name.replace(/[^A-Za-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
     const initials = (words[0]?.[0] || "?") + (words[1]?.[0] || "");
     let hash = 0; for (const ch of p.category || p.name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-    return h("div", { class: "ph", style: `background:hsl(${hash % 360} 38% 42%)`, "aria-hidden": "true", text: initials.toUpperCase() });
+    return { k: "ph", bg: `background:hsl(${hash % 360} 38% 42%)`, t: initials.toUpperCase() };
   }
+  const imageFromSpec = (sp) => sp.k === "img" ? h("img", sp.a) : sp.k === "food" ? h("div", { class: "ph food", "aria-hidden": "true" }, h("span", { text: sp.fe }))
+    : h("div", { class: "ph", style: sp.bg, "aria-hidden": "true", text: sp.t });
+  function productImage(p) { return imageFromSpec(productImageSpec(p)); }
   /** Phone photo → square-ish JPEG ≤ 640 px (saves data) → private asset → product.photo. */
   /** Centre-crops to a square JPEG of at most `max` px (small uploads, consistent tiles). */
   async function squareJpeg(file, max) {
@@ -6054,27 +6088,36 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const sha256 = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((x) => x.toString(16).padStart(2, "0")).join("");
   const activeStaff = () => S.staff.filter((x) => !x.archived).sort((a, b) => a.name.localeCompare(b.name));
   const attSorted = () => S.attendance.filter((a) => !a.deleted).sort((a, b) => a.at.localeCompare(b.at));
-  // Record types: in, break (start), back (end of break), out.
+  // Record types: in, cb (coffee break start), cbe (coffee break end), break (meal break out), back (meal break in), out.
+  // (owner, 2026-12-25: "Clock in · 15 mins coffee break · Break out 60 mins · Break in · 15 mins coffee break · Clock out", lengths set in HR settings)
   function staffState(sid) {
     const mine = attSorted().filter((a) => a.staffId === sid), last = mine.at(-1);
-    if (!last || last.type === "out") return { in: false, last: last?.at || null };
-    const since = [...mine].reverse().find((a) => a.type === "in")?.at || last.at;
-    return { in: true, since, onBreak: last.type === "break", breakSince: last.type === "break" ? last.at : null };
+    if (!last || last.type === "out") return { in: false, last: last?.at || null, coffeeUsed: 0, lunchUsed: false };
+    let k = mine.length - 1; while (k > 0 && mine[k].type !== "in") k--; const sh = mine.slice(k);
+    const since = sh[0]?.type === "in" ? sh[0].at : last.at;
+    return { in: true, since, onBreak: last.type === "break", breakSince: last.type === "break" ? last.at : null, onCoffee: last.type === "cb", coffeeSince: last.type === "cb" ? last.at : null,
+      coffeeUsed: sh.filter((a) => a.type === "cb").length, lunchUsed: sh.some((a) => a.type === "break") };
   }
   const hm = (iso) => new Date(iso).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" });
   // Pair clock-ins with clock-outs into shifts; an open shift from an earlier day is flagged as missing a clock-out.
+  // Meal break time is taken off the hours; coffee breaks are paid unless HR settings say otherwise; minutes over the allowed break are counted.
   function shifts(from, to) {
-    const out = [], open = new Map();
+    const out = [], open = new Map(), C = hrCfg();
     const mins = (a, b) => Math.max(0, (new Date(b) - new Date(a)) / 6e4);
+    const endCoffee = (o, at) => { const m = mins(o.cbAt, at); o.cbMin += m; o.cbOver += Math.max(0, m - C.coffeeMin); o.cbAt = null; };
+    const endLunch = (o, at) => { const m = mins(o.breakAt, at); o.breakMin += m; o.lunchOver += Math.max(0, m - C.lunch); o.breakAt = null; };
+    const paid = (o) => o.breakMin + (C.coffeePaid ? 0 : o.cbMin);
     for (const a of attSorted()) {
       const o = open.get(a.staffId);
-      if (a.type === "in") { if (o) out.push({ ...o, missingOut: true }); open.set(a.staffId, { staffId: a.staffId, inAt: a.at, inRec: a, breakMin: 0, breakAt: null }); }
-      else if (a.type === "break" && o && !o.breakAt) o.breakAt = a.at;
-      else if (a.type === "back" && o?.breakAt) { o.breakMin += mins(o.breakAt, a.at); o.breakAt = null; }
-      else if (a.type === "out" && o) { if (o.breakAt) { o.breakMin += mins(o.breakAt, a.at); o.breakAt = null; } open.delete(a.staffId); out.push({ ...o, outAt: a.at, outRec: a, minutes: Math.max(0, mins(o.inAt, a.at) - o.breakMin) }); }
+      if (a.type === "in") { if (o) out.push({ ...o, missingOut: true }); open.set(a.staffId, { staffId: a.staffId, inAt: a.at, inRec: a, breakMin: 0, breakAt: null, cbMin: 0, cbAt: null, cbN: 0, cbOver: 0, lunchOver: 0 }); }
+      else if (a.type === "break" && o && !o.breakAt) { if (o.cbAt) endCoffee(o, a.at); o.breakAt = a.at; }
+      else if (a.type === "back" && o?.breakAt) endLunch(o, a.at);
+      else if (a.type === "cb" && o && !o.cbAt) { if (o.breakAt) endLunch(o, a.at); o.cbAt = a.at; o.cbN++; }
+      else if (a.type === "cbe" && o?.cbAt) endCoffee(o, a.at);
+      else if (a.type === "out" && o) { if (o.breakAt) endLunch(o, a.at); if (o.cbAt) endCoffee(o, a.at); open.delete(a.staffId); out.push({ ...o, outAt: a.at, outRec: a, minutes: Math.max(0, mins(o.inAt, a.at) - paid(o)) }); }
     }
-    for (const o of open.values()) { const now = new Date().toISOString(), br = o.breakMin + (o.breakAt ? mins(o.breakAt, now) : 0);
-      out.push(dayKey(o.inAt) === todayKey() ? { ...o, breakMin: br, ongoing: true, minutes: Math.max(0, mins(o.inAt, now) - br) } : { ...o, missingOut: true }); }
+    for (const o of open.values()) { const now = new Date().toISOString(), x = { ...o }; if (x.breakAt) endLunch(x, now); if (x.cbAt) endCoffee(x, now);
+      out.push(dayKey(o.inAt) === todayKey() ? { ...x, ongoing: true, minutes: Math.max(0, mins(o.inAt, now) - paid(x)) } : { ...o, missingOut: true }); }
     return out.filter((x) => x.inAt >= from && x.inAt < to);
   }
   function attRange() {
@@ -6084,13 +6127,15 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (attPeriod === "month") return [new Date(y, m, 1), new Date(y, m + 1, 1), L("Ngayong buwan", "This month")];
     return [new Date(y, m - 1, 1), new Date(y, m, 1), L("Nakaraang buwan", "Last month")];
   }
+  const shiftStartOf = (st) => st.shiftStart || hrCfg().clockIn || null;
   function attReport() {
     const [a, b, label] = attRange(), sh = shifts(a.toISOString(), b.toISOString());
     const rows = activeStaff().map((st) => {
       const mine = sh.filter((x) => x.staffId === st.id), days = new Set(mine.map((x) => dayKey(x.inAt))), minutes = mine.reduce((t, x) => t + (x.minutes || 0), 0), breakMin = mine.reduce((t, x) => t + (x.breakMin || 0), 0);
-      let late = 0; if (st.shiftStart) for (const dk of days) { const first = mine.filter((x) => dayKey(x.inAt) === dk).sort((p, q) => p.inAt.localeCompare(q.inAt))[0]; const [hh, mm] = st.shiftStart.split(":").map(Number); const due = new Date(first.inAt); due.setHours(hh, mm + 10, 0, 0); if (new Date(first.inAt) > due) late++; }
+      const over = mine.reduce((t, x) => t + (x.lunchOver || 0) + (x.cbOver || 0), 0);
+      let late = 0; const s0 = shiftStartOf(st); if (s0) for (const dk of days) { const first = mine.filter((x) => dayKey(x.inAt) === dk).sort((p, q) => p.inAt.localeCompare(q.inAt))[0]; const [hh, mm] = s0.split(":").map(Number); const due = new Date(first.inAt); due.setHours(hh, mm + 10, 0, 0); if (new Date(first.inAt) > due) late++; }
       const pay = st.rateType === "day" ? days.size * (st.rate || 0) : Math.round((minutes / 60) * (st.rate || 0));
-      return { st, days: days.size, hours: minutes / 60, breaks: breakMin / 60, late, missing: mine.filter((x) => x.missingOut).length, pay };
+      return { st, days: days.size, hours: minutes / 60, breaks: breakMin / 60, over, late, missing: mine.filter((x) => x.missingOut).length, pay };
     });
     return { label, rows, shifts: sh };
   }
@@ -6100,41 +6145,113 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
   async function fingerAvailable() { try { return !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); } catch { return false; } }
   async function fingerRegister(st) {
-    if (!(await fingerAvailable())) return toast(L("Walang fingerprint sa device o browser na ito. Gamitin ang PIN.", "This device or browser has no fingerprint check here. Use the PIN."));
+    if (!(await fingerAvailable())) { toast(L("Walang fingerprint sa device o browser na ito. Gamitin ang PIN.", "This device or browser has no fingerprint check here. Use the PIN.")); return false; }
     try {
       const cred = await navigator.credentials.create({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: "KELSON" },
         user: { id: new TextEncoder().encode(st.id).slice(0, 64), name: st.name, displayName: st.name }, pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
         authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" }, timeout: 60000, attestation: "none" } });
       await write("staff/" + st.id, { ...strip(st), finger: { id: b64u(cred.rawId), at: new Date().toISOString() } });
-      toast(L(`Naka-set ang fingerprint/mukha ni ${st.name} (nasa phone lang)`, `${st.name}'s fingerprint or face is set (it stays on this phone)`)); render();
-    } catch (e) { toast(L("Hindi naitakda ang fingerprint: ", "Fingerprint not set: ") + (e?.name === "NotAllowedError" ? L("kinansela o hindi pinayagan dito", "cancelled or not allowed here") : e?.name || "")); }
+      toast(L(`Naka-set ang fingerprint/mukha ni ${st.name} (nasa phone lang)`, `${st.name}'s fingerprint or face is set (it stays on this phone)`)); render(); return true;
+    } catch (e) { toast(L("Hindi naitakda ang fingerprint: ", "Fingerprint not set: ") + (e?.name === "NotAllowedError" ? L("kinansela o hindi pinayagan dito", "cancelled or not allowed here") : e?.name || "")); return false; }
   }
   async function fingerCheck(st) {
     try { await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: "public-key", id: unb64u(st.finger.id) }], userVerification: "required", timeout: 60000 } }); return true; }
     catch { toast(L("Hindi nakilala ang fingerprint. Subukan ulit o gamitin ang PIN.", "Fingerprint not recognised. Try again or use the PIN.")); return false; }
   }
+  // ---------- staff identity: phone biometrics and the offline face check (owner, 2026-12-25) ----------
+  // HR settings choose fingerprint (the phone's own sensor), face (offline, TensorFlow.js on this phone) or both. Fingerprint first;
+  // a phone without a fingerprint sensor uses the face check. Each person registers once (their PIN first, and they agree).
+  // The face check keeps only numbers made from the face (KELSON's photo reader, MobileNetV4 on TensorFlow.js), never the photo,
+  // on this store's device data; it is a simple check, not a security system (no liveness test), so the PIN backup can stay on.
+  // The phone's fingerprint only proves a finger saved on THIS phone: with several people's fingers saved it can't tell them apart.
+  const FACE = { t: 0.86, gap: 0.02 }; // not yet checked on real faces: change only with a before/after test
+  async function bioWay() { if (await fingerAvailable()) return "webauthn"; try { if ((await phoneLockAvail()) === "android") return "android"; } catch { /* none */ } return null; }
+  const bioSet = (st, way) => way === "webauthn" ? !!st.finger : way === "android" ? !!st.bioPhone : false;
+  const faceSet = (st) => !!(st.face?.em?.length && st.face.v === PFM.name);
+  async function faceCanvas(file) { // the face in the photo: the phone's face finder when it has one, else the middle of the photo (the face guide)
+    const bmp = await createImageBitmap(file), w = bmp.width, hh = bmp.height; let box = null;
+    try { if (window.FaceDetector) { const f = (await new FaceDetector({ fastMode: true, maxDetectedFaces: 1 }).detect(bmp))[0]; if (f) { const b = f.boundingBox, s = Math.max(b.width, b.height) * 1.3; box = [b.x + b.width / 2 - s / 2, b.y + b.height / 2 - s / 2, s]; } } } catch { /* not offered */ }
+    if (!box) { const s = Math.min(w, hh) * 0.62; box = [(w - s) / 2, (hh - s) * 0.42, s]; }
+    const c = Object.assign(document.createElement("canvas"), { width: 256, height: 256 }); c.getContext("2d").drawImage(bmp, box[0], box[1], box[2], box[2], 0, 0, 256, 256); return c;
+  }
+  async function faceNumbers(file) { try { return await pfEmbed(await faceCanvas(file)); } catch { return null; } }
+  const faceScore = (e, st) => Math.max(0, ...(st.face?.em || []).map((t) => emCos(e, emDec(t))));
+  async function faceRegister(st) {
+    const shots = []; for (let i = 0; i < 3; i++) {
+      toast(L3(`Selfie ${i + 1} sa 3: ilagay ang mukha sa gitna`, `Selfie ${i + 1} of 3: face in the middle`, `Swafoto ${i + 1} dari 3: wajah di tengah`));
+      const f = await pickPhoto("user"); if (!f) return false; const e = await faceNumbers(f);
+      if (!e) { toast(L3("Hindi pa handa ang face reader (kailangan ng internet minsan). Subukan ulit.", "The face reader isn't ready (it needs the internet once). Try again.", "Pembaca wajah belum siap (perlu internet sekali). Coba lagi.")); return false; }
+      shots.push(emText(e)); }
+    await write("staff/" + st.id, { ...strip(st), face: { em: shots, v: PFM.name, at: new Date().toISOString() } }); toast(L3(`Naka-register ang mukha ni ${st.name}`, `${st.name}'s face is registered`, `Wajah ${st.name} terdaftar`)); render(); return true;
+  }
+  async function faceCheck(st, file) {
+    const f = file || await pickPhoto("user"); if (!f) return { ok: false };
+    const e = await faceNumbers(f); if (!e) return { ok: false, why: "reader", file: f };
+    const s = faceScore(e, st), other = Math.max(0, ...activeStaff().filter((x) => x.id !== st.id && faceSet(x)).map((x) => faceScore(e, x)));
+    return { ok: s >= FACE.t && s - other >= FACE.gap, score: Math.round(s * 100) / 100, file: f };
+  }
+  /** Registration (staff PIN first, then they agree): fingerprint when this phone has one and HR wants it, face when HR wants it or there is no fingerprint. */
+  async function staffRegister(st, need) {
+    const C = hrCfg(), way = await bioWay(), wantBio = C.verify !== "face" && way, wantFace = C.verify !== "bio" || !way;
+    const ok = await new Promise((res) => { const agree = h("input", { type: "checkbox", id: "bioAgree" });
+      openDialog(L3(`I-register: ${st.name}`, `Register: ${st.name}`, `Daftar: ${st.name}`), h("div", { class: "grid", id: "bioReg" },
+        h("p", { style: "margin:0", text: [wantBio ? L3("👆 Fingerprint ng phone na ito", "👆 This phone's fingerprint", "👆 Sidik jari HP ini") : null, wantFace ? L3("🙂 Mukha: 3 selfie", "🙂 Face: 3 selfies", "🙂 Wajah: 3 swafoto") : null].filter(Boolean).join(" · ") }),
+        h("label", { class: "row", style: "gap:8px;align-items:flex-start" }, agree, h("span", { class: "small", text: L3("Pumapayag ako na gamitin ang fingerprint at/o mukha ko para sa attendance at sa mga pahintulot na ibinigay sa akin. Nasa device ng tindahan lang ito; mga numero lang ang naka-save mula sa mukha, hindi ang larawan. Puwede itong burahin ng HR anumang oras.", "I agree to use my fingerprint and/or face for attendance and the access I'm given. It stays on the store's device; only numbers made from my face are kept, never the photo. HR can delete it any time.", "Saya setuju sidik jari dan/atau wajah saya dipakai untuk absensi dan akses yang diberikan. Hanya di perangkat toko; dari wajah hanya angka yang disimpan, bukan fotonya. HR bisa menghapusnya kapan saja.") })),
+        h("button", { class: "btn primary big", id: "bioRegGo", onclick: () => { if (!agree.checked) return toast(L3("Lagyan muna ng check", "Tick the box first", "Centang dulu")); dlg.close(); res(true); } }, L3("Simulan", "Start", "Mulai")),
+        h("button", { class: "btn", onclick: () => { dlg.close(); res(false); } }, L3("Mamaya", "Later", "Nanti")),
+        st.finger || st.bioPhone || st.face ? h("button", { class: "btn danger", id: "bioDel", onclick: () => { dlg.close(); res(false); hrGate(async () => { const s2 = S.staff.find((x) => x.id === st.id) || st, { finger, bioPhone, face, ...rest } = strip(s2); await write("staff/" + st.id, rest).catch(() => {}); toast(L3("Nabura ang fingerprint at mukha", "Fingerprint and face deleted", "Sidik jari dan wajah dihapus")); render(); }); } }, "🗑 " + L3("Burahin ang fingerprint at mukha", "Delete fingerprint and face", "Hapus sidik jari dan wajah")) : null)); });
+    if (!ok) return false; let done = true;
+    if (wantBio) { if (way === "webauthn") done = await fingerRegister(st); else { done = !!(await phoneCheck()); if (done) await write("staff/" + st.id, { ...strip(st), bioPhone: { at: new Date().toISOString() } }); } }
+    const st2 = S.staff.find((x) => x.id === st.id) || st;
+    if (done && wantFace) done = await faceRegister(st2);
+    return done || !need;
+  }
+  /** Who is this? The HR setting's check (fingerprint, face or both). Resolves to { ok, method, file } or { ok:false }. */
+  async function staffVerify(st, opts = {}) {
+    const C = hrCfg(), way = await bioWay(), useBio = C.verify !== "face" && way && bioSet(st, way), useFace = (C.verify !== "bio" || !way) && faceSet(st);
+    const methods = []; let file = null;
+    if (useBio) { const ok = way === "webauthn" ? await fingerCheck(st) : !!(await phoneCheck()); if (!ok) return { ok: false }; methods.push("fingerprint"); }
+    if (useFace && (C.verify !== "bio" || !methods.length)) { const r = await faceCheck(st, opts.file); file = r.file || null;
+      if (!r.ok) { toast(r.why === "reader" ? L3("Hindi pa handa ang face reader. Gamitin ang PIN.", "The face reader isn't ready. Use the PIN.", "Pembaca wajah belum siap. Pakai PIN.") : L3("Hindi nakilala ang mukha. Subukan ulit (maliwanag, nasa gitna).", "Face not recognised. Try again (good light, face in the middle).", "Wajah tidak dikenali. Coba lagi (terang, di tengah).")); return { ok: false, file }; }
+      methods.push("face"); }
+    return methods.length ? { ok: true, method: methods.join("+"), file } : { ok: false, none: true };
+  }
+  const attNeedsReg = (st, way) => { const C = hrCfg(); if (C.verify === "bio") return way ? !bioSet(st, way) : !faceSet(st); if (C.verify === "face") return !faceSet(st); return (way ? !bioSet(st, way) : false) || !faceSet(st); };
+  const ATT_LABEL = () => ({ in: L3("Clock in", "Clock in", "Absen masuk"), out: L3("Clock out", "Clock out", "Absen pulang"), cb: L3("☕ Coffee break", "☕ Coffee break", "☕ Istirahat kopi"), cbe: L3("☕ Tapos ang coffee break", "☕ Coffee break done", "☕ Selesai istirahat kopi"),
+    break: L3("🍽️ Break out", "🍽️ Break out", "🍽️ Istirahat keluar"), back: L3("🍽️ Break in", "🍽️ Break in", "🍽️ Istirahat masuk") });
   async function clockFlow(st, type) {
-    const pin = h("input", { type: "password", inputmode: "numeric", id: "attPin", maxlength: 6, autocomplete: "off", placeholder: "••••" });
-    const go2 = async (btn, viaFinger) => {
-      if (!viaFinger && (await sha256(st.id + ":" + pin.value)) !== st.pinHash) { pin.value = ""; return toast(L("Mali ang PIN", "Wrong PIN")); }
-      btn.disabled = true; dlg.close();
-      const selfie = type === "in" || type === "out";
-      if (selfie) toast(L("Kumuha ng selfie…", "Take a selfie…"));
-      const file = selfie ? await pickPhoto("user") : null;
+    const C = hrCfg(), lbl = ATT_LABEL(), way = await bioWay();
+    const save = async (method, file) => {
+      const selfie = type === "in" || type === "out"; let f = file || null;
+      if (selfie && !f) { toast(L("Kumuha ng selfie…", "Take a selfie…")); f = await pickPhoto("user"); }
       let photo = null;
-      if (file) { try { photo = { id: "dev-" + uid().replace(/-/g, "").slice(0, 12), url: await blobToDataUrl(await squareJpeg(file, 360)), device: true }; } catch { /* saved without the photo */ } } // selfies stay on this phone only, never uploaded
-      try {
-        await write("attendance/" + uid(), { staffId: st.id, name: st.name, type, at: new Date().toISOString(), photo, noPhoto: selfie && !photo, by: S.me || null, method: viaFinger ? "fingerprint" : "pin" });
-        if (type === "break" || type === "back") return toast(type === "break" ? L(`Break ni ${st.name} · ${hm(new Date().toISOString())}`, `${st.name} on break · ${hm(new Date().toISOString())}`) : L(`Balik na si ${st.name} · ${hm(new Date().toISOString())}`, `${st.name} back from break · ${hm(new Date().toISOString())}`));
-        toast(type === "in" ? L(`Naka-clock in si ${st.name} · ${hm(new Date().toISOString())}`, `${st.name} clocked in · ${hm(new Date().toISOString())}`) : L(`Naka-clock out si ${st.name} · ${hm(new Date().toISOString())}`, `${st.name} clocked out · ${hm(new Date().toISOString())}`));
+      if (f && selfie) { try { photo = { id: "dev-" + uid().replace(/-/g, "").slice(0, 12), url: await blobToDataUrl(await squareJpeg(f, 360)), device: true }; } catch { /* saved without the photo */ } } // selfies stay on this phone only, never uploaded
+      try { const at = new Date().toISOString();
+        await write("attendance/" + uid(), { staffId: st.id, name: st.name, type, at, photo, noPhoto: selfie && !photo, by: S.me || null, method });
+        toast(`${st.name} · ${lbl[type]} · ${hm(at)}`); render();
       } catch (e) { toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || "")); }
     };
-    const btn = h("button", { class: "btn primary big", onclick: (e) => go2(e.currentTarget) }, type === "in" || type === "out" ? L("Tuloy — kunan ng selfie", "Continue — take a selfie") : L("Tuloy", "Continue"));
-    pin.addEventListener("keydown", (e) => { if (e.key === "Enter") go2(btn); });
-    const fbtn = st.finger ? h("button", { class: "btn big", id: "attFinger", onclick: async (e) => { const b = e.currentTarget; if (await fingerCheck(st)) go2(b, true); } }, "👆 " + L("Fingerprint o mukha", "Fingerprint or face")) : null;
-    openDialog({ in: L(`Clock in: ${st.name}`, `Clock in: ${st.name}`), out: L(`Clock out: ${st.name}`, `Clock out: ${st.name}`), break: L(`Simula ng break: ${st.name}`, `Start break: ${st.name}`), back: L(`Tapos na ang break: ${st.name}`, `End break: ${st.name}`) }[type], h("div", { class: "grid" }, h("label", { class: "f" }, L("PIN ng tauhan", "Staff PIN"), pin), btn,
-      h("p", { class: "muted small", style: "margin:0", text: L("Ang fingerprint o mukha ay sinusuri ng phone mismo at hindi umaalis dito. Ang selfie ay naka-save lang sa phone na ito; hindi ito nakikita ng KELSON.", "The phone itself checks the fingerprint or face, and it never leaves the phone. The selfie is saved only on this phone; KELSON never sees it.") })));
-    if (fbtn) { (pin.closest(".grid") || pin.parentElement).prepend(fbtn); fbtn.focus(); } else setTimeout(() => pin.focus(), 60);
+    const pinWay = (title) => { const pin = h("input", { type: "password", inputmode: "numeric", id: "attPin", maxlength: 6, autocomplete: "off", placeholder: "••••" });
+      const go2 = async (btn) => { if ((await sha256(st.id + ":" + pin.value)) !== st.pinHash) { pin.value = ""; return toast(L("Mali ang PIN", "Wrong PIN")); } btn.disabled = true; dlg.close(); save("pin"); };
+      const btn = h("button", { class: "btn primary big", onclick: (e) => go2(e.currentTarget) }, type === "in" || type === "out" ? L("Tuloy — kunan ng selfie", "Continue — take a selfie") : L("Tuloy", "Continue"));
+      pin.addEventListener("keydown", (e) => { if (e.key === "Enter") go2(btn); });
+      const fbtn = st.finger && C.verify !== "face" ? h("button", { class: "btn big", id: "attFinger", onclick: async () => { if (await fingerCheck(st)) { dlg.close(); save("fingerprint"); } } }, "👆 " + L("Fingerprint o mukha", "Fingerprint or face")) : null;
+      openDialog(title, h("div", { class: "grid" }, fbtn, h("label", { class: "f" }, L("PIN ng tauhan", "Staff PIN"), pin), btn,
+        h("p", { class: "muted small", style: "margin:0", text: L("Ang fingerprint o mukha ay sinusuri ng phone mismo at hindi umaalis dito. Ang selfie ay naka-save lang sa phone na ito; hindi ito nakikita ng KELSON.", "The phone itself checks the fingerprint or face, and it never leaves the phone. The selfie is saved only on this phone; KELSON never sees it.") })));
+      if (fbtn) fbtn.focus(); else setTimeout(() => pin.focus(), 60); };
+    const title = `${lbl[type]}: ${st.name}`;
+    // HR settings decide the check; someone not registered yet registers first (their PIN, then they agree), else the PIN as before
+    if (type === "in" && attNeedsReg(st, way)) { // asked at clock-in only, so breaks stay quick
+      if (!C.pinBackup && !st.pinHash) return toast(L3("Kailangan munang i-register sa HR.", "Register in HR first.", "Daftar dulu di HR."));
+      return askYes(L3(`I-register muna si ${st.name}`, `Register ${st.name} first`, `Daftarkan ${st.name} dulu`), L3("Ilagay ang PIN ng tauhan, tapos i-register ang fingerprint o mukha (minsan lang).", "Enter the staff PIN, then register the fingerprint or face (once only).", "Masukkan PIN staf, lalu daftarkan sidik jari atau wajah (sekali saja)."), L3("I-register", "Register", "Daftar"), C.pinBackup ? L3("PIN lang muna", "PIN this time", "PIN dulu") : L3("Mamaya", "Later", "Nanti"))
+        .then((y) => { if (!y) return C.pinBackup ? pinWay(title) : null;
+          const pin = h("input", { type: "password", inputmode: "numeric", id: "regPin", maxlength: 6, autocomplete: "off", placeholder: "••••" });
+          const b = h("button", { class: "btn primary big", id: "regPinGo", onclick: async () => { if ((await sha256(st.id + ":" + pin.value)) !== st.pinHash) { pin.value = ""; return toast(L("Mali ang PIN", "Wrong PIN")); } dlg.close(); if (await staffRegister(st, true)) clockFlow(S.staff.find((x) => x.id === st.id) || st, type); } }, L3("Tuloy", "Continue", "Lanjut"));
+          openDialog(L3(`PIN ni ${st.name}`, `${st.name}'s PIN`, `PIN ${st.name}`), h("div", { class: "grid" }, pin, b)); setTimeout(() => pin.focus(), 60); });
+    }
+    const r = await staffVerify(st);
+    if (r.ok) return save(r.method, r.file);
+    if (r.none || C.pinBackup) return pinWay(title);
   }
   function staffForm(st) {
     const name = h("input", { type: "text", id: "stName", maxlength: 40, value: st?.name || "" }), pin = h("input", { type: "password", inputmode: "numeric", id: "stPin", maxlength: 6, placeholder: st ? L("iwanang blangko kung hindi papalitan", "leave blank to keep") : "4–6 digits" });
@@ -6152,49 +6269,84 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       h("div", { class: "form" }, h("label", { class: "f" }, L("Sahod ₱", "Pay ₱"), rate), h("label", { class: "f" }, L("Uri", "Type"), type), h("label", { class: "f" }, L("Simula ng shift", "Shift start"), shift)), btn,
       st ? h("button", { class: "btn danger", onclick: async () => { await write("staff/" + st.id, { ...strip(st), archived: true }).catch(() => {}); dlg.close(); } }, L("Alisin sa listahan", "Remove from list")) : null));
   }
+  // ---------- 🕒 Attendance terminal (owner, 2026-12-25: "use kitchen style like we build in fastfood"): full screen, a big clock, staff in
+  // three columns (Not in · Working · On break) with big buttons, break timers, and 🔒 Lock screen so a shared phone or tablet stays on it.
+  // Adding staff, hours & pay and settings are in HR (locked); this screen is only for clocking.
+  let attFull = (() => { try { return localStorage.getItem("kw-attfull") !== "0"; } catch { return true; } })();
+  let attLock = (() => { try { return localStorage.getItem("kw-attlock") === "1"; } catch { return false; } })();
+  let attFromHr = false;
+  const setAttFull = (v) => { attFull = !!v; try { localStorage.setItem("kw-attfull", attFull ? "1" : "0"); } catch { /* fine */ } render(); };
+  const setAttLock = (v) => { attLock = !!v; try { localStorage.setItem("kw-attlock", attLock ? "1" : "0"); } catch { /* holds for this visit */ } if (attLock) attFull = true; render(); };
+  function attUnlock() {
+    const out = () => { setAttLock(false); toast(L("Bukas na ang screen", "Screen unlocked")); };
+    if (lockOf("owner")) return askUnlock(["owner"], L("Owner PIN para buksan ang screen", "Owner PIN to unlock the screen"), out, "screens");
+    askYes(L("Buksan ang screen?", "Unlock the screen?"), L("Para sa staff lang. Magagamit ulit ang buong app sa device na ito.", "Staff only. The whole app can be used on this device again."), L("Buksan", "Unlock"), L("Huwag", "Stay locked")).then((y) => { if (y) out(); });
+  }
+  const attLockBtn = () => { if (!attLock) return h("button", { class: "btn sm kit-lock", id: "attLock", onclick: () => { setAttLock(true); toast(L3("Naka-lock ang screen sa Attendance. I-hold ang 🔒 para buksan.", "Screen locked to Attendance. Hold 🔒 to unlock.", "Layar dikunci ke Absensi. Tahan 🔒 untuk membuka.")); } }, "🔒 " + L("I-lock ang screen", "Lock screen"));
+    let t = 0; const b = h("button", { class: "btn sm kit-lock on", id: "attLock", type: "button", "aria-label": L("I-hold para buksan", "Hold to unlock") }, "🔒 " + L("Naka-lock · i-hold", "Locked · hold to unlock"));
+    const up = () => clearTimeout(t); b.addEventListener("pointerdown", () => { t = setTimeout(attUnlock, 1500); }); for (const e of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(e, up);
+    b.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.shiftKey) attUnlock(); }); return b; };
+  // live clock and break timers, updated in place every second (no redraw)
+  const attTick = (el, now) => { const left = Math.round((+el.dataset.attEnd - now) / 1000), a = Math.abs(left), mm = Math.floor(a / 60), ss = String(a % 60).padStart(2, "0");
+    el.textContent = left >= 0 ? L3(`${mm}:${ss} pa`, `${mm}:${ss} left`, `${mm}:${ss} lagi`) : L3(`${mm}:${ss} lampas`, `${mm}:${ss} over`, `${mm}:${ss} lewat`); el.classList.toggle("over", left < 0); return el; };
+  setInterval(() => { if (!(view === "home" && sub === "attendance") || document.hidden) return; const n = new Date(), c = document.getElementById("attClock");
+    if (c) c.textContent = n.toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit", second: "2-digit" });
+    for (const el of document.querySelectorAll("[data-att-end]")) attTick(el, n.getTime()); }, 1000);
   function viewAttendance() {
-    const pill = (k, l) => h("button", { "aria-pressed": String(attTab === k), onclick: () => { attTab = k; render(); } }, l);
-    const head = h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: L("Attendance ng tauhan", "Staff attendance"), style: "margin-top:8px" })), h("button", { class: "btn", onclick: () => staffForm(null) }, L("+ Tauhan", "+ Staff")));
-    const staff = activeStaff();
-    if (!staff.length) return h("div", { class: "view" }, head, h("div", { class: "empty" }, L("Wala pang tauhan. ", "No staff yet. "), h("button", { class: "btn sm primary", onclick: () => staffForm(null) }, L("Idagdag ang unang tauhan", "Add the first staff member"))));
-    const tabs = h("div", { class: "cats" }, pill("clock", L("Pasok / Labas", "Clock in / out")), pill("report", L("Ulat at sahod", "Hours & pay")), pill("staff", L("Mga tauhan", "Staff")));
-    if (attTab === "staff") return h("div", { class: "view" }, head, tabs, h("div", { class: "card" }, h("ul", { class: "list" }, staff.map((st) => h("li", {},
-      h("div", { class: "grow" }, h("div", { style: "font-weight:600", text: st.name }), h("div", { class: "muted small", text: [st.rate ? `${peso(st.rate)} ${st.rateType === "hour" ? L("bawat oras", "per hour") : L("bawat araw", "per day")}` : null, st.shiftStart ? L(`shift ${st.shiftStart}`, `shift ${st.shiftStart}`) : null].filter(Boolean).join(" · ") })),
-      h("button", { class: "btn sm", id: "fp-" + st.id, onclick: () => fingerRegister(st) }, st.finger ? "👆 " + L("Palitan ang fingerprint / mukha", "Reset fingerprint / face") : "👆 " + L("Itakda ang fingerprint / mukha", "Set fingerprint / face")),
-      h("button", { class: "btn sm", onclick: () => staffForm(st) }, L("Baguhin", "Edit")))))));
-    if (attTab === "report") {
-      const R2 = attReport(), csv = () => "﻿" + [["Staff", "Days", "Hours", "Break hours", "Late", "Missing clock-out", "Pay"].join(","), ...R2.rows.map((r) => [`"${r.st.name.replace(/"/g, '""')}"`, r.days, r.hours.toFixed(2), r.breaks.toFixed(2), r.late, r.missing, (r.pay / 100).toFixed(2)].join(","))].join("\r\n");
-      return h("div", { class: "view" }, head, tabs,
-        h("div", { class: "cats" }, [["week", L("Linggo", "Week")], ["kinsenas", "Kinsenas"], ["month", L("Buwan", "Month")], ["last", L("Nakaraang buwan", "Last month")]].map(([k, l]) => h("button", { "aria-pressed": String(attPeriod === k), onclick: () => { attPeriod = k; render(); } }, l))),
-        h("div", { class: "card" }, h("div", { class: "toolbar", style: "margin-bottom:6px" }, h("h2", { text: R2.label, style: "margin-right:auto" }), h("button", { class: "btn sm", onclick: () => exportCsv(csv(), "kwaderno-attendance") }, "CSV")),
-          h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, [L("Tauhan", "Staff"), L("Araw", "Days"), L("Oras", "Hours"), L("Break", "Breaks"), L("Late", "Late"), L("Kulang na out", "No clock-out"), L("Sahod", "Pay")].map((t, i) => h("th", { class: i ? "r" : null, text: t })))),
-            h("tbody", {}, R2.rows.map((r) => h("tr", {}, h("td", { text: r.st.name }), h("td", { class: "r num", text: String(r.days) }), h("td", { class: "r num", text: r.hours.toFixed(1) }), h("td", { class: "r num", text: r.breaks.toFixed(1) }), h("td", { class: "r num", text: String(r.late) }), h("td", { class: "r num", style: r.missing ? "color:var(--bad)" : null, text: String(r.missing) }), h("td", { class: "r num", text: peso(r.pay) })))),
-            h("tfoot", {}, h("tr", {}, h("td", { text: L("Kabuuan", "Total"), colspan: 6 }), h("td", { class: "r num", text: peso(R2.rows.reduce((t, r) => t + r.pay, 0)) }))))),
-          h("p", { class: "muted small", style: "margin:6px 0 0", text: L("Ang oras ay bawas na ang break. Late = pumasok nang lampas 10 minuto sa simula ng shift. Tantiya lang ang sahod; walang kaltas (SSS, PhilHealth, Pag-IBIG).", "Hours exclude breaks. Late = clocked in more than 10 minutes after the shift start. Pay is an estimate, before deductions (SSS, PhilHealth, Pag-IBIG).") })),
-        h("div", { class: "card" }, h("h2", { text: L("Mga shift", "Shifts"), style: "margin-bottom:6px" }), h("ul", { class: "list" }, R2.shifts.slice().reverse().slice(0, 100).map((x) => { const st = S.staff.find((y) => y.id === x.staffId);
-          return h("li", {}, x.inRec?.photo ? h("img", { src: x.inRec.photo.url, alt: "", class: "thumb", style: "object-fit:cover" }) : h("span", { class: "thumb", style: "display:grid;place-items:center", text: "—" }),
-            h("div", { class: "grow" }, h("div", { style: "font-weight:600", text: st?.name || x.inRec?.name || "?" }), h("div", { class: "muted small", text: `${new Date(x.inAt).toLocaleDateString("en-PH", { month: "short", day: "numeric" })} · ${hm(x.inAt)} – ${x.outAt ? hm(x.outAt) : x.ongoing ? L("ngayon", "now") : L("walang clock-out", "no clock-out")}` })),
-            h("span", { class: "num", text: x.minutes != null ? (x.minutes / 60).toFixed(1) + "h" : "—" }), x.outRec?.photo ? h("img", { src: x.outRec.photo.url, alt: "", class: "thumb", style: "object-fit:cover" }) : null); }))));
-    }
-    const day = attDay || todayKey(), today = attSorted().filter((a) => dayKey(a.at) === day).reverse();
-    const daySh = shifts(day + "T00:00:00", day + "T23:59:59.999").length ? shifts(new Date(day + "T00:00:00").toISOString(), new Date(new Date(day + "T00:00:00").getTime() + DAYMS).toISOString()) : [];
-    const label = { in: "Clock in", out: "Clock out", break: L("Break", "Break start"), back: L("Balik", "Break end") };
-    return h("div", { class: "view" }, head, tabs,
-      h("div", { class: "tiles", style: "grid-template-columns:repeat(auto-fill,minmax(150px,1fr))" }, staff.map((st) => { const z = staffState(st.id);
-        return h("div", { class: "card grid", style: "gap:8px;text-align:center" }, h("div", { style: "font-weight:700", text: st.name }),
-          h("span", { class: "chip " + (z.onBreak ? "low" : z.in ? "ok" : ""), style: "justify-self:center", text: z.onBreak ? L(`Naka-break mula ${hm(z.breakSince)}`, `On break since ${hm(z.breakSince)}`) : z.in ? L(`Nasa loob mula ${hm(z.since)}`, `In since ${hm(z.since)}`) : L("Wala", "Out") }),
-          z.in ? h("button", { class: "btn sm", onclick: () => clockFlow(st, z.onBreak ? "back" : "break") }, z.onBreak ? L("Tapos na ang break", "End break") : L("Mag-break", "Start break")) : null,
-          h("button", { class: "btn " + (z.in ? "" : "primary"), onclick: () => clockFlow(st, z.in ? "out" : "in") }, z.in ? L("Clock out", "Clock out") : L("Clock in", "Clock in"))); })),
-      h("div", { class: "cats" }, [...Array(7)].map((_, i) => { const dd = new Date(); dd.setDate(dd.getDate() - i); const k = dayKey(dd.toISOString());
-        return h("button", { "aria-pressed": String(day === k), onclick: () => { attDay = k; render(); } }, i === 0 ? L("Ngayon", "Today") : dd.toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" })); })),
-      daySh.length ? h("div", { class: "card" }, h("ul", { class: "list" }, daySh.map((x) => h("li", {}, x.inRec?.photo ? h("img", { src: x.inRec.photo.url, alt: "", class: "thumb", style: "object-fit:cover;border-radius:50%" }) : null,
-        h("div", { class: "grow" }, h("div", { style: "font-weight:700", text: S.staff.find((y) => y.id === x.staffId)?.name || x.inRec?.name }), h("div", { class: "small", text: `${Math.floor((x.minutes || 0) / 60)} hrs ${Math.round((x.minutes || 0) % 60)} mins` + (x.breakMin ? L(` · break ${Math.round(x.breakMin)} min`, ` · break ${Math.round(x.breakMin)} min`) : "") }),
-          h("div", { class: "muted small", text: `In ${hm(x.inAt)} · Out ${x.outAt ? hm(x.outAt) : x.ongoing ? "—" : L("walang clock-out", "no clock-out")}` })),
-        x.outRec?.photo ? h("img", { src: x.outRec.photo.url, alt: "", class: "thumb", style: "object-fit:cover;border-radius:50%" }) : null)))) : null,
-      h("div", { class: "card" }, h("h2", { text: day === todayKey() ? L("Ngayong araw", "Today") : day, style: "margin-bottom:6px" }), today.length ? h("ul", { class: "list" }, today.map((a) => h("li", {},
-        a.photo ? h("img", { src: a.photo.url, alt: L("Selfie", "Selfie"), class: "thumb", style: "object-fit:cover" }) : h("span", { class: "thumb", style: "display:grid;place-items:center", title: L("Walang selfie", "No selfie"), text: "—" }),
-        h("div", { class: "grow" }, h("div", { style: "font-weight:600", text: a.name }), h("div", { class: "muted small", text: label[a.type] + " · " + hm(a.at) + (a.noPhoto ? L(" · walang selfie", " · no selfie") : "") })))))
-        : h("div", { class: "empty", text: L("Wala pang pumasok ngayon.", "Nobody has clocked in today.") })));
+    const C = hrCfg(), lbl = ATT_LABEL(), staff = activeStaff(), hrIn = attFromHr && hrOpenNow();
+    if (attTab === "report" && hrIn) return attReportView();
+    const exitBtn = attFull && !attLock ? h("button", { class: "posfull-exit", id: "attExit", "aria-label": L("Ipakita ang menu", "Show the menu"), onclick: () => setAttFull(false) }, "⤡ " + L("Menu", "Menu")) : null;
+    const now = new Date();
+    const head = h("div", { class: "att-head" },
+      h("div", { class: "att-now" }, h("div", { class: "att-clock num", id: "attClock", text: now.toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit", second: "2-digit" }) }),
+        h("div", { class: "muted", text: `${S.store?.name || "KELSON"} · ${now.toLocaleDateString("en-PH", { weekday: "long", month: "long", day: "numeric" })}` })),
+      h("div", { class: "pills" }, attFull ? null : h("button", { class: "btn sm", id: "attFullBtn", onclick: () => setAttFull(true) }, "⛶ " + L("Buong screen", "Full screen")),
+        attLock ? null : h("button", { class: "btn sm", onclick: () => go("home", attFromHr ? "hr" : null) }, attFromHr ? "‹ HR" : "‹ Home")));
+    const title = h("h1", { class: "att-title", text: L3("🕒 Attendance", "🕒 Attendance", "🕒 Absensi") });
+    if (!staff.length) return h("div", { class: "view kitchen att" + (attFull ? " kfull" : "") }, attFull ? attLockBtn() : null, exitBtn, head, title,
+      h("div", { class: "empty" }, L3("Wala pang tauhan. Idagdag sila sa HR → Mga tauhan.", "No staff yet. Add them in HR → Staff.", "Belum ada staf. Tambahkan di HR → Staf."), attLock ? null : h("button", { class: "btn sm primary", onclick: () => go("home", "hr") }, "HR ›")));
+    const timer = (since, min) => attTick(h("span", { class: "att-timer num", "data-att-end": String(Date.parse(since) + min * 60000) }), Date.now());
+    const card = (st) => { const z = staffState(st.id), st2 = z.onCoffee ? "cb" : z.onBreak ? "lb" : z.in ? "in" : "out";
+      const btns = [];
+      if (!z.in) btns.push(h("button", { class: "btn primary big", "data-act": "in", onclick: () => clockFlow(st, "in") }, "▶ " + lbl.in));
+      else if (z.onCoffee) btns.push(h("button", { class: "btn primary big", "data-act": "cbe", onclick: () => clockFlow(st, "cbe") }, lbl.cbe));
+      else if (z.onBreak) btns.push(h("button", { class: "btn primary big", "data-act": "back", onclick: () => clockFlow(st, "back") }, lbl.back));
+      else {
+        if (z.coffeeUsed < C.coffeeN) btns.push(h("button", { class: "btn big", "data-act": "cb", onclick: () => clockFlow(st, "cb") }, `${lbl.cb} (${C.coffeeMin} min) · ${z.coffeeUsed + 1}/${C.coffeeN}`));
+        if (!z.lunchUsed && C.lunch > 0) btns.push(h("button", { class: "btn big", "data-act": "break", onclick: () => clockFlow(st, "break") }, `${lbl.break} (${C.lunch} min)`));
+        btns.push(h("button", { class: "btn big att-out", "data-act": "out", onclick: () => clockFlow(st, "out") }, "■ " + lbl.out)); }
+      return h("div", { class: "kcard att-card att-" + st2, "data-staff": st.id },
+        h("div", { class: "khead" }, h("b", { class: "att-name", text: st.name }), z.in ? h("span", { class: "kmin num", text: L3(`mula ${hm(z.since)}`, `since ${hm(z.since)}`, `sejak ${hm(z.since)}`) }) : h("span", { class: "kmin muted", text: z.last ? L3(`labas ${hm(z.last)}`, `out ${hm(z.last)}`, `pulang ${hm(z.last)}`) : "—" })),
+        z.onCoffee ? h("div", { class: "att-st" }, "☕ ", timer(z.coffeeSince, C.coffeeMin)) : z.onBreak ? h("div", { class: "att-st" }, "🍽️ ", timer(z.breakSince, C.lunch)) : null,
+        z.in && !z.onCoffee && !z.onBreak ? h("div", { class: "muted small", text: [z.coffeeUsed ? L3(`coffee break ${z.coffeeUsed}/${C.coffeeN}`, `coffee breaks ${z.coffeeUsed}/${C.coffeeN}`, `istirahat kopi ${z.coffeeUsed}/${C.coffeeN}`) : null, z.lunchUsed ? L3("tapos na ang break", "meal break taken", "sudah istirahat makan") : null].filter(Boolean).join(" · ") }) : null,
+        h("div", { class: "grid", style: "gap:6px" }, ...btns)); };
+    const groups = { out: [], in: [], br: [] }; for (const st of staff) { const z = staffState(st.id); (z.onCoffee || z.onBreak ? groups.br : z.in ? groups.in : groups.out).push(st); }
+    const col = (k, t) => h("section", { class: "kcol" }, h("h2", { text: `${t} (${groups[k].length})` }), groups[k].length ? groups[k].map(card) : h("div", { class: "empty small", text: L("Wala", "None") }));
+    const day = todayKey(), today = attSorted().filter((a) => dayKey(a.at) === day).reverse().slice(0, 30);
+    return h("div", { class: "view kitchen att" + (attFull ? " kfull" : ""), id: "attView" }, attFull ? attLockBtn() : null, exitBtn, head, title,
+      hrIn ? h("div", { class: "cats" }, h("button", { "aria-pressed": "true" }, L("Pasok / Labas", "Clock in / out")), h("button", { onclick: () => { attTab = "report"; render(); } }, L("Ulat at sahod", "Hours & pay"))) : null,
+      h("div", { class: "kboard" }, col("out", L3("⚪ Wala pa", "⚪ Not in", "⚪ Belum masuk")), col("in", L3("🟢 Nagtatrabaho", "🟢 Working", "🟢 Bekerja")), col("br", L3("☕ Naka-break", "☕ On break", "☕ Istirahat"))),
+      h("div", { class: "card" }, h("h2", { text: L("Ngayong araw", "Today"), style: "margin-bottom:6px" }), today.length ? h("ul", { class: "list", id: "attToday" }, today.map((a) => h("li", {},
+        a.photo ? h("img", { src: a.photo.url, alt: L("Selfie", "Selfie"), class: "thumb", style: "object-fit:cover" }) : h("span", { class: "thumb", style: "display:grid;place-items:center", text: a.method === "face" ? "🙂" : a.method && a.method.includes("finger") ? "👆" : "—" }),
+        h("div", { class: "grow" }, h("div", { style: "font-weight:600", text: a.name }), h("div", { class: "muted small", text: (lbl[a.type] || a.type) + " · " + hm(a.at) + (a.method ? " · " + a.method : "") + (a.noPhoto ? L(" · walang selfie", " · no selfie") : "") })))))
+        : h("div", { class: "empty", text: L("Wala pang pumasok ngayon.", "Nobody has clocked in today.") })),
+      h("p", { class: "muted small", style: "margin:0", text: L3(`Coffee break ${C.coffeeMin} min (${C.coffeeN} sa isang araw) · break ${C.lunch} min · sinusuri: ${({ bio: "fingerprint", face: "mukha", both: "fingerprint + mukha" })[C.verify]}${C.pinBackup ? " (PIN kung hindi gumana)" : ""}. Nasa HR → Setting.`, `Coffee break ${C.coffeeMin} min (${C.coffeeN} a day) · meal break ${C.lunch} min · checked by ${({ bio: "fingerprint", face: "face", both: "fingerprint + face" })[C.verify]}${C.pinBackup ? " (PIN if it can't run)" : ""}. Set in HR → Settings.`, `Istirahat kopi ${C.coffeeMin} menit (${C.coffeeN} sehari) · istirahat makan ${C.lunch} menit · dicek dengan ${({ bio: "sidik jari", face: "wajah", both: "sidik jari + wajah" })[C.verify]}${C.pinBackup ? " (PIN jika tidak bisa)" : ""}. Atur di HR → Pengaturan.`) }));
+  }
+  function attReportView() {
+    const head = h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home", "hr") }, "‹ HR"), h("h1", { text: L("Oras at sahod", "Hours & pay"), style: "margin-top:8px" })));
+    const tabs = h("div", { class: "cats" }, h("button", { onclick: () => { attTab = "clock"; render(); } }, L("Pasok / Labas", "Clock in / out")), h("button", { "aria-pressed": "true" }, L("Ulat at sahod", "Hours & pay")));
+    const R2 = attReport(), csv = () => "\ufeff" + [["Staff", "Days", "Hours", "Break hours", "Minutes over break", "Late", "Missing clock-out", "Pay"].join(","), ...R2.rows.map((r) => [`"${r.st.name.replace(/"/g, '""')}"`, r.days, r.hours.toFixed(2), r.breaks.toFixed(2), Math.round(r.over), r.late, r.missing, (r.pay / 100).toFixed(2)].join(","))].join("\r\n");
+    return h("div", { class: "view", id: "attReport" }, head, tabs,
+      h("div", { class: "cats" }, [["week", L("Linggo", "Week")], ["kinsenas", "Kinsenas"], ["month", L("Buwan", "Month")], ["last", L("Nakaraang buwan", "Last month")]].map(([k, l]) => h("button", { "aria-pressed": String(attPeriod === k), onclick: () => { attPeriod = k; render(); } }, l))),
+      h("div", { class: "card" }, h("div", { class: "toolbar", style: "margin-bottom:6px" }, h("h2", { text: R2.label, style: "margin-right:auto" }), h("button", { class: "btn sm", onclick: () => exportCsv(csv(), "kwaderno-attendance") }, "CSV")),
+        h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, [L("Tauhan", "Staff"), L("Araw", "Days"), L("Oras", "Hours"), L("Break", "Breaks"), L("Lampas (min)", "Over (min)"), L("Late", "Late"), L("Kulang na out", "No clock-out"), L("Sahod", "Pay")].map((t, i) => h("th", { class: i ? "r" : null, text: t })))),
+          h("tbody", {}, R2.rows.map((r) => h("tr", {}, h("td", { text: r.st.name }), h("td", { class: "r num", text: String(r.days) }), h("td", { class: "r num", text: r.hours.toFixed(1) }), h("td", { class: "r num", text: r.breaks.toFixed(1) }), h("td", { class: "r num", style: r.over >= 1 ? "color:var(--warn)" : null, text: String(Math.round(r.over)) }), h("td", { class: "r num", text: String(r.late) }), h("td", { class: "r num", style: r.missing ? "color:var(--bad)" : null, text: String(r.missing) }), h("td", { class: "r num", text: peso(r.pay) })))),
+          h("tfoot", {}, h("tr", {}, h("td", { text: L("Kabuuan", "Total"), colspan: 7 }), h("td", { class: "r num", text: peso(R2.rows.reduce((t, r) => t + r.pay, 0)) }))))),
+        h("p", { class: "muted small", style: "margin:6px 0 0", text: L("Ang oras ay bawas na ang break. Late = pumasok nang lampas 10 minuto sa simula ng shift. Tantiya lang ang sahod; walang kaltas (SSS, PhilHealth, Pag-IBIG).", "Hours exclude the meal break (coffee breaks are paid unless HR settings say otherwise). Over = minutes past the allowed breaks. Late = clocked in more than 10 minutes after the shift start. Pay is an estimate, before deductions (SSS, PhilHealth, Pag-IBIG).") })),
+      h("div", { class: "card" }, h("h2", { text: L("Mga shift", "Shifts"), style: "margin-bottom:6px" }), h("ul", { class: "list" }, R2.shifts.slice().reverse().slice(0, 100).map((x) => { const st = S.staff.find((y) => y.id === x.staffId);
+        return h("li", {}, x.inRec?.photo ? h("img", { src: x.inRec.photo.url, alt: "", class: "thumb", style: "object-fit:cover" }) : h("span", { class: "thumb", style: "display:grid;place-items:center", text: "—" }),
+          h("div", { class: "grow" }, h("div", { style: "font-weight:600", text: st?.name || x.inRec?.name || "?" }), h("div", { class: "muted small", text: `${new Date(x.inAt).toLocaleDateString("en-PH", { month: "short", day: "numeric" })} · ${hm(x.inAt)} – ${x.outAt ? hm(x.outAt) : x.ongoing ? L("ngayon", "now") : L("walang clock-out", "no clock-out")}` + (x.cbN ? ` · ☕ ${x.cbN}` : "") + (x.lunchOver + x.cbOver >= 1 ? L(` · ${Math.round(x.lunchOver + x.cbOver)} min lampas`, ` · ${Math.round(x.lunchOver + x.cbOver)} min over`) : "") })),
+          h("span", { class: "num", text: x.minutes != null ? (x.minutes / 60).toFixed(1) + "h" : "—" }), x.outRec?.photo ? h("img", { src: x.outRec.photo.url, alt: "", class: "thumb", style: "object-fit:cover" }) : null); }))));
   }
 
   // ---------- 👥 HR (owner, 2026-12-25: "add to kelson app HR icon"): one place for staff records, leave and HR settings ----------
@@ -6203,7 +6355,48 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   // approving leave need the owner (ownerGate). Nothing here is sent to KELSON's summary or the Super Admin.
   let hrTab = "dash";
   const HR_IC = "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5M16 4.5a3.5 3.5 0 0 1 0 7M18 15c2 .6 3.2 2.2 3.7 5";
-  const hrCfg = () => { const d = country() === "ID" ? { vl: 12, sl: 0 } : { vl: 5, sl: 5 }; return { ...d, rest: "sun", depts: "", ...(S.store?.hr || {}) }; };
+  const hrCfg = () => { const d = country() === "ID" ? { vl: 12, sl: 0 } : { vl: 5, sl: 5 };
+    return { ...d, rest: "sun", depts: "", clockIn: "", clockOut: "", lunch: 60, coffeeN: 2, coffeeMin: 15, coffeePaid: true, verify: "bio", pinBackup: true, ...(S.store?.hr || {}) }; };
+  // ---------- 🔑 Staff access (owner, 2026-12-25: "allowed to access locked account icons or settings … using biometric and face recognition
+  // with checked allowable Access"): the owner ticks what each person may open; they open it with their own fingerprint or face (HR settings'
+  // check). Opening lasts 10 minutes on this device. Owner-only data (Gov IDs, owner PIN, QR keys) stays behind the owner PIN.
+  const ACCESS = () => [["hr", L3("HR (tauhan, leave, oras at sahod)", "HR (staff, leave, hours & pay)", "HR (staf, cuti, jam & gaji)")], ["reports", L3("Report: lingguhan, buwanan, taunan", "Reports: week, month, year", "Laporan: minggu, bulan, tahun")],
+    ["branches", L3("Mga branch at ibang tindahan", "Branches and other stores", "Cabang dan toko lain")], ["settings", L3("Setting ng tindahan (oras, shift)", "Store settings (hours, shifts)", "Pengaturan toko (jam, shift)")],
+    ["screens", L3("Buksan ang naka-lock na screen (POS, kusina, attendance, kiosk)", "Unlock locked screens (POS, kitchen, attendance, kiosk)", "Buka layar terkunci (POS, dapur, absensi, kios)")]];
+  var accUntil = {};
+  const accOpen = (k) => Date.now() < (accUntil[k] || 0);
+  var hrOkUntil = 0;
+  const hrOpenNow = () => Date.now() < hrOkUntil || accOpen("hr"); // HR is locked (owner, 2026-12-25: "lock the hr icon"): owner PIN or staff with HR access, 10 minutes
+  const accStaff = (k) => activeStaff().filter((s) => s.access?.[k] && (s.finger || s.bioPhone || faceSet(s)));
+  /** "👤 Staff with access": pick yourself, then your fingerprint or face. */
+  function accButton(k, onOk, msg) {
+    const list = accStaff(k); if (!list.length) return null;
+    return h("button", { class: "btn big", id: "accBtn", onclick: async () => {
+      const pick = list.length === 1 ? list[0] : await new Promise((res) => { openDialog(L3("Sino ka?", "Who are you?", "Siapa Anda?"), h("div", { class: "grid", id: "accPick" }, ...list.map((s) => h("button", { class: "btn big", onclick: () => res(s) }, s.name)))); dlg.addEventListener("close", () => res(null), { once: true }); });
+      if (!pick) return; if (dlg.open) dlg.close();
+      const r = await staffVerify(pick); if (!r.ok) { if (msg) msg.textContent = L3("Hindi nakumpirma", "Not confirmed", "Tidak terkonfirmasi"); return; }
+      accUntil[k] = Date.now() + 600000; if (k === "hr") hrOkUntil = 0; toast(L3(`Bukas para kay ${pick.name} (10 min)`, `Open for ${pick.name} (10 min)`, `Terbuka untuk ${pick.name} (10 menit)`)); onOk({ id: pick.id, name: pick.name, method: r.method }); } },
+      "👤 " + L3("Tauhan na may access (fingerprint / mukha)", "Staff with access (fingerprint / face)", "Staf dengan akses (sidik jari / wajah)"));
+  }
+  function hrGate(onOk) {
+    if (hrOpenNow()) return onOk();
+    const acc = accButton("hr", () => onOk());
+    if (!lockOf("owner")) return openDialog(L3("🔒 HR", "🔒 HR", "🔒 HR"), h("div", { class: "grid" },
+      h("p", { style: "margin:0", text: L3("Naka-lock ang HR. Gumawa muna ng owner PIN (4–6 na numero) at huwag itong ibigay sa tauhan.", "HR is locked. Set an owner PIN first (4–6 digits) and don't give it to staff.", "HR terkunci. Buat PIN pemilik dulu (4–6 angka) dan jangan berikan ke staf.") }),
+      h("button", { class: "btn primary big", id: "hrSetPin", onclick: () => { dlg.close(); pinForm("owner", keyName("owner")); } }, L("Gumawa ng owner PIN", "Set the owner PIN")), acc));
+    openDialog(L3("🔒 HR: owner PIN o tauhan na may access", "🔒 HR: owner PIN or staff with access", "🔒 HR: PIN pemilik atau staf berakses"), h("div", { class: "grid" },
+      pinPad(["owner"], () => { dlg.close(); hrOkUntil = Date.now() + 600000; onOk(); }), acc,
+      h("button", { class: "btn", onclick: () => { dlg.close(); forgotPin(); } }, L("Nakalimutan ang PIN?", "Forgot PIN?"))));
+  }
+  function accessForm(st) {
+    const cur = st.access || {}, boxes = ACCESS().map(([k, l]) => { const c = h("input", { type: "checkbox", id: "acc-" + k, checked: !!cur[k] }); return [k, c, h("label", { class: "row", style: "gap:8px" }, c, h("span", { text: l }))]; });
+    const reg = st.finger || st.bioPhone || faceSet(st);
+    const btn = h("button", { class: "btn primary big", id: "accSave", onclick: async () => { btn.disabled = true; const access = {}; for (const [k, c] of boxes) if (c.checked) access[k] = true;
+      if (await hrSaveStaff(st, { access })) { dlg.close(); toast(L("Na-save", "Saved")); } else btn.disabled = false; } }, L("I-save", "Save"));
+    openDialog(L3(`🔑 Access: ${st.name}`, `🔑 Access: ${st.name}`, `🔑 Akses: ${st.name}`), h("div", { class: "grid" },
+      h("p", { class: "muted small", style: "margin:0", text: L3("Ang naka-check lang ang mabubuksan niya, gamit ang sarili niyang fingerprint o mukha. Ang Gov IDs, owner PIN at QR keys ay para sa may-ari lang.", "They can open only what is ticked, with their own fingerprint or face. Gov IDs, the owner PIN and QR keys stay owner-only.", "Hanya yang dicentang yang bisa dibuka, dengan sidik jari atau wajahnya sendiri. ID pemerintah, PIN pemilik dan kunci QR hanya untuk pemilik.") }),
+      ...boxes.map((b) => b[2]), reg ? null : h("div", { class: "note", text: L3("Hindi pa naka-register ang fingerprint o mukha niya: i-register muna para magamit ito.", "Their fingerprint or face isn't registered yet: register it to use this access.", "Sidik jari atau wajahnya belum terdaftar: daftarkan dulu.") }), btn));
+  }
   const HR_STATUS = () => [["regular", L("Regular", "Regular")], ["prob", L("Probationary", "Probationary")], ["contract", L("Kontraktwal", "Contractual")], ["part", L("Part-time", "Part-time")]];
   const HR_LEAVE = () => [["vl", L("Vacation leave (VL)", "Vacation leave (VL)")], ["sl", L("Sick leave (SL)", "Sick leave (SL)")], ["other", L("Iba pa (walang bayad)", "Other (unpaid)")]];
   const hrGov = () => country() === "ID"
@@ -6256,8 +6449,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       h("div", { class: "form" }, h("label", { class: "f" }, L("Mula", "From"), from), h("label", { class: "f" }, L("Hanggang", "To"), to)), h("label", { class: "f" }, L("Dahilan", "Reason"), note), info, btn));
   }
   function hrDecide(x, ok) {
-    ownerGate(async () => { const st = S.staff.find((s) => s.id === x.st.id); if (!st) return;
-      if (await hrSaveStaff(st, { leave: (st.leave || []).map((y) => (y.id === x.id ? { ...y, status: ok ? "ok" : "no", by: S.me || null, decidedAt: new Date().toISOString() } : y)) })) toast(ok ? L("Aprubado", "Approved") : L("Hindi inaprubahan", "Rejected")); });
+    const run = async () => { const st = S.staff.find((s) => s.id === x.st.id); if (!st) return;
+      if (await hrSaveStaff(st, { leave: (st.leave || []).map((y) => (y.id === x.id ? { ...y, status: ok ? "ok" : "no", by: S.me || null, decidedAt: new Date().toISOString() } : y)) })) toast(ok ? L("Aprubado", "Approved") : L("Hindi inaprubahan", "Rejected")); };
+    if (accOpen("hr")) return run(); ownerGate(run, true); // HR staff with access approve; otherwise the owner PIN
   }
   function hrCsv(gov) {
     const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`, G = hrGov(), st = HR_STATUS();
@@ -6270,11 +6464,15 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     return "\ufeff" + [["Name", "Type", "From", "To", "Days", "Status", "Reason"].join(","), ...hrLeaves().sort((a, b) => b.from.localeCompare(a.from)).map((x) => [q(x.st.name), q(T[x.type]), x.from, x.to, x.days, Z[x.status] || "", q(x.note)].join(","))].join("\r\n");
   }
   function viewHR() {
+    if (!hrOpenNow()) return h("div", { class: "view", id: "hrView" }, h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: L("Staff at HR", "Staff & HR"), style: "margin-top:8px" }))),
+      h("div", { class: "card grid", id: "hrLocked", style: "text-align:center;justify-items:center" }, h("div", { style: "font-size:2rem", text: "🔒" }),
+        h("p", { style: "margin:0", text: L3("Para sa may-ari at sa HR lang: owner PIN, o tauhan na may HR access (fingerprint o mukha).", "Owner and HR only: the owner PIN, or staff with HR access (fingerprint or face).", "Hanya pemilik dan HR: PIN pemilik, atau staf dengan akses HR (sidik jari atau wajah).") }),
+        h("button", { class: "btn primary big", id: "hrUnlock", onclick: () => hrGate(() => render()) }, "🔓 " + L3("Buksan ang HR", "Open HR", "Buka HR"))));
     const staff = activeStaff(), t0 = todayKey(), C = hrCfg(), tab = (k, l) => h("button", { "aria-pressed": String(hrTab === k), onclick: () => { hrTab = k; render(); } }, l);
     const head = h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: L("Staff at HR", "Staff & HR"), style: "margin-top:8px" })), h("button", { class: "btn", onclick: () => staffForm(null) }, L("+ Tauhan", "+ Staff")));
     const tabs = h("div", { class: "cats", id: "hrTabs" }, tab("dash", L("Buod", "Overview")), tab("staff", L("Mga tauhan", "Staff")), tab("leave", "Leave"), tab("set", L("Setting", "Settings")),
-      h("button", { onclick: () => { attTab = "clock"; go("home", "attendance"); } }, L("Pasok / Labas ›", "Clock in / out ›")), h("button", { onclick: () => { attTab = "report"; go("home", "attendance"); } }, L("Oras at sahod ›", "Hours & pay ›")));
-    if (!staff.length) return h("div", { class: "view", id: "hrView" }, head, h("div", { class: "empty" }, L("Wala pang tauhan. ", "No staff yet. "), h("button", { class: "btn sm primary", onclick: () => staffForm(null) }, L("Idagdag ang unang tauhan", "Add the first staff member"))));
+      h("button", { onclick: () => { attTab = "clock"; attFromHr = true; go("home", "attendance"); } }, L("Pasok / Labas ›", "Clock in / out ›")), h("button", { onclick: () => { attTab = "report"; attFromHr = true; go("home", "attendance"); } }, L("Oras at sahod ›", "Hours & pay ›")));
+    if (!staff.length && hrTab !== "set") return h("div", { class: "view", id: "hrView" }, head, tabs, h("div", { class: "empty" }, L("Wala pang tauhan. ", "No staff yet. "), h("button", { class: "btn sm primary", onclick: () => staffForm(null) }, L("Idagdag ang unang tauhan", "Add the first staff member"))));
     const leaves = hrLeaves(), waiting = leaves.filter((x) => x.status === "wait").sort((a, b) => a.from.localeCompare(b.from)), lt = Object.fromEntries(HR_LEAVE());
     const leaveCard = (x) => h("div", { class: "card grid", style: "gap:8px" }, h("div", { style: "display:flex;justify-content:space-between;gap:8px" },
       h("div", {}, h("div", { style: "font-weight:600", text: x.st.name }), h("div", { class: "muted small", text: `${lt[x.type]} · ${x.from}${x.to !== x.from ? " – " + x.to : ""} · ${x.days} ${L("araw", "day(s)")}` + (x.note ? " · " + x.note : "") })),
@@ -6283,9 +6481,11 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (hrTab === "staff") {
       const sl = Object.fromEntries(HR_STATUS());
       return h("div", { class: "view", id: "hrView" }, head, tabs, h("div", { class: "card" }, h("ul", { class: "list" }, staff.map((st) => { const x = st.hr || {};
-        return h("li", {}, h("div", { class: "grow" }, h("div", { style: "font-weight:600", text: st.name }), h("div", { class: "muted small", text: [x.position, x.dept, sl[x.status || "regular"], x.hired ? L(`mula ${x.hired}`, `since ${x.hired}`) : null].filter(Boolean).join(" · ") || L("Wala pang HR details", "No HR details yet") })),
-          h("button", { class: "btn sm", onclick: () => hrForm(st) }, L("HR details", "HR details")), h("button", { class: "btn sm", onclick: () => ownerGate(() => hrGovForm(st)) }, "🔒 Gov IDs"), h("button", { class: "btn sm", onclick: () => staffForm(st) }, L("Baguhin", "Edit"))); }))),
-        h("div", { class: "toolbar" }, h("button", { class: "btn sm", onclick: () => exportCsv(hrCsv(false), "kelson-staff") }, L("⬇ CSV ng tauhan", "⬇ Staff list CSV")), h("button", { class: "btn sm", onclick: () => ownerGate(() => exportCsv(hrCsv(true), "kelson-staff-ids")) }, L("🔒 CSV na may Gov IDs", "🔒 CSV with Gov IDs"))));
+        return h("li", { style: "flex-wrap:wrap" }, h("div", { class: "grow", style: "min-width:60%" }, h("div", { style: "font-weight:600", text: st.name }), h("div", { class: "muted small", text: [x.position, x.dept, sl[x.status || "regular"], x.hired ? L(`mula ${x.hired}`, `since ${x.hired}`) : null].filter(Boolean).join(" · ") || L("Wala pang HR details", "No HR details yet") })),
+          h("button", { class: "btn sm", onclick: () => hrForm(st) }, L("HR details", "HR details")), h("button", { class: "btn sm", onclick: () => ownerGate(() => hrGovForm(st), true) }, "🔒 Gov IDs"),
+          h("button", { class: "btn sm", "data-reg": st.id, onclick: () => staffRegister(st) }, (st.finger || st.bioPhone ? "👆" : "") + (faceSet(st) ? "🙂" : "") + (st.finger || st.bioPhone || faceSet(st) ? " " + L3("Naka-register", "Registered", "Terdaftar") : "➕ " + L3("I-register", "Register", "Daftar"))),
+          h("button", { class: "btn sm", "data-acc": st.id, onclick: () => ownerGate(() => accessForm(st), true) }, "🔑 " + L3("Access", "Access", "Akses") + (Object.keys(st.access || {}).length ? ` (${Object.keys(st.access).length})` : "")), h("button", { class: "btn sm", onclick: () => staffForm(st) }, L("Baguhin", "Edit"))); }))),
+        h("div", { class: "toolbar" }, h("button", { class: "btn sm", onclick: () => exportCsv(hrCsv(false), "kelson-staff") }, L("⬇ CSV ng tauhan", "⬇ Staff list CSV")), h("button", { class: "btn sm", onclick: () => ownerGate(() => exportCsv(hrCsv(true), "kelson-staff-ids"), true) }, L("🔒 CSV na may Gov IDs", "🔒 CSV with Gov IDs"))));
     }
     if (hrTab === "leave") {
       const rest = leaves.filter((x) => x.status !== "wait").sort((a, b) => b.from.localeCompare(a.from)).slice(0, 40);
@@ -6298,14 +6498,25 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     }
     if (hrTab === "set") {
       const vl = h("input", { type: "number", id: "hrVl", min: 0, max: 60, value: C.vl }), sl = h("input", { type: "number", id: "hrSl", min: 0, max: 60, value: C.sl }), depts = h("input", { type: "text", id: "hrDepts", maxlength: 200, value: C.depts, placeholder: L("Hal. Tindahan, Kusina, Delivery", "e.g. Store, Kitchen, Delivery") });
+      const cin = h("input", { type: "time", id: "hrIn", value: C.clockIn || "" }), cout = h("input", { type: "time", id: "hrOut", value: C.clockOut || "" }), lunch = h("input", { type: "number", id: "hrLunch", min: 0, max: 240, value: C.lunch });
+      const cbn = h("input", { type: "number", id: "hrCbN", min: 0, max: 6, value: C.coffeeN }), cbm = h("input", { type: "number", id: "hrCbMin", min: 1, max: 60, value: C.coffeeMin }), cbp = h("input", { type: "checkbox", id: "hrCbPaid", checked: C.coffeePaid !== false }), pinb = h("input", { type: "checkbox", id: "hrPinB", checked: C.pinBackup !== false });
+      const ver = h("select", { id: "hrVerify" }, [["bio", L3("👆 Fingerprint (mukha kung walang fingerprint ang phone)", "👆 Fingerprint (face if the phone has none)", "👆 Sidik jari (wajah jika HP tidak punya)")], ["face", L3("🙂 Mukha lang", "🙂 Face only", "🙂 Wajah saja")], ["both", L3("👆 + 🙂 Pareho", "👆 + 🙂 Both", "👆 + 🙂 Keduanya")]].map(([k, l]) => h("option", { value: k, text: l, selected: C.verify === k })));
       const rest = h("select", { id: "hrRest" }, h("option", { value: "sun", text: L("Linggo", "Sunday"), selected: C.rest === "sun" }), h("option", { value: "none", text: L("Wala (bukas araw-araw)", "None (open every day)"), selected: C.rest === "none" }));
       return h("div", { class: "view", id: "hrView" }, head, tabs, h("div", { class: "card grid" },
         h("div", { class: "form" }, h("label", { class: "f" }, L("VL bawat taon", "VL credits a year"), vl), h("label", { class: "f" }, L("SL bawat taon", "SL credits a year"), sl), h("label", { class: "f" }, L("Day off ng tindahan", "Store rest day"), rest)),
         h("label", { class: "f" }, L("Mga departamento", "Departments"), depts),
-        h("button", { class: "btn primary big", id: "hrSetSave", onclick: () => ownerGate(async () => { try { await write("store/profile", { ...S.store, hr: { vl: Math.max(0, +vl.value || 0), sl: Math.max(0, +sl.value || 0), rest: rest.value, depts: depts.value.trim() }, updatedAt: new Date().toISOString() }); toast(L("Na-save", "Saved")); } catch (e) { toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || "")); } }) }, L("I-save", "Save")),
+        h("h2", { text: L3("🕒 Attendance", "🕒 Attendance", "🕒 Absensi"), style: "margin:6px 0 0" }),
+        h("div", { class: "form" }, h("label", { class: "f" }, L3("Oras ng clock in", "Clock-in time", "Jam masuk"), cin), h("label", { class: "f" }, L3("Oras ng clock out", "Clock-out time", "Jam pulang"), cout)),
+        h("div", { class: "form" }, h("label", { class: "f" }, L3("Break (min)", "Meal break (min)", "Istirahat makan (menit)"), lunch), h("label", { class: "f" }, L3("Coffee break bawat araw", "Coffee breaks a day", "Istirahat kopi per hari"), cbn), h("label", { class: "f" }, L3("Coffee break (min)", "Coffee break (min)", "Istirahat kopi (menit)"), cbm)),
+        h("label", { class: "row", style: "gap:8px" }, cbp, h("span", { text: L3("May bayad ang coffee break (hindi ibinabawas sa oras)", "Coffee breaks are paid (not taken off the hours)", "Istirahat kopi dibayar (tidak dipotong dari jam)") })),
+        h("label", { class: "f" }, L3("Paano sinusuri ang tauhan", "How staff are checked", "Cara staf dicek"), ver),
+        h("label", { class: "row", style: "gap:8px" }, pinb, h("span", { text: L3("PIN kung hindi gumana ang fingerprint o mukha", "PIN when the fingerprint or face check can't run", "PIN jika sidik jari atau wajah tidak bisa") })),
+        h("p", { class: "muted small", style: "margin:0", text: L3("Fingerprint: ang sensor ng phone mismo (walang kopya sa KELSON). Mukha: offline sa phone na ito, mga numero lang mula sa mukha ang naka-save, hindi ang larawan; simpleng pagsusuri ito, hindi security system. Kailangan ang pahintulot ng bawat tauhan.", "Fingerprint: the phone's own sensor (KELSON keeps no copy). Face: offline on this phone; only numbers made from the face are kept, never the photo; it is a simple check, not a security system. Each person must agree first.", "Sidik jari: sensor HP sendiri (KELSON tidak menyimpan). Wajah: offline di HP ini; hanya angka dari wajah yang disimpan, bukan fotonya; ini pemeriksaan sederhana, bukan sistem keamanan. Tiap orang harus setuju dulu.") }),
+        h("button", { class: "btn primary big", id: "hrSetSave", onclick: () => hrGate(async () => { try { await write("store/profile", { ...S.store, hr: { ...(S.store?.hr || {}), vl: Math.max(0, +vl.value || 0), sl: Math.max(0, +sl.value || 0), rest: rest.value, depts: depts.value.trim(),
+          clockIn: cin.value || "", clockOut: cout.value || "", lunch: Math.max(0, Math.min(240, +lunch.value || 0)), coffeeN: Math.max(0, Math.min(6, +cbn.value || 0)), coffeeMin: Math.max(1, Math.min(60, +cbm.value || 15)), coffeePaid: cbp.checked, verify: ver.value, pinBackup: pinb.checked }, updatedAt: new Date().toISOString() }); toast(L("Na-save", "Saved")); } catch (e) { toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || "")); } }) }, L("I-save", "Save")),
         h("p", { class: "muted small", style: "margin:0", text: country() === "ID" ? L("Ikaw ang nagtatakda ng bilang. Karaniwan: 12 araw na cuti tahunan pagkatapos ng 12 buwan. Magtanong sa accountant o abogado.", "You set the numbers. Usual: 12 days of annual leave after 12 months of work. Check with an accountant or a lawyer.")
           : L("Ikaw ang nagtatakda ng bilang. Pinakamababa: 5 araw na service incentive leave pagkatapos ng 1 taon. Magtanong sa accountant o abogado.", "You set the numbers. The minimum is 5 days of service incentive leave after 1 year of work. Check with an accountant or a lawyer.") }),
-        h("p", { class: "muted small", style: "margin:0", text: L("Ang pag-apruba ng leave, Gov IDs at setting ay kailangan ng owner PIN.", "Approving leave, Gov IDs and these settings need the owner PIN.") })));
+        h("p", { class: "muted small", style: "margin:0", text: L("Ang pag-apruba ng leave at Gov IDs ay kailangan ng owner PIN.", "Approving leave and Gov IDs need the owner PIN.") })));
     }
     const ins = staff.filter((st) => staffState(st.id).in).length, off = staff.filter((st) => hrOnLeave(st, t0)).length;
     const lateToday = staff.filter((st) => { if (!st.shiftStart) return false; const f = attSorted().find((a) => a.staffId === st.id && a.type === "in" && dayKey(a.at) === t0); if (!f) return false; const [hh, mm] = st.shiftStart.split(":").map(Number), due = new Date(f.at); due.setHours(hh, mm + 10, 0, 0); return new Date(f.at) > due; }).length;
@@ -6316,15 +6527,15 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       h("section", { class: "hero", "aria-label": "HR today" },
         h("div", { class: "top" }, h("span", { class: "trunc", text: `${S.store.name} · ${new Date().toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" })}` })),
         h("div", {}, h("div", { class: "small", style: "opacity:.85", text: L("Pumasok ngayon", "Staff in today") }), h("div", { class: "big num", id: "hrIn", text: `${ins} / ${staff.length}` })),
-        h("div", { class: "stats" }, stat(L("Naka-leave", "On leave"), String(off), () => { hrTab = "leave"; render(); }), stat("Late", String(lateToday), () => { attTab = "clock"; go("home", "attendance"); }), stat(L("Leave na hihintay", "Leave to approve"), String(waiting.length), () => { hrTab = "leave"; render(); }))),
-      missing.length ? h("button", { class: "note err", style: "text-align:left;border:0", onclick: () => { attTab = "report"; go("home", "attendance"); } }, L(`${missing.length} shift na walang clock-out (huling 7 araw) — ${[...new Set(missing.map((x) => S.staff.find((y) => y.id === x.staffId)?.name).filter(Boolean))].slice(0, 3).join(", ")}`, `${missing.length} shift(s) with no clock-out (last 7 days) — ${[...new Set(missing.map((x) => S.staff.find((y) => y.id === x.staffId)?.name).filter(Boolean))].slice(0, 3).join(", ")}`)) : null,
+        h("div", { class: "stats" }, stat(L("Naka-leave", "On leave"), String(off), () => { hrTab = "leave"; render(); }), stat("Late", String(lateToday), () => { attTab = "clock"; attFromHr = true; go("home", "attendance"); }), stat(L("Leave na hihintay", "Leave to approve"), String(waiting.length), () => { hrTab = "leave"; render(); }))),
+      missing.length ? h("button", { class: "note err", style: "text-align:left;border:0", onclick: () => { attTab = "report"; attFromHr = true; go("home", "attendance"); } }, L(`${missing.length} shift na walang clock-out (huling 7 araw) — ${[...new Set(missing.map((x) => S.staff.find((y) => y.id === x.staffId)?.name).filter(Boolean))].slice(0, 3).join(", ")}`, `${missing.length} shift(s) with no clock-out (last 7 days) — ${[...new Set(missing.map((x) => S.staff.find((y) => y.id === x.staffId)?.name).filter(Boolean))].slice(0, 3).join(", ")}`)) : null,
       waiting.length ? h("button", { class: "note", style: "text-align:left;border:0", onclick: () => { hrTab = "leave"; render(); } }, L(`${waiting.length} leave na naghihintay — ${waiting.map((x) => x.st.name).slice(0, 3).join(", ")}`, `${waiting.length} leave request(s) waiting — ${waiting.map((x) => x.st.name).slice(0, 3).join(", ")}`)) : null,
       h("div", { class: "apps-block grid", style: "gap:12px" }, h("div", { class: "sec-title" }, h("h2", { text: "KELSON HR" }), h("span", { class: "muted small", text: L("Talaan ng tauhan", "Your staff ledger") })),
         h("nav", { class: "apps", "aria-label": "HR tools" },
           appTile(L("Mga tauhan", "Staff"), HR_IC, "var(--s1)", () => { hrTab = "staff"; render(); }),
-          appTile(L("Pasok / Labas", "Clock in / out"), "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2", "var(--good)", () => { attTab = "clock"; go("home", "attendance"); }),
+          appTile(L("Pasok / Labas", "Clock in / out"), "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2", "var(--good)", () => { attTab = "clock"; attFromHr = true; go("home", "attendance"); }),
           appTile("Leave", "M3 5h18v16H3zM3 10h18M8 3v4M16 3v4", "var(--warn)", () => { hrTab = "leave"; render(); }, waiting.length),
-          appTile(L("Oras at sahod", "Hours & pay"), IC.cash, "var(--s2)", () => { attTab = "report"; go("home", "attendance"); }),
+          appTile(L("Oras at sahod", "Hours & pay"), IC.cash, "var(--s2)", () => { attTab = "report"; attFromHr = true; go("home", "attendance"); }),
           appTile(L("Kaarawan", "Birthdays"), "M4 21h16M5 21v-7h14v7M12 14V9M12 6.5c-1-1-1-2.5 0-3.5 1 1 1 2.5 0 3.5", "var(--s3)", () => openDialog(L("Kaarawan ngayong buwan", "Birthdays this month"), bdays.length ? h("ul", { class: "list" }, bdays.map((st) => h("li", {}, h("div", { class: "grow", text: st.name }), h("span", { class: "num", text: st.hr.birthday.slice(5) })))) : h("div", { class: "empty", text: L("Walang kaarawan ngayong buwan (o wala pang naka-set).", "No birthdays this month (or none set yet).") })), bdays.length),
           appTile(L("Setting ng HR", "HR settings"), "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12h2M3 12h2M12 3v2M12 19v2", "var(--accent)", () => { hrTab = "set"; render(); }))),
       waiting.length ? h("h2", { text: L("Naghihintay ng approval", "Waiting for approval") }) : null, ...waiting.slice(0, 6).map(leaveCard));
@@ -6353,7 +6564,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   // ---------- BRANCHES: one owner, several stores; switch between them and see them all together ----------
   function switchBranch(id, ok, dest, then) {
     const key = lockKey(id);
-    if (!ok && lockOf(key) && !isUnlocked(key)) return askUnlock([key, "owner"], L(`PIN ng ${branchName(id)}`, `PIN for ${branchName(id)}`), () => switchBranch(id, true, dest, then));
+    if (!ok && lockOf(key) && !isUnlocked(key)) return askUnlock([key, "owner"], L(`PIN ng ${branchName(id)}`, `PIN for ${branchName(id)}`), () => switchBranch(id, true, dest, then), "branches");
     S.branch = id || ""; try { localStorage.setItem("kw-branch:" + (S.me || "owner"), S.branch); } catch { /* ignore */ }
     Object.assign(cart, { lines: [], tabId: "", tabLabel: "", disc: { type: "none" } }); askState.res = null;
     subscribeStore(); go(dest || "home");
@@ -6564,11 +6775,11 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     setTimeout(() => name.focus(), 50);
   }
   function viewBranches() {
-    if (lockOf("owner") && !isUnlocked("owner")) return h("div", { class: "view" },
+    if (lockOf("owner") && !isUnlocked("owner") && !accOpen("branches")) return h("div", { class: "view" },
       h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: L("Mga branch", "Branches"), style: "margin-top:8px" }))),
       h("div", { class: "card grid", style: "text-align:center;justify-items:center" }, h("div", { style: "font-size:2rem", text: "🔒" }),
         h("p", { style: "margin:0", text: L("Owner PIN ang kailangan para makita ang lahat ng branch.", "The owner PIN is needed to see all branches.") }),
-        h("button", { class: "btn primary big", onclick: () => askUnlock(["owner"], L("Owner PIN", "Owner PIN"), () => render()) }, L("Ilagay ang owner PIN", "Enter owner PIN")),
+        h("button", { class: "btn primary big", onclick: () => askUnlock(["owner"], L("Owner PIN", "Owner PIN"), () => render(), "branches") }, L("Ilagay ang owner PIN", "Enter owner PIN")),
         h("button", { class: "btn", onclick: () => forgotPin() }, L("Nakalimutan ang PIN?", "Forgot PIN?"))));
     const rows = [{ id: "", name: branchName("") }, ...S.branches.map((x) => ({ id: x.id, name: x.name, address: x.address, biz: x.biz }))].map((r) => ({ ...r, s: S.branchSum?.[r.id || "main"] || null }));
     const tot = (k) => rows.reduce((a, r) => a + (r.s?.[k] || 0), 0);
@@ -6725,10 +6936,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (pl && keys.some((k) => lockOf(k) && bioId(k))) bioAvailable().then((ok) => { if (ok) pl.hidden = true; });
     return h("div", { class: "grid" }, inp, h("button", { class: "btn primary big", onclick: go_ }, L("Buksan", "Unlock")), bio, pl, qr, msg);
   }
-  function askUnlock(keys, title, onOk) {
+  function askUnlock(keys, title, onOk, accKey) { // accKey: staff with that access may open it with their fingerprint or face
     keys = keys.filter((k) => lockOf(k));
-    if (!keys.length || keys.some((k) => isUnlocked(k))) return onOk();
-    openDialog(title, h("div", { class: "grid" }, h("p", { class: "muted small", style: "margin:0", text: keys.includes("owner") && keys.length > 1 ? L("PIN ng branch o owner PIN.", "The branch PIN or the owner PIN.") : "" }), pinPad(keys, () => { dlg.close(); onOk(); })));
+    if (!keys.length || keys.some((k) => isUnlocked(k)) || (accKey && accOpen(accKey))) return onOk();
+    openDialog(title, h("div", { class: "grid" }, h("p", { class: "muted small", style: "margin:0", text: keys.includes("owner") && keys.length > 1 ? L("PIN ng branch o owner PIN.", "The branch PIN or the owner PIN.") : "" }), pinPad(keys, () => { dlg.close(); onOk(); }), accKey ? accButton(accKey, () => onOk()) : null));
   }
   // full-screen lock when the app opens on a branch that has a PIN
   function checkOpenLock(force) {
@@ -8108,7 +8319,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       history: () => appTile("Sales history", IC.history, "var(--s1)", () => go("home", "history")),
       expiry: () => appTile("Expiry", IC.expiry, "var(--warn)", () => go("products", "expiry"), n.expSoon),
       tips: () => appTile("Smart tips", IC.tips, "var(--accent)", () => go("home", "tips"), n.tips),
-      attend: () => appTile(kind === "shop" ? "Attendance" : L("Staff at attendance", "Staff & attendance"), staffIc, "var(--s3)", () => go("home", "attendance")),
+      attend: () => appTile(kind === "shop" ? "Attendance" : L("Staff at attendance", "Staff & attendance"), staffIc, "var(--s3)", () => { attFromHr = false; go("home", "attendance"); }),
       // HR is off Home (owner, 2026-12-25: crossed it out; "HR design (sample)" stays); the screen stays at #home-hr.
       hr: () => appTile("HR", HR_IC, "var(--s1)", () => go("home", "hr"), hrLeaves().filter((x) => x.status === "wait").length),
       shop: () => SHOP_SOON() ? soonTile(kind === "svc" ? L("Booking at chat", "Bookings & chat") : L("Online shop at chat", "Online shop & chat"), "M4 7h16l-1.5 11a2 2 0 0 1-2 1.7H7.5a2 2 0 0 1-2-1.7L4 7zM9 7V5a3 3 0 0 1 6 0v2M8 12h8") : appTile(kind === "svc" ? L("Booking at chat", "Bookings & chat") : L("Online shop at chat", "Online shop & chat"), "M4 7h16l-1.5 11a2 2 0 0 1-2 1.7H7.5a2 2 0 0 1-2-1.7L4 7zM9 7V5a3 3 0 0 1 6 0v2M8 12h8", "var(--accent)", () => go("home", "shop"), (S.store?.shop?.inbox || []).filter((x) => x.status === "open").length),
@@ -8431,14 +8642,14 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const setKitLock = (v) => { kitLock = !!v; try { localStorage.setItem("kw-kitlock", kitLock ? "1" : "0"); } catch { /* holds for this visit */ } if (kitLock) { kitFull = true; try { localStorage.setItem("kw-kitfull", "1"); } catch { /* fine */ } if (posLock) { posLock = false; try { localStorage.setItem(PLK, "0"); } catch { /* fine */ } } } render(); };
   function kitUnlock() {
     const out = () => { setKitLock(false); toast(L("Bukas na ang screen", "Screen unlocked")); };
-    if (lockOf("owner")) return askUnlock(["owner"], L("Owner PIN para buksan ang screen", "Owner PIN to unlock the screen"), out);
+    if (lockOf("owner")) return askUnlock(["owner"], L("Owner PIN para buksan ang screen", "Owner PIN to unlock the screen"), out, "screens");
     askYes(L("Buksan ang screen?", "Unlock the screen?"), L("Para sa staff lang. Magagamit ulit ang buong app sa device na ito.", "Staff only. The whole app can be used on this device again."), L("Buksan", "Unlock"), L("Huwag", "Stay locked")).then((y) => { if (y) out(); });
   }
   const setPosLock = (v) => { posLock = !!v; try { localStorage.setItem(PLK, posLock ? "1" : "0"); } catch { /* holds for this visit */ } if (posLock && kitLock) setKitLock(false); render(); };
   function posUnlock() {
     const out = (by) => { setPosLock(false); toast(L("Bukas na ang screen", "Screen unlocked") + (by && by.name ? " · " + byText(by) : "")); };
     if (hasApprovers()) return managerApprove(L("Buksan ang POS lock", "Unlock the POS"), L("Ang manager, supervisor o may-ari ang magbubukas: password, QR ID card o fingerprint.", "A manager, supervisor or owner unlocks it: password, QR ID card or fingerprint."), out);
-    if (lockOf("owner")) return askUnlock(["owner"], L("Owner PIN para buksan ang screen", "Owner PIN to unlock the screen"), out);
+    if (lockOf("owner")) return askUnlock(["owner"], L("Owner PIN para buksan ang screen", "Owner PIN to unlock the screen"), out, "screens");
     askYes(L("Buksan ang screen?", "Unlock the screen?"), L("Para sa staff lang. Magagamit ulit ang buong app sa device na ito.", "Staff only. The whole app can be used on this device again."), L("Buksan", "Unlock"), L("Huwag", "Stay locked")).then((y) => { if (y) out(); });
   }
   // the POS's own 🔒: tap locks this device to the POS (no Home, menu or other screens); hold 1.5 s to unlock (owner PIN if set)
@@ -8888,7 +9099,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     const quickAdd = (p) => { if (optsOf(p).length) return openItem(p); const nk = keyOf(p.id, []), l = k.items.find((x) => x.key === nk); if (l) l.q = Math.min(20, l.q + 1); else k.items.push({ key: nk, id: p.id, q: 1, sel: [] }); draw(); };
     function leave() {
       const out = () => { try { localStorage.removeItem("kw-kiosk"); } catch { /* fine */ } clearInterval(tick); ov.remove(); document.documentElement.classList.remove("kioskmode"); go("sell"); };
-      if (lockOf("owner")) return askUnlock(["owner"], L("Owner PIN para isara ang kiosk", "Owner PIN to close the kiosk"), out);
+      if (lockOf("owner")) return askUnlock(["owner"], L("Owner PIN para isara ang kiosk", "Owner PIN to close the kiosk"), out, "screens");
       askYes(L("Isara ang kiosk?", "Close the kiosk?"), L("Para sa staff lang. Babalik ang device na ito sa POS.", "Staff only. This device goes back to the POS."), L("Isara", "Close kiosk"), L("Huwag", "Stay")).then((y) => { if (y) out(); });
     }
     // staff exit: hold 🔒 for 1.5 s (customers tapping it do nothing)
@@ -9222,14 +9433,20 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           : h("div", { class: "tiles", role: "list" }, sizeGroup(shown, !f).map((p) => {
             const inCart = cart.lines.find((l) => l.productId === p.id); const q = (p.__sizes ? p.__q : stockOf(p.id));
             const st = p.menu ? "menu" : q <= 0 ? "out" : q <= (p.reorder || 0) ? "low" : "";
+            // a tile whose product, stock, picture and count in the sale are the same as last time is kept as it is (owner, 2026-12-25: "fix app lag"):
+            // tapping a product used to rebuild every tile on the screen
+            const spec = productImageSpec(p), sig = JSON.stringify([lang, country(), p, q, st, inCart ? inCart.qty : 0, spec]);
+            const kept = posTileC.get(sig); if (kept && !posTileUsed.has(kept)) { posTileUsed.add(kept); posTileNext.set(sig, kept); return kept; }
+            const el = posTile(p, inCart, q, st, spec); posTileUsed.add(el); posTileNext.set(sig, el); return el; }), posTileDone());
+          function posTile(p, inCart, q, st, spec) {
             return h("div", { style: "position:relative", role: "listitem" }, h("button", { class: "tile" + (inCart ? " in" : "") + (q <= 0 && !p.menu ? " oos" : ""), style: "width:100%;height:100%", "aria-label": `${p.name}, ${peso(p.price)}, ${q <= 0 ? "out of stock" : qtyFmt(q) + " in stock"}${inCart ? `, ${inCart.qty} in sale` : ""}`, onclick: () => tapP(p) },
-              h("span", { class: "pwrap" }, productImage(p),
+              h("span", { class: "pwrap" }, imageFromSpec(spec),
                 h("span", { class: "stockb num " + st, text: p.svc ? L("✂️ Serbisyo", "✂️ Service") : p.menu ? L("🍳 Luto", "🍳 Made to order") : q <= 0 ? "Out" : `Stock ${qtyFmt(q)}` })),
               h("span", { class: "body" },
                 h("span", { class: "n", text: p.name }),
                 h("span", { class: "r2" }, h("span", { class: "price num", text: peso(p.price) }), h("span", { class: "inq num", title: L("Nasa benta", "In this sale"), text: inCart ? inCart.qty : "0" })))),
               inCart ? h("button", { class: "minus", "aria-label": `One less ${p.name}`, onclick: () => minusOne(p) }, "−") : null);
-          })); }
+          } }
     // kiosk-style category rail on upright phones: slides up and down, each category with a product photo
     function railEl() {
       const list = h("div", { class: "rail-list cats", role: "toolbar", "aria-label": "Categories", "aria-orientation": "vertical" },
@@ -9245,6 +9462,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   }
   // The phone cart dialog always re-renders from the CURRENT view's checkout (never a stale closure).
   let currentCheckout = null;
+  let posTileC = new Map(), posTileNext = new Map(); const posTileUsed = new Set();
+  const posTileDone = () => { posTileC = posTileNext; posTileNext = new Map(); posTileUsed.clear(); return null; };
   const mobileRefresh = () => { const w = $("#mcart"); if (w && currentCheckout) w.replaceChildren(currentCheckout()); };
   const _render = render;
   // re-render the mobile cart dialog together with the page
@@ -9261,10 +9480,11 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       posTermOn = true; posLock = true; try { localStorage.setItem(PLK, "1"); } catch { /* holds for this visit */ } }
     if (posLock && !kitLock && S.ready && view !== "sell") { view = "sell"; sub = null; try { history.replaceState(null, "", "#sell"); } catch { /* fine */ } _render(); }
     if (kitLock && S.ready && !(view === "home" && sub === "kitchen")) { view = "home"; sub = "kitchen"; kitFull = true; try { history.replaceState(null, "", "#home-kitchen"); } catch { /* fine */ } _render(); }
-    const kFull = view === "home" && sub === "kitchen" && kitFull; kitBack(kFull);
+    if (attLock && S.ready && !(view === "home" && sub === "attendance")) { view = "home"; sub = "attendance"; try { history.replaceState(null, "", "#home-attendance"); } catch { /* fine */ } _render(); }
+    const kFull = (view === "home" && sub === "kitchen" && kitFull) || (view === "home" && sub === "attendance" && attFull && !(attTab === "report" && attFromHr)); kitBack(kFull && sub === "kitchen");
     document.documentElement.classList.toggle("posfull", view === "sell" || kFull); // POS is always full screen, every layout; 🏠 Home leaves it (owner, 2026-12-20)
     document.documentElement.classList.toggle("kitfull", kFull);
-    document.documentElement.classList.toggle("kittv", kFull && kitTv);
+    document.documentElement.classList.toggle("kittv", kFull && kitTv && sub === "kitchen");
     document.documentElement.classList.toggle("posbar", view === "sell" && posBar && posBarLayout() && !posLock);
     document.documentElement.classList.toggle("poslock", view === "sell" && posLock);
     if (active) { const el = (dlg.open && dlg.querySelector("#" + CSS.escape(active))) || document.getElementById(active); if (el && el !== document.activeElement) { el.focus(); try { el.setSelectionRange(selStart, selStart); } catch { /* not a text input */ } } }
@@ -9443,7 +9663,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
         st.status === "open" || (st.ovUntil && st.ovUntil > Date.now()) ? h("button", { class: "btn", id: "opsClose", onclick: closeIt }, "🔴 " + L("Isara ang tindahan", "Close store")) : h("button", { class: "btn primary", id: "opsOpen", onclick: openIt }, "🟢 " + L("Buksan ang tindahan", "Open store")),
         h("button", { class: "btn", id: "opsSave", style: "flex:1", onclick: () => { setOps(save()); dlg.close(); toast(L("Na-save ang cashier at shift", "Cashier and shift saved")); render(); } }, L("I-save ang cashier at shift", "Save cashier and shift"))),
-      h("button", { class: "btn sm", id: "opsHoursBtn", style: "justify-self:start", onclick: () => askUnlock(["owner"], L("Owner PIN", "Owner PIN"), opsHoursDialog) }, "⚙️ " + L("Oras, shift at sino ang magbubukas (owner)", "Hours, shifts and who opens the POS (owner)"))));
+      h("button", { class: "btn sm", id: "opsHoursBtn", style: "justify-self:start", onclick: () => askUnlock(["owner"], L("Owner PIN", "Owner PIN"), opsHoursDialog, "settings") }, "⚙️ " + L("Oras, shift at sino ang magbubukas (owner)", "Hours, shifts and who opens the POS (owner)"))));
   }
   const qrSvg = (code) => { try { const q = qrcode(0, "M"); q.addData(code); q.make(); return q.createSvgTag({ cellSize: 6, margin: 3, scalable: true }); } catch { return ""; } };
   const htmlEsc = (v) => String(v ?? "").replace(/[&<>"']/g, (ch) => "&#" + ch.charCodeAt(0) + ";");
@@ -11168,16 +11388,18 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   // Reports are the store's back end: today's report is open to everyone at the counter; weekly, monthly and yearly need the owner PIN.
   // Super Admin is KELSON's company view and is separate from this. Unlocking lasts 10 minutes and ends when you leave Reports.
   var repOkUntil = 0;
-  const repOpen = () => Date.now() < repOkUntil;
+  const ownerOpen = () => Date.now() < repOkUntil;
+  const repOpen = () => ownerOpen() || accOpen("reports"); // staff with Reports access (fingerprint / face) see the weekly+ reports too
   const lockTag = (l) => (repOpen() ? "" : "🔒 ") + tx(l); // translate first: the lock icon would stop the word list from matching
-  function ownerGate(onOk) {
-    if (repOpen()) return onOk();
+  function ownerGate(onOk, ownerOnly) { // ownerOnly: Gov IDs, staff access, QR keys: the owner PIN only, never staff access
+    if (ownerOnly ? ownerOpen() || (view === "home" && sub === "hr" && Date.now() < hrOkUntil) : repOpen()) return onOk(); // HR opened with the owner PIN counts inside HR
+    const acc = ownerOnly ? null : accButton("reports", () => onOk());
     if (!lockOf("owner")) return openDialog(L("Kailangan ng owner PIN", "Owner PIN needed"), h("div", { class: "grid" },
       h("p", { style: "margin:0", text: L("Ang lingguhan at buwanang report ay para lang sa may-ari. Gumawa muna ng owner PIN (4–6 na numero) at huwag itong ibigay sa tauhan.", "Weekly and monthly reports are for the owner only. Set an owner PIN first (4–6 digits) and don't give it to staff.") }),
       h("button", { class: "btn primary big", id: "repSetPin", onclick: () => { dlg.close(); pinForm("owner", keyName("owner")); } }, L("Gumawa ng owner PIN", "Set the owner PIN"))));
     openDialog(L("Owner PIN para sa report", "Owner PIN for reports"), h("div", { class: "grid" },
       h("p", { class: "muted small", style: "margin:0", text: L("Ang report ngayong araw ay bukas sa lahat. Ang lingguhan at buwanan ay para sa may-ari.", "Today's report is open to everyone. Weekly and monthly are for the owner.") }),
-      pinPad(["owner"], () => { dlg.close(); repOkUntil = Date.now() + 600000; onOk(); }),
+      pinPad(["owner"], () => { dlg.close(); repOkUntil = Date.now() + 600000; onOk(); }), acc,
       h("button", { class: "btn", onclick: () => { dlg.close(); forgotPin(); } }, L("Nakalimutan ang PIN?", "Forgot PIN?"))));
   }
   /** Owner reports include every branch (main store only, behind the owner PIN). A branch never sees the others. */
@@ -11763,7 +11985,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     { q: "What is running low?", alt: ["paubos", "low stock", "restock", "ano ang bibilhin"], a: L3("Pindutin ang Low stock para sa listahan ng bibilhin at tantiyang gastos.", "Tap Low stock for the restock checklist and the estimated cost.", "Ketuk Stok menipis untuk daftar belanja ulang dan perkiraan biayanya.") },
     { q: "How do I add a bill?", alt: ["bills", "kuryente", "bayarin", "tagihan", "bayar listrik"], a: L3("Pindutin ang Bills at + Add bill. Paaalalahanan ka bago mag-due.", "Tap Bills, then + Add bill. KELSON reminds you before it's due.", "Ketuk Tagihan, lalu + Tambah tagihan. KELSON mengingatkan Anda sebelum jatuh tempo.") },
     { q: "How do I add a branch?", alt: ["branch", "sangay", "cabang"], a: L3("Pindutin ang Branch at + Branch. Ilagay ang pangalan, address at sariling PIN ng branch (pwede ring fingerprint). Sa unang branch, gagawa ka rin ng owner PIN — ikaw lang ang makakakita ng lahat ng branch at ng report nila.", "Tap Branch, then + Branch. Type the name, the address and the branch's own PIN (fingerprint too, if you like). For the first branch you also set an owner PIN — only you can see every branch and their reports.", "Ketuk Cabang, lalu + Cabang. Ketik nama, alamat dan PIN cabang itu sendiri (bisa juga sidik jari). Untuk cabang pertama, buat juga PIN pemilik — hanya Anda yang bisa melihat semua cabang dan laporannya.") },
-    { q: "How do staff clock in?", alt: ["attendance", "fingerprint", "staff", "absen"], a: L3("Sa Attendance, + Staff, tapos fingerprint o mukha, PIN bilang backup. Nasa phone lang ang selfie.", "In Attendance add + Staff; they clock in with fingerprint or face, PIN as backup. Selfies stay on this phone.", "Di Absensi tambah + Staf; mereka absen dengan sidik jari atau wajah, PIN sebagai cadangan. Swafoto tetap di HP ini.") },
+    { q: "How do staff clock in?", alt: ["attendance", "fingerprint", "staff", "absen", "face", "break", "coffee break"], a: L3("Sa HR (naka-lock) → Mga tauhan: idagdag ang tauhan at i-register ang fingerprint o mukha niya. Sa Attendance icon siya nagki-clock in, nagka-coffee break (15 min), nagbe-break (60 min) at nagki-clock out. Ang haba ng break at kung fingerprint, mukha o pareho ay nasa HR → Setting.", "In HR (locked) → Staff, add the person and register their fingerprint or face. They use the Attendance icon to clock in, take coffee breaks (15 min), the meal break (60 min) and clock out. Break lengths and fingerprint, face or both are set in HR → Settings.", "Di HR (terkunci) → Staf, tambah orangnya dan daftarkan sidik jari atau wajahnya. Mereka memakai ikon Absensi untuk absen masuk, istirahat kopi (15 menit), istirahat makan (60 menit) dan absen pulang. Lama istirahat dan sidik jari, wajah atau keduanya diatur di HR → Pengaturan.") },
     { q: "How do I scan a receipt or a page?", alt: ["scanner", "scan receipt", "text scan", "bills scan", "pindai", "use the scanner", "use scanner", "app scanner", "using the scanner", "gamitin ang scanner", "gumamit ng scanner", "paggamit ng scanner", "pakai pemindai", "memakai pemindai", "cara pakai scanner"], a: L3("Sa Home, pindutin ang Scanner: Receipt Scan para sa resibo ng supplier, Bills Scan para sa bayarin, Text Scan para sa anumang pahina. Kunan ng malinaw na litrato at babasahin ito ng KELSON. Suriin bago i-save.", "On Home, tap Scanner: Receipt Scan for supplier receipts, Bills Scan for bills, Text Scan for any page. Take a clear photo and KELSON reads it. Check it before saving.", "Di Beranda, ketuk Pemindai: Pindai Struk untuk struk pemasok, Pindai Tagihan untuk tagihan, Pindai Teks untuk halaman apa pun. Ambil foto yang jelas dan KELSON membacanya. Periksa sebelum menyimpan.") },
     { q: "How do I check my shelf?", alt: ["shelf", "estante", "rak", "lvm"], a: L3("Pindutin ang Shelf photo. Makikita mo ang dapat i-restock, kahit offline.", "Tap Shelf photo and photograph the shelf. You'll see what to restock, even offline.", "Ketuk Foto rak dan foto raknya. Anda akan melihat apa yang perlu diisi ulang, bahkan tanpa internet.") },
     { q: "Does it work without internet?", alt: ["offline", "walang internet", "no signal", "tanpa internet"], a: L3("Oo. Gumagana ang benta, stock, utang, scan at resibo kahit walang internet, basta nabuksan na online minsan.", "Yes. Selling, stock, credit, scanning, receipts work without internet once KELSON has been opened online one time.", "Ya. Jualan, stok, kasbon, pindai, nota dan buku catatan jalan tanpa internet, asal KELSON sudah pernah dibuka online satu kali.") },
@@ -12458,18 +12680,26 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   // ---------- daily practice: the engines re-test themselves on everything they know, once a day, on the phone ----------
   // 1) every phrasing of the 100 questions is hidden in turn and must still find its own question (leave-one-out);
   // 2) the how-to engine must find each how-to from its other phrasings; 3) a few blends are tried and the best one is kept.
+  // the daily practice runs in small slices while the phone is idle (owner, 2026-12-25: "fix chat lag"): it used to run in one go when the
+  // chat opened and froze the phone for many seconds once a day; same tests and results, it just never blocks typing or scrolling
+  let practiceRun = null;
   function chatPractice(force) {
     const day = new Date().toISOString().slice(0, 10); let st = {}; try { st = JSON.parse(localStorage.getItem("kw-chat-practice") || "{}"); } catch { st = {}; }
-    if (!force && st.day === day) return st;
-    const { docs } = c100Index(), tests = []; for (const d of docs) for (const p of d.phr.slice(1)) tests.push([p, d.x.n]);
-    const W0 = c100W(), k0 = (st.k || 0) % 6;
-    const cand = [W0, ...[[0.5, 0.7], [0.62, 0.8], [0.75, 0.7], [0.62, 0.6], [0.7, 0.75], [0.55, 0.65]].map(([a, b]) => ({ a, b })).slice(k0, k0 + 2)];
-    const score = (W) => tests.reduce((r, [p, n]) => r + (c100Match(p, p, W)[0].x.n === n ? 1 : 0), 0);
-    let best = W0, bestR = score(W0); for (const W of cand.slice(1)) { const r = score(W); if (r > bestR) { bestR = r; best = W; } }
-    if (best !== W0) { try { localStorage.setItem("kw-c100-w", JSON.stringify(best)); } catch { /* fine */ } }
-    const H = HELP(); let hr = 0, hn = 0; for (const f of H) for (const p of f.alt || []) { hn++; const r = KelsonFAQ.answer(p, H, [], {}); if (r.kind === "faq" && r.faq === f) hr++; }
-    const hist = (st.hist || []).filter((x) => x.day !== day); hist.push({ day, c: Math.round((bestR / Math.max(1, tests.length)) * 100), cn: tests.length, h: Math.round((hr / Math.max(1, hn)) * 100), hn, learned: c100Learned().length });
-    st = { day, k: (k0 + 2) % 6, hist: hist.slice(-30), w: best }; try { localStorage.setItem("kw-chat-practice", JSON.stringify(st)); } catch { /* fine */ } return st;
+    if (!force && st.day === day) return st; if (practiceRun) return st;
+    practiceRun = (async () => {
+      const idle = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 1500 }) : setTimeout(r, 30)));
+      let t0 = performance.now(); const slice = async () => { if (performance.now() - t0 > 12) { await idle(); t0 = performance.now(); } };
+      const { docs } = c100Index(), tests = []; for (const d of docs) for (const p of d.phr.slice(1)) tests.push([p, d.x.n]);
+      const W0 = c100W(), k0 = (st.k || 0) % 6;
+      const cand = [W0, ...[[0.5, 0.7], [0.62, 0.8], [0.75, 0.7], [0.62, 0.6], [0.7, 0.75], [0.55, 0.65]].map(([a, b]) => ({ a, b })).slice(k0, k0 + 2)];
+      const score = async (W) => { let r = 0; for (const [p, n] of tests) { if (c100Match(p, p, W)[0].x.n === n) r++; await slice(); } return r; };
+      let best = W0, bestR = await score(W0); for (const W of cand.slice(1)) { const r = await score(W); if (r > bestR) { bestR = r; best = W; } }
+      if (best !== W0) { try { localStorage.setItem("kw-c100-w", JSON.stringify(best)); } catch { /* fine */ } }
+      const H = HELP(); let hr = 0, hn = 0; for (const f of H) for (const p of f.alt || []) { hn++; const r = KelsonFAQ.answer(p, H, [], {}); if (r.kind === "faq" && r.faq === f) hr++; await slice(); }
+      const hist = (st.hist || []).filter((x) => x.day !== day); hist.push({ day, c: Math.round((bestR / Math.max(1, tests.length)) * 100), cn: tests.length, h: Math.round((hr / Math.max(1, hn)) * 100), hn, learned: c100Learned().length });
+      const nst = { day, k: (k0 + 2) % 6, hist: hist.slice(-30), w: best }; try { localStorage.setItem("kw-chat-practice", JSON.stringify(nst)); } catch { /* fine */ } return nst;
+    })().catch(() => null).finally(() => { practiceRun = null; });
+    return st;
   }
   function practiceLine() { let st = null; try { st = JSON.parse(localStorage.getItem("kw-chat-practice") || "null"); } catch { st = null; } const h = st?.hist || []; if (!h.length) return null;
     const t = h[h.length - 1], y = h[h.length - 2], up = y ? t.c - y.c : 0;

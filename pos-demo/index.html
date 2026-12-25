@@ -1722,6 +1722,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         x("home-expenses", L("Gastos", "Expenses"), IC.expense, 0, at("home", "expenses"), () => go("home", "expenses")),
         x("home-bills", L("Bayarin", "Bills"), IC.bill, bills, at("home", "bills"), () => go("home", "bills")),
         x("home-attendance", "Attendance", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0M17 3l1.5 1.5L21 2", 0, at("home", "attendance"), () => go("home", "attendance")),
+        x("home-hr", "HR", HR_IC, 0, at("home", "hr"), () => go("home", "hr")),
         x("home-tips", "Smart tips", IC.tips, tips, at("home", "tips"), () => go("home", "tips")),
         !S.owner ? x("home-shelf", "Shelf photo", IC.photo, 0, at("home", "shelf"), () => go("home", "shelf")) : null,
         x("home-settings", L("Setting", "Settings"), "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12h2M3 12h2M12 3v2M12 19v2M17 7l1.4-1.4M5.6 18.4L7 17M17 17l1.4 1.4M5.6 5.6L7 7", 0, at("home", "settings"), () => go("home", "settings"))));
@@ -4009,6 +4010,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (sub === "shelfscan") return viewShelfScan();
     if (sub === "settings") return viewStoreSettings();
     if (sub === "attendance") return viewAttendance();
+    if (sub === "hr") return viewHR();
     if (sub === "branches") return viewBranches();
     if (sub === "bills") return viewBills();
     if (sub === "kitchen") return viewKitchen();
@@ -6105,7 +6107,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       if ((!st || pin.value) && !/^\d{4,6}$/.test(pin.value)) return toast(L("PIN: 4 hanggang 6 na numero", "PIN: 4 to 6 digits"));
       const id = st?.id || uid(), r = rate.value.trim() ? toCentavos(rate.value) : 0; if (r == null) return toast(L("Maglagay ng tamang halaga", "Enter a valid amount"));
       btn.disabled = true;
-      try { await write("staff/" + id, { name: name.value.trim(), rate: r, rateType: type.value, shiftStart: shift.value || null, pinHash: pin.value ? await sha256(id + ":" + pin.value) : st.pinHash, archived: false, createdAt: st?.createdAt || new Date().toISOString() }); dlg.close(); toast(L("Na-save", "Saved")); }
+      try { await write("staff/" + id, { ...(st ? strip(st) : {}), name: name.value.trim(), rate: r, rateType: type.value, shiftStart: shift.value || null, pinHash: pin.value ? await sha256(id + ":" + pin.value) : st.pinHash, archived: false, createdAt: st?.createdAt || new Date().toISOString() }); dlg.close(); toast(L("Na-save", "Saved")); }
       catch (e) { btn.disabled = false; toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || "")); }
     } }, L("I-save", "Save"));
     openDialog(st ? L("Baguhin ang tauhan", "Edit staff") : L("Bagong tauhan", "New staff"), h("div", { class: "grid" }, h("label", { class: "f" }, L("Pangalan", "Name"), name), h("label", { class: "f" }, "PIN", pin),
@@ -6155,6 +6157,139 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         a.photo ? h("img", { src: a.photo.url, alt: L("Selfie", "Selfie"), class: "thumb", style: "object-fit:cover" }) : h("span", { class: "thumb", style: "display:grid;place-items:center", title: L("Walang selfie", "No selfie"), text: "—" }),
         h("div", { class: "grow" }, h("div", { style: "font-weight:600", text: a.name }), h("div", { class: "muted small", text: label[a.type] + " · " + hm(a.at) + (a.noPhoto ? L(" · walang selfie", " · no selfie") : "") })))))
         : h("div", { class: "empty", text: L("Wala pang pumasok ngayon.", "Nobody has clocked in today.") })));
+  }
+
+  // ---------- 👥 HR (owner, 2026-12-25: "add to kelson app HR icon"): one place for staff records, leave and HR settings ----------
+  // Reuses Staff & attendance (same staff list, clock in/out, hours & pay). HR details and leave live on each staff record
+  // (staff/<id>.hr, staff/<id>.leave), so they sync and back up with the store like the staff list. Government IDs and
+  // approving leave need the owner (ownerGate). Nothing here is sent to KELSON's summary or the Super Admin.
+  let hrTab = "dash";
+  const HR_IC = "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5M16 4.5a3.5 3.5 0 0 1 0 7M18 15c2 .6 3.2 2.2 3.7 5";
+  const hrCfg = () => { const d = country() === "ID" ? { vl: 12, sl: 0 } : { vl: 5, sl: 5 }; return { ...d, rest: "sun", depts: "", ...(S.store?.hr || {}) }; };
+  const HR_STATUS = () => [["regular", L("Regular", "Regular")], ["prob", L("Probationary", "Probationary")], ["contract", L("Kontraktwal", "Contractual")], ["part", L("Part-time", "Part-time")]];
+  const HR_LEAVE = () => [["vl", L("Vacation leave (VL)", "Vacation leave (VL)")], ["sl", L("Sick leave (SL)", "Sick leave (SL)")], ["other", L("Iba pa (walang bayad)", "Other (unpaid)")]];
+  const hrGov = () => country() === "ID"
+    ? [["nik", "NIK", /^\d{16}$/], ["bpjstk", "BPJS Ketenagakerjaan", /^\d{11}$/], ["bpjskes", "BPJS Kesehatan", /^\d{13}$/], ["npwp", "NPWP", /^\d{15,16}$/]]
+    : [["sss", "SSS", /^\d{10}$/], ["ph", "PhilHealth", /^\d{12}$/], ["hdmf", "Pag-IBIG", /^\d{12}$/], ["tin", "TIN", /^\d{9}(\d{3}|\d{5})?$/]];
+  /** Working days from a to b (YYYY-MM-DD), leaving out the store's rest day. */
+  function hrDays(a, b) {
+    if (!a || !b || b < a) return 0; const rest = hrCfg().rest; let n = 0;
+    for (let d = new Date(a + "T00:00:00"); d <= new Date(b + "T00:00:00") && n < 400; d.setDate(d.getDate() + 1)) if (!(rest === "sun" && d.getDay() === 0)) n++;
+    return n;
+  }
+  const hrLeaves = () => activeStaff().flatMap((st) => (st.leave || []).map((x) => ({ ...x, st })));
+  function hrUsed(st, type) { const y = String(new Date().getFullYear()); return (st.leave || []).filter((x) => x.type === type && x.status === "ok" && (x.from || "").startsWith(y)).reduce((t, x) => t + (x.days || 0), 0); }
+  const hrOnLeave = (st, day) => (st.leave || []).some((x) => x.status === "ok" && x.from <= day && x.to >= day);
+  async function hrSaveStaff(st, patch) { try { await write("staff/" + st.id, { ...strip(st), ...patch }); return true; } catch (e) { toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || "")); return false; } }
+  function hrForm(st) {
+    const x = st.hr || {}, inp = (id, v, type = "text", ph = "") => h("input", { type, id, value: v || "", placeholder: ph, maxlength: 60 });
+    const pos = inp("hrPos", x.position), dept = inp("hrDept", x.dept, "text", hrCfg().depts.split(",")[0]?.trim() || ""), hired = inp("hrHired", x.hired, "date"), bday = inp("hrBday", x.birthday, "date");
+    const mob = inp("hrMobile", x.mobile, "tel"), emer = inp("hrEmer", x.emergency, "text", L("Pangalan · numero", "Name · number"));
+    const stat = h("select", { id: "hrStatus" }, HR_STATUS().map(([k, l]) => h("option", { value: k, text: l, selected: (x.status || "regular") === k })));
+    const btn = h("button", { class: "btn primary big", onclick: async () => { btn.disabled = true;
+      if (await hrSaveStaff(st, { hr: { ...x, position: pos.value.trim(), dept: dept.value.trim(), status: stat.value, hired: hired.value || null, birthday: bday.value || null, mobile: mob.value.trim(), emergency: emer.value.trim() } })) { dlg.close(); toast(L("Na-save", "Saved")); } else btn.disabled = false; } }, L("I-save", "Save"));
+    openDialog(L(`HR: ${st.name}`, `HR details: ${st.name}`), h("div", { class: "grid" },
+      h("div", { class: "form" }, h("label", { class: "f" }, L("Posisyon", "Position"), pos), h("label", { class: "f" }, L("Departamento", "Department"), dept), h("label", { class: "f" }, "Status", stat)),
+      h("div", { class: "form" }, h("label", { class: "f" }, L("Petsa ng pagpasok", "Date hired"), hired), h("label", { class: "f" }, L("Kaarawan", "Birthday"), bday)),
+      h("div", { class: "form" }, h("label", { class: "f" }, "Mobile", mob), h("label", { class: "f" }, L("Emergency contact", "Emergency contact"), emer)), btn,
+      h("p", { class: "muted small", style: "margin:0", text: L("Nasa tindahan mo lang ito (para sa may-ari). Hindi ito ipinapadala sa KELSON.", "This stays with your store (owner only). It is not sent to KELSON.") })));
+  }
+  function hrGovForm(st) {
+    const g = st.hr?.gov || {}, rows = hrGov().map(([k, l, re]) => { const i = h("input", { type: "text", inputmode: "numeric", id: "hrGov-" + k, value: g[k] || "", maxlength: 24, autocomplete: "off" });
+      const note = h("span", { class: "muted small" }); const chk = () => { const d = i.value.replace(/\D/g, ""); note.textContent = !d ? "" : re.test(d) ? L("✓ Tama ang bilang ng numero", "✓ Length looks right") : L("Pakisuri ang numero", "Please check the number"); note.style.color = !d || re.test(d) ? "" : "var(--warn)"; };
+      i.addEventListener("input", chk); chk(); return [k, i, h("label", { class: "f" }, l, i, note)]; });
+    const btn = h("button", { class: "btn primary big", onclick: async () => { btn.disabled = true; const gov = {}; for (const [k, i] of rows) gov[k] = i.value.trim();
+      if (await hrSaveStaff(st, { hr: { ...(st.hr || {}), gov } })) { dlg.close(); toast(L("Na-save", "Saved")); } else btn.disabled = false; } }, L("I-save", "Save"));
+    openDialog(L(`🔒 Gov IDs: ${st.name}`, `🔒 Government IDs: ${st.name}`), h("div", { class: "grid" }, ...rows.map((r) => r[2]), btn,
+      h("p", { class: "muted small", style: "margin:0", text: L("Para sa may-ari lang (owner PIN). Hindi ito ipinapadala sa KELSON at wala sa CSV ng tauhan maliban kung may owner PIN.", "Owner only (owner PIN). Never sent to KELSON; only in the staff CSV when the owner PIN is open.") })));
+  }
+  function hrLeaveForm(pre) {
+    const staff = activeStaff(), who = h("select", { id: "lvStaff" }, staff.map((s) => h("option", { value: s.id, text: s.name, selected: pre?.id === s.id })));
+    const type = h("select", { id: "lvType" }, HR_LEAVE().map(([k, l]) => h("option", { value: k, text: l })));
+    const t0 = todayKey(), from = h("input", { type: "date", id: "lvFrom", value: t0 }), to = h("input", { type: "date", id: "lvTo", value: t0 }), note = h("input", { type: "text", id: "lvNote", maxlength: 80, placeholder: L("Dahilan (opsyonal)", "Reason (optional)") });
+    const info = h("div", { class: "muted small" }), upd = () => { const st = staff.find((s) => s.id === who.value), n = hrDays(from.value, to.value), C = hrCfg();
+      const left = type.value === "other" || !st ? null : (type.value === "vl" ? C.vl : C.sl) - hrUsed(st, type.value);
+      info.textContent = L(`${n} araw ng trabaho`, `${n} working day(s)`) + (left != null ? L(` · ${left} pa ang natitira`, ` · ${left} left this year`) : ""); info.style.color = left != null && n > left ? "var(--warn)" : ""; };
+    [who, type, from, to].forEach((e) => e.addEventListener("change", upd)); upd();
+    const btn = h("button", { class: "btn primary big", id: "lvSubmit", onclick: async () => { const st = staff.find((s) => s.id === who.value), n = hrDays(from.value, to.value);
+      if (!st || !n) return toast(L("Suriin ang mga petsa", "Check the dates")); btn.disabled = true;
+      if (await hrSaveStaff(st, { leave: [...(st.leave || []), { id: uid().slice(0, 8), type: type.value, from: from.value, to: to.value, days: n, note: note.value.trim(), status: "wait", at: new Date().toISOString() }] })) { dlg.close(); toast(L("Naipasa ang leave", "Leave filed")); } else btn.disabled = false; } }, L("Ipasa", "Submit"));
+    openDialog(L("Mag-file ng leave", "File a leave"), h("div", { class: "grid" }, h("label", { class: "f" }, L("Tauhan", "Staff"), who), h("label", { class: "f" }, L("Uri", "Type"), type),
+      h("div", { class: "form" }, h("label", { class: "f" }, L("Mula", "From"), from), h("label", { class: "f" }, L("Hanggang", "To"), to)), h("label", { class: "f" }, L("Dahilan", "Reason"), note), info, btn));
+  }
+  function hrDecide(x, ok) {
+    ownerGate(async () => { const st = S.staff.find((s) => s.id === x.st.id); if (!st) return;
+      if (await hrSaveStaff(st, { leave: (st.leave || []).map((y) => (y.id === x.id ? { ...y, status: ok ? "ok" : "no", by: S.me || null, decidedAt: new Date().toISOString() } : y)) })) toast(ok ? L("Aprubado", "Approved") : L("Hindi inaprubahan", "Rejected")); });
+  }
+  function hrCsv(gov) {
+    const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`, G = hrGov(), st = HR_STATUS();
+    const head = ["Name", "Position", "Department", "Status", "Date hired", "Birthday", "Pay", "Pay type", "Shift start", ...(gov ? G.map((g) => g[1]) : [])];
+    return "\ufeff" + [head.join(","), ...activeStaff().map((s) => { const x = s.hr || {};
+      return [q(s.name), q(x.position), q(x.dept), q(st.find((y) => y[0] === (x.status || "regular"))?.[1]), q(x.hired), q(x.birthday), ((s.rate || 0) / 100).toFixed(2), s.rateType || "day", q(s.shiftStart), ...(gov ? G.map((g) => q(x.gov?.[g[0]])) : [])].join(","); })].join("\r\n");
+  }
+  function hrLeaveCsv() {
+    const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`, T = Object.fromEntries(HR_LEAVE()), Z = { wait: "Waiting", ok: "Approved", no: "Rejected" };
+    return "\ufeff" + [["Name", "Type", "From", "To", "Days", "Status", "Reason"].join(","), ...hrLeaves().sort((a, b) => b.from.localeCompare(a.from)).map((x) => [q(x.st.name), q(T[x.type]), x.from, x.to, x.days, Z[x.status] || "", q(x.note)].join(","))].join("\r\n");
+  }
+  function viewHR() {
+    const staff = activeStaff(), t0 = todayKey(), C = hrCfg(), tab = (k, l) => h("button", { "aria-pressed": String(hrTab === k), onclick: () => { hrTab = k; render(); } }, l);
+    const head = h("div", { class: "head" }, h("div", {}, h("button", { class: "btn sm", onclick: () => go("home") }, "‹ Home"), h("h1", { text: L("Staff at HR", "Staff & HR"), style: "margin-top:8px" })), h("button", { class: "btn", onclick: () => staffForm(null) }, L("+ Tauhan", "+ Staff")));
+    const tabs = h("div", { class: "cats", id: "hrTabs" }, tab("dash", L("Buod", "Overview")), tab("staff", L("Mga tauhan", "Staff")), tab("leave", "Leave"), tab("set", L("Setting", "Settings")),
+      h("button", { onclick: () => { attTab = "clock"; go("home", "attendance"); } }, L("Pasok / Labas ›", "Clock in / out ›")), h("button", { onclick: () => { attTab = "report"; go("home", "attendance"); } }, L("Oras at sahod ›", "Hours & pay ›")));
+    if (!staff.length) return h("div", { class: "view", id: "hrView" }, head, h("div", { class: "empty" }, L("Wala pang tauhan. ", "No staff yet. "), h("button", { class: "btn sm primary", onclick: () => staffForm(null) }, L("Idagdag ang unang tauhan", "Add the first staff member"))));
+    const leaves = hrLeaves(), waiting = leaves.filter((x) => x.status === "wait").sort((a, b) => a.from.localeCompare(b.from)), lt = Object.fromEntries(HR_LEAVE());
+    const leaveCard = (x) => h("div", { class: "card grid", style: "gap:8px" }, h("div", { style: "display:flex;justify-content:space-between;gap:8px" },
+      h("div", {}, h("div", { style: "font-weight:600", text: x.st.name }), h("div", { class: "muted small", text: `${lt[x.type]} · ${x.from}${x.to !== x.from ? " – " + x.to : ""} · ${x.days} ${L("araw", "day(s)")}` + (x.note ? " · " + x.note : "") })),
+      h("span", { class: "chip " + (x.status === "ok" ? "ok" : x.status === "no" ? "out" : "low"), text: x.status === "ok" ? L("Aprubado", "Approved") : x.status === "no" ? L("Hindi", "Rejected") : L("Naghihintay", "Waiting") })),
+      x.status === "wait" ? h("div", { style: "display:flex;gap:8px" }, h("button", { class: "btn primary", style: "flex:1", onclick: () => hrDecide(x, true) }, L("Aprubahan", "Approve")), h("button", { class: "btn", style: "flex:1", onclick: () => hrDecide(x, false) }, L("Tanggihan", "Reject"))) : null);
+    if (hrTab === "staff") {
+      const sl = Object.fromEntries(HR_STATUS());
+      return h("div", { class: "view", id: "hrView" }, head, tabs, h("div", { class: "card" }, h("ul", { class: "list" }, staff.map((st) => { const x = st.hr || {};
+        return h("li", {}, h("div", { class: "grow" }, h("div", { style: "font-weight:600", text: st.name }), h("div", { class: "muted small", text: [x.position, x.dept, sl[x.status || "regular"], x.hired ? L(`mula ${x.hired}`, `since ${x.hired}`) : null].filter(Boolean).join(" · ") || L("Wala pang HR details", "No HR details yet") })),
+          h("button", { class: "btn sm", onclick: () => hrForm(st) }, L("HR details", "HR details")), h("button", { class: "btn sm", onclick: () => ownerGate(() => hrGovForm(st)) }, "🔒 Gov IDs"), h("button", { class: "btn sm", onclick: () => staffForm(st) }, L("Baguhin", "Edit"))); }))),
+        h("div", { class: "toolbar" }, h("button", { class: "btn sm", onclick: () => exportCsv(hrCsv(false), "kelson-staff") }, L("⬇ CSV ng tauhan", "⬇ Staff list CSV")), h("button", { class: "btn sm", onclick: () => ownerGate(() => exportCsv(hrCsv(true), "kelson-staff-ids")) }, L("🔒 CSV na may Gov IDs", "🔒 CSV with Gov IDs"))));
+    }
+    if (hrTab === "leave") {
+      const rest = leaves.filter((x) => x.status !== "wait").sort((a, b) => b.from.localeCompare(a.from)).slice(0, 40);
+      return h("div", { class: "view", id: "hrView" }, head, tabs, h("div", { class: "toolbar" }, h("button", { class: "btn primary", id: "lvFile", onclick: () => hrLeaveForm() }, L("+ Mag-file ng leave", "+ File a leave")), h("button", { class: "btn sm", onclick: () => exportCsv(hrLeaveCsv(), "kelson-leave") }, "⬇ CSV")),
+        waiting.length ? h("h2", { text: L("Naghihintay ng approval", "Waiting for approval") }) : null, ...waiting.map(leaveCard),
+        h("div", { class: "card" }, h("h2", { text: L(`Natitirang leave ${new Date().getFullYear()} (VL ${C.vl} · SL ${C.sl} bawat taon)`, `Leave left in ${new Date().getFullYear()} (VL ${C.vl} · SL ${C.sl} a year)`), style: "margin-bottom:6px" }),
+          h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, h("tr", {}, [L("Tauhan", "Staff"), "VL used", "VL left", "SL used", "SL left"].map((t, i) => h("th", { class: i ? "r" : null, text: t })))),
+            h("tbody", {}, staff.map((st) => { const v = hrUsed(st, "vl"), s = hrUsed(st, "sl"); return h("tr", {}, h("td", { text: st.name }), h("td", { class: "r num", text: String(v) }), h("td", { class: "r num", style: C.vl - v <= 1 ? "color:var(--warn)" : null, text: String(C.vl - v) }), h("td", { class: "r num", text: String(s) }), h("td", { class: "r num", text: String(C.sl - s) })); }))))),
+        rest.length ? h("h2", { text: L("Mga nakaraang leave", "Past leave") }) : null, ...rest.map(leaveCard));
+    }
+    if (hrTab === "set") {
+      const vl = h("input", { type: "number", id: "hrVl", min: 0, max: 60, value: C.vl }), sl = h("input", { type: "number", id: "hrSl", min: 0, max: 60, value: C.sl }), depts = h("input", { type: "text", id: "hrDepts", maxlength: 200, value: C.depts, placeholder: L("Hal. Tindahan, Kusina, Delivery", "e.g. Store, Kitchen, Delivery") });
+      const rest = h("select", { id: "hrRest" }, h("option", { value: "sun", text: L("Linggo", "Sunday"), selected: C.rest === "sun" }), h("option", { value: "none", text: L("Wala (bukas araw-araw)", "None (open every day)"), selected: C.rest === "none" }));
+      return h("div", { class: "view", id: "hrView" }, head, tabs, h("div", { class: "card grid" },
+        h("div", { class: "form" }, h("label", { class: "f" }, L("VL bawat taon", "VL credits a year"), vl), h("label", { class: "f" }, L("SL bawat taon", "SL credits a year"), sl), h("label", { class: "f" }, L("Day off ng tindahan", "Store rest day"), rest)),
+        h("label", { class: "f" }, L("Mga departamento", "Departments"), depts),
+        h("button", { class: "btn primary big", id: "hrSetSave", onclick: () => ownerGate(async () => { try { await write("store/profile", { ...S.store, hr: { vl: Math.max(0, +vl.value || 0), sl: Math.max(0, +sl.value || 0), rest: rest.value, depts: depts.value.trim() }, updatedAt: new Date().toISOString() }); toast(L("Na-save", "Saved")); } catch (e) { toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || "")); } }) }, L("I-save", "Save")),
+        h("p", { class: "muted small", style: "margin:0", text: country() === "ID" ? L("Ikaw ang nagtatakda ng bilang. Karaniwan: 12 araw na cuti tahunan pagkatapos ng 12 buwan. Magtanong sa accountant o abogado.", "You set the numbers. Usual: 12 days of annual leave after 12 months of work. Check with an accountant or a lawyer.")
+          : L("Ikaw ang nagtatakda ng bilang. Pinakamababa: 5 araw na service incentive leave pagkatapos ng 1 taon. Magtanong sa accountant o abogado.", "You set the numbers. The minimum is 5 days of service incentive leave after 1 year of work. Check with an accountant or a lawyer.") }),
+        h("p", { class: "muted small", style: "margin:0", text: L("Ang pag-apruba ng leave, Gov IDs at setting ay kailangan ng owner PIN.", "Approving leave, Gov IDs and these settings need the owner PIN.") })));
+    }
+    const ins = staff.filter((st) => staffState(st.id).in).length, off = staff.filter((st) => hrOnLeave(st, t0)).length;
+    const lateToday = staff.filter((st) => { if (!st.shiftStart) return false; const f = attSorted().find((a) => a.staffId === st.id && a.type === "in" && dayKey(a.at) === t0); if (!f) return false; const [hh, mm] = st.shiftStart.split(":").map(Number), due = new Date(f.at); due.setHours(hh, mm + 10, 0, 0); return new Date(f.at) > due; }).length;
+    const wk = new Date(Date.now() - 7 * DAYMS).toISOString(), missing = shifts(wk, new Date().toISOString()).filter((x) => x.missingOut);
+    const mo = new Date().toISOString().slice(5, 7), bdays = staff.filter((st) => (st.hr?.birthday || "").slice(5, 7) === mo);
+    const stat = (l, v, onclick) => h("button", { onclick }, h("div", { class: "l", text: l }), h("div", { class: "v num", text: v }));
+    return h("div", { class: "view home", id: "hrView" }, head, tabs,
+      h("section", { class: "hero", "aria-label": "HR today" },
+        h("div", { class: "top" }, h("span", { class: "trunc", text: `${S.store.name} · ${new Date().toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" })}` })),
+        h("div", {}, h("div", { class: "small", style: "opacity:.85", text: L("Pumasok ngayon", "Staff in today") }), h("div", { class: "big num", id: "hrIn", text: `${ins} / ${staff.length}` })),
+        h("div", { class: "stats" }, stat(L("Naka-leave", "On leave"), String(off), () => { hrTab = "leave"; render(); }), stat("Late", String(lateToday), () => { attTab = "clock"; go("home", "attendance"); }), stat(L("Leave na hihintay", "Leave to approve"), String(waiting.length), () => { hrTab = "leave"; render(); }))),
+      missing.length ? h("button", { class: "note err", style: "text-align:left;border:0", onclick: () => { attTab = "report"; go("home", "attendance"); } }, L(`${missing.length} shift na walang clock-out (huling 7 araw) — ${[...new Set(missing.map((x) => S.staff.find((y) => y.id === x.staffId)?.name).filter(Boolean))].slice(0, 3).join(", ")}`, `${missing.length} shift(s) with no clock-out (last 7 days) — ${[...new Set(missing.map((x) => S.staff.find((y) => y.id === x.staffId)?.name).filter(Boolean))].slice(0, 3).join(", ")}`)) : null,
+      waiting.length ? h("button", { class: "note", style: "text-align:left;border:0", onclick: () => { hrTab = "leave"; render(); } }, L(`${waiting.length} leave na naghihintay — ${waiting.map((x) => x.st.name).slice(0, 3).join(", ")}`, `${waiting.length} leave request(s) waiting — ${waiting.map((x) => x.st.name).slice(0, 3).join(", ")}`)) : null,
+      h("div", { class: "apps-block grid", style: "gap:12px" }, h("div", { class: "sec-title" }, h("h2", { text: "KELSON HR" }), h("span", { class: "muted small", text: L("Talaan ng tauhan", "Your staff ledger") })),
+        h("nav", { class: "apps", "aria-label": "HR tools" },
+          appTile(L("Mga tauhan", "Staff"), HR_IC, "var(--s1)", () => { hrTab = "staff"; render(); }),
+          appTile(L("Pasok / Labas", "Clock in / out"), "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2", "var(--good)", () => { attTab = "clock"; go("home", "attendance"); }),
+          appTile("Leave", "M3 5h18v16H3zM3 10h18M8 3v4M16 3v4", "var(--warn)", () => { hrTab = "leave"; render(); }, waiting.length),
+          appTile(L("Oras at sahod", "Hours & pay"), IC.cash, "var(--s2)", () => { attTab = "report"; go("home", "attendance"); }),
+          appTile(L("Kaarawan", "Birthdays"), "M4 21h16M5 21v-7h14v7M12 14V9M12 6.5c-1-1-1-2.5 0-3.5 1 1 1 2.5 0 3.5", "var(--s3)", () => openDialog(L("Kaarawan ngayong buwan", "Birthdays this month"), bdays.length ? h("ul", { class: "list" }, bdays.map((st) => h("li", {}, h("div", { class: "grow", text: st.name }), h("span", { class: "num", text: st.hr.birthday.slice(5) })))) : h("div", { class: "empty", text: L("Walang kaarawan ngayong buwan (o wala pang naka-set).", "No birthdays this month (or none set yet).") })), bdays.length),
+          appTile(L("Setting ng HR", "HR settings"), "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12h2M3 12h2M12 3v2M12 19v2", "var(--accent)", () => { hrTab = "set"; render(); }))),
+      waiting.length ? h("h2", { text: L("Naghihintay ng approval", "Waiting for approval") }) : null, ...waiting.slice(0, 6).map(leaveCard));
   }
 
 
@@ -7386,6 +7521,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       expiry: () => appTile("Expiry", IC.expiry, "var(--warn)", () => go("products", "expiry"), n.expSoon),
       tips: () => appTile("Smart tips", IC.tips, "var(--accent)", () => go("home", "tips"), n.tips),
       attend: () => appTile(kind === "shop" ? "Attendance" : L("Staff at attendance", "Staff & attendance"), staffIc, "var(--s3)", () => go("home", "attendance")),
+      hr: () => appTile("HR", HR_IC, "var(--s1)", () => go("home", "hr"), hrLeaves().filter((x) => x.status === "wait").length),
       shop: () => SHOP_SOON() ? soonTile(kind === "svc" ? L("Booking at chat", "Bookings & chat") : L("Online shop at chat", "Online shop & chat"), "M4 7h16l-1.5 11a2 2 0 0 1-2 1.7H7.5a2 2 0 0 1-2-1.7L4 7zM9 7V5a3 3 0 0 1 6 0v2M8 12h8") : appTile(kind === "svc" ? L("Booking at chat", "Bookings & chat") : L("Online shop at chat", "Online shop & chat"), "M4 7h16l-1.5 11a2 2 0 0 1-2 1.7H7.5a2 2 0 0 1-2-1.7L4 7zM9 7V5a3 3 0 0 1 6 0v2M8 12h8", "var(--accent)", () => go("home", "shop"), (S.store?.shop?.inbox || []).filter((x) => x.status === "open").length),
       live: () => !LIVE_ON() ? null : appTile("🔴 Live sale", "M12 12a2 2 0 1 0 0 .1M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.6 4.6a10.5 10.5 0 0 0 0 14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8", "var(--bad)", () => go("home", "live")),
       kitchen: () => appTile(L("👨‍🍳 Kusina", "👨‍🍳 Kitchen"), "M6 3v8a3 3 0 0 0 6 0V3M9 3v18M17 3c-2 2-2 6 0 8v10", "var(--warn)", () => go("home", "kitchen")),
@@ -7394,9 +7530,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       incent: () => appTile(L("💈 Insentibo ng staff", "💈 Staff incentives"), "M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6", "var(--good)", () => (C.incent ? incentReport() : incentDialog())),
       shelf: () => (!S.owner && C.lvm ? appTile("Shelf photo", IC.photo, "var(--s2)", () => go("home", "shelf")) : null),
     };
-    const order = kind === "food" ? ["kitchen", "menu", "stockin", "low", "expiry", "history", "cash", "attend", "expenses", "bills", "orders", "scanner", "tips", "live", "shop"]
-      : kind === "svc" ? ["services", "incent", "attend", "history", "cash", "stockin", "low", "expenses", "bills", "orders", "scanner", "tips", "shop", "expiry"]
-      : ["scanner", "live", "stockin", "low", "cash", "expenses", "bills", "orders", "history", "expiry", "tips", "attend", "shop", "shelf"];
+    const order = kind === "food" ? ["kitchen", "menu", "stockin", "low", "expiry", "history", "cash", "attend", "hr", "expenses", "bills", "orders", "scanner", "tips", "live", "shop"]
+      : kind === "svc" ? ["services", "incent", "attend", "hr", "history", "cash", "stockin", "low", "expenses", "bills", "orders", "scanner", "tips", "shop", "expiry"]
+      : ["scanner", "live", "stockin", "low", "cash", "expenses", "bills", "orders", "history", "expiry", "tips", "attend", "hr", "shop", "shelf"];
     return order.map((k) => t[k]()).filter(Boolean);
   }
   function storeCfg() {

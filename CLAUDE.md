@@ -812,7 +812,7 @@
   owner only, ≤150). Every `shop-*` store also gets **Count my stock**; Take out stock and Stock helper stay hardware only. Hardware Home shows Stock value and
   Taken out today under the sales card (`.hw-kpis`). The demo Motorcycle Parts branch has 3 sample jobs (`demoJobs`). **HR** on Home is official (real staff,
   leave, attendance, `home/hr`; was "HR design (sample)", the design stays at `#home-sample-hr`). The App Tour's "★ Your business" chapter has "Special icons by
-  branch" (store tour: new recordings inside the page, the artifact is at its 512-file limit; Super Admin copy: gh-pages `admin/tour/a/`). Test: `hwtools.js`.
+  branch" (store tour: new recordings inside the page, the artifact is at its 512-file limit; Super Admin copy: gh-pages `admin/tour/a/`). Test: `hwtools.js`. In every edition from site v210.
 - **📦 Inventory, official (owner, 2026-12-25: "make it official"; "dont hurt the existing data … make sure it will work on stocks data"):** Home's
   **Inventory** (was "Inventory (sample)"; the design sample stays at `#home-sample-inv`) opens `viewInventory` (`home/inventory`): the Inventory design on the
   store's own products, moves and sales, read only. Dashboard (stock value = qty × cost, SKUs, low stock, today's movements, low-stock line, 7-day in/out),

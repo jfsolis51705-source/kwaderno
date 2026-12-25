@@ -444,6 +444,15 @@
   artifact (slug 25b35080-…) has "✨ What's new", the "Save memory: use the phone's own voice" slide and "★ Your business, step by step" (one slide per kind) after
   sign-up, read aloud as slides (`SL`, step type `slide`); the logbook step is gone and the online shop is marked coming soon. A weekly scheduled task (Sundays
   7:31 PM Manila, "KELSON app tour weekly update") updates it. Test: `chatslides.js`.
+- **Chat slides speak by themselves, two asks in one, the App Tour on our own site (owner, 2026-12-25: "Fix lower section"; "Auto play sound"; "I want
+  to see sales today then how to use pos"; "Dont use Claude ai to view full app tour"):** the chat's lower section fits a phone (chips wrap, ≤128 px; the
+  empty box's hint stays on one line; tools a bit closer under 420 px). A fresh slide answer plays by itself once the helper's answer has been said
+  (`box.autoPlay`, waits for `talkingNow()`, ≤20 s); ▶ Play / ⏸ as before. English steps play recordings in the App Tour narrator voice
+  (`scripts/voice/slides/rec.py lines.json <out>`: Kokoro am_michael, from `window.__kwSlideLines()`, files `tour/v/<fnv8(line)>.mp3`; re-record after any
+  `zSlideDeck` text change); other languages, a missing file or no sound in 6 s → the phone's voice. A message with "then / and then / after that / tapos /
+  pagkatapos / lalu / kemudian" between 2–4 asks (each 2+ words) is answered part by part, in order (`zSplitAsk`, `ctx.askQueue`). "🎬 Full KELSON App Tour"
+  opens the store tour on KELSON's site (`TOUR_URL` = `../tour/` in the site editions, else `https://shop.kelsonstore.workers.dev/tour/`), never claude.ai:
+  gh-pages `tour/` = the store tour's page + `a/` (narration), `shots/`, `samples/`, `v/` (slide voices); no Super Admin in it. Site v214.
 - **Every lock opens the same 3 ways (owner, 2026-12-23: "We need qr code scanner to activate the pos or password or fingerprint"; "Make it standard to all lock
   accounts"):** PIN / password, 📷 QR ID card, 👆 fingerprint / phone lock (`phoneLockBtn`, the phone checks its own lock; with `kw-storelock` on). Open the POS and
   the POS lock (`approveBox`: `#mgrPass`, `#mgrQr` always shown and takes the owner QR or a staff card, `#mgrPhone` = owner), PIN screens (`pinPad`: `#pinPadQr`

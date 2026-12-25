@@ -5400,6 +5400,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       const es = [await productEm(p), ...(views[p.id] || []).map(emDec)].filter((e) => e?.length === 960); if (es.length) cat.push({ p, es }); }
     const mine = new Set(activeProducts().flatMap((p) => [...(p.barcodes || []), fold(p.name)]));
     for (const x of S.netSkus?.items || []) { if (mine.has(x.code) || mine.has(fold(skuFull(x)))) continue; const es = (x.ems || []).map(emDec).filter((e) => e?.length === 960); if (es.length) cat.push({ sku: x, es }); }
+    // GS1 pack photos' fingerprints (the Super Admin's "Photos + fingerprints for all GS1"): shelves are read from the pack pictures too
+    try { await skuBaseLoad(); const have = new Set(cat.map((c) => c.sku?.code).filter(Boolean)); for (const [code, v] of await gs1phLoad()) { if (mine.has(code) || have.has(code)) continue;
+        const b = (S.skuBase || []).find((y) => y.code === code); const es = (v.ems || []).map(emDec).filter((e) => e?.length === 960); if (b && es.length) cat.push({ sku: b, es }); } } catch { /* without them */ }
     return cat; }
   async function shelfReadPhoto(file) {
     const run = await pfLoad(), tf = window.tf, cat = await shelfCatalog(); if (!cat.length) return [];
@@ -5451,7 +5454,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     let parts, found = [], prompt1 = prompt;
     if (!phone) { const blob = await fitJpeg(file, 1600); parts = [{ blob, x0: 0, y0: 0, w: 1, h: 1 }]; const o = own.slice(0, 80), on = new Set(o.map((p) => fold(p.name)));
       // the SKU universe helps the read (owner, 2026-12-25: "Maybe this time it will help shelf reading"): checked products and ones with a pack picture first
-      const u = skuAll().filter((x) => (x.ok || x.ph || (x.ems || []).length) && !on.has(fold(skuFull(x)))).slice(0, Math.max(0, 160 - o.length)).map((x) => ({ name: skuFull(x), sku: x }));
+      const u = skuAll().filter((x) => (x.ok || (!x.base && (x.ph || (x.ems || []).length))) && !on.has(fold(skuFull(x)))).slice(0, Math.max(0, 160 - o.length)).map((x) => ({ name: skuFull(x), sku: x }));
       prompt1 = shelfPromptAll([...o, ...u]); list.length = 0; list.push(...o, ...u); }
     else parts = await shelfParts(file, shelfScan.rows);
     shelfScan.parts = parts.length;
@@ -16737,11 +16740,20 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
   // scripts/open-products/build_skus.py from KELSON's Open Food Facts copy: 480 barcodes, check digit verified), kept on the phone after
   // the first load. Each SKU has a TYPICAL shelf life for its kind (a guide; the pack's printed date is the real one). The Super Admin's
   // checks and edits (network/skus, synced to every store and kept offline) take the place of a base item with the same barcode.
-  const SKU_BASE_V = 1798112074; // raise with every build_skus.py run (the phone keeps the file until this changes)
+  const SKU_BASE_V = 1798236255; // raise with every build_skus.py run (the phone keeps the file until this changes)
   let skuBaseP = null;
   function skuBaseLoad() { return (skuBaseP ??= cachedJson(new URL(`gs1/ph-skus.json?v=${SKU_BASE_V}`, location.href).href).then((j) => {
-    S.skuBase = (j?.items || []).map(([code, brand, name, size, cat, life]) => ({ id: code ? "g" + code : "n" + fold(name).replace(/ /g, "-"), brand, name, variant: "", size, cat, code, life, lifeTyp: true, alias: [], ok: false, base: true }));
-    S.skuTypical = j?.typical || {}; if (view === "admin") render(); return S.skuBase; }).catch(() => { skuBaseP = null; return []; })); }
+    S.skuBase = (j?.items || []).map(([code, brand, name, size, cat, life, img]) => ({ id: code ? "g" + code : "n" + fold(name).replace(/ /g, "-"), brand, name, variant: "", size, cat, code, life, lifeTyp: true, alias: [], ok: false, base: true,
+      ...(img && /^[\w./-]+\.jpg$/.test(img) ? { ph: "https://images.openfoodfacts.org/images/products/" + img, phSrc: "Open Food Facts" } : {}) }));
+    S.skuTypical = j?.typical || {}; if (S.gs1Ph) for (const x of S.skuBase) { const v = S.gs1Ph.get(x.code); if (v) Object.assign(x, v); } if (view === "admin") render(); return S.skuBase; }).catch(() => { skuBaseP = null; return []; })); }
+  // pack photos + photo fingerprints for the GS1 base list, found by the Super Admin's "Photos + fingerprints for all GS1": kept apart from
+  // network/skus (40 docs network/gs1ph-<0..39>, by the barcode's last 2 digits) so the checked list stays small; Shelf Scan's offline check reads them
+  const GS1PH_N = 40, gs1phKey = (code) => Number(String(code).slice(-2)) % GS1PH_N;
+  let gs1phP = null;
+  function gs1phLoad() { return (gs1phP ??= (async () => { const m = new Map(); if (!S.db) { gs1phP = null; return m; }
+      await Promise.all(Array.from({ length: GS1PH_N }, (_, k) => S.db.doc("network/gs1ph-" + k).get().then((d) => { for (const [c, v] of Object.entries((d.exists ? d.data() : null)?.items || {})) m.set(c, v); }).catch(() => {})));
+      S.gs1Ph = m; for (const x of S.skuBase || []) { const v = m.get(x.code); if (v) Object.assign(x, v); }
+      if (view === "admin" && m.size) render(); return m; })().catch(() => { gs1phP = null; return new Map(); })); }
   /** the Super Admin's list + the Philippine GS1 base list, without base items the Super Admin edited (same barcode) or hid */
   // a base item is replaced by the Super Admin's item with the same barcode (or, with no barcode, the same name); hide holds barcodes or "n…" ids
   function skuUniverse() { const d = skuDoc(), net = d.items || [], have = new Set(net.map((x) => x.code).filter(Boolean)), names = new Set(net.map((x) => fold(skuFull(x)))), hide = new Set(d.hide || []);
@@ -16785,10 +16797,10 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
   async function skuSave(items, msg, hide) { items = items.slice(0, 3000); hide = (hide || S.netSkus?.hide || []).slice(-5000); // hide: Philippine GS1 base barcodes the Super Admin took out
     try { await S.db.doc("network/skus").set({ v: Date.now(), items, hide, at: new Date().toISOString(), by: S.me || null }); S.netSkus = { v: Date.now(), items, hide }; toast(msg || "Saved for all stores"); render(); }
     catch (e) { toast("Could not save: " + (e?.code || "try again")); } }
-  const skuUiState = { q: "", show: 60 };
+  const skuUiState = { q: "", show: 60, list: (() => { try { return localStorage.getItem("kw-admin-skuview") === "list"; } catch { return false; } })() };
   function viewSkus() {
     watchLearnReview();
-    skuBaseLoad();
+    skuBaseLoad(); gs1phLoad();
     const d = skuDoc(), items = d.items.length ? d.items : [], sug = skuFromStores(), { typo, dup } = skuChecks(items);
     const all = skuUniverse(), baseN = all.length - items.length;
     // a Philippine GS1 base row becomes the Super Admin's own (synced) item the first time it is checked or changed
@@ -16879,6 +16891,45 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
       if (fresh.length) { S.skuAutoBusy = true; fresh.forEach((x) => seen.add(x.k)); sessionStorage.setItem("kw-skuauto-seen", JSON.stringify([...seen].slice(-5000)));
         setTimeout(async () => { try { const before = new Set((S.netSkus?.items || items).map((x) => x.id)); await addFromStore(fresh);
             const added = (S.netSkus?.items || []).filter((x) => !before.has(x.id) && !x.ph); if (added.length) await skuPhotos(added, true); } finally { S.skuAutoBusy = false; } }, 0); } }
+    // the details of one product (tile tap): the same editor as the list, plus its photo: add one, find it online, or remove it
+    const skuDetails = (x) => { const box = h("div", { class: "grid", id: "skuDet" },
+        h("div", { style: "display:flex;gap:12px;align-items:center;flex-wrap:wrap" },
+          x.ph && photoUrlOk(x.ph) ? h("img", { src: x.ph, alt: "", referrerpolicy: "no-referrer", style: "width:120px;height:120px;object-fit:cover;border-radius:12px;background:#fff" }) : h("div", { style: "width:120px;height:120px;border-radius:12px;display:grid;place-items:center;font-size:56px;background:var(--line)", text: foodEmoji({ name: skuFull(x), category: x.cat || "" }) }),
+          h("div", { class: "grid", style: "gap:6px" },
+            h("button", { class: "btn sm", id: "skuPhAdd", onclick: async () => { const f = await pickPhoto(false); if (!f) return; const b = await squareJpeg(f, 240).catch(() => null); if (!b) return toast("Could not read the photo");
+                const url = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); const ch = { ph: url, phSrc: "Super Admin" };
+                try { const e = await pfEmbed(b); if (e) { ch.ems = [...(x.ems || []).filter((q) => emDec(q)?.length === e.length), emText(e)].slice(-5); ch.emAt = new Date().toISOString(); } } catch { /* photo only */ }
+                dlg.close(); upd(x, ch, "Photo saved for all stores"); } }, "📷 Add photo"),
+            h("button", { class: "btn sm", id: "skuPhNet", onclick: () => { dlg.close(); skuPhotos([x]); } }, "🖼 Find photo online"),
+            x.ph ? h("button", { class: "btn sm", onclick: () => { dlg.close(); upd(x, { ph: null, phSrc: null }, "Photo removed"); } }, "Remove photo") : null,
+            x.phSrc ? h("span", { class: "muted small", text: "Photo: " + x.phSrc + (x.phSrc.startsWith("Open") ? " (CC BY-SA)" : "") }) : null)),
+        h("ul", { class: "list" }, row(x)));
+      openDialog(skuFull(x) || "Product", box); };
+    // 🖼 photos for every GS1 product without one: one barcode lookup at a time (about 1 a second, kind to the free databases), saved every 40, stoppable
+    const gs1PhotosAll = async () => { if (S.skuAllPh) { S.skuAllPh.stop = true; return; }
+      // owner, 2026-12-25: "Our ai will get image of the gs1 and help read the shelf fast": each pack photo also gets its photo fingerprint (numbers),
+      // which every phone's offline shelf check and photo find compare with, so shelves are read from the pack pictures
+      const list = skuUniverse().filter((x) => gs1Check(x.code)?.ok && (!x.ph || !(x.ems || []).some((q) => emDec(q)?.length === 960))); if (!list.length) return toast("Every GS1 product has a photo and fingerprint");
+      if (!confirm(`Get pack photos and photo fingerprints for ${list.length} GS1 products? About ${Math.ceil(list.length / 50)} min; keep this page open. You can stop it.`)) return;
+      const st = S.skuAllPh = { done: 0, got: 0, total: list.length, stop: false }; let pend = new Map();
+      const flush = async () => { if (!pend.size) return; const cur = S.netSkus?.items || [], by = new Map(cur.map((y) => [y.code, y])); let netCh = false; const groups = new Map();
+        for (const [code, ch] of pend) { const had = by.get(code); if (had) { Object.assign(had, ch); netCh = true; continue; }
+          const b = (S.skuBase || []).find((y) => y.code === code); if (b) Object.assign(b, ch); (S.gs1Ph ??= new Map()).set(code, ch);
+          const k = gs1phKey(code); groups.set(k, { ...(groups.get(k) || {}), [code]: ch }); }
+        pend = new Map();
+        for (const [k, add] of groups) { try { const ref = S.db.doc("network/gs1ph-" + k), d = await ref.get(); const items = { ...((d.exists ? d.data() : null)?.items || {}), ...add };
+            await ref.set({ v: Date.now(), items, at: new Date().toISOString() }); } catch { toast("Could not save some photos"); } }
+        if (netCh) await skuSave(cur, `${st.got} photo(s) found so far`); else render(); };
+      try { for (const x of list) { if (st.stop) break; st.done++;
+          let ch = x.ph ? { ph: x.ph, phSrc: x.phSrc || "Open Food Facts" } : null;
+          if (!ch) for (const db of PHOTO_DBS) { let d = null; try { d = await photoJson(`${db.host}/api/v2/product/${x.code}.json?fields=${PHOTO_FIELDS}`); } catch { d = null; }
+            const url = d && d.status === 1 && offImg(d.product); if (url && /^https:\/\//.test(url)) { ch = { ph: url, phSrc: db.label }; break; } }
+          if (ch) { try { const e = await pfEmbed(await squareJpeg(await photoBlob(ch.ph), 320)); if (e) { ch.ems = [emText(e)]; ch.emAt = new Date().toISOString(); st.fp = (st.fp || 0) + 1; } } catch { /* the link alone */ }
+            pend.set(x.code, ch); st.got++; }
+          if (pend.size >= 40) await flush(); else if (st.done % 10 === 0 && view === "admin") render();
+          await new Promise((r) => setTimeout(r, photoApi().gap ?? 900)); }
+        await flush(); toast(`GS1: ${st.got} photos, ${st.fp || 0} fingerprints for ${st.done} products`); }
+      finally { S.skuAllPh = null; render(); } };
     const merge = (a, b) => { if (!confirm(`Keep “${skuFull(a)}” and merge “${skuFull(b)}” into it?`)) return;
       skuSave(items.filter((s) => s.id !== b.id).map((s) => s.id === a.id ? { ...s, alias: [...new Set([...(s.alias || []), skuFull(b), ...(b.alias || [])])].slice(-20), code: s.code || b.code } : s), "Merged"); };
     return h("div", { class: "grid", id: "skuAdmin" },
@@ -16917,7 +16968,30 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
             ["check", `To check (${all.filter((x) => !x.ok).length})`], ["ok", `Checked (${all.filter((x) => x.ok).length})`]].map(([v, t]) => h("option", { value: v, selected: (skuUiState.kind || "all") === v || null, text: t }))),
         h("input", { id: "skuSearch", placeholder: "Search name, other spelling or barcode", value: skuUiState.q, style: "width:100%;margin-bottom:8px", oninput: (e) => { skuUiState.q = e.target.value; clearTimeout(viewSkus.t); viewSkus.t = setTimeout(render, 300); } }),
         h("div", { class: "muted small", style: "margin-bottom:6px", text: "Philippine GS1 list: product data © Open Food Facts contributors (ODbL). Shelf life marked “typical” is a guide for that kind of product; the date printed on the pack is the real one." }),
-        shown.length ? h("ul", { class: "list", id: "skuList" }, shown.slice(0, skuUiState.show).map(row)) : h("div", { class: "empty", text: items.length ? "No match." : "The list is empty. Start with the starter list." }),
+        // owner, 2026-12-25: "Sku universe make it looks like pos" + "without scanner and add details and add photo of all gs1": the POS look
+        // (category rail on the left with counts, big photo tiles with the details), no barcode scanner; a tap opens the product's details
+        // to check / edit, add a photo or find one online. "☰ List" keeps the old list.
+        h("div", { style: "display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap" }, h("button", { class: "btn sm" + (skuUiState.list ? "" : " primary"), id: "skuTilesBtn", onclick: () => { skuUiState.list = false; localStorage.setItem("kw-admin-skuview", "tiles"); render(); } }, "🧱 Tiles"), h("button", { class: "btn sm" + (skuUiState.list ? " primary" : ""), id: "skuListBtn", onclick: () => { skuUiState.list = true; localStorage.setItem("kw-admin-skuview", "list"); render(); } }, "☰ List"),
+          h("button", { class: "btn sm", id: "skuAddDetails", onclick: addNew }, "＋ Add product (details)"),
+          h("button", { class: "btn sm", id: "skuGs1Photos", title: "Pack photos for every GS1 product without one, by its barcode, from the open product databases. Runs in the background on this computer; you can stop it.", onclick: () => gs1PhotosAll() }, S.skuAllPh ? `⏸ Stop (${S.skuAllPh.done} of ${S.skuAllPh.total} · ${S.skuAllPh.got} photos · ${S.skuAllPh.fp || 0} fingerprints)` : `🖼 Photos + fingerprints for all GS1 (${all.filter((x) => gs1Check(x.code)?.ok && !x.ph).length} without photo)`)),
+        !shown.length ? h("div", { class: "empty", text: items.length ? "No match." : "The list is empty. Start with the starter list." })
+          : skuUiState.list ? h("ul", { class: "list", id: "skuList" }, shown.slice(0, skuUiState.show).map(row))
+          : (() => { const cnt = new Map(); shown.forEach((x) => cnt.set(x.cat || "Others", (cnt.get(x.cat || "Others") || 0) + 1));
+            const inCat = shown.filter((x) => !skuUiState.cat || (x.cat || "Others") === skuUiState.cat);
+            const ICON = { "Canned goods": "🥫", Noodles: "🍜", "Coffee & milk": "☕", Snacks: "🍿", Drinks: "🥤", "Personal care": "🧴", "Laundry & cleaning": "🧺", "Condiments & cooking": "🧂", Others: "🛒" };
+            const rb = (c, label, ic, n) => h("button", { class: "skuRail" + ((skuUiState.cat || "") === c ? " on" : ""), style: `display:grid;place-items:center;gap:4px;padding:10px 6px;border-radius:16px;border:1px solid var(--line);position:relative;cursor:pointer;color:inherit;background:${(skuUiState.cat || "") === c ? "var(--brand,#2fb3c0)" : "var(--surface)"}`,
+              onclick: () => { skuUiState.cat = c; skuUiState.show = 60; render(); } }, h("span", { style: "font-size:30px;line-height:1", text: ic }), h("b", { class: "small", style: "text-transform:uppercase;text-align:center;line-height:1.15", text: label }), h("span", { class: "small muted", style: "position:absolute;top:4px;right:8px", text: String(n) }));
+            const detail = (x) => { const gc = gs1Check(x.code); return [x.size, gc?.ok ? "GS1 " + x.code + (gc.land ? " · " + gc.land : "") : x.code ? "code " + x.code : "no barcode", x.life ? "lasts " + lifeText(x.life) + (x.lifeTyp ? " (typical)" : "") : ""].filter(Boolean).join(" · "); };
+            return h("div", { id: "skuPos", style: "display:grid;grid-template-columns:118px 1fr;gap:10px;align-items:start" },
+              h("div", { id: "skuCats", style: "display:grid;gap:8px;position:sticky;top:8px;max-height:80vh;overflow-y:auto" }, rb("", "All", "🏪", shown.length), ...CATS.filter((c) => cnt.has(c)).map((c) => rb(c, c, ICON[c] || "🛒", cnt.get(c)))),
+              h("div", { id: "skuTiles", style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px" }, inCat.slice(0, skuUiState.show).map((x) =>
+                h("button", { class: "skuTile", style: "display:grid;grid-template-rows:auto 1fr;text-align:left;padding:0;border-radius:16px;border:1px solid var(--line);background:var(--surface);color:inherit;cursor:pointer;overflow:hidden", onclick: () => skuDetails(x) },
+                  h("div", { style: "aspect-ratio:1;background:linear-gradient(160deg,#fde7cf,#f6c99b);display:grid;place-items:center;overflow:hidden;font-size:64px;position:relative" },
+                    x.ph && photoUrlOk(x.ph) ? h("img", { src: x.ph, alt: "", loading: "lazy", referrerpolicy: "no-referrer", style: "width:100%;height:100%;object-fit:cover;background:#fff", onerror: (e) => { e.target.replaceWith(document.createTextNode(foodEmoji({ name: skuFull(x), category: x.cat || "" }))); } }) : foodEmoji({ name: skuFull(x), category: x.cat || "" }),
+                    h("span", { style: `position:absolute;top:8px;left:8px;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:700;background:${x.ok ? "#ecfccb" : "#fff"};color:#111`, text: x.ok ? "✓ Checked" : "👀 To check" }),
+                    gs1Check(x.code)?.ok ? h("span", { style: "position:absolute;top:8px;right:8px;padding:3px 8px;border-radius:999px;font-size:12px;font-weight:700;background:#111c;color:#fff", text: "GS1" }) : null),
+                  h("div", { style: "display:grid;gap:4px;padding:10px 12px" }, h("b", { style: "line-height:1.2", text: skuFull(x) || "(no name)" }), h("span", { class: "muted small", style: "line-height:1.25", text: detail(x) }),
+                    h("span", { class: "small", style: "color:var(--brand,#2fb3c0);font-weight:700", text: x.cat || "Others" })))))); })(),
         shown.length > skuUiState.show ? h("button", { class: "btn sm", onclick: () => { skuUiState.show += 100; render(); } }, `Show more (${shown.length - skuUiState.show})`) : null));
   }
   // ---------- KELSON AI learning: each store's KELSON AI learns from the owner's fixes → the Super Admin checks it → every store ----------

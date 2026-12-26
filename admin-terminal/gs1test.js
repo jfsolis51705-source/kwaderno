@@ -28,6 +28,9 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   await p.route("**/rest/v1/rpc/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await p.route("**/rest/v1/kw_docs**", (r) => { const u = decodeURIComponent(r.request().url()), m = r.request().method();
     if (m === "POST") { const d = JSON.parse(r.request().postData()); docs[d.path] = d.data; return r.fulfill({ status: 201, body: "" }); }
+    if (/top=eq\.stores/.test(u) && /items:data->items/.test(u)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([
+      { path: "stores/SID1", items: [{ name: "sample soap", bc: "4801234567897", s30: 5 }, { name: "sample corned beef 150g", bc: "4800016644504", s30: 40 }] },
+      { path: "stores/SID2", items: [{ name: "Sample Soap", bc: null, s30: 2 }] }, { path: "stores/DEMO", sample: true, items: [{ name: "sample soap", bc: "4801234567897", s30: 900 }] }]) });
     if (/path=eq\.network\/skus/.test(u)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(docs["network/skus"] ? [{ data: docs["network/skus"] }] : []) });
     if (/path=like\.reports/.test(u)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(Object.entries(docs).filter(([k]) => /^reports\//.test(k)).map(([path, data]) => ({ path, data }))) });
     if (/path=in\.\(network\/gs1ph/.test(u)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(Object.entries(docs).map(([path, data]) => ({ path, data }))) });
@@ -63,6 +66,18 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   const rail = await p.$$eval("#gs1Rail button", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")));
   t("category rail with counts", rail.length === 6 && /From stores 1/.test(rail.join("|")) && /Added 0/.test(rail.join("|")) && /All 3/.test(rail[0]) && /Canned goods 2/.test(rail.join("|")), rail.join("|"));
   await p.fill("#gs1Find", "soap"); await p.waitForTimeout(500); t("search finds by name", (await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.length)) === 1); await p.fill("#gs1Find", ""); await p.waitForTimeout(500);
+  // owner, 2026-12-26: "add button arange by FAST MOVING ( show no finger print ) COMPANY / sku SKU without Finger print"
+  await p.click("#gs1Sort button[data-s='fast']"); await p.waitForFunction(() => document.querySelector("#gs1Tiles .gsSold"), null, { timeout: 5000 }).catch(() => {});
+  const fm = await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")));
+  t("🔥 Fast moving · no fingerprint: only SKUs without a fingerprint, with units sold in 30 days across stores (barcode + name, demo stores left out)", fm.length === 1 && /sample soap/.test(fm[0]) && /7 sold in 30 days · 2 stores/.test(fm[0]) && /from 2 stores/.test(await p.textContent("#gs1SortNote")), JSON.stringify(fm) + " | " + await p.textContent("#gs1SortNote"));
+  await p.click("#gs1Sort button[data-s='co']"); await p.waitForTimeout(300);
+  const co = await p.$$eval("#gs1Tiles > *", (a) => a.map((e) => e.className + ":" + e.innerText.replace(/\s+/g, " ").slice(0, 40)));
+  t("🏢 Company / SKU: grouped by company / brand with a heading per group", co.filter((x) => /^gsCoHead/.test(x)).length === 1 && /Sample · 3 SKUs/.test(co[0]) && co.length === 4, JSON.stringify(co));
+  await p.click("#gs1Sort button[data-s='nofp']"); await p.waitForTimeout(300);
+  const nf = await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.map((e) => e.innerText));
+  t("🧩 SKU without fingerprint: only those, A to Z", nf.length === 1 && /sample soap/.test(nf[0]), JSON.stringify(nf));
+  await p.click("#gs1Sort button[data-s='nofp']"); await p.waitForTimeout(300);
+  t("tapping it again goes back to all", (await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.length)) === 3 && await p.evaluate(() => document.getElementById("gs1SortNote").style.display === "none"));
   // a second run does nothing new
   // the edit section: a product no site has gets the team's own photo, its fingerprint, and leaves "📷 No photo"
   const noBtn = await p.$$eval("#gs1Rail button", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")).find((t) => /No photo/.test(t)) || "");

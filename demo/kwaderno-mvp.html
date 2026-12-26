@@ -5469,7 +5469,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
   const shelfSrvOk = async () => !!window.kwReadServer?.shelf && scanAiPref() !== "off" && navigator.onLine !== false && (await window.kwReadServer.check?.().catch(() => false)) !== false && (await scanAiAsk());
   async function shelfRead(file, quick, smart) {
     const phone = !!window.kwAI?.ready?.(), srvOk = !phone && !quick && (await shelfSrvOk());
-    shelfScan.file = file;
+    shelfScan.file = file; if (!smart) shelfScan.first = null;
     // owner, 2026-12-25: "let's try to read it first then if cannot use smart ai": KELSON's photo reader on the phone (offline, the store's photos +
     // the SKU universe's pack photos) reads first; only when it isn't sure (fewer than 3 sure groups, or it takes over 30 s) the smart AI reads online.
     if (srvOk && !smart) {
@@ -5477,9 +5477,10 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       Object.assign(shelfScan, { stage: "reading", items: [], url: URL.createObjectURL(file), part: 0, parts: 0, t0: Date.now(), by: "photo", err: "", saved: false }); render();
       let its = null; try { its = await Promise.race([(window.__kwShelfPhotoStub || shelfReadPhoto)(file), new Promise((r) => setTimeout(() => r(null), 30000))]); } catch { its = null; } // stub: tests
       if (shelfScan.stage !== "reading") return;
-      const sure = (its || []).filter((it) => (it.score || 0) >= 0.85).length;
-      if (its && its.length && sure >= 3) { for (const it of its) { it.stock = it.p ? stockOf(it.p.id) : null; it.on = !!it.p; }
-        Object.assign(shelfScan, { stage: "done", items: its, ms: Date.now() - shelfScan.t0, smartOk: true }); render(); return; }
+      // owner, 2026-12-26: "let try sku universe 1st then smart ai": step 1 (SKU universe on the phone) is kept, then step 2 (the smart AI) always reads too;
+      // the result screen shows both and the owner picks which list to check
+      for (const it of its || []) { it.stock = it.p ? stockOf(it.p.id) : null; it.on = !!it.p; }
+      shelfScan.first = { items: its || [], ms: Date.now() - shelfScan.t0 };
     }
     // no KELSON AI on the phone and no online reader (e.g. the Demo app, which sends nothing): always try the offline quick check
     if (quick || (!phone && !srvOk)) {
@@ -5519,6 +5520,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       done++; if (shelfScan.stage === "reading") { shelfScan.part = Math.min(parts.length, done + 1); render(); } } };
     shelfScan.part = 1; render(); await Promise.all(Array.from({ length: phone ? 1 : Math.min(3, parts.length) }, worker));
     if (shelfScan.stage !== "reading") return;
+    if (!phone && res.every((r) => r == null) && shelfScan.first?.items.length) { // the smart AI didn't answer: keep step 1's reading
+      Object.assign(shelfScan, { stage: "done", items: shelfScan.first.items, ms: shelfScan.first.ms, view: "first", smartFail: true, by: "photo" }); render(); return; }
     if (!phone && res.every((r) => r == null)) { // KELSON's Gemma 4 reader didn't answer: the offline quick check instead
       let its = null; try { shelfScan.by = "photo"; render(); its = await shelfReadPhoto(file); } catch { its = null; }
       if (shelfScan.stage !== "reading") return;
@@ -5550,7 +5553,9 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     for (const it of items) if (it.sku?.code) { const owned = activeProducts().find((q) => (q.barcodes || []).includes(it.sku.code)); if (owned) { it.p = owned; it.name = owned.name; } }
     for (const it of items) if (!it.p && !it.sku) { const g = await shelfGs1(it.name); if (g) { it.gs1 = g; const owned = activeProducts().find((q) => (q.barcodes || []).includes(g.code)); if (owned) { it.p = owned; it.name = owned.name; } } }
     for (const it of items) { it.stock = it.p ? stockOf(it.p.id) : null; it.count = it.facings; it.on = !!it.p; }
-    Object.assign(shelfScan, { stage: "done", items: items.sort((a, b) => (b.p ? 1 : 0) - (a.p ? 1 : 0) || b.facings - a.facings), ms: Date.now() - shelfScan.t0 }); render();
+    Object.assign(shelfScan, { stage: "done", items: items.sort((a, b) => (b.p ? 1 : 0) - (a.p ? 1 : 0) || b.facings - a.facings), ms: Date.now() - shelfScan.t0, smartFail: false });
+    if (shelfScan.first) Object.assign(shelfScan, { smart: { items: shelfScan.items, ms: shelfScan.ms }, view: "smart" });
+    render();
   }
   async function shelfSave() {
     for (const it of shelfScan.items) if (it.p && it.fixed && fold(it.fixed) !== fold(it.p.name)) { const cur = productById(it.p.id);
@@ -5600,7 +5605,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         s.url ? h("img", { src: s.url, alt: "", style: "width:100%;max-height:300px;object-fit:contain;border-radius:12px" }) : null,
         h("div", { style: "font-weight:700", id: "ssPart", text: s.parts ? (s.unit === "look" ? L(`Tinitingnan… ${Math.round(100 * s.part / s.parts)}%`, `Looking… ${Math.round(100 * s.part / s.parts)}%`) : s.unit === "strip" ? L(`Tinitingnan ang hiwa ${s.part} ng ${s.parts}…`, `Looking at strip ${s.part} of ${s.parts}…`) : L(`Tinitingnan ang bahagi ${s.part} ng ${s.parts}…`, `Looking at part ${s.part} of ${s.parts}…`)) : L("Hinahati ang larawan…", "Cutting the photo into parts…") }),
         h("div", { class: "small muted", text: (s.by === "photo" ? L("⚡ Mabilis na check: ikinukumpara sa phone ang estante sa mga larawan ng produkto mo (offline, walang ipinapadala).", "⚡ Quick check: the phone compares the shelf with your product photos (offline, nothing is sent).") : s.by === "phone" ? L("Sa phone mo ito tumatakbo (offline). Hinahati ang bawat estante sa makikitid na hiwa at dalawang beses tinitingnan ang bawat isa: ilang segundo bawat hiwa, ilang minuto ang buong larawan.", "It runs on your phone (offline). Each shelf is cut into narrow strips and each one is looked at twice: a few seconds per strip, a few minutes for the whole photo.")
-          : L("Binabasa online ng KELSON AI. Hindi itinatago ang larawan.", "KELSON AI reads it online. The photo is not kept.")) + ` · ${sec} s` }),
+          : (s.first ? L(`Hakbang 1 · SKU universe: ${s.first.items.length} produkto (${Math.round(s.first.ms / 1000)} s) ✓ · Hakbang 2 · binabasa ng smart AI… `, `Step 1 · SKU universe: ${s.first.items.length} products (${Math.round(s.first.ms / 1000)} s) ✓ · Step 2 · the smart AI is reading… `) : "")
+          + L("Binabasa online ng KELSON AI. Hindi itinatago ang larawan.", "KELSON AI reads it online. The photo is not kept.")) + ` · ${sec} s` }),
         h("button", { class: "btn", onclick: () => { s.stage = "start"; render(); } }, L("Kanselahin", "Cancel")))); }
     if (s.stage === "done") {
       const boxes = s.items.flatMap((it, i) => it.boxes.map((b) => h("div", { class: "ss-box" + (it.p || it.sku || it.choices ? "" : " new"), style: `left:${b[0] * 100}%;top:${b[1] * 100}%;width:${b[2] * 100}%;height:${b[3] * 100}%` }, h("span", { text: `${i + 1} ~${it.bc?.length === it.boxes.length && it.boxes.length > 1 ? it.bc[it.boxes.indexOf(b)] : Number.isFinite(+it.count) ? +it.count : it.facings}` }))));
@@ -5622,6 +5628,12 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       return h("div", { class: "view" }, head,
         h("div", { class: "card grid", style: "gap:8px" },
           h("div", { class: "ss-photo" }, h("img", { src: s.url, alt: "" }), ...boxes),
+          s.first ? h("div", { id: "ssSteps", class: "grid", style: "grid-template-columns:1fr 1fr;gap:6px" },
+            h("button", { class: "btn" + ((s.view || "smart") === "first" ? " primary" : ""), id: "ssStep1", onclick: () => { s.view = "first"; s.items = s.first.items; render(); } },
+              L(`📦 1 · SKU universe: ${s.first.items.length} · ${Math.round(s.first.ms / 1000)} s`, `📦 1 · SKU universe: ${s.first.items.length} · ${Math.round(s.first.ms / 1000)} s`)),
+            s.smart ? h("button", { class: "btn" + (s.view === "smart" ? " primary" : ""), id: "ssStep2", onclick: () => { s.view = "smart"; s.items = s.smart.items; render(); } },
+              L(`🧠 2 · Smart AI: ${s.smart.items.length} · ${Math.round(s.smart.ms / 1000)} s`, `🧠 2 · Smart AI: ${s.smart.items.length} · ${Math.round(s.smart.ms / 1000)} s`))
+              : h("div", { class: "small muted", id: "ssStep2", text: s.smartFail ? L("🧠 Hindi sumagot ang smart AI ngayon", "🧠 The smart AI didn't answer this time") : "" })) : null,
           h("div", { class: "small muted", id: "ssSummary", text: L(`${s.items.filter((x) => x.p).length} produkto mo ang nakita, ${s.items.filter((x) => !x.p).length} bago · ${Math.round((s.ms || 0) / 1000)} s`, `${s.items.filter((x) => x.p).length} of your products found, ${s.items.filter((x) => !x.p).length} new · ${Math.round((s.ms || 0) / 1000)} s`) })),
         h("div", { class: "card grid", style: "gap:8px" },
           h("h2", { text: L("Suriin ang mga bilang", "Check the counts"), style: "margin:0" }),

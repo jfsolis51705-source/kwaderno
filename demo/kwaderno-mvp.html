@@ -5466,10 +5466,13 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       return { key: "pf:" + i, p: g.c.p || null, sku: g.c.sku || null, name, read: name, facings: g.n, count: g.n, boxes: [[g.x0 / W, g.y0 / H, (g.x1 - g.x0) / W, g.h / H]], score: g.s }; }); }
   // never Claude (owner, 2026-12-24: "No don't use Claude"): online parts go only to KELSON's Gemma 4 readers (kwReadServer.shelf);
   // the claude.ai app and phones without that reader use the offline quick check
-  const shelfSrvOk = async () => !!window.kwReadServer?.shelf && scanAiPref() !== "off" && navigator.onLine !== false && (await window.kwReadServer.check?.().catch(() => false)) !== false && (await scanAiAsk());
+  // owner, 2026-12-26: "For now let's don't use smart ai online for now": Shelf Scan reads only on the phone (KELSON's photo reader = TensorFlow.js, the
+  // SKU universe fingerprints); what it doesn't know goes to the Super Admin terminal to be named (shelfUnknown / shelfUnkSend). The online read stays
+  // built for later: window.__kwShelfOnline = true (tests) turns it back on.
+  const shelfSrvOk = async () => window.__kwShelfOnline === true && !!window.kwReadServer?.shelf && scanAiPref() !== "off" && navigator.onLine !== false && (await window.kwReadServer.check?.().catch(() => false)) !== false && (await scanAiAsk());
   async function shelfRead(file, quick, smart) {
     const phone = !!window.kwAI?.ready?.(), srvOk = !phone && !quick && (await shelfSrvOk());
-    shelfScan.file = file; if (!smart) shelfScan.first = null;
+    shelfScan.file = file; shelfScan.unk = []; if (!smart) shelfScan.first = null;
     // owner, 2026-12-25: "let's try to read it first then if cannot use smart ai": KELSON's photo reader on the phone (offline, the store's photos +
     // the SKU universe's pack photos) reads first; only when it isn't sure (fewer than 3 sure groups, or it takes over 30 s) the smart AI reads online.
     if (srvOk && !smart) {
@@ -5482,16 +5485,19 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       for (const it of its || []) { it.stock = it.p ? stockOf(it.p.id) : null; it.on = !!it.p; }
       shelfScan.first = { items: its || [], ms: Date.now() - shelfScan.t0 };
     }
-    // no KELSON AI on the phone and no online reader (e.g. the Demo app, which sends nothing): always try the offline quick check
-    if (quick || (!phone && !srvOk)) {
+    // no online reader (online is off for now, owner 2026-12-26; or the Demo app, which sends nothing): KELSON's photo reader on the phone reads it;
+    // KELSON AI on the phone (Gemma 4) reads the whole shelf only when the owner asks (#ssSmart), and else only the packs the photo reader didn't know
+    if (quick || !srvOk && !(phone && smart)) {
       if (shelfScan.url) URL.revokeObjectURL(shelfScan.url);
       Object.assign(shelfScan, { stage: "reading", items: [], url: URL.createObjectURL(file), part: 0, parts: 0, t0: Date.now(), by: "photo", err: "", saved: false }); render();
-      let its = null; try { its = await shelfReadPhoto(file); } catch { its = null; }
+      let its = null; try { its = await (window.__kwShelfPhotoStub || shelfReadPhoto)(file); } catch { its = null; }
       if (shelfScan.stage !== "reading") return;
+      try { shelfScan.unk = await shelfUnknown(file, its || []); } catch { shelfScan.unk = []; }
+      if (!its && shelfScan.unk.length) its = [];
       if (!its) { Object.assign(shelfScan, { stage: "start", err: L("Hindi ma-load ang photo reader ng KELSON. Subukan ulit online (isang beses, 2.5 MB).", "KELSON's photo reader could not load. Try again online (once, 2.5 MB).") }); render(); return; }
-      if (!its.length && !(await shelfCatalog()).length) { Object.assign(shelfScan, { stage: "start", err: L("Kailangan ng mabilis na check ang larawan ng mga produkto mo (Products → 📸).", "The quick check needs photos of your products (Products → 📸).") + (window.__kwDemoApp ? L(" Offline lang ang Demo app. Para basahin online, gamitin ang KELSON app na naka-sign in.", " The Demo app reads offline only. To read online, use the KELSON app, signed in.") : "") }); render(); return; }
+      if (!its.length && !shelfScan.unk.length && !(await shelfCatalog()).length) { Object.assign(shelfScan, { stage: "start", err: L("Kailangan ng mabilis na check ang larawan ng mga produkto mo (Products → 📸).", "The quick check needs photos of your products (Products → 📸).") + (window.__kwDemoApp ? L(" Offline lang ang Demo app. Para basahin online, gamitin ang KELSON app na naka-sign in.", " The Demo app reads offline only. To read online, use the KELSON app, signed in.") : "") }); render(); return; }
       for (const it of its) { it.stock = it.p ? stockOf(it.p.id) : null; it.on = !!it.p; }
-      Object.assign(shelfScan, { stage: "done", items: its, ms: Date.now() - shelfScan.t0, smartOk: false }); render(); return; }
+      Object.assign(shelfScan, { stage: "done", items: its, ms: Date.now() - shelfScan.t0, smartOk: false }); render(); shelfUnkHints(); return; }
     if (!phone && !srvOk) {
       Object.assign(shelfScan, { stage: "start", err: window.kwAI ? L("Dina-download pa ang KELSON AI sa phone na ito. Subukan ulit pagkatapos.", "KELSON AI is still getting ready on this phone. Try again when it is done.")
         : L("Kailangan ng Shelf Scan ang KELSON AI sa phone (KELSON Android app → Settings → KELSON AI).", "Shelf Scan needs KELSON AI on the phone (KELSON Android app → Settings → KELSON AI).") }); render(); return; }
@@ -5557,6 +5563,43 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (shelfScan.first) Object.assign(shelfScan, { smart: { items: shelfScan.items, ms: shelfScan.ms }, view: "smart" });
     render();
   }
+  // owner, 2026-12-26: "use offline gemma4 to show object that it cannot read and send it to super admin KELSON terminal; then human intervention will do
+  // its work: name the product etc and auto fingerprint": the parts of each shelf row that the photo reader left unnamed and that look like a pack (not a
+  // plain shelf or wall: enough light/dark detail) are cut out (≤12, ~200 px). KELSON AI on the phone (Gemma 4, offline) reads the brand printed on each
+  // (a hint for the team); with "Help KELSON learn" the owner sends them to KELSON (reports/<store>/shelf/unknown, pack pictures only, no shelf photo,
+  // ≤40 kept). The Super Admin terminal names them and makes their fingerprint into the SKU universe, which every phone reads offline.
+  async function shelfUnknown(file, its) {
+    const img = await createImageBitmap(file), W = img.width, H = img.height, R = Math.max(1, shelfScan.rows || 1), rh = H / R, out = [];
+    const cv = document.createElement("canvas"), cx = cv.getContext("2d", { willReadFrequently: true }), cover = Array.from({ length: R }, () => []);
+    for (const it of its) for (const b of it.boxes || []) { if (!b) continue; const r = Math.min(R - 1, Math.max(0, Math.floor((b[1] + b[3] / 2) * R))); cover[r].push([b[0] * W, (b[0] + b[2]) * W]); }
+    const w = Math.min(W, 0.6 * rh);
+    for (let r = 0; r < R; r++) for (let x0 = 0; x0 + w * 0.6 <= W; x0 += w) {
+      const x1 = Math.min(W, x0 + w); if (cover[r].some(([a, b]) => Math.min(b, x1) - Math.max(a, x0) > 0.3 * (x1 - x0))) continue;
+      const y0 = r * rh + 0.05 * rh, hh = 0.9 * rh, k = Math.min(1, 200 / Math.max(x1 - x0, hh));
+      cv.width = Math.max(8, Math.round((x1 - x0) * k)); cv.height = Math.max(8, Math.round(hh * k)); cx.drawImage(img, x0, y0, x1 - x0, hh, 0, 0, cv.width, cv.height);
+      const d = cx.getImageData(0, 0, cv.width, cv.height).data; let a = 0, a2 = 0, sat = 0, n = 0;
+      for (let i = 0; i < d.length; i += 16) { const g = (d[i] + d[i + 1] + d[i + 2]) / 3; a += g; a2 += g * g; sat += Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]); n++; }
+      const sd = Math.sqrt(Math.max(0, a2 / n - (a / n) ** 2)); if (sd < 22) continue; // a plain shelf, wall or gap: no pack
+      out.push({ id: uid(), r: r + 1, box: [x0 / W, y0 / H, (x1 - x0) / W, hh / H], img: cv.toDataURL("image/jpeg", 0.72), score: sd + sat / n / 2, hint: "" }); }
+    return out.sort((a, b) => b.score - a.score).slice(0, 12).sort((a, b) => a.r - b.r || a.box[0] - b.box[0]); }
+  const UNK_PROMPT = "This is one product on a store shelf. Write only the brand and product name printed on the pack, for example: 555 Tuna Afritada. If you cannot read it, write: none";
+  async function shelfUnkHints() { const s = shelfScan, list = s.unk; if (!window.kwAI?.ready?.() || !list?.length || s.unkBusy) return; s.unkBusy = true; render();
+    for (const u of list.slice(0, 8)) { if (s.unk !== list || s.stage !== "done") break; if (u.hint || u.off) continue;
+      try { const t = String(await window.kwAI.ask({ user: UNK_PROMPT, image: u.img, max: 30, timeout: 90000 }) || "").replace(/["*_#]/g, "").replace(/\s+/g, " ").trim().slice(0, 60);
+        if (t && /[a-z]{2}/i.test(t) && !/^none\b|unknown|cannot|can't|not sure|unable/i.test(t)) u.hint = t; } catch { /* next one */ }
+      if (s.unk === list && s.stage === "done") render(); }
+    s.unkBusy = false; if (s.unk === list && s.stage === "done") render(); }
+  async function shelfUnkSend() { const s = shelfScan, list = (s.unk || []).filter((u) => !u.off && !u.sent);
+    if (!list.length) return toast(L("Walang ipapadala.", "Nothing to send."));
+    if (window.__kwDemoApp) return toast(L("Walang ipinapadala ang Demo app.", "The Demo app sends nothing."));
+    if (!S.store?.aiPhotos) return toast(L("Buksan muna ang “Tulungan matuto ang KELSON”.", "Turn on “Help KELSON learn” first."));
+    if (!S.db || !S.me) return toast(L("Mag-sign in muna sa KELSON account.", "Sign in to your KELSON account first."));
+    try { const ref = S.db.doc("reports/" + S.me + "/shelf/unknown"), d = await ref.get(), prev = d.exists ? d.data().items || [] : [], at = new Date().toISOString();
+      const add = list.map((u) => ({ id: u.id, at, img: u.img, hint: u.hint || "", country: S.store?.country || "" }));
+      await ref.set({ items: [...prev, ...add].slice(-40), updatedAt: at }); list.forEach((u) => { u.sent = true; });
+      toast(L(`Naipadala ang ${add.length} sa KELSON. Papangalanan ito ng team, saka mababasa na ng phone.`, `Sent ${add.length} to KELSON. The team names them, then phones can read them.`)); render(); }
+    catch (e) { toast(L("Hindi naipadala: ", "Could not send: ") + (e?.code || e?.message || "")); } }
+  window.__kwShelfUnknown = (f, its) => shelfUnknown(f, its); // tests
   async function shelfSave() {
     for (const it of shelfScan.items) if (it.p && it.fixed && fold(it.fixed) !== fold(it.p.name)) { const cur = productById(it.p.id);
       if (cur) { try { const { id: _i, ...rest } = cur; await write("products/" + it.p.id, { ...rest, name: it.fixed }); skuSuggest(it.p.name, it.fixed, (cur.barcodes || [])[0]); it.p = { ...it.p, name: it.fixed }; } catch { /* kept for next time */ } } }
@@ -5627,7 +5670,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           : it.choices ? null : h("button", { class: "btn sm ss-add", style: "flex:0 0 auto;width:auto", onclick: () => shelfAdd(it) }, L("Idagdag", "Add")));
       return h("div", { class: "view" }, head,
         h("div", { class: "card grid", style: "gap:8px" },
-          h("div", { class: "ss-photo" }, h("img", { src: s.url, alt: "" }), ...boxes),
+          h("div", { class: "ss-photo" }, h("img", { src: s.url, alt: "" }), ...boxes, ...(s.unk || []).filter((u) => !u.off).map((u) => h("div", { class: "ss-box new ss-unk", style: `left:${u.box[0] * 100}%;top:${u.box[1] * 100}%;width:${u.box[2] * 100}%;height:${u.box[3] * 100}%;border-color:#f97316` }, h("span", { text: "?" })))),
           s.first ? h("div", { id: "ssSteps", class: "grid", style: "grid-template-columns:1fr 1fr;gap:6px" },
             h("button", { class: "btn" + ((s.view || "smart") === "first" ? " primary" : ""), id: "ssStep1", onclick: () => { s.view = "first"; s.items = s.first.items; render(); } },
               L(`📦 1 · SKU universe: ${s.first.items.length} · ${Math.round(s.first.ms / 1000)} s`, `📦 1 · SKU universe: ${s.first.items.length} · ${Math.round(s.first.ms / 1000)} s`)),
@@ -5635,6 +5678,17 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
               L(`🧠 2 · Smart AI: ${s.smart.items.length} · ${Math.round(s.smart.ms / 1000)} s`, `🧠 2 · Smart AI: ${s.smart.items.length} · ${Math.round(s.smart.ms / 1000)} s`))
               : h("div", { class: "small muted", id: "ssStep2", text: s.smartFail ? L("🧠 Hindi sumagot ang smart AI ngayon", "🧠 The smart AI didn't answer this time") : "" })) : null,
           h("div", { class: "small muted", id: "ssSummary", text: L(`${s.items.filter((x) => x.p).length} produkto mo ang nakita, ${s.items.filter((x) => !x.p).length} bago · ${Math.round((s.ms || 0) / 1000)} s`, `${s.items.filter((x) => x.p).length} of your products found, ${s.items.filter((x) => !x.p).length} new · ${Math.round((s.ms || 0) / 1000)} s`) })),
+        (s.unk || []).length ? h("div", { class: "card grid", id: "ssUnk", style: "gap:8px" },
+          h("h2", { style: "margin:0", text: L(`❓ Hindi pa kilala (${s.unk.filter((u) => !u.off).length})`, `❓ Not recognised yet (${s.unk.filter((u) => !u.off).length})`) }),
+          h("p", { class: "small muted", style: "margin:0", text: L("Hindi pa kilala ng KELSON ang mga ito. Ipadala sa KELSON: papangalanan ito ng team at gagawan ng fingerprint, kaya mababasa na ito ng bawat phone offline. Pindutin ang ✕ kung hindi produkto. Ang maliit na larawan ng pakete lang ang ipinapadala.", "KELSON doesn't know these yet. Send them to KELSON: the team names them and makes their fingerprint, so every phone reads them offline. Tap ✕ if it isn't a product. Only the small pack pictures are sent.") }),
+          h("div", { id: "ssUnkGrid", style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px" }, s.unk.map((u) => h("div", { class: "ssUnkTile", style: "position:relative;border:1px solid var(--line,#2a3b44);border-radius:10px;padding:4px;text-align:center;font-size:11px;line-height:1.25" + (u.off ? ";opacity:.35" : "") },
+            h("img", { src: u.img, alt: "", style: "width:100%;height:90px;object-fit:contain;background:#fff;border-radius:6px" }),
+            h("div", { class: "ssUnkHint", style: "min-height:1.3em;margin-top:3px", text: u.sent ? L("✓ Naipadala", "✓ Sent") : u.hint ? "🧠 " + u.hint : s.unkBusy && !u.off ? L("🧠 binabasa…", "🧠 reading…") : L(`Patong ${u.r}`, `Shelf ${u.r}`) }),
+            u.sent ? null : h("button", { class: "btn sm ssUnkOff", style: "position:absolute;right:2px;top:2px;padding:0 6px;min-height:0", "aria-label": u.off ? L("Ibalik", "Put back") : L("Hindi produkto", "Not a product"), onclick: () => { u.off = !u.off; render(); } }, u.off ? "↺" : "✕")))),
+          window.__kwDemoApp ? h("div", { class: "small muted", text: L("Walang ipinapadala ang Demo app.", "The Demo app sends nothing.") })
+            : !S.store?.aiPhotos ? h("div", { class: "note small", id: "ssUnkAgree", style: "margin:0" }, L("Para maipadala, buksan ang “Tulungan matuto ang KELSON” (Settings; maaaring patayin anumang oras). ", "To send them, turn on “Help KELSON learn” (Settings; you can turn it off any time). "),
+              h("button", { class: "btn sm primary", id: "ssUnkAgreeOn", onclick: async () => { try { const sh = shareOf(S.store); await saveConsent(true, sh.legacy ? false : sh.sales); toast(L("Naka-on na sa Settings. Salamat!", "Turned on in Settings. Thank you!")); render(); } catch (e) { toast(String(e?.message || e)); } } }, L("Buksan", "Turn on")))
+            : h("button", { class: "btn primary", id: "ssUnkSend", disabled: !s.unk.some((u) => !u.off && !u.sent) || null, onclick: shelfUnkSend }, L("📤 Ipadala sa KELSON para mapangalanan", "📤 Send to KELSON to be named") + ` (${s.unk.filter((u) => !u.off && !u.sent).length})`)) : null,
         h("div", { class: "card grid", style: "gap:8px" },
           h("h2", { text: L("Suriin ang mga bilang", "Check the counts"), style: "margin:0" }),
           h("div", { class: "note small", id: "ssEstimate", style: "margin:0", text: L("⚠️ Tantiya lang ang mga bilang: gabay ito, hindi eksaktong bilang. Bilangin at itama bago i-save. Pindutin ang ✏️ kung mali ang pangalan.", "⚠️ The counts are only an estimate to guide you, not an exact count. Count and correct them before saving. Tap ✏️ if a name is wrong.") }),
@@ -5655,7 +5709,8 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           s.items.length ? h("button", { class: "btn", id: "ssText", onclick: async () => { const txt = shelfText(s.items);
             try { await navigator.clipboard.writeText(txt); toast(L("Nakopya ang listahan", "List copied")); } catch { openDialog(L("Listahan ng estante", "Shelf list"), h("textarea", { rows: "12", style: "width:100%", text: txt })); } } }, L("📋 Kopyahin bilang text", "📋 Copy as text")) : null,
           s.items.length ? h("button", { class: "btn", id: "ssPic", onclick: () => shelfPictureDialog(s) }, L("🖼 Larawan na may bilang", "🖼 Picture with counts")) : null,
-          s.by === "photo" && s.smartOk && s.file ? h("button", { class: "btn", id: "ssSmart", onclick: () => shelfRead(s.file, false, true) }, L("🧠 Basahin gamit ang smart AI (online)", "🧠 Read with the smart AI (online)")) : null));
+          s.by === "photo" && s.smartOk && s.file ? h("button", { class: "btn", id: "ssSmart", onclick: () => shelfRead(s.file, false, true) }, L("🧠 Basahin gamit ang smart AI (online)", "🧠 Read with the smart AI (online)"))
+            : s.by === "photo" && s.file && window.kwAI?.ready?.() ? h("button", { class: "btn", id: "ssSmart", onclick: () => shelfRead(s.file, false, true) }, L("🧠 Basahin lahat gamit ang KELSON AI sa phone (offline, mabagal)", "🧠 Read it all with KELSON AI on the phone (offline, slow)")) : null));
     }
     return h("div", { class: "view" }, head, h("div", { class: "card grid", id: "ssCard" },
       h("p", { class: "small", style: "margin:0", text: L("Kunan ang isang estante: makikita ng KELSON AI ang mga produkto mo (berdeng parisukat), bibilangin, at maaari mong i-update ang stock. Hindi pinapalitan ang stock hangga't hindi mo pinipindot ang I-save.", "Photograph one shelf: KELSON AI finds your products (lime squares), counts them, and you can update your stock. Nothing changes until you tap Save.") }),

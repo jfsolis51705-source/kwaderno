@@ -7,7 +7,7 @@ const { chromium } = require('playwright'); const path = require('path');
   const run = async (fail, sure) => { const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
     await ctx.addInitScript(([fail, sure]) => { if (sure) window.__kwShelfPhotoStub = async () => ['Ligo Sardines', '555 Tuna', 'Argentina Corned Beef'].map((name, i) => ({ key: 'pf:' + i, name, read: name, p: null, sku: null, facings: 2, count: 2, boxes: [[0.1 + i * 0.3, 0.2, 0.2, 0.2]], score: 0.9 }));
       else window.__kwShelfPhotoStub = async () => []; localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-zvoice', '0'); localStorage.setItem('kw-scanai-ok', '1');
-      window.__calls = []; window.__live = 0; window.__peak = 0; window.__claude = 0;
+      window.__kwShelfOnline = true; window.__calls = []; window.__live = 0; window.__peak = 0; window.__claude = 0;
       window.kwReadServer = { status: () => 'ready', check: async () => true, gemma: () => true, gemmaReady: async () => true,
         shelf: async (prompt, img) => { window.__calls.push(img?.size || 0); window.__live++; window.__peak = Math.max(window.__peak, window.__live);
           await new Promise((r) => setTimeout(r, 1500)); window.__live--; if (fail) throw { code: 'error', message: 'off' }; return [{ shelf: 1, n: 0, name: 'Argentina Corned Beef', category: 'Canned meat', count: 6, price: '45', box_2d: [100, 100, 300, 400] }, { shelf: 2, n: 0, name: '555 Tuna Adobo', category: 'Canned tuna', count: 8, box_2d: [500, 100, 700, 400] }]; } };

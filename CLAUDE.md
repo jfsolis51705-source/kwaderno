@@ -1064,6 +1064,12 @@
   looks each barcode without a photo up on Open Food / Beauty / Products Facts (~95 a minute per site), `build_skus.py <photos.json>` adds them (item[6] may be
   `b:`/`p:` + path for the Beauty / Products sites). Products none of them has a photo for (and the no-barcode products) still need a photo by hand
   (SKU universe → 📷 Add photo) or from stores. Fingerprints of the base photos are made in the Super Admin's browser ("🖼 Photos + fingerprints for all GS1").
+  **In the Super Admin terminal too (owner, 2026-12-26: "built it inside super admin terminal", "put it here" = right column under Super Admin (claude.ai)):**
+  `#gs1Panel` "📦 GS1 pack photos + fingerprints" (`gsStart`): loads `app/gs1/ph-skus.json`, TensorFlow.js (`app/tf/tf.min.js`, SRI checked) and the photo reader
+  (`ai/pf4/`, SHA-256 checked) from the site (`../`, then github.io, then Cloudflare), takes each GS1 product's photo from the list or looks the barcode up
+  (Open Food → Beauty → Products Facts, ≥650 ms apart), makes the fingerprint with the app's exact steps (same photo → cosine 1.0000 against the app in the test)
+  and saves every 40 to `network/gs1ph-<k>` in the hub (`kw_docs`, admin-only writes), which phones sync. Products no site has are skipped for 30 days on that
+  computer (`kw-admin-gs1none`). Start / Stop, continues where it stopped. Test: `admin-terminal/gs1test.js` (G=<gh-pages>, mocked hub and photo sites).
 - **Shelf Audit reads with Gemma 4 first (owner's decision, 2026-12-15):** the Super Admin's "Count facings (AI)" / "Read N photos"
   (`scanAuditPhoto`) uses Gemma 4 on this computer (127.0.0.1:8080), else the desktop through the admin-only hub doc `admin/link-app`
   (the terminal's `deskServe` answers it into `admin/link-desk`, photos up to 1200 answer tokens), else the online reader. Gemma 4 reads in

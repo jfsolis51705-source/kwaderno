@@ -1151,21 +1151,27 @@ Anything else is a question for the AI.`;
     if (ck) ck.onclick = async () => { gsShow("Checking…"); try { await gsLoad(); gsShow(); } catch (e) { gsShow("Could not check: " + (e.message || e)); } };
     window.__kwGs1 = { embed: gsEmbed, load: gsLoad, img: gsImg, key: gsKey }; } // tests
   { const cp = document.getElementById("mvpAdminCopy"); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(document.getElementById("mvpAdminOpen").href); cp.textContent = "✅ Copied"; } catch { cp.textContent = "Copy failed"; } setTimeout(() => (cp.textContent = "📋 Copy link"), 2000); }; }
-  if (LOCAL) {
-    const SITE_ADMIN = "https://jfsolis51705-source.github.io/kwaderno/admin/index.html";
-    const sb = document.getElementById("screensBtn"); if (sb) sb.href = "https://shop.kelsonstore.workers.dev/app/#admin-desktop"; const tb = document.getElementById("tourBtn"); if (tb) tb.href = "https://shop.kelsonstore.workers.dev/admin/tour/";
-    const norm = (t) => t.replace(/\s+/g, " ").trim();
-    const verCheck = async () => { try {
-      const [mine, site] = await Promise.all([fetch(location.pathname, { cache: "no-store" }).then((r) => r.text()), fetch(SITE_ADMIN + "?t=" + Date.now(), { cache: "no-store" }).then((r) => (r.ok ? r.text() : ""))]);
-      if (site.length < 20000 || !/KELSON Super Admin terminal/.test(site) || norm(site) === norm(mine) || document.getElementById("kwTermUpd")) return;
-      const b = document.createElement("div"); b.id = "kwTermUpd";
+  // owner, 2026-12-26: "make it fast update": the terminal checks the site every 2 minutes (and when its window comes back) and moves to a new
+  // version by itself once it is idle (no GS1 run, nothing being typed, 60 s untouched); otherwise "Use it now". The kit saves it for good at next start.
+  { const SITE_ADMIN = "https://jfsolis51705-source.github.io/kwaderno/admin/index.html";
+    if (LOCAL) { const sb = document.getElementById("screensBtn"); if (sb) sb.href = "https://shop.kelsonstore.workers.dev/app/#admin-desktop"; const tb = document.getElementById("tourBtn"); if (tb) tb.href = "https://shop.kelsonstore.workers.dev/admin/tour/"; }
+    const vh = (t) => { t = t.replace(/\s+/g, " ").trim(); let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return t.length + ":" + (h >>> 0).toString(16); };
+    let lastTouch = Date.now(), pending = null, checking = false, boot = null; // boot: the version running now (the page written in, or this file)
+    for (const ev of ["keydown", "pointerdown", "wheel"]) addEventListener(ev, () => { lastTouch = Date.now(); }, { passive: true });
+    const idle = () => !GS.run && Date.now() - lastTouch > (window.__kwIdleMs ?? 60000) && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && document.activeElement.value);
+    const apply = (site) => { try { sessionStorage.setItem("kw-term-running", vh(site)); } catch { /* fine */ } if (LOCAL) { document.open(); document.write(site); document.close(); } else location.replace(location.pathname + "?t=" + Date.now() + location.hash); };
+    const banner = (site) => { if (document.getElementById("kwTermUpd")) return; const b = document.createElement("div"); b.id = "kwTermUpd";
       b.style.cssText = "position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:9999;background:#2dd4bf;color:#021014;padding:10px 14px;border-radius:10px;font:600 14px system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.4);max-width:92vw";
-      b.textContent = "✨ A new terminal version is ready. ";
-      const go = document.createElement("button"); go.textContent = "Use it now"; go.style.cssText = "margin-left:8px;background:#021014;color:#2dd4bf;border:0;border-radius:6px;padding:5px 10px;font-weight:700;cursor:pointer";
-      go.onclick = () => { document.open(); document.write(site); document.close(); };  // this visit; reopening the kit saves it for good
-      b.appendChild(go); document.body.appendChild(b); } catch {} };
-    setTimeout(verCheck, 15000); setInterval(verCheck, 30 * 60 * 1000);
-  }
+      b.textContent = "✨ A new terminal version is ready" + (GS.run ? " (after the GS1 run). " : ". ");
+      const go = document.createElement("button"); go.id = "kwTermUpdGo"; go.textContent = "Use it now"; go.style.cssText = "margin-left:8px;background:#021014;color:#2dd4bf;border:0;border-radius:6px;padding:5px 10px;font-weight:700;cursor:pointer";
+      go.onclick = () => apply(site); b.appendChild(go); document.body.appendChild(b); };
+    const verCheck = async () => { if (checking) return; checking = true; try {
+      if (!boot) { let k = null; try { k = sessionStorage.getItem("kw-term-running"); } catch { k = null; } boot = k || vh(await fetch(location.pathname, { cache: "no-store" }).then((r) => r.text())); }
+      if (!pending) { const site = await fetch((LOCAL ? SITE_ADMIN : location.pathname) + "?t=" + Date.now(), { cache: "no-store" }).then((r) => (r.ok ? r.text() : ""));
+        if (site.length < 20000 || !/KELSON Super Admin terminal/.test(site) || vh(site) === boot) return; pending = site; }
+      if (idle()) apply(pending); else banner(pending); } catch { /* offline: next time */ } finally { checking = false; } };
+    if (LOCAL || /\/admin\//.test(location.pathname)) { setTimeout(verCheck, 15000); setInterval(verCheck, 2 * 60 * 1000); addEventListener("focus", () => setTimeout(verCheck, 1500)); document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(verCheck, 1500); }); }
+    window.__kwTermUpd = { check: verCheck, idle }; } // tests
   addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEv = e; showInstall(!standalone()); });
   addEventListener("appinstalled", () => { installEv = null; showInstall(false); const h = $("#installHelp"); h.hidden = false;
     h.textContent = "Installed. Open “KELSON Super Admin” from the Start menu or your Desktop."; });

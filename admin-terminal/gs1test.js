@@ -12,6 +12,9 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
 (async () => {
   const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1400, height: 1000 } }); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
   const docs = {}, api = []; let imgs = 0;
+  // a pack a store's phone couldn't name (owner, 2026-12-26), as the phone sends it
+  const CAN = "data:image/png;base64," + fs.readFileSync(path.join(ROOT, "scripts/mvptest/harness/real-can.png")).toString("base64");
+  docs["reports/SID1/shelf/unknown"] = { items: [{ id: "u1", at: "2026-12-26T01:00:00Z", img: CAN, hint: "555 Tuna Mechado", country: "PH" }] };
   await p.route("http://127.0.0.1:8080/**", (r) => r.abort());
   await p.route("**/app/tf/tf.min.js", (r) => r.fulfill({ body: fs.readFileSync(path.join(ROOT, "vendor/tensorflow-tfjs-4.22.0/tf.min.js")), contentType: "text/javascript" }));
   await p.route("**/ai/pf4/*", (r) => r.fulfill({ body: fs.readFileSync(path.join(G, "ai/pf4", path.basename(new URL(r.request().url()).pathname))) }));
@@ -25,6 +28,8 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   await p.route("**/rest/v1/rpc/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await p.route("**/rest/v1/kw_docs**", (r) => { const u = decodeURIComponent(r.request().url()), m = r.request().method();
     if (m === "POST") { const d = JSON.parse(r.request().postData()); docs[d.path] = d.data; return r.fulfill({ status: 201, body: "" }); }
+    if (/path=eq\.network\/skus/.test(u)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(docs["network/skus"] ? [{ data: docs["network/skus"] }] : []) });
+    if (/path=like\.reports/.test(u)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(Object.entries(docs).filter(([k]) => /^reports\//.test(k)).map(([path, data]) => ({ path, data }))) });
     if (/path=in\.\(network\/gs1ph/.test(u)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(Object.entries(docs).map(([path, data]) => ({ path, data }))) });
     r.fulfill({ status: 200, contentType: "application/json", body: "[]" }); });
   await p.route("**/rest/v1/kw_owners**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
@@ -50,7 +55,7 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   const tl = await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.map((e) => ({ img: !!e.querySelector("img"), t: e.innerText })));
   t("every GS1 product shows as a tile with its photo, ✓ Fingerprint, GS1 code and category (owner's POS look)", tl.length === 3 && tl.filter((x) => x.img).length === 2 && /✓ Fingerprint/.test(tl[0].t) && /GS1 4800016644504/.test(tl[0].t) && /Canned goods/.test(tl[0].t) && /📷 No photo/.test(tl[2].t), JSON.stringify(tl).slice(0, 400));
   const rail = await p.$$eval("#gs1Rail button", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")));
-  t("category rail with counts", rail.length === 4 && /All 3/.test(rail[0]) && /Canned goods 2/.test(rail.join("|")), rail.join("|"));
+  t("category rail with counts", rail.length === 6 && /From stores 1/.test(rail.join("|")) && /Added 0/.test(rail.join("|")) && /All 3/.test(rail[0]) && /Canned goods 2/.test(rail.join("|")), rail.join("|"));
   await p.fill("#gs1Find", "soap"); await p.waitForTimeout(500); t("search finds by name", (await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.length)) === 1); await p.fill("#gs1Find", ""); await p.waitForTimeout(500);
   // a second run does nothing new
   // the edit section: a product no site has gets the team's own photo, its fingerprint, and leaves "📷 No photo"
@@ -65,7 +70,34 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   t("an uploaded photo is saved (240 px) with its fingerprint in the phones' doc", /^data:image\/jpeg/.test(ed.ph || "") && ed.own === 1 && (ed.ems || []).length === 1 && /Fingerprint made/.test(est), est + " " + JSON.stringify(ed).slice(0, 120));
   const after = await p.$$eval("#gs1Rail button", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")).find((t) => /No photo/.test(t)) || "");
   t("…and the product leaves the No photo list", /No photo 0/.test(after) && (await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.length)) === 0, after);
-  await p.click("#gsEd button:has-text('Close')"); await p.evaluate(() => [...document.querySelectorAll("#gs1Rail button")][0].click());
+  await p.click("#gsEd button:has-text('Close')");
+  // ❓ From stores: the team names a pack a store's phone couldn't read; it becomes a new SKU universe product with photo + fingerprint
+  await p.click("#gs1RailUnk"); await p.waitForTimeout(300);
+  const ut = await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.map((e) => e.innerText));
+  t("❓ From stores lists the packs stores sent, with the phone's hint", ut.length === 1 && /555 Tuna Mechado/.test(ut[0]) && /USER\d+ · K-/.test(ut[0]), ut.join("|"));
+  await p.click("#gs1Tiles .gs1Tile"); await p.waitForSelector("#gsNew .gsNewSave");
+  await p.fill("#gsNew .gsNewName", "555 Tuna Mechado 155g"); await p.click("#gsNew .gsNewSave");
+  await p.waitForFunction(() => /✓|Could not/.test(document.querySelector("#gsNew .gsNewSt")?.textContent || ""), null, { timeout: 30000 }).catch(() => {});
+  const nst = await p.textContent("#gsNew .gsNewSt"), sk = (docs["network/skus"]?.items || []).find((x) => /Mechado/.test(x.name)) || {};
+  t("…saved as a checked SKU universe product with a small photo and its fingerprint (phones read it offline)", sk.ok === true && /^data:image\/jpeg/.test(sk.ph || "") && (sk.ems || []).length === 1 && /fingerprint made/.test(nst), nst + " " + JSON.stringify(sk).slice(0, 160));
+  await p.click("#gsNew button:has-text('Close')"); await p.waitForTimeout(200);
+  const rail2 = await p.$$eval("#gs1Rail button", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")).join("|"));
+  t("…and it leaves From stores and shows under 🆕 Added", /From stores 0/.test(rail2) && /Added 1/.test(rail2), rail2);
+  // 📤 Upload photos: each photo becomes a card named from its file name (editable); saving the same name again adds a view, not a second product
+  const up = path.join(require("os").tmpdir(), "Lucky_Me-Pancit-Canton.png"); fs.copyFileSync(path.join(ROOT, "scripts/mvptest/harness/real-can.png"), up);
+  await p.setInputFiles("#skuUpFile", [up]); await p.waitForSelector("#gsNew .gsNewName");
+  const nm = await p.inputValue("#gsNew .gsNewName");
+  t("📤 Upload photos: the name comes from the file name and can be edited", nm === "Lucky Me Pancit Canton", nm);
+  await p.fill("#gsNew .gsNewName", "555 Tuna Mechado 155g"); await p.click("#gsNew .gsNewSave");
+  await p.waitForFunction(() => /✓|Could not/.test(document.querySelector("#gsNew .gsNewSt")?.textContent || ""), null, { timeout: 30000 }).catch(() => {});
+  const sk2 = (docs["network/skus"]?.items || []).filter((x) => /Mechado/.test(x.name));
+  t("…a name already in the SKU universe adds one more fingerprint view (no duplicate)", sk2.length === 1 && (sk2[0].ems || []).length === 2, JSON.stringify(sk2.map((x) => [x.name, (x.ems || []).length])));
+  await p.click("#gsNew button:has-text('Close')");
+  // ➕ New product with a GS1 barcode the list has: the photo goes to that product
+  await p.click("#skuNew"); await p.waitForSelector("#gsNew .gsNewCode"); await p.fill("#gsNew .gsNewName", "x"); await p.fill("#gsNew .gsNewCode", "4801234567890"); await p.click("#gsNew .gsNewSave");
+  await p.waitForFunction(() => /✓|Could not/.test(document.querySelector("#gsNew .gsNewSt")?.textContent || ""), null, { timeout: 10000 }).catch(() => {});
+  t("➕ New product checks the barcode's last digit", /doesn't check out/.test(await p.textContent("#gsNew .gsNewSt")), await p.textContent("#gsNew .gsNewSt"));
+  await p.click("#gsNew button:has-text('Close')"); await p.evaluate(() => [...document.querySelectorAll("#gs1Rail button")][0].click());
   await p.keyboard.press("Escape"); await p.waitForTimeout(300); t("Esc / ✕ closes it", await p.evaluate(() => getComputedStyle(document.getElementById("skuOv")).display === "none"));
   const before = api.length; imgs = 0; await p.click("#gs1Go"); await p.waitForTimeout(4000);
   t("a second run skips what is done and the remembered no-photo products", api.length === before && imgs === 0, api.length - before + " / " + imgs);

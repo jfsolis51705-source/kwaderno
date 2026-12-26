@@ -104,8 +104,7 @@ a{color:var(--acc2)}
     <h1>KELSON ▸ SUPER ADMIN</h1>
     <span class="badge" id="who"></span>
     <span class="sp"></span>
-    <!-- first in the header (owner, 2026-12-23: "copy the link put in super admin priority") -->
-    <a id="mvpAdminBtn" href="https://claude.ai/artifact/8JVsaCApj6gs8P2kSzpASY#admin" target="_blank" rel="noopener" title="The Super Admin screens of the KELSON app on claude.ai (owner, 2026-12-23): sign in with the Super Admin's claude.ai account" style="text-decoration:none;display:inline-flex;align-items:center;gap:4px;background:#2dd4bf;color:#021014;font-weight:700;border:1px solid #2dd4bf;border-radius:8px;padding:6px 12px">🛡 Super Admin (claude.ai)</a>
+    <!-- owner, 2026-12-26: "next update remove this": the header's Super Admin (claude.ai) button and the card under the terminal are gone -->
     <span class="badge" id="engine" title="Who answers in the terminal"></span>
     <button class="switch" id="claudeBtn" aria-pressed="true"><span class="dot"></span><span id="claudeTxt">Claude AI: …</span></button>
     <a id="screensBtn" href="../app/#admin-desktop" target="_blank" rel="noopener" title="Super Admin screens: all stores, AI data, approvals" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit;border:1px solid currentColor;border-radius:8px;padding:6px 10px">🛡 Screens</a>
@@ -165,11 +164,6 @@ a{color:var(--acc2)}
       <div id="log" aria-live="polite"></div>
       <form class="prompt" id="cmdForm"><span>›</span><input id="cmd" autocomplete="off" placeholder="Ask anything about KELSON, or type /help"><button class="primary" type="submit">Send</button></form>
     </section>
-    <!-- under the terminal, always in view (owner, 2026-12-23: "can we put it here"); claude.ai refuses to load inside another page, so it opens in its own window -->
-    <section class="panel" id="mvpAdminCard"><h2>🛡 Super Admin (claude.ai)</h2>
-      <p class="small" style="margin:0 0 10px">All stores, AI data, approvals and the SKU universe in the KELSON app on claude.ai. Sign in with the Super Admin's claude.ai account.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><a id="mvpAdminOpen" href="https://claude.ai/artifact/8JVsaCApj6gs8P2kSzpASY#admin" target="_blank" rel="noopener" style="flex:1;min-width:200px;text-align:center;text-decoration:none;background:#2dd4bf;color:#021014;font-weight:700;border-radius:8px;padding:10px 14px">🛡 Open Super Admin (claude.ai)</a>
-      <button type="button" id="mvpAdminCopy">📋 Copy link</button></div></section>
     <section class="panel" id="gs1Panel"><h2>📦 GS1 pack photos + fingerprints <span class="small" id="gs1Count"></span></h2>
       <p class="small" style="margin:0 0 8px">Gets a pack photo for every GS1 product in the SKU universe (Open Food / Beauty / Products Facts) and makes its photo fingerprint
         (numbers only) with KELSON's photo reader on this computer. Every store's phone gets the fingerprints at its next sync and reads shelves offline with them.
@@ -212,6 +206,11 @@ a{color:var(--acc2)}
   const DL = "https://jfsolis51705-source.github.io/kwaderno/admin/";
   const WIN = DL + "KELSON-Super-Admin-Setup.exe", NIX = DL + "install-kelson-terminal.sh", KIT = DL + "kelson-terminal-kit.zip";
   const $ = (s) => document.querySelector(s);
+  // owner, 2026-12-26: "super admin terminal moving on its own": the 3-s / 60-s refreshes rebuilt whole panels even when nothing changed, so the page
+  // jumped and lists scrolled back. put() leaves a panel alone when its content is the same, and keeps the page's and the panel's scroll when it changes.
+  function put(box, ...nodes) { if (!box) return; const tmp = document.createElement(box.tagName); tmp.append(...nodes.filter((x) => x != null));
+    if (tmp.innerHTML === box.innerHTML) return; const y = window.scrollY, t = box.scrollTop; box.replaceChildren(...tmp.childNodes);
+    if (box.scrollTop !== t) box.scrollTop = t; if (window.scrollY !== y) window.scrollTo(0, y); }
   const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) { if (k === "text") e.textContent = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (v != null) e.setAttribute(k, v); }
     for (const c of kids.flat()) if (c != null) e.append(c.nodeType ? c : String(c)); return e; };
@@ -241,9 +240,17 @@ a{color:var(--acc2)}
 
   // ---------- data ----------
   const n = (v) => (v == null ? "—" : Number(v).toLocaleString());
+  // owner, 2026-12-26: "super admin terminal lagging": the store chat check every 3 s pulled every store's whole reports doc again (and, since the
+  // shelf "From stores" pictures, their reports/<store>/shelf/unknown docs too: ~400 MB in 40 s with 60 stores in the test). Now only reports/<store>
+  // docs, and the 3-s check asks only for docs changed since the last one (the 60-s full load still catches deletions); nothing is redrawn when
+  // nothing changed.
+  const REP_Q = "/rest/v1/kw_docs?select=path,data,updated_at&top=eq.reports&path=not.like.reports/*/*&deleted=eq.false&order=updated_at.desc&limit=200";
+  let repCache = new Map(), repMax = "";
+  const repMerge = (rows, full) => { if (full) { repCache = new Map(); repMax = ""; } for (const d of rows || []) { if (String(d.path).split("/").length !== 2) continue; repCache.set(d.path, d); if (String(d.updated_at || "") > repMax) repMax = String(d.updated_at || ""); }
+    return [...repCache.values()].sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || ""))); };
   async function loadAll() {
     const [ov, areas, usage, reps, , owners, stores, accts] = await Promise.allSettled([rpc("kw_admin_overview"), rpc("area_report"), rpc("kw_read_usage"),
-      call("/rest/v1/kw_docs?select=path,data,updated_at&top=eq.reports&deleted=eq.false&order=updated_at.desc&limit=200"), loadMem(),
+      call(REP_Q), loadMem(),
       call("/rest/v1/kw_owners?select=sid,uid,created_at&order=created_at.asc&limit=2000"),
       call("/rest/v1/kw_docs?select=path,updated_at,name:data->>name,city:data->>city,barangay:data->>barangay,country:data->>country,biz:data->>biz,products:data->products,branches:data->branches,last:data->>lastActiveAt,sample:data->sample&top=eq.stores&deleted=eq.false&path=not.like.stores/*/*&limit=2000"), rpc("kw_admin_accounts")]);
     st.accts = accts.status === "fulfilled" ? accts.value || [] : null;
@@ -253,7 +260,7 @@ a{color:var(--acc2)}
     st.owners = owners.status === "fulfilled" ? owners.value || [] : []; st.storeDocs = stores.status === "fulfilled" ? stores.value || [] : [];
     st.usage = usage.status === "fulfilled" ? usage.value || [] : [];
     st.reports = []; st.asks = []; st.sup = [];
-    if (reps.status === "fulfilled") for (const d of (reps.value || []).filter((d) => String(d.path).split("/").length === 2)) for (const it of d.data?.items || [])
+    if (reps.status === "fulfilled") for (const d of repMerge(reps.value, true)) for (const it of d.data?.items || [])
       (it.kind === "ask" ? st.asks : it.kind === "support" ? st.sup : st.reports).push({ ...it, path: d.path });
     try { await loadFaq(); } catch { /* not yet */ }
     st.asks.sort((a, b) => String(a.at).localeCompare(String(b.at)));
@@ -263,7 +270,7 @@ a{color:var(--acc2)}
   function render() {
     const o = st.ov || {};
     $("#ovAt").textContent = o.at ? "updated " + new Date(o.at).toLocaleTimeString() : "";
-    $("#tiles").replaceChildren(...[["Accounts", o.accounts], ["Linked phones", o.phones], ["Phones active 7 days", o.phones_active_7d], ["Reports 7 days", o.reports_7d],
+    put($("#tiles"), ...[["Accounts", o.accounts], ["Linked phones", o.phones], ["Phones active 7 days", o.phones_active_7d], ["Reports 7 days", o.reports_7d],
       ["Hub stores", o.hub_stores], ["Credit waiting", o.credit_waiting], ["Photo reads today", o.reads_today], ["Reads OK today", o.reads_ok_today]]
       .map(([k, v]) => el("div", { class: "tile" + (k === "Accounts" ? " go" : ""), role: k === "Accounts" ? "button" : null, tabindex: k === "Accounts" ? "0" : null,
         title: k === "Accounts" ? "Show the accounts" : null, onclick: k === "Accounts" ? () => $("#acctPanel").scrollIntoView({ behavior: "smooth", block: "start" }) : null },
@@ -272,10 +279,10 @@ a{color:var(--acc2)}
     renderAsks(); renderMem(); renderSup(); renderFaq(); slLoad();
     const open = st.reports.filter((r) => r.status === "open");
     $("#repCount").textContent = `${open.length} open · ${st.reports.length} total`;
-    $("#reports").replaceChildren(...(st.reports.length ? st.reports.slice(0, 30).map(repCard) : [el("div", { class: "muted", text: "No store reports yet." })]));
-    $("#areas").replaceChildren(st.areas.length ? table(["City", "Stores", "Sharing sales", "Sales 30 days"], st.areas.map((a) => [a.city, n(a.stores), n(a.sales_stores), n(a.sales_30d)]))
+    put($("#reports"), ...(st.reports.length ? st.reports.slice(0, 30).map(repCard) : [el("div", { class: "muted", text: "No store reports yet." })]));
+    put($("#areas"), st.areas.length ? table(["City", "Stores", "Sharing sales", "Sales 30 days"], st.areas.map((a) => [a.city, n(a.stores), n(a.sales_stores), n(a.sales_30d)]))
       : el("div", { class: "muted", text: "No area has 5 or more stores yet (smaller areas stay hidden for privacy)." }));
-    $("#usage").replaceChildren(st.usage.length ? table(["Day", "Reads", "OK", "Accounts", "Tokens", "Avg s"], st.usage.map((u) => [u.day, n(u.reads), n(u.ok), n(u.accounts), n(u.tokens), u.avg_ms == null ? "—" : (u.avg_ms / 1000).toFixed(1)]))
+    put($("#usage"), st.usage.length ? table(["Day", "Reads", "OK", "Accounts", "Tokens", "Avg s"], st.usage.map((u) => [u.day, n(u.reads), n(u.ok), n(u.accounts), n(u.tokens), u.avg_ms == null ? "—" : (u.avg_ms / 1000).toFixed(1)]))
       : el("div", { class: "muted", text: "No photo reads yet." }));
     renderSwitch(); }
   // Accounts (owner's request, 2026-12-16: "I cannot see the accounts"): every account with a linked phone, by KELSON ID, with its
@@ -296,7 +303,7 @@ a{color:var(--acc2)}
         { PH: "Philippines", ID: "Indonesia" }[a.country || d.country] || "—", a.area || [d.barangay, d.city].filter(Boolean).join(", ") || "—",
         sids.length ? sids.map(kwId).join(", ") : "no phone yet", String(a.created_at || "").slice(0, 10), ago(a.last_sign_in_at),
         a.recovery_at ? "✓" : "—", a.must_change ? "default given " + String(a.reset_at || "").slice(0, 10) : ""].map((v, i) => el("td", { text: String(v), class: i > 7 ? "n" : null })), el("td", {}, btns)); });
-    $("#accts").replaceChildren(search, el("div", { style: "overflow-x:auto" }, el("table", { id: "acctTable" },
+    put($("#accts"), search, el("div", { style: "overflow-x:auto" }, el("table", { id: "acctTable" },
       el("thead", {}, el("tr", {}, ["Name", "Email", "Mobile", "Store", "Kind", "Country", "Area", "KELSON ID (phones)", "Joined", "Last sign-in", "Recovery QR", "Password", ""].map((h) => el("th", { text: h })))),
       el("tbody", {}, rows.length ? rows : [el("tr", {}, el("td", { colspan: "13", class: "muted", text: q ? "No account matches." : "No accounts yet." }))]))),
       el("div", { class: "muted", style: "margin-top:8px", text: "Owner-only data (RA 10173 / UU PDP): use it only for account support. Passwords are never shown — KELSON doesn't have them. A default password works once: the owner must choose a new one at the next sign-in." })); }
@@ -325,7 +332,7 @@ a{color:var(--acc2)}
     const total = Number(st.ov?.accounts || 0), linked = byU.size, none = Math.max(0, total - linked);
     $("#acctCount").textContent = `${total} account${total === 1 ? "" : "s"} · ${linked} with a phone linked`;
     if (st.accts) return renderAcctDetails(byS, ago, KINDS);
-    $("#accts").replaceChildren(...(rows.length ? [table(["KELSON ID", "Store", "Country", "Kind", "Area", "Branches", "Products", "Last active", "Joined"], rows)] : [el("div", { class: "muted", text: "No phone has linked a store to an account yet." })]),
+    put($("#accts"), ...(rows.length ? [table(["KELSON ID", "Store", "Country", "Kind", "Area", "Branches", "Products", "Last active", "Joined"], rows)] : [el("div", { class: "muted", text: "No phone has linked a store to an account yet." })]),
       ...(none ? [el("div", { class: "muted", style: "margin-top:8px", text: `${none} account${none === 1 ? " has" : "s have"} signed up but not linked a phone's store yet (nothing to show until they sign in on a phone).` })] : []),
       el("div", { class: "muted", style: "margin-top:8px", text: "Emails and passwords stay with the sign-in service. Find a store's chat questions by its KELSON ID (Settings → KELSON account on their phone)." })); }
   const table = (head, rows) => el("table", {}, el("thead", {}, el("tr", {}, head.map((h, i) => el("th", { text: h, style: i ? "text-align:right" : null })))),
@@ -430,12 +437,12 @@ a{color:var(--acc2)}
     ls.set("kw-admin-labels", m); return m[path]; }
   function renameDev(path) { const m = ls.get("kw-admin-labels") || {}; const v = prompt("Label for this device (no real names needed):", m[path] || devLabel(path));
     if (!v || !v.trim()) return; m[path] = v.trim().slice(0, 24); ls.set("kw-admin-labels", m); st.askSig = ""; renderAsks(); }
-  function renderAsks() { histSave(st.asks); try { renderHist(); } catch { /* panel not ready */ } const openAsk = st.asks.filter((r) => r.status === "open");
+  function renderAsks() { const openAsk = st.asks.filter((r) => r.status === "open");
     $("#askCount").textContent = `${openAsk.length} waiting · ${st.asks.length} total`;
     const f = ($("#askFind")?.value || "").trim().toUpperCase().replace(/^K-?/, "").replace(/-/g, "");
     const list = st.asks.filter((r) => !f || kwId(String(r.path).split("/")[1]).replace(/^K-|-/g, "").includes(f) || devLabel(r.path).toUpperCase().includes(f)).slice(-40).reverse(), sig = f + JSON.stringify(list.map((r) => [r.id, r.status, r.reply]));
-    if (sig === st.askSig && $("#asks").childElementCount) return; st.askSig = sig;
-    $("#asks").replaceChildren(...(list.length ? list.map(askCard) : [el("div", { class: "muted", text: "No chat questions yet." })])); }
+    if (sig === st.askSig && $("#asks").childElementCount) return; st.askSig = sig; histSave(st.asks); try { renderHist(); } catch { /* panel not ready */ }
+    put($("#asks"), ...(list.length ? list.map(askCard) : [el("div", { class: "muted", text: "No chat questions yet." })])); }
   function askCard(r) { const box = el("textarea", { rows: "3", "aria-label": "Answer to: " + String(r.text || "").slice(0, 60), placeholder: "Type the answer, or press ✨ Gemma 4" });
     box.value = st.drafts[r.id] ?? r.reply ?? ""; box.addEventListener("input", () => { st.drafts[r.id] = box.value; });
     const info = el("span", { class: "muted" }), busy = (b) => card.querySelectorAll("button").forEach((x) => { x.disabled = b; });
@@ -491,7 +498,7 @@ a{color:var(--acc2)}
   const memOld = (m) => !m.at || Date.now() - Date.parse(m.at) > 90 * 864e5;
   function renderMem() { const old = st.mem.filter(memOld).length; $("#memCount").textContent = `${st.mem.length} saved${old ? ` · ⏳ ${old} to check again` : ""}`;
     const list = st.mem.slice().reverse().sort((a, b) => memOld(b) - memOld(a));
-    $("#mem").replaceChildren(...(st.mem.length ? list.slice(0, 60).map((m) => el("div", { class: "rep fixed" + (memOld(m) ? " memold" : "") },
+    put($("#mem"), ...(st.mem.length ? list.slice(0, 60).map((m) => el("div", { class: "rep fixed" + (memOld(m) ? " memold" : "") },
       el("div", { class: "muted", text: `${m.at ? new Date(m.at).toLocaleString() : ""} · ${m.lang || ""}${memOld(m) ? " · ⏳ older than 90 days: check it is still right" : ""}` }), el("p", {}, el("b", { text: "Q: " }), String(m.q)), ...altsOf(m).map((a, i, all) => el("p", { text: (all.length > 1 ? `A${i + 1}: ` : "A: ") + a })),
       el("div", { class: "row" }, memOld(m) ? el("button", { type: "button", class: "memok", text: "✓ Still right", onclick: async () => { try { await memWrite((await loadMem()).map((y) => (y.id === m.id ? { ...y, at: new Date().toISOString() } : y))); log("sys", "Checked, still right: " + m.q); } catch (e) { log("err", e.message); } } }) : null,
         el("button", { type: "button", text: "Edit", onclick: () => { $("#memQ").value = m.q; memSet(altsOf(m)); $("#memLang").value = m.lang || "tl"; $("#memQ").focus(); } }),
@@ -620,7 +627,7 @@ a{color:var(--acc2)}
     const sig = f + g + histN + rows.length + (rows[0]?.ans || ""); if (sig === st.histSig) return; st.histSig = sig;
     $("#histCount").textContent = `${total} answered · ${gem} by Gemma 4`; renderQual(Object.values(h));
     const secs = (x) => x.ms ? (x.ms / 1000).toFixed(1) + " s" : x.at && x.ans ? (() => { const d = (new Date(x.ans) - new Date(x.at)) / 1000; return d < 120 ? Math.round(d) + " s after asking" : d < 7200 ? Math.round(d / 60) + " min after asking" : Math.round(d / 3600) + " h after asking"; })() : "";
-    $("#hist").replaceChildren(...(rows.length ? rows.slice(0, histN).map((x) => el("div", { class: "hist" + (x.by === "closed" ? " closed" : "") },
+    put($("#hist"), ...(rows.length ? rows.slice(0, histN).map((x) => el("div", { class: "hist" + (x.by === "closed" ? " closed" : "") },
       el("div", {}, el("b", { class: "devtag", text: devLabel(x.path) }), el("b", { class: "kwid", text: " " + kwId(String(x.path).split("/")[1]) }),
         el("span", { class: "muted", text: ` · ${x.at ? new Date(x.at).toLocaleString() : ""} · ${x.lang}` })),
       el("p", { class: "q", text: "Q: " + x.q }), x.by === "closed" ? el("p", { class: "a muted", text: "Closed, no answer sent." }) : el("p", { class: "a", text: "A: " + x.a }),
@@ -643,8 +650,9 @@ a{color:var(--acc2)}
         : el("div", { class: "muted", text: "No question has been asked twice without a saved answer." }),
       slow.length ? el("div", { class: "muted", style: "margin-top:6px", text: "Slowest: " + slow.map((x) => `${(x.ms / 1000).toFixed(0)} s “${x.q.slice(0, 50)}”`).join(" · ") }) : null)); }
   $("#histFind").addEventListener("input", renderHist); $("#histGemma").addEventListener("change", renderHist); $("#histMore").addEventListener("click", () => { histN += 40; renderHist(); });
-  async function loadAsks() { const reps = await call("/rest/v1/kw_docs?select=path,data,updated_at&top=eq.reports&deleted=eq.false&order=updated_at.desc&limit=200");
-    const asks = [], sup = []; for (const d of (reps || []).filter((d) => String(d.path).split("/").length === 2)) for (const it of d.data?.items || []) if (it.kind === "ask") asks.push({ ...it, path: d.path }); else if (it.kind === "support") sup.push({ ...it, path: d.path });
+  async function loadAsks() { const fresh = await call(repMax ? REP_Q.replace("&order=", "&updated_at=gt." + encodeURIComponent(repMax) + "&order=") : REP_Q);
+    if (repMax && !(fresh || []).length) return; const reps = repMerge(fresh, !repMax);
+    const asks = [], sup = []; for (const d of reps) for (const it of d.data?.items || []) if (it.kind === "ask") asks.push({ ...it, path: d.path }); else if (it.kind === "support") sup.push({ ...it, path: d.path });
     st.asks = asks.sort((a, b) => String(a.at).localeCompare(String(b.at))); st.sup = sup; renderAsks(); renderSup(); }
 
   // ---------- 💬 support chats (owner, 2026-12-22: "Talk to KELSON support … use Gemma 4 also to reply") ----------
@@ -667,7 +675,7 @@ a{color:var(--acc2)}
     $("#supCount").textContent = `${wait} waiting · ${th.length} chat${th.length === 1 ? "" : "s"}`;
     const sig = JSON.stringify(th.map((t) => [t.path, t.items.map((x) => [x.id, x.status, x.reply])]), null) + (st.faq || []).length;
     if (sig === st.supSig && $("#sups").childElementCount) return; if (document.activeElement?.closest?.("#sups")) { st.supStale = true; return; } st.supSig = sig; st.supStale = false;
-    $("#sups").replaceChildren(...(th.length ? th.slice(0, 30).map(supCard) : [el("div", { class: "muted", text: "No support chats yet." })])); }
+    put($("#sups"), ...(th.length ? th.slice(0, 30).map(supCard) : [el("div", { class: "muted", text: "No support chats yet." })])); }
   function supCard(t) { const key = "sup:" + t.path, box = el("textarea", { rows: "3", "aria-label": "Reply to " + devLabel(t.path), placeholder: t.open.length ? "Type a reply, pick a saved reply, or press ✨ Gemma 4" : "Nothing waiting" });
     box.value = st.drafts[key] ?? ""; box.addEventListener("input", () => { st.drafts[key] = box.value; delete st.drafts[key + ":by"]; }); box.addEventListener("focus", () => { st.supBox = { box, key }; });
     const info = el("span", { class: "muted" }), busy = (b) => card.querySelectorAll("button,select").forEach((x) => { x.disabled = b; });
@@ -719,7 +727,7 @@ a{color:var(--acc2)}
   function renderFaq() { const all = st.faq || [], f = ($("#faqFind")?.value || "").trim().toLowerCase();
     $("#faqCount").textContent = `${all.length} saved`;
     const list = all.filter((x) => !f || (x.q + " " + x.a).toLowerCase().includes(f)).slice().sort((a, b) => (b.used || 0) - (a.used || 0) || String(b.at).localeCompare(String(a.at)));
-    $("#faqs").replaceChildren(...(list.length ? list.map((x) => el("div", { class: "rep fixed faq" },
+    put($("#faqs"), ...(list.length ? list.map((x) => el("div", { class: "rep fixed faq" },
       el("div", { class: "muted", text: `${x.lang || "en"} · used ${x.used || 0}× · ${x.at ? new Date(x.at).toLocaleDateString() : ""}${x.shared ? " · ✓ in every store's chat" : ""}` }),
       el("p", {}, el("b", { text: "Q: " }), String(x.q)), el("p", { text: "A: " + x.a }),
       el("div", { class: "row", style: "display:flex;gap:6px;flex-wrap:wrap" },
@@ -1297,7 +1305,6 @@ Anything else is a question for the AI.`;
     setTimeout(function gsFirst() { if (!st.s) return setTimeout(gsFirst, 5000); if (!GS.base) gsLoad().then(() => gsShow()).catch(() => {}); }, 4000);
     if (ck) ck.onclick = async () => { gsShow("Checking…"); try { await gsLoad(); gsShow(); } catch (e) { gsShow("Could not check: " + (e.message || e)); } };
     window.__kwGs1 = { embed: gsEmbed, load: gsLoad, img: gsImg, key: gsKey }; } // tests
-  { const cp = document.getElementById("mvpAdminCopy"); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(document.getElementById("mvpAdminOpen").href); cp.textContent = "✅ Copied"; } catch { cp.textContent = "Copy failed"; } setTimeout(() => (cp.textContent = "📋 Copy link"), 2000); }; }
   // owner, 2026-12-26: "make it fast update": the terminal checks the site every 2 minutes (and when its window comes back) and moves to a new
   // version by itself once it is idle (no GS1 run, nothing being typed, 60 s untouched); otherwise "Use it now". The kit saves it for good at next start.
   { const SITE_ADMIN = "https://jfsolis51705-source.github.io/kwaderno/admin/index.html";
@@ -1306,7 +1313,13 @@ Anything else is a question for the AI.`;
     let lastTouch = Date.now(), pending = null, checking = false, boot = null; // boot: the version running now (the page written in, or this file)
     for (const ev of ["keydown", "pointerdown", "wheel"]) addEventListener(ev, () => { lastTouch = Date.now(); }, { passive: true });
     const idle = () => !GS.run && Date.now() - lastTouch > (window.__kwIdleMs ?? 60000) && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && document.activeElement.value);
-    const apply = (site) => { try { sessionStorage.setItem("kw-term-running", vh(site)); } catch { /* fine */ } if (LOCAL) { document.open(); document.write(site); document.close(); } else location.replace(location.pathname + "?t=" + Date.now() + location.hash); };
+    // an update by itself keeps the place on the page and says so (owner, 2026-12-26: "moving on its own": it reloaded at the top)
+    { let y = null; try { y = sessionStorage.getItem("kw-term-scroll"); sessionStorage.removeItem("kw-term-scroll"); } catch { y = null; }
+      if (y != null) { for (const ms of [600, 2000, 4500]) setTimeout(() => { if (Date.now() - lastTouch > ms && Math.abs(window.scrollY - Number(y)) > 30) window.scrollTo(0, Number(y)); }, ms);
+        setTimeout(() => { const n = document.createElement("div"); n.id = "kwTermUpdated"; n.textContent = "✨ Updated to the newest terminal version";
+          n.style.cssText = "position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999;background:#0b1d22;color:#2dd4bf;border:1px solid #2dd4bf;padding:8px 12px;border-radius:10px;font:600 13px system-ui,sans-serif";
+          document.body.appendChild(n); setTimeout(() => n.remove(), 4000); }, 800); } }
+    const apply = (site) => { try { sessionStorage.setItem("kw-term-running", vh(site)); sessionStorage.setItem("kw-term-scroll", String(Math.round(window.scrollY))); } catch { /* fine */ } if (LOCAL) { document.open(); document.write(site); document.close(); } else location.replace(location.pathname + "?t=" + Date.now() + location.hash); };
     const banner = (site) => { if (document.getElementById("kwTermUpd")) return; const b = document.createElement("div"); b.id = "kwTermUpd";
       b.style.cssText = "position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:9999;background:#2dd4bf;color:#021014;padding:10px 14px;border-radius:10px;font:600 14px system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.4);max-width:92vw";
       b.textContent = "✨ A new terminal version is ready" + (GS.run ? " (after the GS1 run). " : ". ");

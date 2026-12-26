@@ -116,6 +116,11 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   const nb1 = await p.$$eval("#gsCl .gsClBox", (a) => a.length), selOk = !(await p.$eval("#gsClOpen", (b) => b.disabled));
   await p.click("#gsClDel"); await p.waitForTimeout(150); const nb2 = await p.$$eval("#gsCl .gsClBox", (a) => a.length);
   t("…boxes are editable: ➕ Draw a box adds one (selected), 🗑 removes it", nb1 === nb0 + 1 && selOk && nb2 === nb0, [nb0, nb1, selOk, nb2].join(","));
+  if (nb0) { await p.click("#gsCl .gsClBox"); await p.waitForSelector("#gsNew .gsNewName", { timeout: 5000 }).catch(() => {});
+    const tapPic = await p.$eval("#gsNew img", (i) => i.src.slice(0, 5)).catch(() => "");
+    t("…a tap on a box opens its card with the pack picture cut from the photo (to name it and make its fingerprint)", tapPic === "blob:", tapPic);
+    await p.click("#gsNew button:has-text('Close')").catch(() => {}); }
+  t("…each box carries the black tag \"N ~count\" (owner's sample look)", await p.$$eval("#gsCl .gsClTag", (a) => a.length > 0 && a.every((e) => /^✓?\d+( ~\d+)?$/.test(e.textContent))));
   await p.click("#gsClAsk");
   await p.waitForFunction(() => document.querySelectorAll("#gsCl .gsClRow").length || /⚠/.test(document.getElementById("gsClSt")?.textContent || ""), null, { timeout: 20000 }).catch(() => {});
   const cr = await p.$$eval("#gsCl .gsClRow", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")));

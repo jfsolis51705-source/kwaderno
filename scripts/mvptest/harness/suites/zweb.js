@@ -10,7 +10,9 @@ const { chromium } = require('playwright');
   await ctx.route(/wikipedia\.org\/w\/api\.php/, (r) => { const u = new URL(r.request().url()); hits.push({ host: u.host, q: u.searchParams.get('gsrsearch') || '' });
     if (wikiDown) return r.abort();
     const q = (u.searchParams.get('gsrsearch') || '').toLowerCase();
-    const pages = /cooperative/.test(q) ? { 1: { pageid: 1, index: 1, title: 'Cooperative', fullurl: 'https://en.wikipedia.org/wiki/Cooperative', extract: 'A cooperative is a business owned by its members. Photosynthesis is the process plants use to turn light into chemical energy. It takes in carbon dioxide and water. It gives off oxygen.' } } : {};
+    const pages = /cooperative/.test(q) ? { 1: { pageid: 1, index: 1, title: 'Cooperative', fullurl: 'https://en.wikipedia.org/wiki/Cooperative', extract: 'A cooperative is a business owned by its members. Photosynthesis is the process plants use to turn light into chemical energy. It takes in carbon dioxide and water. It gives off oxygen.' } }
+      : /business|invoice/.test(q) ? { 1: { pageid: 2, index: 1, title: 'Killing Is My Business... and Business Is Good!', fullurl: '', extract: 'Killing Is My Business... and Business Is Good! is the debut studio album by American thrash metal band Megadeth, released in the UK on May 17, 1985. It was made on a small budget.' },
+        2: { pageid: 3, index: 2, title: 'Business (song)', fullurl: '', extract: 'Business is a song by an American rapper. It made good money.' }, 3: { pageid: 4, index: 3, title: 'Invoice Records', fullurl: '', extract: 'Invoice Records is a business in London. It sells music.' } } : {};
     r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ query: { pages } }) }); });
   const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
   await p.goto('http://localhost:8765/phone-test.html#home'); await p.waitForTimeout(2500);
@@ -47,6 +49,15 @@ const { chromium } = require('playwright');
   for (const junk of ['capric', 'you\'re crazy']) await ask(junk);
   T(hits.length === n2 && (await asks()).length === 0, 'fragments and "you\'re crazy": no search, nothing sent', JSON.stringify(hits.slice(n2)));
   { const n0 = hits.length; const ro = await ask('what is photosynthesis'); T(hits.length === n0 && !/Here's what I found/.test(ro), 'an off-topic question (photosynthesis) is not searched online', JSON.stringify(hits.slice(n0))); }
+  // a business question gets business advice, never a music album (owner's screenshot, 2026-12-26: "How to be a good business man?" → a Megadeth album)
+  { const n0 = hits.length; const album = /Megadeth|album|song|Wikipedia/i;
+    // the wrong answer his phone already kept must not come back from memory either
+    await p.evaluate(() => { const L = JSON.parse(localStorage.getItem('kw-zlearned') || '[]'); L.push({ q: 'How to be a good business man?', a: "Here's what I found: Killing Is My Business... and Business Is Good! is the debut studio album by American thrash metal band Megadeth, released in the UK on May 17, 1985, by Music for Nations and in the US on June 12, 1985, by Combat Records.\n\n(Source: Wikipedia, “Killing Is My Business... and Business Is Good!”)", lang: 'en', web: true, at: Date.now() }); localStorage.setItem('kw-zlearned', JSON.stringify(L)); });
+    for (const q of ['How to be a good business man?', 'how to be a good businessman', 'how can I be a successful entrepreneur', 'paano maging mabuting negosyante']) { const a = await ask(q);
+      T(/habits of a good business owner|ugali ng mahusay na negosyante/.test(a) && !album.test(a), `"${q}": business advice`, a); }
+    T(hits.length === n0, 'and nothing was searched online for it', JSON.stringify(hits.slice(n0)));
+    for (const q of ['how to be a model', 'how to be a good husband', 'how do I make my business famous in Japan', 'tips for a business trip to Cebu', 'what is the good business of killing', 'what is an invoice in business']) { const a = await ask(q);
+      console.log(`  ${q} → ${a.slice(0, 110).replace(/\s+/g, ' ')}`); T(!album.test(a) && !/habits of a good business/.test(a), `"${q}": no unrelated page or advice`, a); } }
   // nothing found: the usual find-out offer
   r = await ask('how do I fix a leaking roof gutter');
   T(/find out and get back to you|get back to you|I don't know|Did you mean|not sure/i.test(r) && !/Here's what I found/.test(r), 'nothing found online: the usual reply', r);

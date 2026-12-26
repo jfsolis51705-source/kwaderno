@@ -25,7 +25,7 @@ const { chromium } = require('playwright');
   const k = await p.evaluate(() => { const K = window.__kwKnow; window.__st && 0;
     const n1 = K.notes('how do I keep my cash flow healthy?', 'en'), n2 = K.notes('paano dumami ang customer ko?', 'tl'), n3 = K.notes('how does utang credit work?', 'en');
     return { c: K.count(), n1, n2, n3, none: K.biz('the weather today in the mountains').length }; });
-  T(k.c.biz === 200 && k.c.guide === 13, 'Business Knowledge Pack (200) and English guide (13 sections) are in the terminal', JSON.stringify(k.c));
+  T(k.c.biz >= 215 && k.c.guide === 13, 'Business Knowledge Pack (215) and English guide (13 sections) are in the terminal', JSON.stringify(k.c));
   T(/BUSINESS KNOW-HOW/.test(k.n1) && /cash/i.test(k.n1) && /HOW TO READ AND REPLY/.test(k.n1) && /Answer the exact question first/.test(k.n1), 'a business question gets its PDF page + the reply guide', k.n1.slice(0, 300));
   T(/Alamin kung sino ang bumibili/.test(k.n2), 'Tagalog question gets the Tagalog answer', k.n2.slice(0, 300));
   T(/KELSON ICON MENUS/.test(k.n3) && /Credit icon/.test(k.n3), 'an icon question gets the icon menu', k.n3.slice(0, 300));

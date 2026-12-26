@@ -111,7 +111,7 @@ a{color:var(--acc2)}
     <a id="screensBtn" href="../app/#admin-desktop" target="_blank" rel="noopener" title="Super Admin screens: all stores, AI data, approvals" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit;border:1px solid currentColor;border-radius:8px;padding:6px 10px">🛡 Screens</a>
     <a id="tourBtn" href="../admin/tour/" target="_blank" rel="noopener" title="KELSON App Tour, the full narrated copy with the Super Admin chapters (owner, 2026-12-24: 'put this on super admin', a copy kept on this site)" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit;border:1px solid currentColor;border-radius:8px;padding:6px 10px">🎬 App tour</a>
     <button class="installBtn" hidden title="Install on this computer">⤓ Install</button>
-    <button id="refreshBtn" title="Refresh the numbers">⟳</button>
+    <button id="refreshBtn" title="Refresh the numbers and get the newest terminal version">⟳</button>
     <button id="outBtn">Sign out</button> <button type="button" id="skuBtn" title="Every GS1 product with its photo, full screen">📦 SKU Universe</button>
   </header>
   <main>
@@ -189,7 +189,7 @@ a{color:var(--acc2)}
       <button type="button" class="primary" id="skuOvGo">▶ Start photos + fingerprints</button><button type="button" id="skuOvClose">✕ Close</button></div>
     <!-- owner, 2026-12-26: "where is the moving photos that uploading": the photos being fingerprinted right now, newest first, sliding in -->
     <div id="skuOvRun" style="display:none"><div style="height:6px;background:#0b1d22;border-radius:4px;overflow:hidden;margin:0 0 6px"><div id="skuOvBar" style="height:100%;width:0;background:#2dd4bf;transition:width .4s"></div></div>
-      <div class="small" style="opacity:.8;margin:0 0 4px">⏳ Working now: newest first</div>
+      <div class="small" style="opacity:.8;margin:0 0 4px;display:flex;align-items:center;gap:8px">⏳ Working now: newest first <button type="button" id="skuOvHide" style="padding:2px 8px;font-size:12px">🙈 Hide</button></div>
       <div id="skuOvLive" style="display:flex;gap:8px;overflow-x:auto;padding:0 0 4px"></div></div>
     <style>@keyframes kwSlideIn{from{transform:translateX(-40px);opacity:0}to{transform:none;opacity:1}} #skuOvLive>div:first-child{animation:kwSlideIn .45s ease-out;outline:2px solid #2dd4bf}</style>
     <div id="gs1Cat" style="margin:0;flex:1;display:flex;flex-direction:column;min-height:0"><input id="gs1Find" placeholder="Search name or barcode" style="width:100%;margin:0 0 8px">
@@ -1024,7 +1024,8 @@ Anything else is a question for the AI.`;
     await start(); return true; }
   $("#cmdForm").addEventListener("submit", (ev) => { ev.preventDefault(); const v = $("#cmd").value; $("#cmd").value = ""; run(v); });
   $("#claudeBtn").addEventListener("click", () => setClaude(!st.claudeOn));
-  $("#refreshBtn").addEventListener("click", () => run("/refresh"));
+  // owner, 2026-12-26: "super update if refresh and auto update on seconds without closing the terminal": ⟳ also takes the newest terminal page at once
+  $("#refreshBtn").addEventListener("click", () => { run("/refresh"); window.__kwTermUpd?.check(true); });
   $("#outBtn").addEventListener("click", async () => { try { await call("/auth/v1/logout", { method: "POST" }); } catch { /* offline */ }
     ss.set("kw-admin-session", null); ls.set("kw-admin-session", null); st.s = null; location.reload(); });
   setInterval(() => { if (st.s && !document.hidden) loadAll().catch(() => {}); }, 60000);
@@ -1101,6 +1102,8 @@ Anything else is a question for the AI.`;
       f.append(im, el("div", { style: "margin-top:3px;max-height:2.4em;overflow:hidden", text: it.name }), el("div", { style: "color:" + (it.ok ? "#2dd4bf" : "#fbbf24"), text: it.ok ? "✓ fingerprint" : "⚠ " + (it.why || "no fingerprint") }));
       box.append(f); }
     const live = $("#skuOvLive"), run = $("#skuOvRun"); if (!live) return;
+    { let hid = false; try { hid = localStorage.getItem("kw-admin-skulive") === "off"; } catch { hid = false; } live.style.display = hid ? "none" : "flex"; const hb = $("#skuOvHide"); if (hb) { hb.textContent = hid ? "👁 Show" : "🙈 Hide";
+      hb.onclick = () => { try { localStorage.setItem("kw-admin-skulive", hid ? "on" : "off"); } catch { /* fine */ } live.dataset.k = ""; gsPics(); }; } }
     run.style.display = GS.run || list.length ? "" : "none";
     if (GS.run && $("#skuOvBar")) $("#skuOvBar").style.width = Math.round(100 * (GS.run.done || 0) / Math.max(1, GS.run.total || GS.run.todo || 1)) + "%";
     const first = list[0], key = first ? first.name + "|" + first.ph : ""; if (key === live.dataset.k) return; live.dataset.k = key;
@@ -1189,12 +1192,12 @@ Anything else is a question for the AI.`;
       b.textContent = "✨ A new terminal version is ready" + (GS.run ? " (after the GS1 run). " : ". ");
       const go = document.createElement("button"); go.id = "kwTermUpdGo"; go.textContent = "Use it now"; go.style.cssText = "margin-left:8px;background:#021014;color:#2dd4bf;border:0;border-radius:6px;padding:5px 10px;font-weight:700;cursor:pointer";
       go.onclick = () => apply(site); b.appendChild(go); document.body.appendChild(b); };
-    const verCheck = async () => { if (checking) return; checking = true; try {
+    const verCheck = async (force) => { if (checking) return; checking = true; try {
       if (!boot) { let k = null; try { k = sessionStorage.getItem("kw-term-running"); } catch { k = null; } boot = k || vh(await fetch(location.pathname, { cache: "no-store" }).then((r) => r.text())); }
       if (!pending) { const site = await fetch((LOCAL ? SITE_ADMIN : location.pathname) + "?t=" + Date.now(), { cache: "no-store" }).then((r) => (r.ok ? r.text() : ""));
         if (site.length < 20000 || !/KELSON Super Admin terminal/.test(site) || vh(site) === boot) return; pending = site; }
-      if (idle()) apply(pending); else banner(pending); } catch { /* offline: next time */ } finally { checking = false; } };
-    if (LOCAL || /\/admin\//.test(location.pathname)) { setTimeout(verCheck, 15000); setInterval(verCheck, 2 * 60 * 1000); addEventListener("focus", () => setTimeout(verCheck, 1500)); document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(verCheck, 1500); }); }
+      if (force === true ? !GS.run : idle()) apply(pending); else banner(pending); } catch { /* offline: next time */ } finally { checking = false; } };
+    if (LOCAL || /\/admin\//.test(location.pathname)) { setTimeout(verCheck, 15000); setInterval(verCheck, 20 * 1000); addEventListener("focus", () => setTimeout(verCheck, 1500)); document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(verCheck, 1500); }); }
     window.__kwTermUpd = { check: verCheck, idle }; } // tests
   addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEv = e; showInstall(!standalone()); });
   addEventListener("appinstalled", () => { installEv = null; showInstall(false); const h = $("#installHelp"); h.hidden = false;

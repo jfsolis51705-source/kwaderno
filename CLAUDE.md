@@ -995,7 +995,7 @@
   Admin screens") or the app's `#admin-desktop`. The terminal's header also has "🛡 Super Admin (claude.ai)" (`#mvpAdminBtn`, owner 2026-12-23): the claude.ai
   KELSON app's `#admin` screens, signed in with the Super Admin's claude.ai account. It is the first, filled button in the header (owner, 2026-12-23: "priority") and a card under the terminal (`#mvpAdminCard`, Open + Copy link; the right column stays in view; claude.ai refuses to load inside another page, so it opens in its own window); the old link is now "🛡 Screens"
   (on the desktop kit it opens the site's `/app/#admin-desktop`). A kit window compares its page with the site's every 30 min and shows
-  "✨ A new terminal version is ready…" (reopen the kit; it fetches the newest page at start).
+  "✨ A new terminal version is ready…" (reopen the kit; it fetches the newest page at start). **Fast update (owner, 2026-12-26: "make it fast update"):** now every 2 minutes and when the window comes back; when idle (no GS1 run, nothing typed, 60 s untouched) it moves to the new version by itself (kit: writes the site page in; /admin/: reloads with `?t=`), else the banner. Test: `admin-terminal/updatetest.js`.
 - **📷 Shelf Scan (owner's request, 2026-12-15): the scanner's priority; Text Scan (notebooks) is last, "still being improved".**
   Scanner → Shelf Scan (first tile, `viewShelfScan`, `home/shelfscan`). **Taught on a real shelf (2026-12-15):** asked for a numbered
   product list on big parts, Gemma 4 E2B copied the list (1, 2, 3… in order, 1 facing each) and its answers were cut off, so that way is not

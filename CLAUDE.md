@@ -1060,7 +1060,7 @@
   **Read on the phone first, smart AI only when unsure (owner, 2026-12-25: "Get the photos get the names of sku … make it 100% complete photo then let's try to
   read it first then if cannot use smart ai"):** with an online reader available, Shelf Scan first runs KELSON's photo reader on the phone (`shelfReadPhoto`:
   the store's photos, confirmed views, SKU universe fingerprints and the GS1 pack photos' fingerprints, ≤30 s); 3+ groups at ≥0.85 → its result shows (nothing
-  sent) with "🧠 Read with the smart AI (online)" (`#ssSmart`); else the smart AI reads as before. GS1 pack photos: `scripts/open-products/find_photos.py`
+  sent) with "🧠 Read with the smart AI (online)" (`#ssSmart`); else the smart AI reads as before. **Now both, in order (owner, 2026-12-26: "let try sku universe 1st then smart ai"):** step 1 (SKU universe on the phone) is kept as `shelfScan.first`, then step 2 the smart AI always reads too; the result screen has `#ssStep1` / `#ssStep2` (count + seconds each) to switch between the two lists; the smart AI not answering keeps step 1. GS1 pack photos: `scripts/open-products/find_photos.py`
   looks each barcode without a photo up on Open Food / Beauty / Products Facts (~95 a minute per site), `build_skus.py <photos.json>` adds them (item[6] may be
   `b:`/`p:` + path for the Beauty / Products sites). Products none of them has a photo for (and the no-barcode products) still need a photo by hand
   (SKU universe → 📷 Add photo) or from stores. Fingerprints of the base photos are made in the Super Admin's browser ("🖼 Photos + fingerprints for all GS1").

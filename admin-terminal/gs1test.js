@@ -12,6 +12,9 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
 (async () => {
   const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1400, height: 1000 } }); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
   const docs = {}, api = []; let imgs = 0;
+  // a pack a store's phone couldn't name (owner, 2026-12-26), as the phone sends it
+  const CAN = "data:image/png;base64," + fs.readFileSync(path.join(ROOT, "scripts/mvptest/harness/real-can.png")).toString("base64");
+  docs["reports/SID1/shelf/unknown"] = { items: [{ id: "u1", at: "2026-12-26T01:00:00Z", img: CAN, hint: "555 Tuna Mechado", country: "PH" }] };
   await p.route("http://127.0.0.1:8080/**", (r) => r.abort());
   await p.route("**/app/tf/tf.min.js", (r) => r.fulfill({ body: fs.readFileSync(path.join(ROOT, "vendor/tensorflow-tfjs-4.22.0/tf.min.js")), contentType: "text/javascript" }));
   await p.route("**/ai/pf4/*", (r) => r.fulfill({ body: fs.readFileSync(path.join(G, "ai/pf4", path.basename(new URL(r.request().url()).pathname))) }));
@@ -25,14 +28,27 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   await p.route("**/rest/v1/rpc/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await p.route("**/rest/v1/kw_docs**", (r) => { const u = decodeURIComponent(r.request().url()), m = r.request().method();
     if (m === "POST") { const d = JSON.parse(r.request().postData()); docs[d.path] = d.data; return r.fulfill({ status: 201, body: "" }); }
+    if (/path=like\.visual\/\*/.test(u)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(Object.entries(docs).filter(([k]) => /^visual\//.test(k)).map(([path, data]) => ({ path, data }))) });
+    if (/path=eq\.visualph\//.test(u)) { const k = u.match(/path=eq\.(visualph\/[^&]+)/)[1]; return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(docs[k] ? [{ data: docs[k] }] : []) }); }
+    if (/top=eq\.stores/.test(u) && /items:data->items/.test(u)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([
+      { path: "stores/SID1", items: [{ name: "sample soap", bc: "4801234567897", s30: 5 }, { name: "sample corned beef 150g", bc: "4800016644504", s30: 40 }] },
+      { path: "stores/SID2", items: [{ name: "Sample Soap", bc: null, s30: 2 }] }, { path: "stores/DEMO", sample: true, items: [{ name: "sample soap", bc: "4801234567897", s30: 900 }] }]) });
+    if (/path=eq\.network\/skus/.test(u)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(docs["network/skus"] ? [{ data: docs["network/skus"] }] : []) });
+    if (/path=like\.reports/.test(u)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(Object.entries(docs).filter(([k]) => /^reports\//.test(k)).map(([path, data]) => ({ path, data }))) });
     if (/path=in\.\(network\/gs1ph/.test(u)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(Object.entries(docs).map(([path, data]) => ({ path, data }))) });
     r.fulfill({ status: 200, contentType: "application/json", body: "[]" }); });
   await p.route("**/rest/v1/kw_owners**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await p.route("**/functions/v1/**", (r) => r.fulfill({ status: 503, contentType: "application/json", body: '{"error":"off"}' }));
+  const cl = [];
+  await p.route("**/functions/v1/kw-admin-ai", (r) => { const b = JSON.parse(r.request().postData() || "{}"); cl.push({ task: b.task, n: (b.images || []).length });
+    const text = b.task === "shelf" ? JSON.stringify([{ shelf: 1, brand: "sample", name: "sample corned beef", size: "150g", category: "Canned goods", count: 6, box_2d: [50, 50, 500, 400] },
+      { shelf: 2, brand: "555", name: "555 Tuna Mechado", size: "155g", category: "Canned goods", count: 4, box_2d: [500, 50, 950, 400] }, { shelf: 3, brand: "Hokkaido", name: "Hokkaido Mackerel", size: "155g", category: "Canned goods", count: 3, box_2d: [100, 500, 600, 950] }])
+      : JSON.stringify([{ i: 1, brand: "Wow", name: "Wow Ulam Pork Adobo", size: "155g", category: "Canned goods" }]);
+    r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ text }) }); });
   await p.goto(URL0);
   await p.fill("#siEmail", "admin@example.com"); await p.fill("#siPass", "password123"); await p.click("#siBtn");
   await p.waitForSelector("#tiles .tile"); await p.waitForTimeout(1500);
-  t("the GS1 panel sits in the right column under Super Admin (claude.ai)", await p.evaluate(() => document.getElementById("mvpAdminCard").nextElementSibling?.id === "gs1Panel"));
+  t("the GS1 panel is in the terminal and the Super Admin (claude.ai) button and card are gone (owner, 2026-12-26)", await p.evaluate(() => !!document.getElementById("gs1Panel") && !document.getElementById("mvpAdminCard") && !document.getElementById("mvpAdminBtn")));
   await p.click("#gs1Go");
   await p.waitForFunction(() => /▶ Start/.test(document.getElementById("gs1Go").textContent) && !/Loading|Working/.test(document.getElementById("gs1Status").textContent), null, { timeout: 120000 }).catch(() => {});
   const all = Object.assign({}, ...Object.values(docs).map((d) => d.items || {})), a = all["4800016644504"], s2 = all["4800024101112"];
@@ -50,9 +66,121 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   const tl = await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.map((e) => ({ img: !!e.querySelector("img"), t: e.innerText })));
   t("every GS1 product shows as a tile with its photo, ✓ Fingerprint, GS1 code and category (owner's POS look)", tl.length === 3 && tl.filter((x) => x.img).length === 2 && /✓ Fingerprint/.test(tl[0].t) && /GS1 4800016644504/.test(tl[0].t) && /Canned goods/.test(tl[0].t) && /📷 No photo/.test(tl[2].t), JSON.stringify(tl).slice(0, 400));
   const rail = await p.$$eval("#gs1Rail button", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")));
-  t("category rail with counts", rail.length === 3 && /All 3/.test(rail[0]) && /Canned goods 2/.test(rail.join("|")), rail.join("|"));
+  t("category rail with counts", rail.length === 8 && /Store photos 0/.test(rail.join("|")) && /From stores 1/.test(rail.join("|")) && /Added 0/.test(rail.join("|")) && /All 3/.test(rail[0]) && /Canned goods 2/.test(rail.join("|")), rail.join("|"));
   await p.fill("#gs1Find", "soap"); await p.waitForTimeout(500); t("search finds by name", (await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.length)) === 1); await p.fill("#gs1Find", ""); await p.waitForTimeout(500);
+  // owner, 2026-12-26: "add button arange by FAST MOVING ( show no finger print ) COMPANY / sku SKU without Finger print"
+  await p.click("#gs1Sort button[data-s='fast']"); await p.waitForFunction(() => document.querySelector("#gs1Tiles .gsSold"), null, { timeout: 5000 }).catch(() => {});
+  const fm = await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")));
+  t("🔥 Fast moving · no fingerprint: only SKUs without a fingerprint, with units sold in 30 days across stores (barcode + name, demo stores left out)", fm.length === 1 && /sample soap/.test(fm[0]) && /7 sold in 30 days · 2 stores/.test(fm[0]) && /from 2 stores/.test(await p.textContent("#gs1SortNote")), JSON.stringify(fm) + " | " + await p.textContent("#gs1SortNote"));
+  await p.click("#gs1Sort button[data-s='co']"); await p.waitForTimeout(300);
+  const co = await p.$$eval("#gs1Tiles > *", (a) => a.map((e) => e.className + ":" + e.innerText.replace(/\s+/g, " ").slice(0, 40)));
+  t("🏢 Company / SKU: grouped by company / brand with a heading per group", co.filter((x) => /^gsCoHead/.test(x)).length === 1 && /Sample · 3 SKUs/.test(co[0]) && co.length === 4, JSON.stringify(co));
+  await p.click("#gs1Sort button[data-s='nofp']"); await p.waitForTimeout(300);
+  const nf = await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.map((e) => e.innerText));
+  t("🧩 SKU without fingerprint: only those, A to Z", nf.length === 1 && /sample soap/.test(nf[0]), JSON.stringify(nf));
+  await p.click("#gs1Sort button[data-s='nofp']"); await p.waitForTimeout(300);
+  t("tapping it again goes back to all", (await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.length)) === 3 && await p.evaluate(() => document.getElementById("gs1SortNote").style.display === "none"));
+  // owner, 2026-12-26: stores' shelf photos uploaded to the Super Admin hub (not claude.ai), marked (demo), 🙈 Hide demo; a tab of photos to check; finished → store history
+  const exp = { kind: "kelson-visual", v: 1, from: "KELSON MVP (claude.ai) · Super Admin → Vision → Visual inventory", stores: [
+    { id: "sample-a", name: "Sample Store A", barangay: "Sample Barangay", city: "Sample City", folder: "sample folder", photos: [{ id: "p1", file: "shelf1.jpg", date: "2026-11-10", items: [{ name: "sample corned beef 150g", facings: 2, box: [0.1, 0.1, 0.2, 0.2] }], th: CAN }, { id: "p2", file: "shelf2.jpg", date: "2026-11-11", items: [], th: CAN }] },
+    { id: "sample-b", name: "Sample Store B (demo)", barangay: "", city: "Sample City", photos: [{ id: "p3", file: "shelf3.jpg", date: "2026-11-12", items: [] }] }], photos: { p1: CAN, p2: CAN } };
+  fs.writeFileSync("/tmp/kw-vis-test.json", JSON.stringify(exp));
+  await p.evaluate(() => [...document.querySelectorAll("#gs1Rail button")].find((b) => /Store photos/.test(b.innerText)).click()); await p.waitForTimeout(400);
+  await p.setInputFiles("#visFile", "/tmp/kw-vis-test.json"); await p.waitForFunction(() => /uploaded to the KELSON hub/.test(document.getElementById("gs1SortNote").textContent), null, { timeout: 15000 }).catch(() => {});
+  const vt = await p.$$eval("#gs1Tiles .visTile", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")));
+  t("📥 Import: the stores' shelf photos go to the KELSON hub (visual/ + visualph/, Super Admin only), each store marked (demo) once", !!docs["visual/sample-a"] && docs["visual/sample-a"].name === "Sample Store A (demo)" && docs["visual/sample-b"].name === "Sample Store B (demo)" && !!docs["visualph/p1"]?.ph && vt.length === 3, JSON.stringify(vt) + " " + Object.keys(docs).filter((k) => /^visual/.test(k)).join(","));
+  t("…each photo says where it came from and where it goes", /From: KELSON MVP \(claude\.ai\)/.test(vt[0]) && /Goes to: KELSON hub · visual\/sample-a/.test(vt[0]) && /DEMO/.test(vt[0]) && /Sample Barangay, Sample City/.test(vt[0]), vt[0]);
+  await p.click("#visHideDemo"); await p.waitForTimeout(300); const hidN = await p.$$eval("#gs1Tiles .visTile", (a) => a.length);
+  await p.click("#visHideDemo"); await p.waitForTimeout(300);
+  t("🙈 Hide demo hides the demo stores; 👁 Show demo brings them back", hidN === 0 && (await p.$$eval("#gs1Tiles .visTile", (a) => a.length)) === 3, String(hidN));
+  await p.click("#gs1Tiles .visTile"); await p.waitForSelector("#gsCl #gsClDone", { timeout: 15000 }).catch(() => {});
+  const ttl = await p.evaluate(() => document.querySelector("#gsCl h2")?.textContent || "");
+  t("a tap opens Shelf check with that store's photo", /Sample Store A \(demo\) · Sample Barangay, Sample City/.test(ttl) && await p.evaluate(() => !!document.querySelector("#gsClPv img")), ttl);
+  await p.waitForFunction(() => !document.getElementById("gsClDone")?.disabled, null, { timeout: 30000 }).catch(() => {}); await p.click("#gsClDone"); await p.waitForTimeout(600);
+  const left = await p.$$eval("#gs1Tiles .visTile", (a) => a.length);
+  await p.evaluate(() => [...document.querySelectorAll("#gs1Rail button")].find((b) => /Store history/.test(b.innerText)).click()); await p.waitForTimeout(300);
+  const hist = await p.$$eval("#gs1Tiles > *", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")));
+  t("✓ Finished: the photo leaves Store photos and shows in 📚 Store history under the store's name and location", left === 2 && !!docs["visual/sample-a"].photos[0].done && hist.some((x) => /📚 Sample Store A \(demo\) · Sample Barangay, Sample City · 1 photo finished/.test(x)) && hist.some((x) => /✓ Finished/.test(x)), left + " " + JSON.stringify(hist).slice(0, 300));
+  await p.evaluate(() => [...document.querySelectorAll("#gs1Rail button")][0].click()); await p.waitForTimeout(300);
   // a second run does nothing new
+  // the edit section: a product no site has gets the team's own photo, its fingerprint, and leaves "📷 No photo"
+  const noBtn = await p.$$eval("#gs1Rail button", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")).find((t) => /No photo/.test(t)) || "");
+  await p.evaluate(() => [...document.querySelectorAll("#gs1Rail button")].find((b) => /No photo/.test(b.innerText)).click()); await p.waitForTimeout(300);
+  const noTiles = await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.map((e) => e.innerText));
+  t("📷 No photo filter lists only products with no photo", /No photo 1/.test(noBtn) && noTiles.length === 1 && /4801234567897/.test(noTiles[0]), noBtn + " | " + noTiles.join("|").slice(0, 200));
+  await p.click("#gs1Tiles .gs1Tile"); await p.waitForSelector("#gsEd #gsEdUp");
+  await p.setInputFiles("#gsEdFile", path.join(ROOT, "scripts/mvptest/harness/real-can.png"));
+  await p.waitForFunction(() => /Fingerprint made|could not/.test(document.getElementById("gsEdSt")?.textContent || ""), null, { timeout: 30000 }).catch(() => {});
+  const ed = docs["network/gs1ph-" + (97 % 40)]?.items?.["4801234567897"] || {}, est = await p.textContent("#gsEdSt");
+  t("an uploaded photo is saved (240 px) with its fingerprint in the phones' doc", /^data:image\/jpeg/.test(ed.ph || "") && ed.own === 1 && (ed.ems || []).length === 1 && /Fingerprint made/.test(est), est + " " + JSON.stringify(ed).slice(0, 120));
+  const after = await p.$$eval("#gs1Rail button", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")).find((t) => /No photo/.test(t)) || "");
+  t("…and the product leaves the No photo list", /No photo 0/.test(after) && (await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.length)) === 0, after);
+  await p.click("#gsEd button:has-text('Close')");
+  // ❓ From stores: the team names a pack a store's phone couldn't read; it becomes a new SKU universe product with photo + fingerprint
+  await p.click("#gs1RailUnk"); await p.waitForTimeout(300);
+  const ut = await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.map((e) => e.innerText));
+  t("❓ From stores lists the packs stores sent, with the phone's hint", ut.length === 1 && /555 Tuna Mechado/.test(ut[0]) && /USER\d+ · K-/.test(ut[0]), ut.join("|"));
+  await p.click("#gs1Tiles .gs1Tile"); await p.waitForSelector("#gsNew .gsNewSave");
+  await p.fill("#gsNew .gsNewName", "555 Tuna Mechado 155g"); await p.click("#gsNew .gsNewSave");
+  await p.waitForFunction(() => /✓|Could not/.test(document.querySelector("#gsNew .gsNewSt")?.textContent || ""), null, { timeout: 30000 }).catch(() => {});
+  const nst = await p.textContent("#gsNew .gsNewSt"), sk = (docs["network/skus"]?.items || []).find((x) => /Mechado/.test(x.name)) || {};
+  t("…saved as a checked SKU universe product with a small photo and its fingerprint (phones read it offline)", sk.ok === true && /^data:image\/jpeg/.test(sk.ph || "") && (sk.ems || []).length === 1 && /fingerprint made/.test(nst), nst + " " + JSON.stringify(sk).slice(0, 160));
+  await p.click("#gsNew button:has-text('Close')"); await p.waitForTimeout(200);
+  const rail2 = await p.$$eval("#gs1Rail button", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")).join("|"));
+  t("…and it leaves From stores and shows under 🆕 Added", /From stores 0/.test(rail2) && /Added 1/.test(rail2), rail2);
+  // 📤 Upload photos: each photo becomes a card named from its file name (editable); saving the same name again adds a view, not a second product
+  const up = path.join(require("os").tmpdir(), "Lucky_Me-Pancit-Canton.png"); fs.copyFileSync(path.join(ROOT, "scripts/mvptest/harness/real-can.png"), up);
+  await p.setInputFiles("#skuUpFile", [up]); await p.waitForSelector("#gsNew .gsNewName");
+  const nm = await p.inputValue("#gsNew .gsNewName");
+  t("📤 Upload photos: the name comes from the file name and can be edited", nm === "Lucky Me Pancit Canton", nm);
+  await p.fill("#gsNew .gsNewName", "555 Tuna Mechado 155g"); await p.click("#gsNew .gsNewSave");
+  await p.waitForFunction(() => /✓|Could not/.test(document.querySelector("#gsNew .gsNewSt")?.textContent || ""), null, { timeout: 30000 }).catch(() => {});
+  const sk2 = (docs["network/skus"]?.items || []).filter((x) => /Mechado/.test(x.name));
+  t("…a name already in the SKU universe adds one more fingerprint view (no duplicate)", sk2.length === 1 && (sk2[0].ems || []).length === 2, JSON.stringify(sk2.map((x) => [x.name, (x.ems || []).length])));
+  await p.click("#gsNew button:has-text('Close')");
+  // ➕ New product with a GS1 barcode the list has: the photo goes to that product
+  await p.click("#skuNew"); await p.waitForSelector("#gsNew .gsNewCode"); await p.fill("#gsNew .gsNewName", "x"); await p.fill("#gsNew .gsNewCode", "4801234567890"); await p.click("#gsNew .gsNewSave");
+  await p.waitForFunction(() => /✓|Could not/.test(document.querySelector("#gsNew .gsNewSt")?.textContent || ""), null, { timeout: 10000 }).catch(() => {});
+  t("➕ New product checks the barcode's last digit", /doesn't check out/.test(await p.textContent("#gsNew .gsNewSt")), await p.textContent("#gsNew .gsNewSt"));
+  await p.click("#gsNew button:has-text('Close')");
+  // 🧠 Claude shelf check: Claude lists the shelf; only what KELSON can't read yet shows; a tap opens the card with the pack cut from the photo
+  await p.click("#skuClaude"); await p.waitForSelector("#gsCl #gsClPhoto");
+  await p.setInputFiles("#gsClFile", path.join(ROOT, "scripts/mvptest/harness/real-can.png"));
+  await p.waitForFunction(() => /boxes:|⚠|Nothing listed/.test(document.getElementById("gsClSt")?.textContent || ""), null, { timeout: 120000 }).catch(() => {});
+  const kst = await p.textContent("#gsClSt"), kb = await p.$$eval("#gsCl .gsClBox", (a) => a.length);
+  t("🔎 KELSON checks the shelf offline first (its own photo reader, boxes on the photo, nothing sent)", cl.length === 0 && /boxes:|Nothing listed/.test(kst) && /fingerprints/.test(kst) && !/⚠/.test(kst), kst + " boxes=" + kb);
+  // the boxes can be edited: draw one more, select it, remove it
+  const nb0 = kb; await p.click("#gsClDraw"); const pvb = await p.$("#gsClPv").then((e) => e.boundingBox());
+  await p.mouse.move(pvb.x + pvb.width * 0.2, pvb.y + pvb.height * 0.2); await p.mouse.down(); await p.mouse.move(pvb.x + pvb.width * 0.5, pvb.y + pvb.height * 0.6, { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(200);
+  const nb1 = await p.$$eval("#gsCl .gsClBox", (a) => a.length), selOk = !(await p.$eval("#gsClOpen", (b) => b.disabled));
+  await p.click("#gsClDel"); await p.waitForTimeout(150); const nb2 = await p.$$eval("#gsCl .gsClBox", (a) => a.length);
+  t("…boxes are editable: ➕ Draw a box adds one (selected), 🗑 removes it", nb1 === nb0 + 1 && selOk && nb2 === nb0, [nb0, nb1, selOk, nb2].join(","));
+  if (nb0) { await p.click("#gsCl .gsClBox"); await p.waitForSelector("#gsNew .gsNewName", { timeout: 5000 }).catch(() => {});
+    const tapPic = await p.$eval("#gsNew img", (i) => i.src.slice(0, 5)).catch(() => "");
+    t("…a tap on a box opens its card with the pack picture cut from the photo (to name it and make its fingerprint)", tapPic === "blob:", tapPic);
+    await p.click("#gsNew button:has-text('Close')").catch(() => {}); }
+  t("…each box carries the black tag \"N ~count\" (owner's sample look)", await p.$$eval("#gsCl .gsClTag", (a) => a.length > 0 && a.every((e) => /^✓?\d+( ~\d+)?$/.test(e.textContent))));
+  await p.click("#gsClAsk");
+  await p.waitForFunction(() => document.querySelectorAll("#gsCl .gsClRow").length || /⚠/.test(document.getElementById("gsClSt")?.textContent || ""), null, { timeout: 20000 }).catch(() => {});
+  const cr = await p.$$eval("#gsCl .gsClRow", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")));
+  t("🧠 Claude shelf check lists only what KELSON can't read yet (fingerprinted products are left out)", cl[0]?.task === "shelf" && cl[0]?.n === 1 && cr.length === 1 && /Hokkaido Mackerel/.test(cr[0]) && /Not in the SKU universe/.test(cr[0]), JSON.stringify({ cl, cr, st: await p.textContent("#gsClSt") }));
+  await p.click("#gsClOnly"); const all3 = await p.$$eval("#gsCl .gsClRow", (a) => a.length); await p.click("#gsClOnly");
+  t("…and the whole list when asked (3 products)", all3 === 3, all3);
+  await p.click("#gsCl .gsClAdd"); await p.waitForSelector("#gsNew .gsNewName");
+  const cn = await p.inputValue("#gsNew .gsNewName"), cpic = await p.$eval("#gsNew img", (i) => i.src.slice(0, 5)).catch(() => "");
+  await p.click("#gsNew .gsNewSave"); await p.waitForFunction(() => /✓|Could not/.test(document.querySelector("#gsNew .gsNewSt")?.textContent || ""), null, { timeout: 30000 }).catch(() => {});
+  const hk = (docs["network/skus"]?.items || []).find((x) => /Hokkaido/.test(x.name)) || {};
+  t("…a tap opens the card (name + the pack cut from the photo); Save makes the fingerprint", /Hokkaido Mackerel/.test(cn) && cpic === "blob:" && (hk.ems || []).length === 1, cn + " " + cpic + " " + JSON.stringify(hk).slice(0, 100));
+  await p.click("#gsNew button:has-text('Close')"); await p.waitForTimeout(200);
+  t("…and it leaves the list", /read already/.test(await p.textContent("#gsClList")), await p.textContent("#gsClList"));
+  // the stores' packs: Claude names them; the list is clickable the same way
+  docs["reports/SID1/shelf/unknown"].items.push({ id: "u2", at: "2026-12-26T02:00:00Z", img: CAN, hint: "", country: "PH" });
+  await p.click("#gsCl button:has-text('Close')"); await p.click("#skuOvClose"); await p.click("#gs1Check"); await p.waitForTimeout(800); await p.click("#skuBtn"); await p.waitForTimeout(500);
+  await p.click("#skuClaude"); await p.waitForSelector("#gsCl #gsClPacks:not([disabled])", { timeout: 5000 }).catch(() => {}); await p.click("#gsClPacks");
+  await p.waitForFunction(() => document.querySelectorAll("#gsCl .gsClRow").length || /⚠/.test(document.getElementById("gsClSt")?.textContent || ""), null, { timeout: 20000 }).catch(() => {});
+  const pr = await p.$$eval("#gsCl .gsClRow", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")));
+  t("🧠 Name the stores' packs: Claude names them, shown with the store's label and clickable", cl.some((c) => c.task === "packs" && c.n === 1) && pr.length === 1 && /Wow Ulam Pork Adobo/.test(pr[0]) && /USER\d+/.test(pr[0]), JSON.stringify({ cl, pr }));
+  await p.click("#gsCl button:has-text('Close')"); await p.evaluate(() => [...document.querySelectorAll("#gs1Rail button")][0].click());
   await p.keyboard.press("Escape"); await p.waitForTimeout(300); t("Esc / ✕ closes it", await p.evaluate(() => getComputedStyle(document.getElementById("skuOv")).display === "none"));
   const before = api.length; imgs = 0; await p.click("#gs1Go"); await p.waitForTimeout(4000);
   t("a second run skips what is done and the remembered no-photo products", api.length === before && imgs === 0, api.length - before + " / " + imgs);
@@ -65,6 +193,9 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   const st2 = await p.textContent("#gs1Status"), pt2 = await p.textContent("#gs1Pics");
   const live = await p.evaluate(() => [document.getElementById("skuOvRun").style.display, document.querySelectorAll("#skuOvLive > div").length]);
   t("the photos being worked on show at the top of SKU Universe (owner: \"moving photos\")", live[0] !== "none" && live[1] >= 1, JSON.stringify(live));
+  await p.evaluate(() => document.getElementById("skuOvHide").click()); await p.waitForTimeout(200); const hid = await p.evaluate(() => getComputedStyle(document.getElementById("skuOvLive")).display);
+  await p.evaluate(() => document.getElementById("skuOvHide").click()); await p.waitForTimeout(200); const shown = await p.evaluate(() => getComputedStyle(document.getElementById("skuOvLive")).display);
+  t("🙈 Hide / 👁 Show the moving photos (owner)", hid === "none" && shown === "flex", hid + " " + shown);
   t("a blocked photo shows ⚠ photo blocked and the status says so", /photo blocked/.test(pt2) && /could not be read|blocked/.test(st2), st2 + " | " + pt2.slice(0, 200));
   t("no page errors", !errs.length, errs.join(" | "));
   console.log(bad ? `${bad} FAILED` : `ALL PASS (${ok})`); b.close().catch(() => {}); process.exit(bad ? 1 : 0); })();

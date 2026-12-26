@@ -50,9 +50,22 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   const tl = await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.map((e) => ({ img: !!e.querySelector("img"), t: e.innerText })));
   t("every GS1 product shows as a tile with its photo, ✓ Fingerprint, GS1 code and category (owner's POS look)", tl.length === 3 && tl.filter((x) => x.img).length === 2 && /✓ Fingerprint/.test(tl[0].t) && /GS1 4800016644504/.test(tl[0].t) && /Canned goods/.test(tl[0].t) && /📷 No photo/.test(tl[2].t), JSON.stringify(tl).slice(0, 400));
   const rail = await p.$$eval("#gs1Rail button", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")));
-  t("category rail with counts", rail.length === 3 && /All 3/.test(rail[0]) && /Canned goods 2/.test(rail.join("|")), rail.join("|"));
+  t("category rail with counts", rail.length === 4 && /All 3/.test(rail[0]) && /Canned goods 2/.test(rail.join("|")), rail.join("|"));
   await p.fill("#gs1Find", "soap"); await p.waitForTimeout(500); t("search finds by name", (await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.length)) === 1); await p.fill("#gs1Find", ""); await p.waitForTimeout(500);
   // a second run does nothing new
+  // the edit section: a product no site has gets the team's own photo, its fingerprint, and leaves "📷 No photo"
+  const noBtn = await p.$$eval("#gs1Rail button", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")).find((t) => /No photo/.test(t)) || "");
+  await p.evaluate(() => [...document.querySelectorAll("#gs1Rail button")].find((b) => /No photo/.test(b.innerText)).click()); await p.waitForTimeout(300);
+  const noTiles = await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.map((e) => e.innerText));
+  t("📷 No photo filter lists only products with no photo", /No photo 1/.test(noBtn) && noTiles.length === 1 && /4801234567897/.test(noTiles[0]), noBtn + " | " + noTiles.join("|").slice(0, 200));
+  await p.click("#gs1Tiles .gs1Tile"); await p.waitForSelector("#gsEd #gsEdUp");
+  await p.setInputFiles("#gsEdFile", path.join(ROOT, "scripts/mvptest/harness/real-can.png"));
+  await p.waitForFunction(() => /Fingerprint made|could not/.test(document.getElementById("gsEdSt")?.textContent || ""), null, { timeout: 30000 }).catch(() => {});
+  const ed = docs["network/gs1ph-" + (97 % 40)]?.items?.["4801234567897"] || {}, est = await p.textContent("#gsEdSt");
+  t("an uploaded photo is saved (240 px) with its fingerprint in the phones' doc", /^data:image\/jpeg/.test(ed.ph || "") && ed.own === 1 && (ed.ems || []).length === 1 && /Fingerprint made/.test(est), est + " " + JSON.stringify(ed).slice(0, 120));
+  const after = await p.$$eval("#gs1Rail button", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")).find((t) => /No photo/.test(t)) || "");
+  t("…and the product leaves the No photo list", /No photo 0/.test(after) && (await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.length)) === 0, after);
+  await p.click("#gsEd button:has-text('Close')"); await p.evaluate(() => [...document.querySelectorAll("#gs1Rail button")][0].click());
   await p.keyboard.press("Escape"); await p.waitForTimeout(300); t("Esc / ✕ closes it", await p.evaluate(() => getComputedStyle(document.getElementById("skuOv")).display === "none"));
   const before = api.length; imgs = 0; await p.click("#gs1Go"); await p.waitForTimeout(4000);
   t("a second run skips what is done and the remembered no-photo products", api.length === before && imgs === 0, api.length - before + " / " + imgs);

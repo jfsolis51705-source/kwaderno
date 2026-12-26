@@ -180,7 +180,7 @@ a{color:var(--acc2)}
   <div id="skuOv" style="position:fixed;inset:0;z-index:9000;background:#061317;padding:14px 16px;display:none;flex-direction:column;gap:10px">
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0;font-size:18px">📦 SKU Universe <span class="small" id="skuOvCount"></span></h2>
       <span class="small" id="skuOvStatus" style="flex:1;min-width:200px;opacity:.8"></span>
-      <button type="button" id="skuNew">➕ New product</button><button type="button" id="skuUp">📤 Upload photos</button><input type="file" id="skuUpFile" accept="image/*" multiple style="display:none">
+      <button type="button" id="skuClaude" title="KELSON checks a shelf photo offline and boxes what it can't read yet; Claude can read it too (Super Admin only)">🔎 Shelf check</button><button type="button" id="skuNew">➕ New product</button><button type="button" id="skuUp">📤 Upload photos</button><input type="file" id="skuUpFile" accept="image/*" multiple style="display:none">
       <button type="button" class="primary" id="skuOvGo">▶ Start photos + fingerprints</button><button type="button" id="skuOvClose">✕ Close</button></div>
     <!-- owner, 2026-12-26: "where is the moving photos that uploading": the photos being fingerprinted right now, newest first, sliding in -->
     <div id="skuOvRun" style="display:none"><div style="height:6px;background:#0b1d22;border-radius:4px;overflow:hidden;margin:0 0 6px"><div id="skuOvBar" style="height:100%;width:0;background:#2dd4bf;transition:width .4s"></div></div>
@@ -1107,8 +1107,8 @@ Anything else is a question for the AI.`;
   // the SKU universe (network/skus, every phone reads it offline) and the packs stores' phones couldn't name (reports/<store>/shelf/unknown)
   async function gsNetLoad() { const [net, unk] = await Promise.all([call("/rest/v1/kw_docs?select=data&path=eq.network/skus"),
       call("/rest/v1/kw_docs?select=path,data,updated_at&top=eq.reports&path=like.reports/*/shelf/unknown&deleted=eq.false&order=updated_at.desc&limit=200")]);
-    GS.net = (net || [])[0]?.data || { items: [] }; const done = gsUnkDone();
-    GS.unk = (unk || []).filter((d) => /^reports\/[^/]+\/shelf\/unknown$/.test(d.path)).flatMap((d) => (d.data?.items || []).map((x) => ({ ...x, path: d.path, sid: d.path.split("/")[1] }))).filter((x) => x.id && /^data:image\/(jpeg|png|webp);base64,/.test(String(x.img || "")) && !done[x.id]).sort((a, b) => String(b.at).localeCompare(String(a.at))); }
+    GS.net = (net || [])[0]?.data || { items: [] }; const done = gsUnkDone(), named = gsUnkNamed();
+    GS.unk = (unk || []).filter((d) => /^reports\/[^/]+\/shelf\/unknown$/.test(d.path)).flatMap((d) => (d.data?.items || []).map((x) => ({ ...x, path: d.path, sid: d.path.split("/")[1] }))).filter((x) => x.id && /^data:image\/(jpeg|png|webp);base64,/.test(String(x.img || "")) && !done[x.id]).map((x) => named[x.id] ? { ...x, ai: named[x.id], hint: named[x.id].name || x.hint } : x).sort((a, b) => String(b.at).localeCompare(String(a.at))); }
   const gsNone = () => { try { const o = JSON.parse(localStorage.getItem("kw-admin-gs1none") || "{}"), now = Date.now(); return Object.fromEntries(Object.entries(o).filter(([, t]) => now - t < 30 * 864e5)); } catch { return {}; } };
   // owner, 2026-12-26: "i cannot see the picture": the pack photos show here (newest first), each with ✓ fingerprint made or ⚠ why not
   function gsPics() { const box = $("#gs1Pics"); if (!box) return; box.replaceChildren();
@@ -1209,7 +1209,7 @@ Anything else is a question for the AI.`;
       const save = el("button", { type: "button", class: "primary gsNewSave", text: d.edit ? "💾 Save" : "✓ Save + fingerprint" });
       save.onclick = async () => { save.disabled = true; st.style.color = "#e5e7eb"; st.textContent = "Saving and making the fingerprint…";
         try { const r = await gsNewSave(d); d.saved = true; if (d.src) gsUnkMark(d.src.id); st.style.color = r.emErr ? "#fbbf24" : "#2dd4bf"; st.textContent = "✓ " + r.msg + (r.emErr ? " · fingerprint not made here (" + r.emErr + ")" : d.blob ? " · fingerprint made: phones read it on shelves offline" : " · no photo, so no fingerprint yet");
-          save.textContent = "✓ Saved"; gsCatalog(); } catch (e) { st.style.color = "#f87171"; st.textContent = "Could not save: " + (e.message || e); save.disabled = false; } };
+          save.textContent = "✓ Saved"; gsCatalog(); try { window.__gsAfterSave?.(); } catch { /* list closed */ } } catch (e) { st.style.color = "#f87171"; st.textContent = "Could not save: " + (e.message || e); save.disabled = false; } };
       const btns = el("div", { style: "display:flex;gap:6px;flex-wrap:wrap" }, save);
       const take = el("button", { type: "button", text: "📷 Take" }), up = el("button", { type: "button", text: "🖼 Photo" }); take.onclick = () => cam.click(); up.onclick = () => f.click(); btns.append(take, up);
       if (d.src) { const no = el("button", { type: "button", class: "gsNewNo", text: "✕ Not a product" }); no.onclick = () => { gsUnkMark(d.src.id); c.remove(); gsCatalog(); }; btns.append(no); }
@@ -1224,6 +1224,143 @@ Anything else is a question for the AI.`;
       el("div", { class: "small", style: "opacity:.75", text: "Type the name as printed on the pack. A GS1 barcode the list has adds this photo to that product; a name already in the SKU universe adds one more view; else it becomes a new product. Only a small copy of the photo and its fingerprint are kept. Use our own photos or the stores' only." }),
       names, list, el("div", { style: "display:flex;gap:8px" }, drafts.length > 1 ? all : null, close));
     ov.onclick = (e) => { if (e.target === ov) ov.remove(); }; ov.append(box); document.body.append(ov); }
+  // 🧠 Claude shelf check (owner, 2026-12-26: "claude ai will scan the photo inside the super admin terminal only; provide the list that the ai cannot
+  // read … clickable then can be edit so that admin … will upload the file then the system will generate finger print"): Super Admin only, with the
+  // Claude AI switch on (kw-admin-ai task "shelf" / "packs"). Claude lists the products in a shelf photo the Super Admin opens here, or names the pack
+  // pictures stores sent ("Help KELSON learn"); each is compared with the SKU universe: ✓ KELSON reads it (has a fingerprint) / 👀 in the list, no
+  // fingerprint / ❓ not in the SKU universe. A tap opens the product card (name, size, category filled in; the pack cut from the photo as its picture,
+  // or upload your own) and Save makes the fingerprint. Store screens never see or name Claude.
+  const gsUnkNamed = () => { try { return JSON.parse(localStorage.getItem("kw-admin-unkname") || "{}"); } catch { return {}; } };
+  const CL_ERR = { not_set: "Claude AI isn't set up yet: add ANTHROPIC_API_KEY in Supabase → Edge Functions → Secrets.", off: "Claude AI is off: turn it on with the Claude AI switch at the top, then try again.", not_admin: "Super Admin accounts only.", too_many: "Today's Claude answers are used up.", busy: "Claude is busy; try again in a minute.", refused: "Claude didn't read this photo.", images: "That photo couldn't be sent (too big or not a photo)." };
+  async function gsClaudePics(task, images) { const r = await fetch(HUB.url + "/functions/v1/kw-admin-ai", { method: "POST", headers: { apikey: HUB.key, authorization: "Bearer " + (await token()), "content-type": "application/json" }, body: JSON.stringify({ task, images }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(CL_ERR[j.error] || "Claude didn't answer (" + (j.error || r.status) + ")."); const m = String(j.text || "").match(/\[[\s\S]*\]/);
+    try { const a = m ? JSON.parse(m[0]) : []; return Array.isArray(a) ? a : []; } catch { throw new Error("Claude's answer couldn't be read; try again."); } }
+  // words of the name (sizes like 155g left out) against each product's words, both ways: a short list name can't swallow a longer one
+  const gsWords = (t) => gsFold(t).split(" ").filter((x) => x.length > 1 && !/^\d+(g|gm|grams?|ml|kg|l|pcs|s)?$/.test(x));
+  function gsMatch(name, brand) { const w = gsWords(name); if (!w.length) return null; const b = gsFold(brand).split(" ")[0] || "";
+    GS.baseTok ||= (GS.base || []).map((x) => new Set(gsWords(x[2])));
+    const sc = (set) => { if (!set.size) return 0; const hit = w.filter((x) => set.has(x)).length; return (hit / w.length + hit / set.size) / 2 - (b && !set.has(b) && w.includes(b) ? 0.1 : 0); }; let best = null;
+    for (const x of GS.net?.items || []) { if (x.base) continue; const v = sc(new Set(gsWords(gsNetFull(x)))); if (v > (best?.s || 0)) best = { s: v, net: x }; }
+    (GS.base || []).forEach((x, i) => { const v = sc(GS.baseTok[i]); if (v > (best?.s || 0) + 0.001) best = { s: v, base: x }; });
+    return best && best.s >= 0.75 ? best : null; }
+  const gsState = (m) => !m ? "new" : m.base ? (gsHasEm(GS.have?.get(m.base[0])) ? "ok" : "nofp") : (m.net.ems || []).length ? "ok" : "nofp";
+  const GS_ST = { ok: ["✓ KELSON reads it", "#2dd4bf"], nofp: ["👀 In the list, no fingerprint", "#fbbf24"], new: ["❓ Not in the SKU universe", "#f97316"] };
+  // 🔎 KELSON check (offline, TensorFlow in this browser; owner, 2026-12-26: "can tensor flow or gemma 4 offline show me what it cannot read with a box,
+  // if yes we don't need claude ai"): the same steps as the phones' Shelf Scan (windows 0.45 / 0.7 of a row's height, step 0.15; names a pack at
+  // ≥ 0.80 and ≥ 0.03 ahead of the next, one window alone ≥ 0.85) against every fingerprint the terminal has (GS1 pack photos + SKU universe).
+  // What it names gets a green box; the rest of each row that looks like a pack gets an orange "?" box to name. Nothing leaves this computer.
+  const gsDec = (b) => { try { const t = atob(b), a = new Int8Array(t.length); for (let i = 0; i < t.length; i++) a[i] = (t.charCodeAt(i) << 24) >> 24; return a.length === 960 ? a : null; } catch { return null; } };
+  function gsCos(a, b) { let d = 0, x = 0, y = 0; for (let i = 0; i < 960; i++) { const p = a[i], q = b[i]; d += p * q; x += p * p; y += q * q; } return x && y ? d / Math.sqrt(x * y) : 0; }
+  function gsCatAll() { const cat = [], byCode = new Map((GS.base || []).map((x) => [x[0], x]));
+    for (const [code, v] of GS.have || []) { const es = (v.ems || []).map(gsDec).filter(Boolean), b = byCode.get(code); if (es.length && b) cat.push({ name: b[2], base: b, es }); }
+    for (const x of GS.net?.items || []) { if (x.base) continue; const es = (x.ems || []).map(gsDec).filter(Boolean); if (es.length) cat.push({ name: gsNetFull(x) || x.name, net: x, es }); }
+    return cat; }
+  async function gsKelsonCheck(img, R, onStep) { const tf = await gsTf(), run = await gsReader(), cat = gsCatAll(), W = img.naturalWidth, H = img.naturalHeight, rh = H / R, wins = [];
+    // square looks the size of about one pack and of a small stack (0.22 and 0.4 of a shelf row), sliding over the whole row; each look is read
+    // like a fingerprint photo (the middle 90% at 224 px), so a pack photo in the SKU universe and the same pack on the shelf give close numbers
+    for (let r = 0; r < R; r++) for (const k of [0.22, 0.4]) { const sd = k * rh, st = sd * 0.5;
+      for (let y0 = r * rh; y0 + sd <= (r + 1) * rh + 1; y0 += st) for (let x0 = 0; x0 + sd <= W + 1; x0 += st) wins.push({ r, x0, x1: x0 + sd, y0, y1: y0 + sd }); }
+    const cv = Object.assign(document.createElement("canvas"), { width: 224, height: 224 }), cx = cv.getContext("2d", { willReadFrequently: true });
+    if (cat.length) for (let i = 0; i < wins.length; i += 16) { onStep?.(Math.round(100 * i / wins.length)); await new Promise((ok) => setTimeout(ok, 0));
+      const batch = wins.slice(i, i + 16), X = tf.tidy(() => tf.stack(batch.map((w) => { const sd = (w.x1 - w.x0) * 0.9, m = (w.x1 - w.x0) * 0.05;
+        cx.drawImage(img, w.x0 + m, w.y0 + m, sd, sd, 0, 0, 224, 224); return tf.browser.fromPixels(cv).toFloat(); })));
+      const E = run(X), ems = await E.array(); X.dispose(); E.dispose();
+      ems.forEach((e, j) => { const q = Int8Array.from(e, (v) => Math.max(-127, Math.min(127, Math.round(v * 127)))); let b = -1, s1 = -1, s2 = -1;
+        cat.forEach((c, k) => { let m = -1; for (const x of c.es) { const v = gsCos(q, x); if (v > m) m = v; } if (m > s1) { s2 = s1; s1 = m; b = k; } else if (m > s2) s2 = m; });
+        Object.assign(batch[j], { c: cat[b], s: s1, gap: s1 - s2 }); }); }
+    const ov = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)) / Math.min((a.x1 - a.x0) * (a.y1 - a.y0), (b.x1 - b.x0) * (b.y1 - b.y0));
+    const keep = []; for (const w of wins.filter((w) => w.c && w.s >= 0.8 && w.gap >= 0.03).sort((a, b) => b.s - a.s)) { if (keep.some((q) => ov(q, w) > 0.35)) continue; keep.push(w); }
+    // the same product side by side or stacked in one shelf row = one box with its count
+    const groups = []; for (const w of keep.sort((a, b) => a.r - b.r || a.x0 - b.x0)) { const g = groups.find((g) => g.r === w.r && g.c === w.c && w.x0 - g.x1 < 0.25 * rh && g.x0 - w.x1 < 0.25 * rh);
+      if (g) { g.x0 = Math.min(g.x0, w.x0); g.x1 = Math.max(g.x1, w.x1); g.y0 = Math.min(g.y0, w.y0); g.y1 = Math.max(g.y1, w.y1); g.n++; g.s = Math.max(g.s, w.s); } else groups.push({ ...w, n: 1 }); }
+    const known = groups.filter((g) => g.n > 1 || g.s >= 0.85), rows = known.map((g) => ({ src: "k", name: g.c.name, st: "ok", shelf: g.r + 1, count: g.n, box: [g.y0 / H * 1000, g.x0 / W * 1000, g.y1 / H * 1000, g.x1 / W * 1000], m: { base: g.c.base, net: g.c.net, s: g.s } }));
+    // the rest of each row, in pieces about 0.45 of the row wide, where there is enough light/dark detail to be packs (a plain shelf or wall isn't)
+    const c2 = document.createElement("canvas"), g2 = c2.getContext("2d", { willReadFrequently: true }), w = Math.min(W, 0.45 * rh);
+    for (let r = 0; r < R; r++) for (let x0 = 0; x0 + w * 0.6 <= W; x0 += w) { const b = { x0, x1: Math.min(W, x0 + w), y0: r * rh + 0.05 * rh, y1: (r + 1) * rh - 0.05 * rh };
+      if (known.some((g) => ov(g, b) > 0.3)) continue;
+      const k = Math.min(1, 120 / Math.max(b.x1 - b.x0, b.y1 - b.y0)); c2.width = Math.max(8, Math.round((b.x1 - b.x0) * k)); c2.height = Math.max(8, Math.round((b.y1 - b.y0) * k)); g2.drawImage(img, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, 0, 0, c2.width, c2.height);
+      const d = g2.getImageData(0, 0, c2.width, c2.height).data; let a = 0, a2 = 0, n = 0; for (let i = 0; i < d.length; i += 16) { const v = (d[i] + d[i + 1] + d[i + 2]) / 3; a += v; a2 += v * v; n++; }
+      if (Math.sqrt(Math.max(0, a2 / n - (a / n) ** 2)) < 22) continue;
+      rows.push({ src: "k", name: "", st: "new", shelf: r + 1, box: [b.y0 / H * 1000, b.x0 / W * 1000, b.y1 / H * 1000, b.x1 / W * 1000] }); }
+    return { rows: rows.sort((a, b) => a.shelf - b.shelf || a.box[1] - b.box[1]), cat: cat.length, looks: wins.length }; }
+  window.__kwGsTest = { embed: async (b) => { await gsTf(); return gsEmbed(b); } }; // tests and demos: the same fingerprint steps
+  function gsClaudeDlg() { document.getElementById("gsCl")?.remove(); const S = { k: [], c: [], src: "k", only: true, img: null, url: "", busy: "", sel: null, drawing: false, R: 4, catN: null };
+    const rowsNow = () => (S.src === "c" ? S.c : S.k);
+    const ov = el("div", { id: "gsCl", style: "position:fixed;inset:0;z-index:9400;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:16px" });
+    const box = el("div", { style: "background:#0b1d22;border:1px solid #1d3a40;border-radius:14px;padding:16px;width:min(1200px,100%);max-height:94vh;overflow:auto;display:flex;flex-direction:column;gap:10px" });
+    const file = el("input", { type: "file", accept: "image/*", id: "gsClFile", style: "display:none" });
+    const crop = async (b) => { const im = S.img, W = im.naturalWidth, H = im.naturalHeight, [y0, x0, y1, x1] = b.map((v) => Math.max(0, Math.min(1000, Number(v) || 0)) / 1000), px = (x1 - x0) * 0.04, py = (y1 - y0) * 0.04;
+      const sx = Math.max(0, (x0 - px) * W), sy = Math.max(0, (y0 - py) * H), sw = Math.min(W - sx, (x1 - x0 + 2 * px) * W), sh = Math.min(H - sy, (y1 - y0 + 2 * py) * H); if (sw < 8 || sh < 8) return null;
+      const c = Object.assign(document.createElement("canvas"), { width: Math.round(sw), height: Math.round(sh) }); c.getContext("2d").drawImage(im, sx, sy, sw, sh, 0, 0, c.width, c.height);
+      return new Promise((ok) => c.toBlob((bl) => ok(bl ? { blob: bl, url: URL.createObjectURL(bl) } : null), "image/jpeg", 0.9)); };
+    let opened = null;
+    const open = async (r) => { let pic = null; if (r.img) pic = { blob: await gsUrlBlob(r.img), url: r.img }; else if (r.box && S.img) pic = await crop(r.box);
+      const m = r.m || (r.name ? gsMatch(r.name, r.brand) : null), d = { ...(pic || {}), name: m?.base ? m.base[2] : m?.net ? gsNetFull(m.net) : [r.name, r.size && !gsFold(r.name).includes(gsFold(r.size)) ? r.size : ""].filter(Boolean).join(" "),
+        size: "", code: m?.base ? m.base[0] : "", cat: r.category || "", hint: r.name };
+      if (r.src0) Object.assign(d, { src: r.src0, from: r.from }); opened = r; gsNewDlg([d]); };
+    const pct = (r) => { const [y0, x0, y1, x1] = r.box; return `left:${x0 / 10}%;top:${y0 / 10}%;width:${(x1 - x0) / 10}%;height:${(y1 - y0) / 10}%`; };
+    const draw = () => { for (const r of S.c) if (!r.saved) { r.m = gsMatch(r.name, r.brand); r.st = gsState(r.m); }
+      const all = rowsNow(), show = all.filter((r) => !S.only || r.st !== "ok"), cnt = (k) => all.filter((r) => r.st === k).length;
+      const pv = el("div", { id: "gsClPv", style: "position:relative;display:" + (S.url ? "block" : "none") + ";width:min(560px,100%);touch-action:none;user-select:none;cursor:" + (S.drawing ? "crosshair" : "default") });
+      if (S.url) { pv.append(el("img", { src: S.url, alt: "", draggable: "false", style: "width:100%;border-radius:8px;display:block;pointer-events:none" }));
+        all.forEach((r, i) => { if (!r.box) return; const col = r.saved ? "#2dd4bf" : GS_ST[r.st][1], on = S.sel === r;
+          const bx = el("div", { class: "gsClBox", "data-i": String(i), title: (r.name || "Not recognised") + " · tap to select, drag to move, corner to resize", style: pct(r) + `;position:absolute;border:${on ? 3 : 2}px ${r.st === "new" && !r.saved ? "dashed" : "solid"} ${col};border-radius:4px;color:#fff;font:700 11px sans-serif;text-shadow:0 0 3px #000;cursor:move;box-sizing:border-box${on ? ";background:rgba(45,212,191,.15)" : ""}`, text: (r.st === "new" && !r.saved ? "?" : "") + (i + 1) });
+          if (on) bx.append(el("span", { class: "gsClGrip", style: "position:absolute;right:-6px;bottom:-6px;width:12px;height:12px;background:#2dd4bf;border-radius:3px;cursor:nwse-resize" }));
+          pv.append(bx); }); }
+      // editable boxes: tap selects; drag moves; the corner resizes; "Draw a box" adds one for a pack nobody boxed
+      let dragN = null; pv.onpointerdown = (e) => { if (!S.url) return; const rc = pv.getBoundingClientRect(), fx = (e.clientX - rc.left) / rc.width * 1000, fy = (e.clientY - rc.top) / rc.height * 1000;
+        const t = e.target.closest(".gsClBox"); if (S.drawing) { const r = { src: S.src, name: "", st: "new", shelf: 0, box: [fy, fx, fy, fx], manual: true }; all.push(r); S.sel = r; dragN = { r, mode: "new", fx, fy }; }
+        else if (t) { const r = all[+t.dataset.i]; S.sel = r; dragN = { r, mode: e.target.classList.contains("gsClGrip") ? "size" : "move", fx, fy, b0: r.box.slice() }; }
+        else return; pv.setPointerCapture(e.pointerId); e.preventDefault(); draw(); };
+      pv.onpointermove = (e) => { if (!dragN) return; const rc = pv.getBoundingClientRect(), fx = Math.max(0, Math.min(1000, (e.clientX - rc.left) / rc.width * 1000)), fy = Math.max(0, Math.min(1000, (e.clientY - rc.top) / rc.height * 1000)), r = dragN.r;
+        if (dragN.mode === "new") r.box = [Math.min(dragN.fy, fy), Math.min(dragN.fx, fx), Math.max(dragN.fy, fy), Math.max(dragN.fx, fx)];
+        else if (dragN.mode === "size") r.box = [dragN.b0[0], dragN.b0[1], Math.max(dragN.b0[0] + 10, fy), Math.max(dragN.b0[1] + 10, fx)];
+        else { const dx = fx - dragN.fx, dy = fy - dragN.fy, [y0, x0, y1, x1] = dragN.b0, mx = Math.max(-x0, Math.min(1000 - x1, dx)), my = Math.max(-y0, Math.min(1000 - y1, dy)); r.box = [y0 + my, x0 + mx, y1 + my, x1 + mx]; }
+        const el0 = pv.querySelector(`.gsClBox[data-i="${all.indexOf(r)}"]`); if (el0) el0.style.cssText = el0.style.cssText.replace(/left:[^;]+;top:[^;]+;width:[^;]+;height:[^;]+/, pct(r)); };
+      pv.onpointerup = () => { if (!dragN) return; const r = dragN.r; if (dragN.mode === "new") { S.drawing = false; if (r.box[2] - r.box[0] < 15 || r.box[3] - r.box[1] < 15) { all.splice(all.indexOf(r), 1); S.sel = null; } } dragN = null; draw(); };
+      const list = el("div", { id: "gsClList", style: "display:flex;flex-direction:column;gap:6px;flex:1;min-width:280px" }, ...(show.length ? show.map((r) => { const i = all.indexOf(r) + 1, [lab, col] = r.saved ? ["✓ Saved, fingerprint made", "#2dd4bf"] : GS_ST[r.st];
+        const row = el("div", { class: "gsClRow", style: "display:flex;gap:8px;align-items:center;background:" + (S.sel === r ? "#0f2f33" : "#061317") + ";border:1px solid #1d3a40;border-radius:8px;padding:6px 8px;cursor:pointer" });
+        row.onclick = () => { S.sel = r; draw(); }; const add = el("button", { type: "button", class: "gsClAdd", style: "white-space:nowrap", text: r.st === "ok" || r.saved ? "✏️ Card" : "📷 Add" }); add.onclick = (e) => { e.stopPropagation(); open(r); };
+        row.append(el("b", { style: "flex:0 0 26px;text-align:right", text: String(i) }), ...(r.img ? [el("img", { src: r.img, alt: "", style: "width:40px;height:40px;object-fit:contain;background:#fff;border-radius:4px" })] : []),
+          el("span", { style: "flex:1;min-width:0" }, el("div", { style: "font-weight:700", text: [r.name || "Not recognised: name it", r.size].filter(Boolean).join(" · ") }),
+            el("div", { class: "small", style: "opacity:.75", text: [r.shelf ? "shelf " + r.shelf : "", r.category, r.count ? "~" + r.count + " seen" : "", r.m && r.src === "c" ? "matches: " + (r.m.base ? r.m.base[2] : gsNetFull(r.m.net)) : "", r.from || "", r.manual ? "your box" : ""].filter(Boolean).join(" · ") })),
+          el("span", { class: "small", style: "color:" + col + ";white-space:nowrap", text: lab }), add); return row; })
+        : [el("div", { class: "muted", text: all.length ? "Everything on this list is read already. 🎉" : S.url ? "Nothing listed yet." : "Open a shelf photo: KELSON checks it offline first; Claude is optional." })]));
+      const nUnk = (GS.unk || []).filter((x) => !x.ai).length, up = el("button", { type: "button", class: "primary", id: "gsClPhoto", text: "🖼 Open a shelf photo" }); up.onclick = () => file.click();
+      const rows = el("select", { id: "gsClRows", title: "Shelf rows in the photo" }, ...[1, 2, 3, 4, 5, 6].map((n) => el("option", { value: String(n), text: n + " shelf rows", ...(n === S.R ? { selected: "" } : {}) }))); rows.onchange = () => { S.R = +rows.value; if (S.img) runK(); };
+      const ask = el("button", { type: "button", id: "gsClAsk", text: "🧠 Ask Claude too" }); ask.disabled = !S.url || !!S.busy; ask.onclick = runC;
+      const packs = el("button", { type: "button", id: "gsClPacks", text: `🧠 Name the stores' packs (${nUnk} waiting)` }); packs.disabled = !nUnk || !!S.busy; up.disabled = !!S.busy; packs.onclick = readPacks;
+      const tab = (k, t) => { const b = el("button", { type: "button", id: "gsClTab" + k, text: t, style: S.src === k ? "background:#2dd4bf;color:#021014;border-color:#2dd4bf" : "" }); b.onclick = () => { S.src = k; S.sel = null; draw(); }; return b; };
+      const drawBtn = el("button", { type: "button", id: "gsClDraw", text: S.drawing ? "✏️ Drag on the photo…" : "➕ Draw a box" }); drawBtn.disabled = !S.url; drawBtn.onclick = () => { S.drawing = !S.drawing; draw(); };
+      const del = el("button", { type: "button", id: "gsClDel", text: "🗑 Remove box" }); del.disabled = !S.sel; del.onclick = () => { const a = rowsNow(), i = a.indexOf(S.sel); if (i >= 0) a.splice(i, 1); S.sel = null; draw(); };
+      const openSel = el("button", { type: "button", class: "primary", id: "gsClOpen", text: "📷 Open its card" }); openSel.disabled = !S.sel; openSel.onclick = () => S.sel && open(S.sel);
+      const only = el("label", { class: "small", style: "display:flex;gap:6px;align-items:center" }, el("input", { type: "checkbox", id: "gsClOnly", ...(S.only ? { checked: "" } : {}) }), "Only what isn't read yet"); only.querySelector("input").onchange = (e) => { S.only = e.target.checked; draw(); };
+      const close = el("button", { type: "button", text: "✕ Close", style: "margin-left:auto" }); close.onclick = () => { window.__gsAfterSave = null; ov.remove(); };
+      box.replaceChildren(el("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" }, el("h2", { style: "margin:0;font-size:17px", text: "🔎 Shelf check" }), up, rows, ask, packs, close),
+        el("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" }, tab("k", `🔎 KELSON (offline)${S.k.length ? " · " + S.k.length : ""}`), tab("c", `🧠 Claude${S.c.length ? " · " + S.c.length : ""}`), only, drawBtn, del, openSel),
+        el("div", { class: "small", id: "gsClSt", style: "opacity:.85", text: S.busy || (all.length ? `${all.length} boxes: ${cnt("ok")} read · ${cnt("nofp")} in the list without a fingerprint · ${cnt("new")} not known yet. Tap a box or a row to select it, drag the box to fit the pack (corner = size), then 📷 to name it, add its photo and make its fingerprint.`
+          : S.src === "k" ? "KELSON checks the photo here with its own photo reader (offline, nothing is sent)" + (S.catN != null ? ` against ${S.catN.toLocaleString()} fingerprints.` : ".") : "Claude reads the photo online (Super Admin only; the Claude AI switch at the top must be on). Store screens never see or name it.") }),
+        el("div", { style: "display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start" }, pv, list), file); };
+    window.__gsAfterSave = () => { if (opened) { opened.saved = true; opened.st = "ok"; } draw(); };
+    const runK = async () => { S.src = "k"; S.sel = null; S.k = []; S.busy = "KELSON is checking the shelf offline… loading its photo reader"; draw();
+      try { const t0 = performance.now(), r = await gsKelsonCheck(S.img, S.R, (p) => { const e = $("#gsClSt"); if (e) e.textContent = `KELSON is checking the shelf offline… ${p}%`; });
+        S.k = r.rows; S.catN = r.cat; S.busy = ""; draw(); const e = $("#gsClSt"); if (e) e.textContent += ` (${((performance.now() - t0) / 1000).toFixed(1)} s, against ${r.cat.toLocaleString()} fingerprints)`; }
+      catch (e) { S.busy = "⚠ KELSON's photo reader couldn't run here: " + (e.message || e); draw(); } };
+    const runC = async () => { S.src = "c"; S.sel = null; S.busy = "Claude is reading the shelf… (usually under a minute)"; draw();
+      try { const a = await gsClaudePics("shelf", [S.url]); S.c = a.filter((r) => r && /[a-z]{2}/i.test(String(r.name || ""))).map((r) => ({ src: "c", shelf: Number(r.shelf) || 0, brand: String(r.brand || "").slice(0, 40), name: String(r.name).replace(/\s+/g, " ").trim().slice(0, 80), size: String(r.size || "").slice(0, 30), category: String(r.category || "").slice(0, 40), count: Math.max(0, Math.round(Number(r.count) || 0)) || null, box: Array.isArray(r.box_2d) && r.box_2d.length === 4 && r.box_2d.every((v) => Number.isFinite(Number(v))) ? r.box_2d.map(Number) : null }));
+        S.busy = ""; } catch (err) { S.busy = "⚠ " + (err.message || err); } draw(); };
+    const readPacks = async () => { const todo = (GS.unk || []).filter((x) => !x.ai).slice(0, 30); if (!todo.length) return; const named = gsUnkNamed(); S.src = "c";
+      try { for (let i = 0; i < todo.length; i += 10) { const part = todo.slice(i, i + 10); S.busy = `Claude is naming the packs… ${i + 1}-${i + part.length} of ${todo.length}`; draw();
+          const a = await gsClaudePics("packs", part.map((x) => x.img));
+          part.forEach((x, k) => { const y = a.find((q) => Number(q.i) === k + 1) || a[k] || {}; const nm = String(y.name || "").trim();
+            x.ai = { name: /^none$/i.test(nm) ? "" : nm.slice(0, 80), brand: String(y.brand || "").slice(0, 40), size: String(y.size || "").slice(0, 30), category: String(y.category || "").slice(0, 40) }; named[x.id] = x.ai; if (x.ai.name) x.hint = x.ai.name; }); }
+        localStorage.setItem("kw-admin-unkname", JSON.stringify(named)); S.busy = "";
+        S.c = (GS.unk || []).filter((x) => x.ai?.name).map((x) => ({ ...x.ai, src: "c", img: x.img, src0: { id: x.id, path: x.path }, from: devLabel("reports/" + x.sid) + " · " + kwId(x.sid) })); S.url = ""; S.img = null; }
+      catch (e) { S.busy = "⚠ " + (e.message || e); } draw(); gsCatalog(); };
+    file.onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+      try { S.c = []; const { url } = await gsShrink(f, 1600); S.url = url; S.img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; }); await runK(); }
+      catch (err) { S.busy = "⚠ " + (err.message || err); draw(); } };
+    ov.onclick = (e) => { if (e.target === ov) { window.__gsAfterSave = null; ov.remove(); } }; ov.append(box); document.body.append(ov); draw(); }
   function gsCatalog() { const wrap = $("#gs1Cat"); if (!wrap || !GS.base) return;
     const cats = new Map(); for (const x of GS.base) cats.set(x[4] || "Others", (cats.get(x[4] || "Others") || 0) + 1);
     const noPh = (x) => !(GS.have?.get(x[0])?.ph || gsImg(x[6])), nNo = GS.base.filter(noPh).length;
@@ -1239,7 +1376,7 @@ Anything else is a question for the AI.`;
       if (GSC.cat === "__unk") { const L = (GS.unk || []).filter((x) => !q0 || String(x.hint || "").toLowerCase().includes(q0));
         tiles.replaceChildren(...(L.length ? L.slice(0, 120).map((x) => { const from = devLabel("reports/" + x.sid) + " · " + kwId(x.sid), no = el("button", { type: "button", class: "gsUnkNo", style: "margin-top:4px;padding:2px 8px;font-size:11px", text: "✕ Not a product" });
           no.onclick = (e) => { e.stopPropagation(); gsUnkMark(x.id); gsCatalog(); };
-          return tile(x.img, x.hint || "Name this product", `${from} · ${String(x.at || "").slice(0, 10)}`, "❓ From a store", async () => gsNewDlg([{ blob: await gsUrlBlob(x.img), url: x.img, name: x.hint || "", hint: x.hint || "", src: { id: x.id, path: x.path }, from }]), no); })
+          return tile(x.img, x.hint || "Name this product", `${from} · ${String(x.at || "").slice(0, 10)}`, "❓ From a store", async () => gsNewDlg([{ blob: await gsUrlBlob(x.img), url: x.img, name: x.ai ? [x.ai.name, x.ai.size].filter(Boolean).join(" ") : x.hint || "", size: "", cat: x.ai?.category || "", hint: x.hint || "", src: { id: x.id, path: x.path }, from }]), no); })
           : [el("div", { class: "muted", style: "grid-column:1/-1", text: "No packs waiting. When a store's Shelf Scan can't name a pack and the owner sends it, it shows here to be named." })])); }
       else { const L = added.filter((x) => !q0 || gsNetFull(x).toLowerCase().includes(q0) || String(x.code || "").includes(q0));
         tiles.replaceChildren(...(L.length ? L.slice(0, 200).map((x) => tile(x.ph, gsNetFull(x) || x.name, [x.code ? "GS1 " + x.code : "", (x.ems || []).length ? "✓ fingerprint ×" + x.ems.length : "no fingerprint", x.cat].filter(Boolean).join(" · "), x.ok ? "✓ Checked" : "👀 To check",
@@ -1296,7 +1433,7 @@ Anything else is a question for the AI.`;
       const close = () => { ov.style.display = "none"; document.body.style.overflow = ""; };
       for (const id of ["skuBtn", "gs1Open"]) { const b = document.getElementById(id); if (b) b.onclick = open; }
       $("#skuOvClose").onclick = close; $("#skuOvGo").onclick = () => { gsStart(); setTimeout(sync, 300); };
-      $("#skuNew").onclick = () => gsNewDlg([{}]); $("#skuUp").onclick = () => $("#skuUpFile").click();
+      $("#skuNew").onclick = () => gsNewDlg([{}]); $("#skuClaude").onclick = async () => { if (!GS.base) { try { await gsLoad(); } catch { /* shown in the list */ } } gsClaudeDlg(); }; $("#skuUp").onclick = () => $("#skuUpFile").click();
       $("#skuUpFile").onchange = (e) => { const fs = [...e.target.files].filter((f) => /^image\//.test(f.type)).slice(0, 30); e.target.value = ""; if (fs.length) gsNewDlg(fs.map((f) => ({ blob: f, url: URL.createObjectURL(f), name: gsFileName(f) }))); };
       addEventListener("keydown", (e) => { if (e.key === "Escape" && ov.style.display !== "none") close(); }); setInterval(() => { if (ov.style.display !== "none") sync(); }, 2000); }
     { const f = document.getElementById("gs1Find"), m = document.getElementById("gs1More"); let tm = 0;

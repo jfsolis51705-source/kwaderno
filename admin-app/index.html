@@ -170,6 +170,13 @@ a{color:var(--acc2)}
       <p class="small" style="margin:0 0 10px">All stores, AI data, approvals and the SKU universe in the KELSON app on claude.ai. Sign in with the Super Admin's claude.ai account.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><a id="mvpAdminOpen" href="https://claude.ai/artifact/8JVsaCApj6gs8P2kSzpASY#admin" target="_blank" rel="noopener" style="flex:1;min-width:200px;text-align:center;text-decoration:none;background:#2dd4bf;color:#021014;font-weight:700;border-radius:8px;padding:10px 14px">🛡 Open Super Admin (claude.ai)</a>
       <button type="button" id="mvpAdminCopy">📋 Copy link</button></div></section>
+    <section class="panel" id="gs1Panel"><h2>📦 GS1 pack photos + fingerprints <span class="small" id="gs1Count"></span></h2>
+      <p class="small" style="margin:0 0 8px">Gets a pack photo for every GS1 product in the SKU universe (Open Food / Beauty / Products Facts) and makes its photo fingerprint
+        (numbers only) with KELSON's photo reader on this computer. Every store's phone gets the fingerprints at its next sync and reads shelves offline with them.
+        Keep this window open; it saves every 40 and continues where it stopped.</p>
+      <div style="height:8px;background:#0b1d22;border-radius:6px;overflow:hidden;margin:0 0 8px"><div id="gs1Bar" style="height:100%;width:0;background:#2dd4bf"></div></div>
+      <div class="small" id="gs1Status" style="margin:0 0 8px">Not started.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="primary" id="gs1Go">▶ Start</button><button type="button" id="gs1Check">🔄 Check what's done</button></div></section>
     </div>
   </main>
 </div>
@@ -1026,6 +1033,81 @@ Anything else is a question for the AI.`;
       try { await fetch(k.stop + "?t=" + encodeURIComponent(k.token), { mode: "no-cors" }); } catch {}
       $("#gemmaStopMsg").textContent = "Gemma 4 stopped. You can close this window."; $("#gemmaStop").disabled = true; setTimeout(() => checkGemma(false), 2500); }; }).catch(() => {});
   { const hd = document.querySelector("header"); const fit = () => { if (hd) document.documentElement.style.setProperty("--hdr", hd.offsetHeight + "px"); }; fit(); addEventListener("resize", fit); setTimeout(fit, 1500); }
+  // ---------- 📦 GS1 pack photos + photo fingerprints (owner, 2026-12-26: "built it inside super admin terminal") ----------
+  // The same steps and the same reader as the KELSON app's "Photos + fingerprints for all GS1" (MobileNetV4-Conv-Small on TensorFlow.js, files
+  // SHA-256 checked), so a phone's shelf check compares like with like. Saved to network/gs1ph-<0..39> (admin-only writes; every phone reads them).
+  const GS = { N: 40, run: null, base: null, have: null,
+    sites: [new URL("../", location.href).href, "https://jfsolis51705-source.github.io/kwaderno/", "https://shop.kelsonstore.workers.dev/"],
+    ops: "b3b6b1f6454b0f2f92a03b1ece40292af5421b54f84ab579ac5339d8f2e67753", weights: "babf46683293e666a7a09cee7ce5cc4bd07b4e0aac7fd4809bce39f041a51ac7",
+    tfSri: "vE8hbVJ4lezako5rlvE7bY0BVzWlFhZncPlckrqNwcUQpVtgbENTgZ8TBbnPjZre", reader: "mnv4s-2024",
+    dbs: [["https://world.openfoodfacts.org", "Open Food Facts"], ["https://world.openbeautyfacts.org", "Open Beauty Facts"], ["https://world.openproductsfacts.org", "Open Products Facts"]],
+    img: { "": ["https://images.openfoodfacts.org/images/products/", "Open Food Facts"], b: ["https://images.openbeautyfacts.org/images/products/", "Open Beauty Facts"], p: ["https://images.openproductsfacts.org/images/products/", "Open Products Facts"] } };
+  const gsKey = (code) => Number(String(code).slice(-2)) % GS.N;
+  const gsHex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+  const gsOk = (c) => { c = String(c || ""); if (!/^\d{8}$|^\d{12,14}$/.test(c)) return false; const d = [...c].map(Number), last = d.pop(); let sum = 0; d.reverse().forEach((x, i) => { sum += x * (i % 2 ? 1 : 3); }); return (10 - (sum % 10)) % 10 === last; };
+  const gsImg = (v) => { const m = /^(?:([bp]):)?([\w./-]+\.(?:jpg|png|webp))$/.exec(String(v || "")); if (!m) return null; const [pre, label] = GS.img[m[1] || ""]; return { ph: pre + m[2], phSrc: label }; };
+  async function gsFetch(paths, as) { let err = null; for (const site of GS.sites) { try { const r = await fetch(site + paths, { cache: "no-cache" }); if (!r.ok) throw new Error("HTTP " + r.status); return as === "buf" ? await r.arrayBuffer() : as === "text" ? await r.text() : await r.json(); } catch (e) { err = e; } } throw err || new Error("not found"); }
+  async function gsTf() { if (window.tf) return window.tf; const code = await gsFetch("app/tf/tf.min.js", "text");
+    const sri = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-384", new TextEncoder().encode(code))))); if (sri !== GS.tfSri) throw new Error("TensorFlow.js file changed: refused");
+    const sc = document.createElement("script"); sc.textContent = code; document.head.append(sc); if (!window.tf) throw new Error("TensorFlow.js did not load"); return window.tf; }
+  function gsF16(u) { const o = new Float32Array(u.length); for (let i = 0; i < u.length; i++) { const x = u[i], sg = x & 0x8000 ? -1 : 1, e = (x >> 10) & 31, f = x & 1023;
+    o[i] = e === 0 ? sg * f * 5.960464477539063e-8 : e === 31 ? (f ? NaN : sg * Infinity) : sg * (1 + f / 1024) * Math.pow(2, e - 15); } return o; }
+  let gsModel = null;
+  async function gsReader() { if (gsModel) return gsModel; const tf = await gsTf();
+    const jb = await gsFetch("ai/pf4/ops.json", "buf"); if (gsHex(await crypto.subtle.digest("SHA-256", jb)) !== GS.ops) throw new Error("photo reader file changed: refused");
+    const wb = await gsFetch("ai/pf4/weights.bin", "buf"); if (gsHex(await crypto.subtle.digest("SHA-256", wb)) !== GS.weights) throw new Error("photo reader file changed: refused");
+    const spec = JSON.parse(new TextDecoder().decode(jb)), u = new Uint16Array(wb), T = ([o, sh]) => tf.tensor(gsF16(u.subarray(o, o + sh.reduce((a, b) => a * b, 1))), sh);
+    const ops = spec.ops.map((o) => ({ ...o, W: o.w ? T(o.w) : null, B: o.b ? T(o.b) : null })), mean = tf.tensor(spec.mean.map((m) => m * 255)), std = tf.tensor(spec.std.map((x) => x * 255));
+    const run = (x) => tf.tidy(() => { const v = { 0: x.sub(mean).div(std) }; let y = null;
+      for (const o of ops) { const a = v[o.x];
+        if (o.op === "add") y = a.add(v[o.x2]); else if (o.op === "gap") y = a.mean([1, 2]);
+        else { const pd = [[0, 0], [o.p[0], o.p[1]], [o.p[2], o.p[3]], [0, 0]]; y = (o.op === "dw" ? tf.depthwiseConv2d(a, o.W, o.s, pd) : tf.conv2d(a, o.W, o.s, pd)).add(o.B); if (o.relu) y = tf.relu(y); }
+        v[o.y] = y; }
+      return y.div(y.norm("euclidean", 1, true)); });
+    tf.tidy(() => run(tf.zeros([1, 224, 224, 3]))); return (gsModel = run); }
+  // exactly the app's steps: a centred square at most 320 px (JPEG 0.82), then the middle 90% at 224 px, 960 numbers → int8 → text
+  async function gsEmbed(blob) { const tf = window.tf, m = await gsReader(), bmp = await createImageBitmap(blob), side0 = Math.min(bmp.width, bmp.height), k = Math.min(1, 320 / side0);
+    const c0 = Object.assign(document.createElement("canvas"), { width: Math.round(side0 * k), height: Math.round(side0 * k) });
+    c0.getContext("2d").drawImage(bmp, (bmp.width - side0) / 2, (bmp.height - side0) / 2, side0, side0, 0, 0, c0.width, c0.height);
+    const sq = await createImageBitmap(await new Promise((r) => c0.toBlob(r, "image/jpeg", 0.82))), side = Math.min(sq.width, sq.height) * 0.9;
+    const c = Object.assign(document.createElement("canvas"), { width: 224, height: 224 }); c.getContext("2d").drawImage(sq, (sq.width - side) / 2, (sq.height - side) / 2, side, side, 0, 0, 224, 224);
+    const v = tf.tidy(() => m(tf.browser.fromPixels(c).toFloat().expandDims()).dataSync());
+    let t = ""; for (const x of v) t += String.fromCharCode(Math.max(-127, Math.min(127, Math.round(x * 127))) & 255); return btoa(t); }
+  const gsHasEm = (v) => (v?.ems || []).some((e) => { try { return atob(e).length === 960; } catch { return false; } });
+  async function gsLoad() { if (!GS.base) { const j = await gsFetch("app/gs1/ph-skus.json"); GS.base = (j.items || []).filter((x) => gsOk(x[0])); }
+    const paths = Array.from({ length: GS.N }, (_, k) => "network/gs1ph-" + k).join(","), rows = await call(`/rest/v1/kw_docs?select=path,data&path=in.(${paths})`);
+    GS.docs = new Map((rows || []).map((r) => [r.path, r.data || {}])); GS.have = new Map(); for (const d of GS.docs.values()) for (const [c, v] of Object.entries(d.items || {})) GS.have.set(c, v); return GS.base; }
+  const gsNone = () => { try { const o = JSON.parse(localStorage.getItem("kw-admin-gs1none") || "{}"), now = Date.now(); return Object.fromEntries(Object.entries(o).filter(([, t]) => now - t < 30 * 864e5)); } catch { return {}; } };
+  function gsShow(msg) { const b = GS.base || [], done = b.filter((x) => gsHasEm(GS.have?.get(x[0]))).length, none = Object.keys(gsNone()).length;
+    $("#gs1Count").textContent = b.length ? `${done.toLocaleString()} of ${b.length.toLocaleString()} fingerprinted` : "";
+    $("#gs1Bar").style.width = b.length ? (100 * done / b.length).toFixed(1) + "%" : "0";
+    $("#gs1Status").textContent = msg || (b.length ? `${done.toLocaleString()} done · ${(b.length - done - none).toLocaleString()} to do · ${none.toLocaleString()} with no photo anywhere (checked again after 30 days; add those by hand in the SKU universe)` : "Not started.");
+    $("#gs1Go").textContent = GS.run ? "⏸ Stop" : "▶ Start"; }
+  async function gsFlush(pend) { if (!pend.size) return; const groups = new Map(); for (const [code, v] of pend) { const k = gsKey(code); groups.set(k, { ...(groups.get(k) || {}), [code]: v }); } pend.clear();
+    for (const [k, add] of groups) { const path = "network/gs1ph-" + k, items = { ...((GS.docs.get(path) || {}).items || {}), ...add }, data = { v: Date.now(), items, at: new Date().toISOString() };
+      await call("/rest/v1/kw_docs", { method: "POST", headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ path, data }) }); GS.docs.set(path, data); for (const [c, v] of Object.entries(add)) GS.have.set(c, v); } }
+  async function gsStart() { if (GS.run) { GS.run.stop = true; gsShow("Stopping after this product…"); return; }
+    if (!st.s) return gsShow("Sign in first.");
+    const run = GS.run = { stop: false, done: 0, got: 0, fp: 0 }; gsShow("Loading the GS1 list and KELSON's photo reader…");
+    try { await gsLoad(); await gsReader();
+      const none = gsNone(), todo = GS.base.filter((x) => !gsHasEm(GS.have.get(x[0])) && !none[x[0]]).sort((a, b) => (gsImg(b[6]) ? 1 : 0) - (gsImg(a[6]) ? 1 : 0)), pend = new Map(); let lastApi = 0;
+      for (const x of todo) { if (run.stop) break; run.done++; const code = x[0];
+        let ch = GS.have.get(code)?.ph ? { ph: GS.have.get(code).ph, phSrc: GS.have.get(code).phSrc } : gsImg(x[6]);
+        if (!ch) for (const [host, label] of GS.dbs) { const w = lastApi + 650 - Date.now(); if (w > 0) await new Promise((r) => setTimeout(r, w)); lastApi = Date.now();
+          try { const r = await fetch(`${host}/api/v2/product/${code}.json?fields=image_front_url,image_url`); const d = r.ok ? await r.json() : null; const url = d && d.status === 1 && (d.product.image_front_url || d.product.image_url);
+            if (url && /^https:\/\//.test(url)) { ch = { ph: url, phSrc: label }; break; } } catch { /* next site */ } }
+        if (!ch) { const o = gsNone(); o[code] = Date.now(); localStorage.setItem("kw-admin-gs1none", JSON.stringify(o)); }
+        else { try { const r = await fetch(ch.ph); if (!r.ok) throw new Error("HTTP " + r.status); ch.ems = [await gsEmbed(await r.blob())]; ch.emAt = new Date().toISOString(); run.fp++; } catch { /* the link alone; tried again next run */ }
+          pend.set(code, ch); run.got++; }
+        if (pend.size >= 40) await gsFlush(pend);
+        if (run.done % 5 === 0) gsShow(`Working: ${run.done.toLocaleString()} of ${todo.length.toLocaleString()} · ${run.fp.toLocaleString()} fingerprints made this run`); }
+      await gsFlush(pend); log("sys", `📦 GS1: ${run.fp} fingerprints, ${run.got} photos for ${run.done} products${run.stop ? " (stopped)" : ""}.`);
+      GS.run = null; gsShow(); }
+    catch (e) { GS.run = null; gsShow("Stopped: " + (e.message || e) + ". Press Start to continue."); } }
+  { const go = document.getElementById("gs1Go"), ck = document.getElementById("gs1Check");
+    if (go) go.onclick = () => gsStart();
+    if (ck) ck.onclick = async () => { gsShow("Checking…"); try { await gsLoad(); gsShow(); } catch (e) { gsShow("Could not check: " + (e.message || e)); } };
+    window.__kwGs1 = { embed: gsEmbed, load: gsLoad, img: gsImg, key: gsKey }; } // tests
   { const cp = document.getElementById("mvpAdminCopy"); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(document.getElementById("mvpAdminOpen").href); cp.textContent = "✅ Copied"; } catch { cp.textContent = "Copy failed"; } setTimeout(() => (cp.textContent = "📋 Copy link"), 2000); }; }
   if (LOCAL) {
     const SITE_ADMIN = "https://jfsolis51705-source.github.io/kwaderno/admin/index.html";

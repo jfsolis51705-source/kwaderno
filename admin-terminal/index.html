@@ -1116,13 +1116,44 @@ Anything else is a question for the AI.`;
   // name, size · barcode · lasts N days, category), like the SKU universe's POS look in the KELSON app; pictures load straight from the photo sites
   const GSC = { cat: "", q: "", n: 60 }, GS_ICON = { "Canned goods": "🥫", "Coffee & milk": "☕", "Condiments & cooking": "🧂", Drinks: "🥤", "Laundry & cleaning": "🧺", Noodles: "🍜", Others: "📦", "Personal care": "🧴", Snacks: "🍪" };
   const gsLife = (d) => !d ? "" : d >= 365 ? `lasts ${Math.round(d / 365)} yr (typical)` : d >= 60 ? `lasts ${Math.round(d / 30)} mo (typical)` : `lasts ${d} days (typical)`;
+  // owner, 2026-12-26: "make an edit section each product … no photo then once i upload new photo remove it": tap a tile → its edit section; a photo the
+  // team takes or uploads (shrunk to 240 px, never sent anywhere but KELSON's hub) gets its fingerprint here and the product leaves "📷 No photo"
+  const gsShrink = (file) => new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { const k = Math.min(1, 240 / Math.max(im.width, im.height)), c = Object.assign(document.createElement("canvas"), { width: Math.round(im.width * k), height: Math.round(im.height * k) });
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob((b) => b ? ok({ blob: b, url: c.toDataURL("image/jpeg", 0.8) }) : no(new Error("could not read the photo")), "image/jpeg", 0.8); };
+    im.onerror = () => { URL.revokeObjectURL(u); no(new Error("that file is not a photo")); }; im.src = u; });
+  function gsEdit(x) { const code = x[0]; document.getElementById("gsEd")?.remove();
+    const ov = el("div", { id: "gsEd", style: "position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:16px" });
+    const box = el("div", { style: "background:#0b1d22;border:1px solid #1d3a40;border-radius:14px;padding:16px;width:min(460px,100%);max-height:94vh;overflow:auto;display:flex;flex-direction:column;gap:10px" });
+    const draw = () => { const v = GS.have?.get(code), lk = gsImg(x[6]), ph = v?.ph || lk?.ph, own = !!v?.own, ok = gsHasEm(v);
+      const pic = el("div", { style: "height:220px;background:#fff;border-radius:10px;display:flex;align-items:center;justify-content:center;overflow:hidden" });
+      if (ph) { const im = el("img", { src: ph, alt: "", referrerpolicy: "no-referrer", style: "max-width:100%;max-height:220px;object-fit:contain" }); im.onerror = () => im.replaceWith(el("span", { style: "font-size:64px", text: GS_ICON[x[4]] || "📦" })); pic.append(im); }
+      else pic.append(el("span", { style: "font-size:64px", text: "📷" }));
+      const c = String(code), cc = c.length === 13 ? (/^48/.test(c) ? "Philippines" : /^0|^1/.test(c) ? "USA / Canada" : "") : "";
+      const st = el("div", { id: "gsEdSt", class: "small", style: "color:" + (ok ? "#2dd4bf" : "#fbbf24"), text: ok ? "✓ Fingerprint made: phones read this pack on shelves offline" + (own ? " · KELSON's own photo" : "") : ph ? "👀 Photo, no fingerprint yet" : "📷 No photo yet: take or upload one" });
+      const file = el("input", { type: "file", accept: "image/*", id: "gsEdFile", style: "display:none" }), cam = el("input", { type: "file", accept: "image/*", capture: "environment", style: "display:none" });
+      const take = el("button", { type: "button", class: "primary", text: "📷 Take photo" }), up = el("button", { type: "button", id: "gsEdUp", text: "🖼 Upload photo" });
+      take.onclick = () => cam.click(); up.onclick = () => file.click(); file.onchange = cam.onchange = (e) => e.target.files[0] && save(e.target.files[0]);
+      const btns = el("div", { style: "display:flex;gap:8px;flex-wrap:wrap" }, take, up);
+      if (own) { const rm = el("button", { type: "button", text: "🗑 Remove my photo" }); rm.onclick = async () => { if (!confirm("Remove KELSON's own photo of this product?")) return; const pend = new Map([[code, {}]]); try { await gsFlush(pend); draw(); gsCatalog(); } catch (e) { $("#gsEdSt").textContent = "Could not remove: " + (e.message || e); } }; btns.append(rm); }
+      const close = el("button", { type: "button", text: "✕ Close", style: "margin-left:auto" }); close.onclick = () => ov.remove(); btns.append(close);
+      box.replaceChildren(el("h2", { style: "margin:0;font-size:17px", text: x[2] }), pic, st,
+        el("div", { class: "small", style: "opacity:.85;line-height:1.5", text: [x[3] && "Size: " + x[3], "GS1 " + c + (cc ? " · " + cc : ""), "Category: " + (x[4] || "Others"), gsLife(x[5])].filter(Boolean).join("\n") }),
+        el("div", { class: "small", style: "opacity:.7", text: "Take the pack front-on, filling the photo, like it sits on a shelf. Only a 240 px copy is kept." }), btns, file, cam); };
+    const save = async (f) => { const st = () => $("#gsEdSt"); st().style.color = "#e5e7eb"; st().textContent = "Saving the photo and making its fingerprint…";
+      try { const { blob, url } = await gsShrink(f); const v = { ph: url, phSrc: "KELSON (own photo)", own: 1, at: new Date().toISOString() };
+        try { v.ems = [await gsEmbed(blob)]; v.emAt = v.at; } catch (e) { v.emErr = String(e.message || e).slice(0, 60); }
+        await gsFlush(new Map([[code, v]])); const o = gsNone(); if (o[code]) { delete o[code]; localStorage.setItem("kw-admin-gs1none", JSON.stringify(o)); }
+        draw(); gsCatalog(); gsShow(); if (v.emErr) { st().style.color = "#fbbf24"; st().textContent = "Photo saved; the fingerprint could not be made here (" + v.emErr + "). Start the run later to make it."; } }
+      catch (e) { st().style.color = "#f87171"; st().textContent = "Could not save: " + (e.message || e); } };
+    ov.onclick = (e) => { if (e.target === ov) ov.remove(); }; ov.append(box); document.body.append(ov); draw(); }
   function gsCatalog() { const wrap = $("#gs1Cat"); if (!wrap || !GS.base) return;
     const cats = new Map(); for (const x of GS.base) cats.set(x[4] || "Others", (cats.get(x[4] || "Others") || 0) + 1);
-    const rail = $("#gs1Rail"); rail.replaceChildren(...[["", GS.base.length], ...[...cats.entries()].sort()].map(([c, n]) => { const b = el("button", { type: "button", style: "display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;font-size:11px;line-height:1.2" + (GSC.cat === c ? ";background:#2dd4bf;color:#021014;border-color:#2dd4bf" : "") });
-      b.append(el("span", { style: "font-size:20px", text: c ? GS_ICON[c] || "📦" : "▦" }), el("span", { text: c || "All" }), el("span", { style: "opacity:.7", text: n.toLocaleString() })); b.onclick = () => { GSC.cat = c; GSC.n = 60; gsCatalog(); }; return b; }));
-    const q = GSC.q.toLowerCase().trim(), list = GS.base.filter((x) => (!GSC.cat || (x[4] || "Others") === GSC.cat) && (!q || String(x[2]).toLowerCase().includes(q) || String(x[0]).includes(q)));
+    const noPh = (x) => !(GS.have?.get(x[0])?.ph || gsImg(x[6])), nNo = GS.base.filter(noPh).length;
+    const rail = $("#gs1Rail"); rail.replaceChildren(...[["", GS.base.length], ["__nophoto", nNo], ...[...cats.entries()].sort()].map(([c, n]) => { const b = el("button", { type: "button", style: "display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;font-size:11px;line-height:1.2" + (GSC.cat === c ? ";background:#2dd4bf;color:#021014;border-color:#2dd4bf" : "") });
+      b.append(el("span", { style: "font-size:20px", text: c === "__nophoto" ? "📷" : c ? GS_ICON[c] || "📦" : "▦" }), el("span", { text: c === "__nophoto" ? "No photo" : c || "All" }), el("span", { style: "opacity:.7", text: n.toLocaleString() })); b.onclick = () => { GSC.cat = c; GSC.n = 60; gsCatalog(); }; return b; }));
+    const q = GSC.q.toLowerCase().trim(), list = GS.base.filter((x) => (!GSC.cat || (GSC.cat === "__nophoto" ? noPh(x) : (x[4] || "Others") === GSC.cat)) && (!q || String(x[2]).toLowerCase().includes(q) || String(x[0]).includes(q)));
     const tiles = $("#gs1Tiles"); tiles.replaceChildren(...list.slice(0, GSC.n).map((x) => { const v = GS.have?.get(x[0]), ph = v?.ph || gsImg(x[6])?.ph, ok = gsHasEm(v);
-      const t = el("div", { class: "gs1Tile", style: "background:#0b1d22;border:1px solid #1d3a40;border-radius:10px;overflow:hidden;font-size:12px;line-height:1.3" });
+      const t = el("div", { class: "gs1Tile", title: "Tap to edit this product's photo", style: "cursor:pointer;background:#0b1d22;border:1px solid #1d3a40;border-radius:10px;overflow:hidden;font-size:12px;line-height:1.3" }); t.onclick = () => gsEdit(x);
       const top = el("div", { style: "position:relative;height:110px;background:#fff;display:flex;align-items:center;justify-content:center" });
       if (ph) { const im = el("img", { src: ph, alt: "", loading: "lazy", referrerpolicy: "no-referrer", style: "max-width:100%;max-height:110px;object-fit:contain" }); im.onerror = () => im.replaceWith(el("span", { style: "font-size:40px", text: GS_ICON[x[4]] || "📦" })); top.append(im); }
       else top.append(el("span", { style: "font-size:40px", text: GS_ICON[x[4]] || "📦" }));

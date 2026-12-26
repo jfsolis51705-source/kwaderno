@@ -1255,34 +1255,81 @@ Anything else is a question for the AI.`;
     for (const [code, v] of GS.have || []) { const es = (v.ems || []).map(gsDec).filter(Boolean), b = byCode.get(code); if (es.length && b) cat.push({ name: b[2], base: b, es }); }
     for (const x of GS.net?.items || []) { if (x.base) continue; const es = (x.ems || []).map(gsDec).filter(Boolean); if (es.length) cat.push({ name: gsNetFull(x) || x.name, net: x, es }); }
     return cat; }
-  async function gsKelsonCheck(img, R, onStep) { const tf = await gsTf(), run = await gsReader(), cat = gsCatAll(), W = img.naturalWidth, H = img.naturalHeight, rh = H / R, wins = [];
-    // square looks the size of about one pack and of a small stack (0.22 and 0.4 of a shelf row), sliding over the whole row; each look is read
-    // like a fingerprint photo (the middle 90% at 224 px), so a pack photo in the SKU universe and the same pack on the shelf give close numbers
-    for (let r = 0; r < R; r++) for (const k of [0.22, 0.4]) { const sd = k * rh, st = sd * 0.5;
-      for (let y0 = r * rh; y0 + sd <= (r + 1) * rh + 1; y0 += st) for (let x0 = 0; x0 + sd <= W + 1; x0 += st) wins.push({ r, x0, x1: x0 + sd, y0, y1: y0 + sd }); }
+  // 🔎 groups the shelf like a person would (owner's sample, 2026-12-26: one numbered box "N ~count" around each group of the same product):
+  // 1) the shelf rows: the number the Super Admin picks, each edge moved to the plainest band nearby (the shelf board);
+  // 2) in each row, the pack width is found from how the picture repeats, and the row is cut where the colours of one pack-wide
+  //    piece stop matching the next (top, middle and bottom compared apart), a very wide piece again at its clearest edge;
+  // 3) each piece is tightened to where the packs are (a box can be moved, resized, drawn or removed by hand);
+  // 4) each box's pack size comes from how its picture repeats (can rims, bottle caps) → the count and one pack picture;
+  // 5) the pack picture is compared with every fingerprint (≥ 0.80 and 0.03 ahead) → named, else "?" to name.
+  async function gsKelsonCheck(img, R, onStep) { const tf = await gsTf(), run = await gsReader(), cat = gsCatAll();
+    const k0 = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight)), W = Math.round(img.naturalWidth * k0), H = Math.round(img.naturalHeight * k0);
+    const cv0 = Object.assign(document.createElement("canvas"), { width: W, height: H }), c0 = cv0.getContext("2d", { willReadFrequently: true }); c0.drawImage(img, 0, 0, W, H);
+    const px = c0.getImageData(0, 0, W, H).data, g = new Float32Array(W * H); for (let i = 0; i < W * H; i++) g[i] = (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 3;
+    const smooth = (a, r) => a.map((_, i) => { let t = 0, n = 0; for (let k = Math.max(0, i - r); k <= Math.min(a.length - 1, i + r); k++) { t += a[k]; n++; } return t / n; });
+    const texY = (x0, x1, y0, y1) => { const o = []; for (let y = y0; y < y1; y++) { let t = 0; for (let x = x0; x < x1 - 1; x++) t += Math.abs(g[y * W + x + 1] - g[y * W + x]); o.push(t / Math.max(1, x1 - x0 - 1)); } return o; };
+    const tyAll = smooth(texY(0, W, 0, H), 6), edges = [0];
+    for (let r = 1; r < R; r++) { const e = Math.round(r * H / R), d = Math.round(0.18 * H / R); let best = e; for (let y = e - d; y <= e + d; y++) if (tyAll[y] < tyAll[best]) best = y; edges.push(best); } edges.push(H);
     const cv = Object.assign(document.createElement("canvas"), { width: 224, height: 224 }), cx = cv.getContext("2d", { willReadFrequently: true });
-    if (cat.length) for (let i = 0; i < wins.length; i += 16) { onStep?.(Math.round(100 * i / wins.length)); await new Promise((ok) => setTimeout(ok, 0));
-      const batch = wins.slice(i, i + 16), X = tf.tidy(() => tf.stack(batch.map((w) => { const sd = (w.x1 - w.x0) * 0.9, m = (w.x1 - w.x0) * 0.05;
-        cx.drawImage(img, w.x0 + m, w.y0 + m, sd, sd, 0, 0, 224, 224); return tf.browser.fromPixels(cv).toFloat(); })));
-      const E = run(X), ems = await E.array(); X.dispose(); E.dispose();
-      ems.forEach((e, j) => { const q = Int8Array.from(e, (v) => Math.max(-127, Math.min(127, Math.round(v * 127)))); let b = -1, s1 = -1, s2 = -1;
-        cat.forEach((c, k) => { let m = -1; for (const x of c.es) { const v = gsCos(q, x); if (v > m) m = v; } if (m > s1) { s2 = s1; s1 = m; b = k; } else if (m > s2) s2 = m; });
-        Object.assign(batch[j], { c: cat[b], s: s1, gap: s1 - s2 }); }); }
-    const ov = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)) / Math.min((a.x1 - a.x0) * (a.y1 - a.y0), (b.x1 - b.x0) * (b.y1 - b.y0));
-    const keep = []; for (const w of wins.filter((w) => w.c && w.s >= 0.8 && w.gap >= 0.03).sort((a, b) => b.s - a.s)) { if (keep.some((q) => ov(q, w) > 0.35)) continue; keep.push(w); }
-    // the same product side by side or stacked in one shelf row = one box with its count
-    const groups = []; for (const w of keep.sort((a, b) => a.r - b.r || a.x0 - b.x0)) { const g = groups.find((g) => g.r === w.r && g.c === w.c && w.x0 - g.x1 < 0.25 * rh && g.x0 - w.x1 < 0.25 * rh);
-      if (g) { g.x0 = Math.min(g.x0, w.x0); g.x1 = Math.max(g.x1, w.x1); g.y0 = Math.min(g.y0, w.y0); g.y1 = Math.max(g.y1, w.y1); g.n++; g.s = Math.max(g.s, w.s); } else groups.push({ ...w, n: 1 }); }
-    const known = groups.filter((g) => g.n > 1 || g.s >= 0.85), rows = known.map((g) => ({ src: "k", name: g.c.name, st: "ok", shelf: g.r + 1, count: g.n, box: [g.y0 / H * 1000, g.x0 / W * 1000, g.y1 / H * 1000, g.x1 / W * 1000], m: { base: g.c.base, net: g.c.net, s: g.s } }));
-    // the rest of each row, in pieces about 0.45 of the row wide, where there is enough light/dark detail to be packs (a plain shelf or wall isn't)
-    const c2 = document.createElement("canvas"), g2 = c2.getContext("2d", { willReadFrequently: true }), w = Math.min(W, 0.45 * rh);
-    for (let r = 0; r < R; r++) for (let x0 = 0; x0 + w * 0.6 <= W; x0 += w) { const b = { x0, x1: Math.min(W, x0 + w), y0: r * rh + 0.05 * rh, y1: (r + 1) * rh - 0.05 * rh };
-      if (known.some((g) => ov(g, b) > 0.3)) continue;
-      const k = Math.min(1, 120 / Math.max(b.x1 - b.x0, b.y1 - b.y0)); c2.width = Math.max(8, Math.round((b.x1 - b.x0) * k)); c2.height = Math.max(8, Math.round((b.y1 - b.y0) * k)); g2.drawImage(img, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, 0, 0, c2.width, c2.height);
-      const d = g2.getImageData(0, 0, c2.width, c2.height).data; let a = 0, a2 = 0, n = 0; for (let i = 0; i < d.length; i += 16) { const v = (d[i] + d[i + 1] + d[i + 2]) / 3; a += v; a2 += v * v; n++; }
-      if (Math.sqrt(Math.max(0, a2 / n - (a / n) ** 2)) < 22) continue;
-      rows.push({ src: "k", name: "", st: "new", shelf: r + 1, box: [b.y0 / H * 1000, b.x0 / W * 1000, b.y1 / H * 1000, b.x1 / W * 1000] }); }
-    return { rows: rows.sort((a, b) => a.shelf - b.shelf || a.box[1] - b.box[1]), cat: cat.length, looks: wins.length }; }
+    const embed = async (boxes) => { const out = []; for (let i = 0; i < boxes.length; i += 16) { const part = boxes.slice(i, i + 16);
+        const X = tf.tidy(() => tf.stack(part.map((b) => { cx.drawImage(cv0, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, 0, 0, 224, 224); return tf.browser.fromPixels(cv).toFloat(); })));
+        const E = run(X), a = await E.array(); X.dispose(); E.dispose(); for (const e of a) out.push(Int8Array.from(e, (v) => Math.max(-127, Math.min(127, Math.round(v * 127))))); await new Promise((ok) => setTimeout(ok, 0)); } return out; };
+    const sdv = (b) => { let a = 0, a2 = 0, n = 0; for (let y = b.y0; y < b.y1; y += 3) for (let x = b.x0; x < b.x1; x += 3) { const v = g[y * W + x]; a += v; a2 += v * v; n++; } return Math.sqrt(Math.max(0, a2 / n - (a / n) ** 2)); };
+    // how a profile repeats: the strongest autocorrelation between lo and hi (pixels), with its strength
+    const period = (a, lo, hi) => { const n = a.length, m = a.reduce((x, y) => x + y, 0) / n, z = a.map((v) => v - m), v0 = z.reduce((x, y) => x + y * y, 0) || 1; let bp = 0, bv = 0;
+      for (let p = Math.max(2, Math.round(lo)); p <= Math.min(n - 2, Math.round(hi)); p++) { let t = 0; for (let i = 0; i + p < n; i++) t += z[i] * z[i + p]; t /= v0 * (n - p) / n; if (t > bv) { bv = t; bp = p; } } return [bp, bv]; };
+    // colour of each pixel: hue (18 steps, weighted by how colourful it is) + grey shades (6) for plain white/black/silver packs
+    const hueB = new Uint8Array(W * H), hw = new Float32Array(W * H), grB = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) { const r0 = px[i * 4] / 255, g0 = px[i * 4 + 1] / 255, b0 = px[i * 4 + 2] / 255, mx = Math.max(r0, g0, b0), mn = Math.min(r0, g0, b0), dd = mx - mn, sat = mx ? dd / mx : 0;
+      let hu = 0; if (dd) hu = mx === r0 ? ((g0 - b0) / dd + 6) % 6 : mx === g0 ? (b0 - r0) / dd + 2 : (r0 - g0) / dd + 4;
+      hueB[i] = Math.min(17, Math.floor(hu * 3)); hw[i] = sat * mx; grB[i] = Math.min(5, Math.floor(mx * 6)); }
+    const feat = (x0, x1, y0, y1) => { const f = new Float32Array(72); for (let bnd = 0; bnd < 3; bnd++) { const ya = Math.round(y0 + (y1 - y0) * bnd / 3), yb = Math.round(y0 + (y1 - y0) * (bnd + 1) / 3), o = bnd * 24; let t = 0;
+        for (let y = ya; y < yb; y += 2) for (let x = x0; x < x1; x++) { const i = y * W + x; f[o + hueB[i]] += hw[i]; f[o + 18 + grB[i]] += 0.7 * (1 - hw[i]); }
+        for (let q = o; q < o + 24; q++) t += f[q]; if (t) for (let q = o; q < o + 24; q++) f[q] /= t * 3; } return f; };
+    const fd = (a, b2) => { let t = 0; for (let q = 0; q < a.length; q++) t += Math.abs(a[q] - b2[q]); return t / 2; };
+    const groups = [];
+    for (let r = 0; r < R; r++) { const y0 = edges[r], y1 = edges[r + 1], rh = y1 - y0, ya = y0 + Math.round(0.3 * rh), yb = y1 - Math.round(0.04 * rh);
+      onStep?.(Math.round(100 * r / R)); await new Promise((ok) => setTimeout(ok, 0));
+      const colG = []; for (let x = 0; x < W; x++) { let t = 0; for (let y = ya; y < yb; y += 2) t += g[y * W + x]; colG.push(t); }
+      const P = period(colG, 0.1 * rh, 0.3 * rh)[0] || Math.round(0.15 * rh), sw = Math.max(3, Math.round(P / 4)), k = Math.max(1, Math.round(P / sw)), xs = [];
+      for (let x = 0; x + sw <= W; x += sw) xs.push(x); if (xs.length < 2 * k + 2) continue;
+      const F = xs.map((x) => feat(x, x + sw, ya, yb)), avg = (i0, i1) => { const o = new Float32Array(72); for (let i = i0; i < i1; i++) for (let q = 0; q < 72; q++) o[q] += F[i][q] / (i1 - i0); return o; };
+      // d[j] = how different the pack-wide piece left of strip j+1 is from the piece right of it; product edges are its peaks
+      const d = []; for (let i = 1; i < F.length; i++) d.push(fd(avg(Math.max(0, i - k), i), avg(i, Math.min(F.length, i + k))));
+      const med = [...d].sort((a2, b2) => a2 - b2)[d.length >> 1], mn = (i0, i1) => { let m = Infinity; for (let i = Math.max(0, i0); i < Math.min(d.length, i1); i++) m = Math.min(m, d[i]); return m; };
+      const isPeak = (j, a0, b0) => { for (let i = Math.max(a0, j - k); i <= Math.min(b0, j + k); i++) if (d[i] > d[j]) return false; return true; };
+      const prom = (j) => d[j] - Math.max(mn(j - 2 * k, j + 1), mn(j, j + 2 * k + 1));
+      const cuts = [0]; d.forEach((v, j) => { if (v > med && isPeak(j, 0, d.length - 1) && prom(j) > 0.05) cuts.push(j + 1); }); cuts.push(xs.length);
+      // a piece much wider than a few packs is cut again at its clearest edge (a smaller step in colour still counts)
+      const split = (a0, b0) => { if ((b0 - a0) * sw <= 4 * P || b0 - a0 < 2 * k + 2) return [a0]; let best = -1;
+        for (let i = a0 + k; i < b0 - k; i++) { const j = i - 1; if (isPeak(j, a0, b0 - 2) && prom(j) > 0.02 && (best < 0 || d[j] > d[best - 1])) best = i; }
+        return best < 0 ? [a0] : [...split(a0, best), ...split(best, b0)]; };
+      const cc = []; for (let c = 0; c + 1 < cuts.length; c++) cc.push(...split(cuts[c], cuts[c + 1])); cc.push(xs.length);
+      for (let c = 0; c + 1 < cc.length; c++) { const box = { r, x0: xs[cc[c]], x1: Math.min(W, xs[cc[c + 1] - 1] + sw), y0: y0 + Math.round(0.06 * rh), y1: yb };
+        if (box.x1 - box.x0 < 0.5 * P || sdv(box) < 22) continue;
+        // tighten top and bottom to where the packs are (a dark gap over the packs is plain)
+        // packs stand on the shelf: from the bottom up until a plain band (the shelf board or the gap above the packs) at least 7% of the row tall
+        const ty = smooth(texY(box.x0, box.x1, box.y0, box.y1), 4), mx = Math.max(...ty), gap = Math.max(3, Math.round(0.07 * rh)); let t1 = ty.length - 1; while (t1 > 0 && ty[t1] < 0.35 * mx) t1--;
+        let t0 = t1, low = 0; for (let y = t1; y >= 0; y--) { if (ty[y] < 0.25 * mx) { if (++low >= gap) break; } else { low = 0; t0 = y; } }
+        box.y1 = box.y0 + t1; box.y0 += t0; if (box.y1 - box.y0 < 0.2 * rh) continue; groups.push(box); } }
+    for (const gq of groups) { const w = gq.x1 - gq.x0, h = gq.y1 - gq.y0, rh = edges[gq.r + 1] - edges[gq.r];
+      const colP = []; for (let x = gq.x0; x < gq.x1; x++) { let t = 0; for (let y = gq.y0; y < gq.y1; y += 2) t += g[y * W + x]; colP.push(t); }
+      const rowP = []; for (let y = gq.y0; y < gq.y1; y++) { let t = 0; for (let x = gq.x0; x < gq.x1; x += 2) t += g[y * W + x]; rowP.push(t); }
+      let [pw, sw2] = period(colP, 0.12 * rh, Math.min(0.45 * rh, w * 0.9)), [ph, sh2] = period(rowP, 0.16 * rh, Math.min(0.6 * rh, h * 0.9));
+      if (sw2 < 0.15 || !pw) pw = Math.min(w, 0.22 * rh); if (sh2 < 0.15 || !ph) ph = h;
+      gq.nx = Math.max(1, Math.round(w / pw)); gq.ny = Math.max(1, Math.round(h / ph)); gq.count = gq.nx * gq.ny;
+      const cw = w / gq.nx, ch = h / gq.ny; gq.pack = { x0: gq.x0 + (gq.nx > 1 ? cw * Math.floor((gq.nx - 1) / 2) : 0), y0: gq.y0, x1: 0, y1: 0 }; gq.pack.x1 = gq.pack.x0 + cw; gq.pack.y1 = gq.pack.y0 + ch; }
+    // name each group from its pack picture(s), read like a fingerprint photo: a centred square, its middle 90%
+    if (cat.length && groups.length) { const sq = (b) => { const s0 = Math.min(b.x1 - b.x0, b.y1 - b.y0) * 0.9, cx0 = (b.x0 + b.x1) / 2, cy0 = (b.y0 + b.y1) / 2; return { x0: cx0 - s0 / 2, x1: cx0 + s0 / 2, y0: cy0 - s0 / 2, y1: cy0 + s0 / 2 }; };
+      const looks = []; groups.forEach((gq, i) => { const cw = (gq.x1 - gq.x0) / gq.nx, ch = (gq.y1 - gq.y0) / gq.ny;
+        for (const [a, b] of [[0, 0], [gq.nx - 1, gq.ny - 1], [gq.nx >> 1, gq.ny >> 1]]) looks.push({ i, ...sq({ x0: gq.x0 + a * cw, x1: gq.x0 + (a + 1) * cw, y0: gq.y0 + b * ch, y1: gq.y0 + (b + 1) * ch }) }); });
+      const le = await embed(looks);
+      le.forEach((q, j) => { let b = -1, s1 = -1, s2 = -1; cat.forEach((c, k) => { let m = -1; for (const x of c.es) { const v = gsCos(q, x); if (v > m) m = v; } if (m > s1) { s2 = s1; s1 = m; b = k; } else if (m > s2) s2 = m; });
+        const gq = groups[looks[j].i]; if (s1 >= 0.8 && s1 - s2 >= 0.03) { (gq.v ||= {})[b] = (gq.v[b] || 0) + 1; gq.best = Math.max(gq.best || 0, s1); if (!gq.top || s1 > gq.topS) { gq.top = b; gq.topS = s1; } } });
+      for (const gq of groups) if (gq.v) { const [k, n] = Object.entries(gq.v).sort((a, b) => b[1] - a[1])[0]; if (n >= 2 || gq.best >= 0.85) gq.c = cat[+k]; } }
+    const f = (b) => [b.y0 / H * 1000, b.x0 / W * 1000, b.y1 / H * 1000, b.x1 / W * 1000];
+    const rows = groups.map((gq) => ({ src: "k", name: gq.c ? gq.c.name : "", st: gq.c ? "ok" : "new", shelf: gq.r + 1, count: gq.count, box: f(gq), pack: f(gq.pack), m: gq.c ? { base: gq.c.base, net: gq.c.net, s: gq.best } : null }));
+    return { rows: rows.sort((a, b) => a.shelf - b.shelf || a.box[1] - b.box[1]), cat: cat.length, edges }; }
   window.__kwGsTest = { embed: async (b) => { await gsTf(); return gsEmbed(b); } }; // tests and demos: the same fingerprint steps
   function gsClaudeDlg() { document.getElementById("gsCl")?.remove(); const S = { k: [], c: [], src: "k", only: true, img: null, url: "", busy: "", sel: null, drawing: false, R: 4, catN: null };
     const rowsNow = () => (S.src === "c" ? S.c : S.k);
@@ -1294,7 +1341,7 @@ Anything else is a question for the AI.`;
       const c = Object.assign(document.createElement("canvas"), { width: Math.round(sw), height: Math.round(sh) }); c.getContext("2d").drawImage(im, sx, sy, sw, sh, 0, 0, c.width, c.height);
       return new Promise((ok) => c.toBlob((bl) => ok(bl ? { blob: bl, url: URL.createObjectURL(bl) } : null), "image/jpeg", 0.9)); };
     let opened = null;
-    const open = async (r) => { let pic = null; if (r.img) pic = { blob: await gsUrlBlob(r.img), url: r.img }; else if (r.box && S.img) pic = await crop(r.box);
+    const open = async (r) => { let pic = null; if (r.img) pic = { blob: await gsUrlBlob(r.img), url: r.img }; else if ((r.pack || r.box) && S.img) pic = await crop(r.pack || r.box);
       const m = r.m || (r.name ? gsMatch(r.name, r.brand) : null), d = { ...(pic || {}), name: m?.base ? m.base[2] : m?.net ? gsNetFull(m.net) : [r.name, r.size && !gsFold(r.name).includes(gsFold(r.size)) ? r.size : ""].filter(Boolean).join(" "),
         size: "", code: m?.base ? m.base[0] : "", cat: r.category || "", hint: r.name };
       if (r.src0) Object.assign(d, { src: r.src0, from: r.from }); opened = r; gsNewDlg([d]); };
@@ -1303,25 +1350,32 @@ Anything else is a question for the AI.`;
       const all = rowsNow(), show = all.filter((r) => !S.only || r.st !== "ok"), cnt = (k) => all.filter((r) => r.st === k).length;
       const pv = el("div", { id: "gsClPv", style: "position:relative;display:" + (S.url ? "block" : "none") + ";width:min(560px,100%);touch-action:none;user-select:none;cursor:" + (S.drawing ? "crosshair" : "default") });
       if (S.url) { pv.append(el("img", { src: S.url, alt: "", draggable: "false", style: "width:100%;border-radius:8px;display:block;pointer-events:none" }));
-        all.forEach((r, i) => { if (!r.box) return; const col = r.saved ? "#2dd4bf" : GS_ST[r.st][1], on = S.sel === r;
-          const bx = el("div", { class: "gsClBox", "data-i": String(i), title: (r.name || "Not recognised") + " · tap to select, drag to move, corner to resize", style: pct(r) + `;position:absolute;border:${on ? 3 : 2}px ${r.st === "new" && !r.saved ? "dashed" : "solid"} ${col};border-radius:4px;color:#fff;font:700 11px sans-serif;text-shadow:0 0 3px #000;cursor:move;box-sizing:border-box${on ? ";background:rgba(45,212,191,.15)" : ""}`, text: (r.st === "new" && !r.saved ? "?" : "") + (i + 1) });
-          if (on) bx.append(el("span", { class: "gsClGrip", style: "position:absolute;right:-6px;bottom:-6px;width:12px;height:12px;background:#2dd4bf;border-radius:3px;cursor:nwse-resize" }));
+        all.forEach((r, i) => { if (!r.box) return; const read = r.saved || r.st === "ok", col = read ? "#2dd4bf" : r.src === "k" ? "#84cc16" : GS_ST[r.st][1], on = S.sel === r;
+          // the owner's sample look: a lime box per group, a black tag "N ~count" in its top-left corner (✓ = KELSON reads it)
+          const bx = el("div", { class: "gsClBox", "data-i": String(i), title: (r.name || "Not recognised yet") + " · tap: open its card (photo, name, fingerprint) · drag to move · corner to resize", style: pct(r) + `;position:absolute;border:${on ? 3 : 2}px solid ${col};border-radius:2px;cursor:pointer;box-sizing:border-box${on ? ";background:rgba(132,204,22,.18)" : ""}` });
+          bx.append(el("span", { class: "gsClTag", style: "position:absolute;left:0;top:0;background:#000;color:#fff;font:700 10px/1.25 sans-serif;padding:1px 3px;white-space:nowrap;pointer-events:none", text: (read ? "✓" : "") + (i + 1) + (r.count ? " ~" + r.count : "") }));
+          if (on) bx.append(el("span", { class: "gsClGrip", style: "position:absolute;right:-6px;bottom:-6px;width:12px;height:12px;background:#84cc16;border-radius:3px;cursor:nwse-resize" }));
           pv.append(bx); }); }
-      // editable boxes: tap selects; drag moves; the corner resizes; "Draw a box" adds one for a pack nobody boxed
-      let dragN = null; pv.onpointerdown = (e) => { if (!S.url) return; const rc = pv.getBoundingClientRect(), fx = (e.clientX - rc.left) / rc.width * 1000, fy = (e.clientY - rc.top) / rc.height * 1000;
-        const t = e.target.closest(".gsClBox"); if (S.drawing) { const r = { src: S.src, name: "", st: "new", shelf: 0, box: [fy, fx, fy, fx], manual: true }; all.push(r); S.sel = r; dragN = { r, mode: "new", fx, fy }; }
-        else if (t) { const r = all[+t.dataset.i]; S.sel = r; dragN = { r, mode: e.target.classList.contains("gsClGrip") ? "size" : "move", fx, fy, b0: r.box.slice() }; }
-        else return; pv.setPointerCapture(e.pointerId); e.preventDefault(); draw(); };
-      pv.onpointermove = (e) => { if (!dragN) return; const rc = pv.getBoundingClientRect(), fx = Math.max(0, Math.min(1000, (e.clientX - rc.left) / rc.width * 1000)), fy = Math.max(0, Math.min(1000, (e.clientY - rc.top) / rc.height * 1000)), r = dragN.r;
+      // editable boxes: a tap opens the product's card (its pack picture from the photo; add your own photo, name it, Save = fingerprint);
+      // drag moves; the corner resizes; "Draw a box" adds one for a group nobody boxed
+      let dragN = null; const pt = (e) => { const rc = pv.getBoundingClientRect(); return [Math.max(0, Math.min(1000, (e.clientX - rc.left) / rc.width * 1000)), Math.max(0, Math.min(1000, (e.clientY - rc.top) / rc.height * 1000))]; };
+      pv.onpointerdown = (e) => { if (!S.url) return; const [fx, fy] = pt(e), t = e.target.closest(".gsClBox");
+        if (S.drawing) { const r = { src: S.src, name: "", st: "new", shelf: 0, box: [fy, fx, fy, fx], manual: true }; all.push(r); S.sel = r; const tmp = el("div", { class: "gsClBox", "data-i": String(all.length - 1), style: pct(r) + ";position:absolute;border:2px solid #84cc16;box-sizing:border-box" }); pv.append(tmp); dragN = { r, mode: "new", fx, fy, el: tmp }; }
+        else if (t) { const r = all[+t.dataset.i]; dragN = { r, mode: e.target.classList.contains("gsClGrip") ? "size" : "move", fx, fy, b0: r.box.slice(), el: t, moved: 0 }; }
+        else return; pv.setPointerCapture(e.pointerId); e.preventDefault(); };
+      pv.onpointermove = (e) => { if (!dragN) return; const [fx, fy] = pt(e), r = dragN.r; dragN.moved = Math.max(dragN.moved || 0, Math.abs(fx - dragN.fx) + Math.abs(fy - dragN.fy));
         if (dragN.mode === "new") r.box = [Math.min(dragN.fy, fy), Math.min(dragN.fx, fx), Math.max(dragN.fy, fy), Math.max(dragN.fx, fx)];
         else if (dragN.mode === "size") r.box = [dragN.b0[0], dragN.b0[1], Math.max(dragN.b0[0] + 10, fy), Math.max(dragN.b0[1] + 10, fx)];
         else { const dx = fx - dragN.fx, dy = fy - dragN.fy, [y0, x0, y1, x1] = dragN.b0, mx = Math.max(-x0, Math.min(1000 - x1, dx)), my = Math.max(-y0, Math.min(1000 - y1, dy)); r.box = [y0 + my, x0 + mx, y1 + my, x1 + mx]; }
-        const el0 = pv.querySelector(`.gsClBox[data-i="${all.indexOf(r)}"]`); if (el0) el0.style.cssText = el0.style.cssText.replace(/left:[^;]+;top:[^;]+;width:[^;]+;height:[^;]+/, pct(r)); };
-      pv.onpointerup = () => { if (!dragN) return; const r = dragN.r; if (dragN.mode === "new") { S.drawing = false; if (r.box[2] - r.box[0] < 15 || r.box[3] - r.box[1] < 15) { all.splice(all.indexOf(r), 1); S.sel = null; } } dragN = null; draw(); };
+        if (dragN.mode === "new" || dragN.moved > 6) { delete r.pack; const [y0, x0, y1, x1] = r.box; Object.assign(dragN.el.style, { left: x0 / 10 + "%", top: y0 / 10 + "%", width: (x1 - x0) / 10 + "%", height: (y1 - y0) / 10 + "%" }); } };
+      pv.onpointerup = () => { if (!dragN) return; const d = dragN, r = d.r; dragN = null;
+        if (d.mode === "new") { S.drawing = false; if (r.box[2] - r.box[0] < 15 || r.box[3] - r.box[1] < 15) { all.splice(all.indexOf(r), 1); S.sel = null; } draw(); return; }
+        if (d.mode === "move" && d.moved <= 6) { r.box = d.b0; S.sel = r; draw(); open(r); return; } // a tap, not a drag
+        S.sel = r; draw(); };
       const list = el("div", { id: "gsClList", style: "display:flex;flex-direction:column;gap:6px;flex:1;min-width:280px" }, ...(show.length ? show.map((r) => { const i = all.indexOf(r) + 1, [lab, col] = r.saved ? ["✓ Saved, fingerprint made", "#2dd4bf"] : GS_ST[r.st];
         const row = el("div", { class: "gsClRow", style: "display:flex;gap:8px;align-items:center;background:" + (S.sel === r ? "#0f2f33" : "#061317") + ";border:1px solid #1d3a40;border-radius:8px;padding:6px 8px;cursor:pointer" });
-        row.onclick = () => { S.sel = r; draw(); }; const add = el("button", { type: "button", class: "gsClAdd", style: "white-space:nowrap", text: r.st === "ok" || r.saved ? "✏️ Card" : "📷 Add" }); add.onclick = (e) => { e.stopPropagation(); open(r); };
-        row.append(el("b", { style: "flex:0 0 26px;text-align:right", text: String(i) }), ...(r.img ? [el("img", { src: r.img, alt: "", style: "width:40px;height:40px;object-fit:contain;background:#fff;border-radius:4px" })] : []),
+        row.onclick = () => { S.sel = r; draw(); open(r); }; const add = el("button", { type: "button", class: "gsClAdd", style: "white-space:nowrap", text: r.st === "ok" || r.saved ? "✏️ Card" : "📷 Add" }); add.onclick = (e) => { e.stopPropagation(); open(r); };
+        row.append(el("b", { style: "flex:0 0 26px;text-align:right", text: String(i) }), ...(r.img || r.thumb ? [el("img", { src: r.img || r.thumb, alt: "", style: "width:40px;height:40px;object-fit:contain;background:#fff;border-radius:4px" })] : []),
           el("span", { style: "flex:1;min-width:0" }, el("div", { style: "font-weight:700", text: [r.name || "Not recognised: name it", r.size].filter(Boolean).join(" · ") }),
             el("div", { class: "small", style: "opacity:.75", text: [r.shelf ? "shelf " + r.shelf : "", r.category, r.count ? "~" + r.count + " seen" : "", r.m && r.src === "c" ? "matches: " + (r.m.base ? r.m.base[2] : gsNetFull(r.m.net)) : "", r.from || "", r.manual ? "your box" : ""].filter(Boolean).join(" · ") })),
           el("span", { class: "small", style: "color:" + col + ";white-space:nowrap", text: lab }), add); return row; })
@@ -1344,6 +1398,9 @@ Anything else is a question for the AI.`;
     window.__gsAfterSave = () => { if (opened) { opened.saved = true; opened.st = "ok"; } draw(); };
     const runK = async () => { S.src = "k"; S.sel = null; S.k = []; S.busy = "KELSON is checking the shelf offline… loading its photo reader"; draw();
       try { const t0 = performance.now(), r = await gsKelsonCheck(S.img, S.R, (p) => { const e = $("#gsClSt"); if (e) e.textContent = `KELSON is checking the shelf offline… ${p}%`; });
+        const im = S.img, IW = im.naturalWidth, IH = im.naturalHeight, tc = document.createElement("canvas");
+        for (const q of r.rows) { const [y0, x0, y1, x1] = q.pack || q.box, w = (x1 - x0) / 1000 * IW, h = (y1 - y0) / 1000 * IH, k = 80 / Math.max(w, h); tc.width = Math.max(4, Math.round(w * k)); tc.height = Math.max(4, Math.round(h * k));
+          tc.getContext("2d").drawImage(im, x0 / 1000 * IW, y0 / 1000 * IH, w, h, 0, 0, tc.width, tc.height); q.thumb = tc.toDataURL("image/jpeg", 0.8); }
         S.k = r.rows; S.catN = r.cat; S.busy = ""; draw(); const e = $("#gsClSt"); if (e) e.textContent += ` (${((performance.now() - t0) / 1000).toFixed(1)} s, against ${r.cat.toLocaleString()} fingerprints)`; }
       catch (e) { S.busy = "⚠ KELSON's photo reader couldn't run here: " + (e.message || e); draw(); } };
     const runC = async () => { S.src = "c"; S.sel = null; S.busy = "Claude is reading the shelf… (usually under a minute)"; draw();

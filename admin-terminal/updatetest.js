@@ -29,5 +29,19 @@ const page = fs.readFileSync(path.join(__dirname, "index.html"), "utf8"); let si
   t("⟳ takes the newest version at once, even while busy", await p.evaluate(() => window.__newMark === 2));
   await p.waitForSelector("#tiles .tile", { timeout: 15000 }).catch(() => {});
   t("still signed in after the move", !!(await p.$("#tiles .tile")));
+  // the desktop kit (127.0.0.1:8080): the new page is written in place; the old page's timers must not write it in again and again
+  // (owner's video, 2026-12-26: "Updated to the newest terminal version" every 20 s, Overview and Accounts empty)
+  { const c2 = await b.newContext({ viewport: { width: 1400, height: 900 } }), q = await c2.newPage(); q.on("pageerror", (e) => errs.push("kit: " + e.message));
+    let kitSite = page.replace("</body>", "<script>window.__writes = (window.__writes || 0) + 1</script></body>");
+    await q.route("http://127.0.0.1:8080/**", (r) => { const u = new URL(r.request().url()); if (u.pathname === "/" || u.pathname === "/index.html") return r.fulfill({ contentType: "text/html", body: page }); return r.abort(); });
+    await q.route(/github\.io\/kwaderno\/admin\/index\.html/, (r) => r.fulfill({ contentType: "text/html", body: kitSite }));
+    await q.route("**/auth/v1/token**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ access_token: "JWT_ADMIN", refresh_token: "rt", expires_in: 3600, user: { email: "admin@example.com" } }) }));
+    await q.route("**/rest/v1/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+    await q.route("**/functions/v1/**", (r) => r.fulfill({ status: 503, contentType: "application/json", body: '{"error":"off"}' }));
+    await q.route(/openfoodfacts|ph-skus|tf\.min|pf4|workers\.dev/, (r) => r.abort());
+    await q.goto("http://127.0.0.1:8080/"); await q.evaluate(() => { window.__kwIdleMs = 0; window.__kwTermUpd.check(); }); await q.waitForTimeout(2000);
+    const w1 = await q.evaluate(() => window.__writes || 0); await q.waitForTimeout(47000); const w2 = await q.evaluate(() => window.__writes || 0);
+    t("desktop kit: the new version is written in once, and the old page never writes it again (47 s, 2 checks)", w1 === 1 && w2 === 1, w1 + " → " + w2);
+    await c2.close(); }
   t("no page errors", !errs.length, errs.join(" | "));
   console.log(bad ? `${bad} FAILED` : `ALL PASS (${ok})`); b.close().catch(() => {}); process.exit(bad ? 1 : 0); })();

@@ -200,6 +200,8 @@ a{color:var(--acc2)}
   "use strict";
   const HUB = { url: "https://njzuhthfvlaapzgzosbu.supabase.co", key: "sb_publishable_MQSK8Hrfm1-cY-r-ZJFvIw_jlE48Bvd" };
   const LOCAL = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname) && location.port === "8080";
+  // written in over an older page (the kit's update in place): stop the older page's timers before this page starts its own (owner's video, 2026-12-26)
+  if (LOCAL) { window.__kwTermGen = (window.__kwTermGen || 0) + 1; const top = setTimeout(() => {}, 0); for (let i = 0; i <= top; i++) { clearTimeout(i); clearInterval(i); } }
   const GEMMA = LOCAL ? location.origin : "http://127.0.0.1:8080";
   const DL = "https://jfsolis51705-source.github.io/kwaderno/admin/";
   const WIN = DL + "KELSON-Super-Admin-Setup.exe", NIX = DL + "install-kelson-terminal.sh", KIT = DL + "kelson-terminal-kit.zip";
@@ -1511,13 +1513,19 @@ Anything else is a question for the AI.`;
         setTimeout(() => { const n = document.createElement("div"); n.id = "kwTermUpdated"; n.textContent = "✨ Updated to the newest terminal version";
           n.style.cssText = "position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999;background:#0b1d22;color:#2dd4bf;border:1px solid #2dd4bf;padding:8px 12px;border-radius:10px;font:600 13px system-ui,sans-serif";
           document.body.appendChild(n); setTimeout(() => n.remove(), 4000); }, 800); } }
-    const apply = (site) => { try { sessionStorage.setItem("kw-term-running", vh(site)); sessionStorage.setItem("kw-term-scroll", String(Math.round(window.scrollY))); } catch { /* fine */ } if (LOCAL) { document.open(); document.write(site); document.close(); } else location.replace(location.pathname + "?t=" + Date.now() + location.hash); };
+    const apply = (site) => { try { sessionStorage.setItem("kw-term-running", vh(site)); sessionStorage.setItem("kw-term-scroll", String(Math.round(window.scrollY))); } catch { /* fine */ } if (LOCAL) {
+        // the page is written in place, so the old page's timers would keep running beside the new page's: each old copy still saw the
+        // new site as "newer" and wrote it in again every 20 s, piling up (owner's video, 2026-12-26: "Updated…" again and again, Overview and
+        // Accounts empty, SKU Universe reset during a GS1 run). Stop every timer of this page first.
+        window.__kwTermGen = (window.__kwTermGen || 0) + 1; const top = setTimeout(() => {}, 0); for (let i = 0; i <= top; i++) { clearTimeout(i); clearInterval(i); }
+        document.open(); document.write(site); document.close(); } else location.replace(location.pathname + "?t=" + Date.now() + location.hash); };
     const banner = (site) => { if (document.getElementById("kwTermUpd")) return; const b = document.createElement("div"); b.id = "kwTermUpd";
       b.style.cssText = "position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:9999;background:#2dd4bf;color:#021014;padding:10px 14px;border-radius:10px;font:600 14px system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.4);max-width:92vw";
       b.textContent = "✨ A new terminal version is ready" + (GS.run ? " (after the GS1 run). " : ". ");
       const go = document.createElement("button"); go.id = "kwTermUpdGo"; go.textContent = "Use it now"; go.style.cssText = "margin-left:8px;background:#021014;color:#2dd4bf;border:0;border-radius:6px;padding:5px 10px;font-weight:700;cursor:pointer";
       go.onclick = () => apply(site); b.appendChild(go); document.body.appendChild(b); };
-    const verCheck = async (force) => { if (checking) return; checking = true; try {
+    const gen = window.__kwTermGen || 0; // an older copy of this page (written over) never checks again
+    const verCheck = async (force) => { if (checking || gen !== (window.__kwTermGen || 0)) return; checking = true; try {
       if (!boot) { let k = null; try { k = sessionStorage.getItem("kw-term-running"); } catch { k = null; } boot = k || vh(await fetch(location.pathname, { cache: "no-store" }).then((r) => r.text())); }
       if (!pending) { const site = await fetch((LOCAL ? SITE_ADMIN : location.pathname) + "?t=" + Date.now(), { cache: "no-store" }).then((r) => (r.ok ? r.text() : ""));
         if (site.length < 20000 || !/KELSON Super Admin terminal/.test(site) || vh(site) === boot) return; pending = site; }

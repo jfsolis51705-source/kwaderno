@@ -187,6 +187,11 @@ a{color:var(--acc2)}
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0;font-size:18px">📦 SKU Universe <span class="small" id="skuOvCount"></span></h2>
       <span class="small" id="skuOvStatus" style="flex:1;min-width:200px;opacity:.8"></span>
       <button type="button" class="primary" id="skuOvGo">▶ Start photos + fingerprints</button><button type="button" id="skuOvClose">✕ Close</button></div>
+    <!-- owner, 2026-12-26: "where is the moving photos that uploading": the photos being fingerprinted right now, newest first, sliding in -->
+    <div id="skuOvRun" style="display:none"><div style="height:6px;background:#0b1d22;border-radius:4px;overflow:hidden;margin:0 0 6px"><div id="skuOvBar" style="height:100%;width:0;background:#2dd4bf;transition:width .4s"></div></div>
+      <div class="small" style="opacity:.8;margin:0 0 4px">⏳ Working now: newest first</div>
+      <div id="skuOvLive" style="display:flex;gap:8px;overflow-x:auto;padding:0 0 4px"></div></div>
+    <style>@keyframes kwSlideIn{from{transform:translateX(-40px);opacity:0}to{transform:none;opacity:1}} #skuOvLive>div:first-child{animation:kwSlideIn .45s ease-out;outline:2px solid #2dd4bf}</style>
     <div id="gs1Cat" style="margin:0;flex:1;display:flex;flex-direction:column;min-height:0"><input id="gs1Find" placeholder="Search name or barcode" style="width:100%;margin:0 0 8px">
         <div style="display:grid;grid-template-columns:110px 1fr;gap:10px;flex:1;min-height:0"><div id="gs1Rail" style="overflow:auto;display:flex;flex-direction:column;gap:6px"></div>
         <div style="overflow:auto"><div id="gs1Tiles" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px"></div>
@@ -1096,7 +1101,16 @@ Anything else is a question for the AI.`;
       const im = el("img", { src: it.ph, alt: "", loading: "lazy", referrerpolicy: "no-referrer", style: "width:100%;height:72px;object-fit:contain;background:#fff;border-radius:6px" });
       im.onerror = () => { im.replaceWith(el("div", { style: "height:72px;display:flex;align-items:center;justify-content:center;color:#fbbf24", text: "no picture" })); };
       f.append(im, el("div", { style: "margin-top:3px;max-height:2.4em;overflow:hidden", text: it.name }), el("div", { style: "color:" + (it.ok ? "#2dd4bf" : "#fbbf24"), text: it.ok ? "✓ fingerprint" : "⚠ " + (it.why || "no fingerprint") }));
-      box.append(f); } }
+      box.append(f); }
+    const live = $("#skuOvLive"), run = $("#skuOvRun"); if (!live) return;
+    run.style.display = GS.run || list.length ? "" : "none";
+    if (GS.run && $("#skuOvBar")) $("#skuOvBar").style.width = Math.round(100 * (GS.run.done || 0) / Math.max(1, GS.run.total || GS.run.todo || 1)) + "%";
+    const first = list[0], key = first ? first.name + "|" + first.ph : ""; if (key === live.dataset.k) return; live.dataset.k = key;
+    live.replaceChildren(...list.slice(0, 20).map((it) => { const f = el("div", { style: "flex:0 0 120px;background:#0b1d22;border-radius:8px;padding:4px;text-align:center;font-size:11px;line-height:1.2" });
+      const im = el("img", { src: it.ph, alt: "", referrerpolicy: "no-referrer", style: "width:100%;height:84px;object-fit:contain;background:#fff;border-radius:6px" });
+      im.onerror = () => { im.replaceWith(el("div", { style: "height:84px;display:flex;align-items:center;justify-content:center;color:#fbbf24", text: "no picture" })); };
+      f.append(im, el("div", { style: "margin-top:3px;height:2.4em;overflow:hidden", text: it.name }), el("div", { style: "color:" + (it.ok ? "#2dd4bf" : "#fbbf24"), text: it.ok ? "✓ fingerprint" : "⚠ " + (it.why || "no fingerprint") }));
+      return f; })); }
   // owner, 2026-12-26: "it supose to be look like this with photo per product using gs1": every GS1 product as a tile (category rail, photo, ✓ / 👀, GS1,
   // name, size · barcode · lasts N days, category), like the SKU universe's POS look in the KELSON app; pictures load straight from the photo sites
   const GSC = { cat: "", q: "", n: 60 }, GS_ICON = { "Canned goods": "🥫", "Coffee & milk": "☕", "Condiments & cooking": "🧂", Drinks: "🥤", "Laundry & cleaning": "🧺", Noodles: "🍜", Others: "📦", "Personal care": "🧴", Snacks: "🍪" };
@@ -1131,7 +1145,7 @@ Anything else is a question for the AI.`;
     if (!st.s) return gsShow("Sign in first.");
     const run = GS.run = { stop: false, done: 0, got: 0, fp: 0 }; gsShow("Loading the GS1 list and KELSON's photo reader…");
     try { await gsLoad(); await gsReader();
-      const none = gsNone(), todo = GS.base.filter((x) => !gsHasEm(GS.have.get(x[0])) && !none[x[0]]).sort((a, b) => (gsImg(b[6]) ? 1 : 0) - (gsImg(a[6]) ? 1 : 0)), pend = GS.pend = new Map(); let lastApi = 0;
+      const none = gsNone(), todo = GS.base.filter((x) => !gsHasEm(GS.have.get(x[0])) && !none[x[0]]).sort((a, b) => (gsImg(b[6]) ? 1 : 0) - (gsImg(a[6]) ? 1 : 0)), pend = GS.pend = new Map(); let lastApi = 0; run.total = todo.length;
       for (const x of todo) { if (run.stop) break; run.done++; const code = x[0];
         let ch = GS.have.get(code)?.ph ? { ph: GS.have.get(code).ph, phSrc: GS.have.get(code).phSrc } : gsImg(x[6]);
         if (!ch) for (const [host, label] of GS.dbs) { const w = lastApi + 650 - Date.now(); if (w > 0) await new Promise((r) => setTimeout(r, w)); lastApi = Date.now();
@@ -1140,7 +1154,7 @@ Anything else is a question for the AI.`;
         if (!ch) { const o = gsNone(); o[code] = Date.now(); localStorage.setItem("kw-admin-gs1none", JSON.stringify(o)); }
         else { let why = ""; try { const r = await fetch(ch.ph); if (!r.ok) throw new Error("photo site said " + r.status); ch.ems = [await gsEmbed(await r.blob())]; ch.emAt = new Date().toISOString(); run.fp++; }
           catch (e) { why = /Failed to fetch|NetworkError|Load failed/i.test(e.message || "") ? "photo blocked" : String(e.message || e).slice(0, 40); run.fail = (run.fail || 0) + 1; run.why = why; } // the link alone; tried again next run
-          (GS.recent ||= []).unshift({ name: x[2], ph: ch.ph, ok: !why, why }); GS.recent.length = Math.min(GS.recent.length, 24);
+          (GS.recent ||= []).unshift({ name: x[2], ph: ch.ph, ok: !why, why }); GS.recent.length = Math.min(GS.recent.length, 24); gsPics();
           pend.set(code, ch); run.got++; }
         if (pend.size >= 40) await gsFlush(pend);
         if (run.done % 3 === 0 || run.done < 4) gsShow(`Working: ${run.done.toLocaleString()} of ${todo.length.toLocaleString()} · ${run.fp.toLocaleString()} fingerprints made this run` + (run.fail ? ` · ${run.fail} could not be read (${run.why})` : ""));

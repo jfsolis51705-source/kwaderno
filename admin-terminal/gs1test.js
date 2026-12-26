@@ -44,8 +44,11 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   const st = await p.textContent("#gs1Status"); t("status counts done and no-photo", /2 done/.test(st) && /1 with no photo/.test(st), st);
   if (process.env.APPFP) { const appfp = fs.readFileSync(process.env.APPFP, "utf8").trim(); const cos = await p.evaluate(([x, y]) => { const d = (s) => Int8Array.from(atob(s), (c) => (c.charCodeAt(0) << 24) >> 24); const a = d(x), b = d(y); let n = 0, aa = 0, bb = 0; for (let i = 0; i < a.length; i++) { n += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i]; } return n / Math.sqrt(aa * bb); }, [a.ems[0], appfp]);
     t(`the same photo gives the same fingerprint as the KELSON app (cosine ${cos.toFixed(4)})`, cos > 0.999, cos); }
-  const pics = await p.$$eval("#gs1Pics img", (a) => a.length); const pt = await p.textContent("#gs1Pics");
-  t("the pack pictures show in the panel with ✓ fingerprint", pics >= 2 && /✓ fingerprint/.test(pt), pics + " " + pt.slice(0, 200));
+  const tl = await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.map((e) => ({ img: !!e.querySelector("img"), t: e.innerText })));
+  t("every GS1 product shows as a tile with its photo, ✓ Fingerprint, GS1 code and category (owner's POS look)", tl.length === 3 && tl.filter((x) => x.img).length === 2 && /✓ Fingerprint/.test(tl[0].t) && /GS1 4800016644504/.test(tl[0].t) && /Canned goods/.test(tl[0].t) && /📷 No photo/.test(tl[2].t), JSON.stringify(tl).slice(0, 400));
+  const rail = await p.$$eval("#gs1Rail button", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")));
+  t("category rail with counts", rail.length === 3 && /All 3/.test(rail[0]) && /Canned goods 2/.test(rail.join("|")), rail.join("|"));
+  await p.fill("#gs1Find", "soap"); await p.waitForTimeout(500); t("search finds by name", (await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.length)) === 1); await p.fill("#gs1Find", ""); await p.waitForTimeout(500);
   // a second run does nothing new
   const before = api.length; imgs = 0; await p.click("#gs1Go"); await p.waitForTimeout(4000);
   t("a second run skips what is done and the remembered no-photo products", api.length === before && imgs === 0, api.length - before + " / " + imgs);

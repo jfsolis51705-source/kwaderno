@@ -37,7 +37,7 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   await p.goto(URL0);
   await p.fill("#siEmail", "admin@example.com"); await p.fill("#siPass", "password123"); await p.click("#siBtn");
   await p.waitForSelector("#tiles .tile"); await p.waitForTimeout(1500);
-  t("the GS1 panel sits in the right column under Super Admin (claude.ai)", await p.evaluate(() => document.getElementById("mvpAdminCard").nextElementSibling?.id === "gs1Panel"));
+  t("the GS1 panel is in the terminal and the Super Admin (claude.ai) button and card are gone (owner, 2026-12-26)", await p.evaluate(() => !!document.getElementById("gs1Panel") && !document.getElementById("mvpAdminCard") && !document.getElementById("mvpAdminBtn")));
   await p.click("#gs1Go");
   await p.waitForFunction(() => /▶ Start/.test(document.getElementById("gs1Go").textContent) && !/Loading|Working/.test(document.getElementById("gs1Status").textContent), null, { timeout: 120000 }).catch(() => {});
   const all = Object.assign({}, ...Object.values(docs).map((d) => d.items || {})), a = all["4800016644504"], s2 = all["4800024101112"];

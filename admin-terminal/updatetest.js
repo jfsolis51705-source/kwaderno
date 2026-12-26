@@ -24,6 +24,10 @@ const page = fs.readFileSync(path.join(__dirname, "index.html"), "utf8"); let si
   await p.waitForSelector("#tiles .tile", { timeout: 15000 }).catch(() => {});
   await p.evaluate(() => { window.__kwIdleMs = 0; window.__kwTermUpd.check(); }); await p.waitForTimeout(1500);
   t("after moving, the same new version is not applied again", await p.evaluate(() => window.__newMark === 1 && !document.getElementById("kwTermUpd")));
+  site = page.replace("</body>", "<script>window.__newMark = 2</script></body>");
+  await p.evaluate(() => { window.__kwIdleMs = 999999; }); await p.click("#refreshBtn"); await p.waitForTimeout(2500);
+  t("⟳ takes the newest version at once, even while busy", await p.evaluate(() => window.__newMark === 2));
+  await p.waitForSelector("#tiles .tile", { timeout: 15000 }).catch(() => {});
   t("still signed in after the move", !!(await p.$("#tiles .tile")));
   t("no page errors", !errs.length, errs.join(" | "));
   console.log(bad ? `${bad} FAILED` : `ALL PASS (${ok})`); b.close().catch(() => {}); process.exit(bad ? 1 : 0); })();

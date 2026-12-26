@@ -126,9 +126,10 @@ Deno.serve(async (req) => {
       const { flash: FLASH, lite: LITE } = await gemini(googleKey);
       const models = smart ? [FLASH, ...gem.slice(0, 2), LITE] : [...gem, FLASH, LITE];
       if (!models.length) console.log("kw-read google: no Gemma 4 model for this key");
-      for (const model of models) {
-        const left = 110_000 - (Date.now() - t0); if (left < 10_000) break;
-        const ac = new AbortController(), tm = setTimeout(() => ac.abort(), Math.min(model === LITE ? 25_000 : model === FLASH ? 40_000 : 60_000, left));
+      // one model's read: text, or null (busy, refused, empty, timed out)
+      const ask = async (model: string, ms: number, outer: AbortSignal) => {
+        const ac = new AbortController(), stop = () => ac.abort(); outer.addEventListener("abort", stop);
+        const tm = setTimeout(stop, ms);
         try {
           const contents = [{ role: "user", parts: [ // Gemma takes no separate system text: KELSON's rules go first in the message
             ...images.map((i) => ({ inline_data: { mime_type: i.mime, data: i.data } })),
@@ -136,20 +137,37 @@ Deno.serve(async (req) => {
           const call = (think: boolean) => fetch(`${GOOGLE}/models/${model}:generateContent`, { method: "POST", signal: ac.signal,
             headers: { "content-type": "application/json", "x-goog-api-key": googleKey },
             body: JSON.stringify({ generationConfig: { temperature: 0, ...(model === FLASH ? { maxOutputTokens: smart ? 4000 : 1500, ...(think ? thinkCfg(model, smart ? 768 : 0) : {}) }
-              : model === LITE ? { maxOutputTokens: 1500, ...(think ? thinkCfg(model, 0) : {}) } : { maxOutputTokens: 1500 }) }, contents }) });
+              : model === LITE ? { maxOutputTokens: smart ? 3000 : 1500, ...(think ? thinkCfg(model, 0) : {}) } : { maxOutputTokens: 1500 }) }, contents }) });
           let r = await call(true);
           if (r.status === 400 && /gemini/.test(model)) { console.log("kw-read google", model, 400, (await r.text().catch(() => "")).slice(0, 160)); r = await call(false); } // a thinking setting it doesn't take
-          clearTimeout(tm);
           st = r.status;
-          if (!r.ok) { console.log("kw-read google", model, r.status, (await r.text().catch(() => "")).slice(0, 200)); continue; } // busy or refused: next model
+          if (!r.ok) { console.log("kw-read google", model, r.status, (await r.text().catch(() => "")).slice(0, 200)); return null; } // busy or refused
           const j = await r.json(), c = j?.candidates?.[0];
           const text = (c?.content?.parts || []).filter((x: { thought?: boolean }) => !x?.thought).map((x: { text?: string }) => x?.text || "").join("");
           const tokens = (j?.usageMetadata?.promptTokenCount || 0) + (j?.usageMetadata?.candidatesTokenCount || 0);
           console.log("kw-read google ok", model, Date.now() - t0, "ms");
-          if (text.trim()) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: true, p_ms: Date.now() - t0, p_tokens: tokens });
-            return out(200, { text, truncated: c?.finishReason === "MAX_TOKENS", by: "gemma", where: "google", model }); }
-        } catch (e) { console.log("kw-read google failed", model, String((e as Error)?.name || e).slice(0, 80)); }
+          return text.trim() ? { text, tokens, truncated: c?.finishReason === "MAX_TOKENS", model } : null;
+        } catch (e) { if (!outer.aborted) console.log("kw-read google failed", model, String((e as Error)?.name || e).slice(0, 80)); return null; }
+        finally { clearTimeout(tm); outer.removeEventListener("abort", stop); } };
+      let got: { text: string; tokens: number; truncated: boolean; model: string } | null = null;
+      if (smart) {
+        // shelves and handwriting: the smartest model starts first and the next ones join while it is busy (owner, 2026-12-25: "Super duper slow",
+        // 186 s while Flash and Gemma 4 answered 503 one after another): Flash at 0 s, Flash-Lite at 6 s (or as soon as Flash fails), Gemma 4 at 15 s.
+        // The first good answer wins and the others are stopped.
+        const all2 = new AbortController(), plan: [string, number][] = [[FLASH, 0], [LITE, 6_000], ...gem.slice(0, 2).map((m, i): [string, number] => [m, 15_000 + i * 5_000])];
+        const used = plan.filter(([m]) => m);
+        got = await new Promise((done) => { let left = used.length, over = false; const starters: ((v?: unknown) => void)[] = [];
+          const finish = (v: typeof got) => { if (over) return; if (v || --left === 0) { over = true; all2.abort(); done(v); } else starters.shift()?.(); };
+          used.forEach(([m, at], i) => { const go = new Promise((r) => { if (i === 0) r(0); else { starters.push(r); setTimeout(r, at); } });
+            go.then(() => over ? finish(null) : ask(m, Math.max(10_000, 100_000 - (Date.now() - t0)), all2.signal).then(finish)); });
+          setTimeout(() => { if (!over) { over = true; all2.abort(); done(null); } }, 105_000); });
+      } else {
+        const never = new AbortController();
+        for (const model of models) { const left = 110_000 - (Date.now() - t0); if (left < 10_000) break;
+          got = await ask(model, Math.min(model === LITE ? 25_000 : model === FLASH ? 40_000 : 60_000, left), never.signal); if (got) break; }
       }
+      if (got) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: true, p_ms: Date.now() - t0, p_tokens: got.tokens });
+        return out(200, { text: got.text, truncated: got.truncated, by: "gemma", where: "google", model: got.model }); }
     } catch (e) { console.log("kw-read google failed", String((e as Error)?.name || e).slice(0, 80)); }
     if (!gemma && !(claude && !noClaude)) { await admin.rpc("kw_read_done", { p_uid: uid, p_ok: false, p_ms: Date.now() - t0, p_tokens: 0 });
       return out(st === 429 ? 503 : 502, { error: st === 429 ? "busy" : st === 400 || st === 401 || st === 403 ? "bad_key" : "error" }); }

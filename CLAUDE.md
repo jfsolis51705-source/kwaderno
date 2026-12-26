@@ -1009,7 +1009,7 @@
   Admin screens") or the app's `#admin-desktop`. The terminal's header also has "🛡 Super Admin (claude.ai)" (`#mvpAdminBtn`, owner 2026-12-23): the claude.ai
   KELSON app's `#admin` screens, signed in with the Super Admin's claude.ai account. It is the first, filled button in the header (owner, 2026-12-23: "priority") and a card under the terminal (`#mvpAdminCard`, Open + Copy link; the right column stays in view; claude.ai refuses to load inside another page, so it opens in its own window); the old link is now "🛡 Screens"
   (on the desktop kit it opens the site's `/app/#admin-desktop`). A kit window compares its page with the site's every 30 min and shows
-  "✨ A new terminal version is ready…" (reopen the kit; it fetches the newest page at start).
+  "✨ A new terminal version is ready…" (reopen the kit; it fetches the newest page at start). **Fast update (owner, 2026-12-26: "make it fast update"):** now every 2 minutes and when the window comes back; when idle (no GS1 run, nothing typed, 60 s untouched) it moves to the new version by itself (kit: writes the site page in; /admin/: reloads with `?t=`), else the banner. Test: `admin-terminal/updatetest.js`.
 - **📷 Shelf Scan (owner's request, 2026-12-15): the scanner's priority; Text Scan (notebooks) is last, "still being improved".**
   Scanner → Shelf Scan (first tile, `viewShelfScan`, `home/shelfscan`). **Taught on a real shelf (2026-12-15):** asked for a numbered
   product list on big parts, Gemma 4 E2B copied the list (1, 2, 3… in order, 1 facing each) and its answers were cut off, so that way is not
@@ -1043,6 +1043,47 @@
   photo link or a 64 px copy, `makeSumThumbs`; only with "Help KELSON learn", `shareFilter`). Track expiry shows the product's usual shelf life and
   "📅 Use the estimate" (fills the date; the printed date is the real one; nothing saved without the owner). Shelf Scan's `skuAll`/`skuFind` are
   unchanged. Data © Open Food Facts contributors (ODbL). Test: `skugs1.js` (copy `demo/gs1` to the harness as `gs1/`).
+  **Grows by itself, with pictures (owner, 2026-12-25: "sku universe everytime we see new product in other stores get photo also from internet ... help shelf
+  reading"):** when the Super Admin opens SKU universe, new products from stores' summaries (only with "Help KELSON learn") go in as "to check" by themselves
+  (switch 🔄 on that computer, `kw-admin-skuauto`, on by default; ✕ Don't-use ones stay out), and those with no pack picture get one from the open product
+  databases (`offFind`: Open Food Facts / Beauty / Products Facts by GS1 code, else name ≥ 0.6) as a link `ph` + `phSrc`, plus a photo fingerprint (`ems`, numbers
+  only) when the photo reader loads; 🖼 Photos from the internet does the rest by hand, 40 at a time. Online Shelf Scan's one read now names the checked SKU
+  universe products and ones with a picture/fingerprint too (≤160 with the store's own). Pictures are the databases' (their licences); nothing reaches stores
+  unchecked except as "to check" names. Not run against the real databases here (their hosts are reachable only from the phone/admin browser).
+  **POS look, pack photos for all GS1, shelf help (owner, 2026-12-25: "Sku universe make it looks like pos"; "without scanner and add details and add photo of all
+  gs1"; "Our ai will get image of the gs1 and help read the shelf fast"):** All products opens as tiles (`#skuPos`: category rail on the left with counts,
+  big photo tiles with ✓ Checked / 👀 To check, GS1, size, barcode + country, shelf life; no scanner; "☰ List" = the old list, kept in `kw-admin-skuview`). A tap
+  opens the product's details (`skuDetails`: the same editor + 📷 Add photo (240 px, with its fingerprint), 🖼 Find photo online, Remove photo). The base list
+  now carries 4,635 pack photos (3,242 from our Open Food Facts copy + 1,393 looked up by barcode, 2026-12-25) (`build_skus.py` item[6] = path under images.openfoodfacts.org, CC BY-SA; `SKU_BASE_V` 1798240000). "🖼 Photos +
+  fingerprints for all GS1" (`gs1PhotosAll`, ~1 barcode a second, saved every 40, stoppable) looks up the rest by barcode and makes each photo's fingerprint;
+  they are kept apart in `network/gs1ph-<0..39>` (`gs1phLoad`), and every phone's offline ⚡ shelf check compares with them (`shelfCatalog`). The online shelf
+  read names only checked / store-added universe products. Not run against the real databases or a real shelf here.
+  **Shelf read fixes (owner's shelf, 2026-12-25: "Compare what you read"; 186 s, a whole tuna shelf missed, Maggi named but not there, names one letter a line):**
+  `kw-read` v17 races the smart kinds (shelf, text, notebook): Flash at 0 s, Flash-Lite at 6 s (or when Flash fails), Gemma 4 at 15 s; first good answer
+  wins (logs: gemini-3.8-flash 503 busy, Flash-Lite 44-69 s, Gemma 4 503s one after another). Flash-Lite may write 3000 tokens for them. `shelfPromptAll`
+  goes shelf by shelf, every group left to right, a list number only when the printed brand matches, `shelf` per entry. shim.js keeps the whole entries of a
+  list cut off at the token limit. The count rows use inline flex styles (a global input width squeezed the name).
+  **Picture with counts + shelf tag prices (owner's sample picture, 2026-12-25: 36 numbered groups "N ~count", yellow ESTIMATE ONLY banner, list below;
+  "Get the details you see"):** Shelf Scan results → "🖼 Picture with counts" (`shelfPicture`, canvas on the phone, JPEG, 💾 Save picture: Gallery in the
+  phone app, else a download; nothing sent). One numbered box per group, shelf by shelf, each with its own count (`it.bc`; an edited count is spread over its
+  boxes); on-screen boxes show "N ~count". The read also asks for the shelf tag price (`price`); the row shows "🏷 Price on the tag" and the app's price when
+  they differ. Test: `shelfgo.js`.
+  **Tier | Category table (owner's example from another reader, 2026-12-25: Top / Upper-mid / Lower-mid / Bottom rack, category, brands, pcs, TOTAL):** the read
+  asks for each group's `category`; the screen table is Tier | Category | Products | pcs, shelf by shelf (`shelfTier`), then the estimated total; shelf rows
+  split counts by each box's own count. The 📋 text copy keeps the owner's earlier sample format. Test: `shelfonline.js`.
+  **Read on the phone first, smart AI only when unsure (owner, 2026-12-25: "Get the photos get the names of sku … make it 100% complete photo then let's try to
+  read it first then if cannot use smart ai"):** with an online reader available, Shelf Scan first runs KELSON's photo reader on the phone (`shelfReadPhoto`:
+  the store's photos, confirmed views, SKU universe fingerprints and the GS1 pack photos' fingerprints, ≤30 s); 3+ groups at ≥0.85 → its result shows (nothing
+  sent) with "🧠 Read with the smart AI (online)" (`#ssSmart`); else the smart AI reads as before. GS1 pack photos: `scripts/open-products/find_photos.py`
+  looks each barcode without a photo up on Open Food / Beauty / Products Facts (~95 a minute per site), `build_skus.py <photos.json>` adds them (item[6] may be
+  `b:`/`p:` + path for the Beauty / Products sites). Products none of them has a photo for (and the no-barcode products) still need a photo by hand
+  (SKU universe → 📷 Add photo) or from stores. Fingerprints of the base photos are made in the Super Admin's browser ("🖼 Photos + fingerprints for all GS1").
+  **In the Super Admin terminal too (owner, 2026-12-26: "built it inside super admin terminal", "put it here" = right column under Super Admin (claude.ai)):**
+  `#gs1Panel` "📦 GS1 pack photos + fingerprints" (`gsStart`): loads `app/gs1/ph-skus.json`, TensorFlow.js (`app/tf/tf.min.js`, SRI checked) and the photo reader
+  (`ai/pf4/`, SHA-256 checked) from the site (`../`, then github.io, then Cloudflare), takes each GS1 product's photo from the list or looks the barcode up
+  (Open Food → Beauty → Products Facts, ≥650 ms apart), makes the fingerprint with the app's exact steps (same photo → cosine 1.0000 against the app in the test)
+  and saves every 40 to `network/gs1ph-<k>` in the hub (`kw_docs`, admin-only writes), which phones sync. Products no site has are skipped for 30 days on that
+  computer (`kw-admin-gs1none`). Start / Stop, continues where it stopped. The pack pictures show in the panel (`gsPics`, newest 24, ✓ fingerprint or ⚠ why not; owner 2026-12-26: "i cannot see the picture"); 10+ unreadable photos with no fingerprint stop the run with a plain reason. Every GS1 product shows as a tile like the SKU universe's POS look (`gsCatalog`: category rail with counts, search, photo, ✓ Fingerprint / 👀 No fingerprint / 📷 No photo, GS1, size · barcode · country · shelf life, category; 60 at a time, Show more; owner 2026-12-26: "it supose to be look like this with photo per product using gs1"). The tiles open full screen from the header's **📦 SKU Universe** button (`#skuOv`, also "Open SKU Universe (full screen)" in the panel; Start / Stop and the status inside; ✕ or Esc closes; owner 2026-12-26: "make it full screen put it on SKU UNIVERSE button"). Test: `admin-terminal/gs1test.js` (G=<gh-pages>, mocked hub and photo sites).
 - **Shelf Audit reads with Gemma 4 first (owner's decision, 2026-12-15):** the Super Admin's "Count facings (AI)" / "Read N photos"
   (`scanAuditPhoto`) uses Gemma 4 on this computer (127.0.0.1:8080), else the desktop through the admin-only hub doc `admin/link-app`
   (the terminal's `deskServe` answers it into `admin/link-desk`, photos up to 1200 answer tokens), else the online reader. Gemma 4 reads in

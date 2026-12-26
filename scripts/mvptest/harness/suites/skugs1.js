@@ -13,6 +13,19 @@ const { chromium } = require('playwright');
   await c2.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-layout', 'desktop'); });
   const d = await c2.newPage(); d.on('pageerror', (e) => errs.push(e.message)); d.on('dialog', (x) => x.accept());
   await d.goto('http://localhost:8765/lock-test.html#admin-skus'); await d.waitForTimeout(800);
+  // POS look (owner, 2026-12-25): tiles with pictures and a category rail; a tap opens the editor
+  T(await d.locator('#skuTiles .skuTile').count() > 0 && await d.locator('#skuCats button').count() > 1, 'SKU universe shows product tiles and a category rail like the POS', await d.locator('#skuTiles .skuTile').count());
+  await d.locator('#skuTiles .skuTile').first().click(); await d.waitForTimeout(300);
+  T(await d.locator('#dlgBody .skuOk').count() === 1, 'tapping a tile opens its check / edit box'); await d.keyboard.press('Escape');
+  T(await d.locator('#skuPos #skuCats .skuRail').count() > 1 && !(await d.locator('#skuPos').innerText()).match(/Scan/), 'POS look: category rail on the left with counts, no scanner');
+  T(/GS1 \d{8,14}/.test(await d.locator('#skuTiles .skuTile').first().innerText()), 'tiles show the details (size, GS1 barcode, shelf life)', await d.locator('#skuTiles .skuTile').first().innerText());
+  T(await d.locator('#skuTiles .skuTile img').count() > 0, 'GS1 products show their pack photo from the base list');
+  // 🖼 Photos + fingerprints for all GS1: barcode lookups saved apart (network/gs1ph-<k>), shown on the tiles
+  await d.evaluate(() => { window.__kwPhotoApi = { gap: 0, getJson: async (u) => { const c = (u.match(/product\/(\d+)\.json/) || [])[1]; return c ? { status: 1, product: { code: c, image_front_url: 'https://images.openfoodfacts.org/images/products/t/' + c + '.jpg' } } : { status: 0 }; }, getBlob: async () => { throw new Error('offline'); } }; });
+  await d.locator('#skuGs1Photos').click(); await d.waitForTimeout(3000); if (await d.locator('#skuGs1Photos', { hasText: 'Stop' }).count()) { await d.locator('#skuGs1Photos').click(); await d.waitForTimeout(1500); }
+  const gp = await d.evaluate(() => { let n = 0; for (let k = 0; k < 40; k++) n += Object.keys(window.__store.get('network/gs1ph-' + k)?.items || {}).length; return n; });
+  T(gp > 0, 'Photos for all GS1: found photos are saved for every phone (apart from the checked list), stoppable', gp);
+  await d.locator('#skuListBtn').click(); await d.waitForTimeout(300); await d.reload(); await d.waitForTimeout(1000);
   await d.waitForFunction(() => /from the Philippine GS1 list/.test(document.getElementById('skuBaseCount')?.innerText || ''), null, { timeout: 15000 }).catch(() => {});
   const baseTxt = await d.innerText('#skuBaseCount').catch(() => '');
   const baseN = Number((baseTxt.match(/\+ (\d+)/) || [])[1] || 0);
@@ -48,6 +61,7 @@ const { chromium } = require('playwright');
   // a copy of what stores add (with "Help KELSON learn"): shows in 📥, Add puts it in the universe "to check"
   const thumb = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==';
   const code2 = ean('480777700003');
+  await d.evaluate(() => localStorage.setItem('kw-admin-skuauto', 'off')); // the hand way first; the automatic way is checked below
   await d.evaluate(async ([th, c]) => { const db = await window.claude.use('db');
     await db.doc('stores/zzadd1').set({ name: 'Test store A', country: 'PH', share: { learn: true }, items: [{ name: 'Bagong Tinapay Ube 10s', bc: c, cat: 'Snacks', size: '10 pcs', stock: 12, s30: 30, ph: th }] });
     await db.doc('stores/zzadd2').set({ name: 'Test store B', country: 'PH', share: { learn: true }, items: [{ name: 'Bagong Tinapay Ube 10s', bc: c, cat: 'Snacks', stock: 5, s30: 8 }] }); }, [thumb, code2]);
@@ -58,6 +72,14 @@ const { chromium } = require('playwright');
   const net4 = await d.evaluate(() => window.__store.get('network/skus')); const nb = (net4.items || []).find((x) => x.code === code2);
   T(nb && !nb.ok && nb.ph && nb.size === '10 pcs' && nb.from === 'stores', 'Add puts it in the SKU universe "to check" with its picture', JSON.stringify(nb).slice(0, 200));
   T(!/Bagong Tinapay Ube/.test(await d.innerText('#skuFromStores')), 'once added it leaves the 📥 list');
+  // automatic (owner, 2026-12-25): a new store product goes in by itself, "to check", with a photo from the open product database by its GS1 code
+  const code3 = ean('480777700010');
+  await d.evaluate(async (c) => { window.__kwPhotoApi = { gap: 0, getJson: async (u) => u.includes(c) ? { status: 1, product: { code: c, product_name: 'Choco Wafer', brands: 'Testbrand', image_front_url: 'https://images.openfoodfacts.org/images/products/test/front.jpg' } } : { status: 0, products: [] }, getBlob: async () => { throw new Error('offline'); } };
+    const db = await window.claude.use('db'); await db.doc('stores/zzadd3').set({ name: 'Test store C', country: 'PH', share: { learn: true }, items: [{ name: 'Testbrand Choco Wafer 30g', bc: c, cat: 'Snacks', stock: 7 }] });
+    localStorage.setItem('kw-admin-skuauto', 'on'); }, code3);
+  await d.goto('http://localhost:8765/lock-test.html#admin'); await d.waitForTimeout(400); await d.goto('http://localhost:8765/lock-test.html#admin-skus'); await d.waitForTimeout(3500);
+  const net5 = await d.evaluate(() => window.__store.get('network/skus')); const na = (net5.items || []).find((x) => x.code === code3);
+  T(na && !na.ok && na.from === 'stores' && /^https:\/\/images\.openfoodfacts\.org\//.test(na.ph || '') && na.phSrc === 'Open Food Facts', 'a new store product goes in by itself ("to check") with a photo from the internet by its GS1 code', JSON.stringify(na).slice(0, 260));
   await c2.close();
   // ----- store phone: Track expiry, offline -----
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });

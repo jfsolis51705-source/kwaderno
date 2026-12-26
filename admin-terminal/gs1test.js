@@ -34,6 +34,12 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
     r.fulfill({ status: 200, contentType: "application/json", body: "[]" }); });
   await p.route("**/rest/v1/kw_owners**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await p.route("**/functions/v1/**", (r) => r.fulfill({ status: 503, contentType: "application/json", body: '{"error":"off"}' }));
+  const cl = [];
+  await p.route("**/functions/v1/kw-admin-ai", (r) => { const b = JSON.parse(r.request().postData() || "{}"); cl.push({ task: b.task, n: (b.images || []).length });
+    const text = b.task === "shelf" ? JSON.stringify([{ shelf: 1, brand: "sample", name: "sample corned beef", size: "150g", category: "Canned goods", count: 6, box_2d: [50, 50, 500, 400] },
+      { shelf: 2, brand: "555", name: "555 Tuna Mechado", size: "155g", category: "Canned goods", count: 4, box_2d: [500, 50, 950, 400] }, { shelf: 3, brand: "Hokkaido", name: "Hokkaido Mackerel", size: "155g", category: "Canned goods", count: 3, box_2d: [100, 500, 600, 950] }])
+      : JSON.stringify([{ i: 1, brand: "Wow", name: "Wow Ulam Pork Adobo", size: "155g", category: "Canned goods" }]);
+    r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ text }) }); });
   await p.goto(URL0);
   await p.fill("#siEmail", "admin@example.com"); await p.fill("#siPass", "password123"); await p.click("#siBtn");
   await p.waitForSelector("#tiles .tile"); await p.waitForTimeout(1500);
@@ -97,7 +103,40 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   await p.click("#skuNew"); await p.waitForSelector("#gsNew .gsNewCode"); await p.fill("#gsNew .gsNewName", "x"); await p.fill("#gsNew .gsNewCode", "4801234567890"); await p.click("#gsNew .gsNewSave");
   await p.waitForFunction(() => /✓|Could not/.test(document.querySelector("#gsNew .gsNewSt")?.textContent || ""), null, { timeout: 10000 }).catch(() => {});
   t("➕ New product checks the barcode's last digit", /doesn't check out/.test(await p.textContent("#gsNew .gsNewSt")), await p.textContent("#gsNew .gsNewSt"));
-  await p.click("#gsNew button:has-text('Close')"); await p.evaluate(() => [...document.querySelectorAll("#gs1Rail button")][0].click());
+  await p.click("#gsNew button:has-text('Close')");
+  // 🧠 Claude shelf check: Claude lists the shelf; only what KELSON can't read yet shows; a tap opens the card with the pack cut from the photo
+  await p.click("#skuClaude"); await p.waitForSelector("#gsCl #gsClPhoto");
+  await p.setInputFiles("#gsClFile", path.join(ROOT, "scripts/mvptest/harness/real-can.png"));
+  await p.waitForFunction(() => /boxes:|⚠|Nothing listed/.test(document.getElementById("gsClSt")?.textContent || ""), null, { timeout: 120000 }).catch(() => {});
+  const kst = await p.textContent("#gsClSt"), kb = await p.$$eval("#gsCl .gsClBox", (a) => a.length);
+  t("🔎 KELSON checks the shelf offline first (its own photo reader, boxes on the photo, nothing sent)", cl.length === 0 && /boxes:|Nothing listed/.test(kst) && /fingerprints/.test(kst) && !/⚠/.test(kst), kst + " boxes=" + kb);
+  // the boxes can be edited: draw one more, select it, remove it
+  const nb0 = kb; await p.click("#gsClDraw"); const pvb = await p.$("#gsClPv").then((e) => e.boundingBox());
+  await p.mouse.move(pvb.x + pvb.width * 0.2, pvb.y + pvb.height * 0.2); await p.mouse.down(); await p.mouse.move(pvb.x + pvb.width * 0.5, pvb.y + pvb.height * 0.6, { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(200);
+  const nb1 = await p.$$eval("#gsCl .gsClBox", (a) => a.length), selOk = !(await p.$eval("#gsClOpen", (b) => b.disabled));
+  await p.click("#gsClDel"); await p.waitForTimeout(150); const nb2 = await p.$$eval("#gsCl .gsClBox", (a) => a.length);
+  t("…boxes are editable: ➕ Draw a box adds one (selected), 🗑 removes it", nb1 === nb0 + 1 && selOk && nb2 === nb0, [nb0, nb1, selOk, nb2].join(","));
+  await p.click("#gsClAsk");
+  await p.waitForFunction(() => document.querySelectorAll("#gsCl .gsClRow").length || /⚠/.test(document.getElementById("gsClSt")?.textContent || ""), null, { timeout: 20000 }).catch(() => {});
+  const cr = await p.$$eval("#gsCl .gsClRow", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")));
+  t("🧠 Claude shelf check lists only what KELSON can't read yet (fingerprinted products are left out)", cl[0]?.task === "shelf" && cl[0]?.n === 1 && cr.length === 1 && /Hokkaido Mackerel/.test(cr[0]) && /Not in the SKU universe/.test(cr[0]), JSON.stringify({ cl, cr, st: await p.textContent("#gsClSt") }));
+  await p.click("#gsClOnly"); const all3 = await p.$$eval("#gsCl .gsClRow", (a) => a.length); await p.click("#gsClOnly");
+  t("…and the whole list when asked (3 products)", all3 === 3, all3);
+  await p.click("#gsCl .gsClAdd"); await p.waitForSelector("#gsNew .gsNewName");
+  const cn = await p.inputValue("#gsNew .gsNewName"), cpic = await p.$eval("#gsNew img", (i) => i.src.slice(0, 5)).catch(() => "");
+  await p.click("#gsNew .gsNewSave"); await p.waitForFunction(() => /✓|Could not/.test(document.querySelector("#gsNew .gsNewSt")?.textContent || ""), null, { timeout: 30000 }).catch(() => {});
+  const hk = (docs["network/skus"]?.items || []).find((x) => /Hokkaido/.test(x.name)) || {};
+  t("…a tap opens the card (name + the pack cut from the photo); Save makes the fingerprint", /Hokkaido Mackerel/.test(cn) && cpic === "blob:" && (hk.ems || []).length === 1, cn + " " + cpic + " " + JSON.stringify(hk).slice(0, 100));
+  await p.click("#gsNew button:has-text('Close')"); await p.waitForTimeout(200);
+  t("…and it leaves the list", /read already/.test(await p.textContent("#gsClList")), await p.textContent("#gsClList"));
+  // the stores' packs: Claude names them; the list is clickable the same way
+  docs["reports/SID1/shelf/unknown"].items.push({ id: "u2", at: "2026-12-26T02:00:00Z", img: CAN, hint: "", country: "PH" });
+  await p.click("#gsCl button:has-text('Close')"); await p.click("#skuOvClose"); await p.click("#gs1Check"); await p.waitForTimeout(800); await p.click("#skuBtn"); await p.waitForTimeout(500);
+  await p.click("#skuClaude"); await p.waitForSelector("#gsCl #gsClPacks:not([disabled])", { timeout: 5000 }).catch(() => {}); await p.click("#gsClPacks");
+  await p.waitForFunction(() => document.querySelectorAll("#gsCl .gsClRow").length || /⚠/.test(document.getElementById("gsClSt")?.textContent || ""), null, { timeout: 20000 }).catch(() => {});
+  const pr = await p.$$eval("#gsCl .gsClRow", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")));
+  t("🧠 Name the stores' packs: Claude names them, shown with the store's label and clickable", cl.some((c) => c.task === "packs" && c.n === 1) && pr.length === 1 && /Wow Ulam Pork Adobo/.test(pr[0]) && /USER\d+/.test(pr[0]), JSON.stringify({ cl, pr }));
+  await p.click("#gsCl button:has-text('Close')"); await p.evaluate(() => [...document.querySelectorAll("#gs1Rail button")][0].click());
   await p.keyboard.press("Escape"); await p.waitForTimeout(300); t("Esc / ✕ closes it", await p.evaluate(() => getComputedStyle(document.getElementById("skuOv")).display === "none"));
   const before = api.length; imgs = 0; await p.click("#gs1Go"); await p.waitForTimeout(4000);
   t("a second run skips what is done and the remembered no-photo products", api.length === before && imgs === 0, api.length - before + " / " + imgs);

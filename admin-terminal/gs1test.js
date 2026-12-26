@@ -44,8 +44,18 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   const st = await p.textContent("#gs1Status"); t("status counts done and no-photo", /2 done/.test(st) && /1 with no photo/.test(st), st);
   if (process.env.APPFP) { const appfp = fs.readFileSync(process.env.APPFP, "utf8").trim(); const cos = await p.evaluate(([x, y]) => { const d = (s) => Int8Array.from(atob(s), (c) => (c.charCodeAt(0) << 24) >> 24); const a = d(x), b = d(y); let n = 0, aa = 0, bb = 0; for (let i = 0; i < a.length; i++) { n += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i]; } return n / Math.sqrt(aa * bb); }, [a.ems[0], appfp]);
     t(`the same photo gives the same fingerprint as the KELSON app (cosine ${cos.toFixed(4)})`, cos > 0.999, cos); }
+  const pics = await p.$$eval("#gs1Pics img", (a) => a.length); const pt = await p.textContent("#gs1Pics");
+  t("the pack pictures show in the panel with ✓ fingerprint", pics >= 2 && /✓ fingerprint/.test(pt), pics + " " + pt.slice(0, 200));
   // a second run does nothing new
   const before = api.length; imgs = 0; await p.click("#gs1Go"); await p.waitForTimeout(4000);
   t("a second run skips what is done and the remembered no-photo products", api.length === before && imgs === 0, api.length - before + " / " + imgs);
+  // photos the computer can't read: shown with ⚠ and the run stops early with a plain reason
+  await p.evaluate(() => localStorage.removeItem("kw-admin-gs1none"));
+  for (const k of Object.keys(docs)) delete docs[k];
+  await p.route(/images\.open(food|beauty|products)facts\.org/, (r) => r.abort());
+  await p.click("#gs1Check"); await p.waitForTimeout(800); await p.click("#gs1Go");
+  await p.waitForFunction(() => /▶ Start/.test(document.getElementById("gs1Go").textContent) && !/Loading|Working/.test(document.getElementById("gs1Status").textContent), null, { timeout: 60000 }).catch(() => {});
+  const st2 = await p.textContent("#gs1Status"), pt2 = await p.textContent("#gs1Pics");
+  t("a blocked photo shows ⚠ photo blocked and the status says so", /photo blocked/.test(pt2) && /could not be read|blocked/.test(st2), st2 + " | " + pt2.slice(0, 200));
   t("no page errors", !errs.length, errs.join(" | "));
   console.log(bad ? `${bad} FAILED` : `ALL PASS (${ok})`); b.close().catch(() => {}); process.exit(bad ? 1 : 0); })();

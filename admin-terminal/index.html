@@ -183,7 +183,8 @@ a{color:var(--acc2)}
       <button type="button" id="skuClaude" title="KELSON checks a shelf photo offline and boxes what it can't read yet; Claude can read it too (Super Admin only)">🔎 Shelf check</button><button type="button" id="skuNew">➕ New product</button><button type="button" id="skuUp">📤 Upload photos</button><input type="file" id="skuUpFile" accept="image/*" multiple style="display:none">
       <button type="button" class="primary" id="skuOvGo">▶ Start photos + fingerprints</button><button type="button" id="skuOvClose">✕ Close</button>
       <!-- owner, 2026-12-26: "add button arange by FAST MOVING ( show no finger print ) COMPANY / sku SKU without Finger print" -->
-      <span id="gs1Sort" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="small" style="opacity:.8">Arrange by:</span><button type="button" data-s="fast" title="Products the stores sell most in 30 days that have no fingerprint yet, best sellers first">🔥 Fast moving · no fingerprint</button><button type="button" data-s="co" title="Grouped by company / brand, then the SKUs A to Z">🏢 Company / SKU</button><button type="button" data-s="nofp" title="Every SKU that has no fingerprint yet, A to Z">🧩 SKU without fingerprint</button></span></div>
+      <span id="gs1Sort" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="small" style="opacity:.8">Arrange by:</span><button type="button" data-s="fast" title="Products the stores sell most in 30 days that have no fingerprint yet, best sellers first">🔥 Fast moving · no fingerprint</button><button type="button" data-s="co" title="Grouped by company / brand, then the SKUs A to Z">🏢 Company / SKU</button><button type="button" data-s="nofp" title="Every SKU that has no fingerprint yet, A to Z">🧩 SKU without fingerprint</button><button type="button" id="visHideDemo" title="Hide the stores marked (demo) in Store photos and Store history">🙈 Hide demo</button></span></div>
+      <input type="file" id="visFile" accept=".json,application/json" multiple style="display:none">
       <div id="gs1SortNote" class="small" style="display:none;opacity:.85"></div>
     <!-- owner, 2026-12-26: "where is the moving photos that uploading": the photos being fingerprinted right now, newest first, sliding in -->
     <div id="skuOvRun" style="display:none"><div style="height:6px;background:#0b1d22;border-radius:4px;overflow:hidden;margin:0 0 6px"><div id="skuOvBar" style="height:100%;width:0;background:#2dd4bf;transition:width .4s"></div></div>
@@ -1334,7 +1335,7 @@ Anything else is a question for the AI.`;
     const rows = groups.map((gq) => ({ src: "k", name: gq.c ? gq.c.name : "", st: gq.c ? "ok" : "new", shelf: gq.r + 1, count: gq.count, box: f(gq), pack: f(gq.pack), m: gq.c ? { base: gq.c.base, net: gq.c.net, s: gq.best } : null }));
     return { rows: rows.sort((a, b) => a.shelf - b.shelf || a.box[1] - b.box[1]), cat: cat.length, edges }; }
   window.__kwGsTest = { embed: async (b) => { await gsTf(); return gsEmbed(b); } }; // tests and demos: the same fingerprint steps
-  function gsClaudeDlg() { document.getElementById("gsCl")?.remove(); const S = { k: [], c: [], src: "k", only: true, img: null, url: "", busy: "", sel: null, drawing: false, R: 4, catN: null };
+  function gsClaudeDlg(pre) { document.getElementById("gsCl")?.remove(); const S = { k: [], c: [], src: "k", only: true, img: null, url: "", busy: "", sel: null, drawing: false, R: 4, catN: null };
     const rowsNow = () => (S.src === "c" ? S.c : S.k);
     const ov = el("div", { id: "gsCl", style: "position:fixed;inset:0;z-index:9400;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:16px" });
     const box = el("div", { style: "background:#0b1d22;border:1px solid #1d3a40;border-radius:14px;padding:16px;width:min(1200px,100%);max-height:94vh;overflow:auto;display:flex;flex-direction:column;gap:10px" });
@@ -1393,7 +1394,10 @@ Anything else is a question for the AI.`;
       const openSel = el("button", { type: "button", class: "primary", id: "gsClOpen", text: "📷 Open its card" }); openSel.disabled = !S.sel; openSel.onclick = () => S.sel && open(S.sel);
       const only = el("label", { class: "small", style: "display:flex;gap:6px;align-items:center" }, el("input", { type: "checkbox", id: "gsClOnly", ...(S.only ? { checked: "" } : {}) }), "Only what isn't read yet"); only.querySelector("input").onchange = (e) => { S.only = e.target.checked; draw(); };
       const close = el("button", { type: "button", text: "✕ Close", style: "margin-left:auto" }); close.onclick = () => { window.__gsAfterSave = null; ov.remove(); };
-      box.replaceChildren(el("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" }, el("h2", { style: "margin:0;font-size:17px", text: "🔎 Shelf check" }), up, rows, ask, packs, close),
+      // owner, 2026-12-26: a photo from 🗂 Store photos: once finished it leaves the tab and goes to the store's history
+      const doneBtn = () => { const b = el("button", { type: "button", class: "primary", id: "gsClDone", text: "✓ Finished: move to store history", style: "margin-left:auto" }); b.disabled = !!S.busy;
+        b.onclick = async () => { b.disabled = true; try { await pre.onDone(); window.__gsAfterSave = null; ov.remove(); } catch (e) { S.busy = "⚠ " + (e.message || e); draw(); } }; return b; };
+      box.replaceChildren(el("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" }, el("h2", { style: "margin:0;font-size:17px", text: "🔎 Shelf check" + (pre?.title ? " · " + pre.title : "") }), up, rows, ask, packs, ...(pre?.onDone ? [doneBtn()] : []), close),
         el("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" }, tab("k", `🔎 KELSON (offline)${S.k.length ? " · " + S.k.length : ""}`), tab("c", `🧠 Claude${S.c.length ? " · " + S.c.length : ""}`), only, drawBtn, del, openSel),
         el("div", { class: "small", id: "gsClSt", style: "opacity:.85", text: S.busy || (all.length ? `${all.length} boxes: ${cnt("ok")} read · ${cnt("nofp")} in the list without a fingerprint · ${cnt("new")} not known yet. Tap a box or a row to select it, drag the box to fit the pack (corner = size), then 📷 to name it, add its photo and make its fingerprint.`
           : S.src === "k" ? "KELSON checks the photo here with its own photo reader (offline, nothing is sent)" + (S.catN != null ? ` against ${S.catN.toLocaleString()} fingerprints.` : ".") : "Claude reads the photo online (Super Admin only; the Claude AI switch at the top must be on). Store screens never see or name it.") }),
@@ -1417,17 +1421,19 @@ Anything else is a question for the AI.`;
         localStorage.setItem("kw-admin-unkname", JSON.stringify(named)); S.busy = "";
         S.c = (GS.unk || []).filter((x) => x.ai?.name).map((x) => ({ ...x.ai, src: "c", img: x.img, src0: { id: x.id, path: x.path }, from: devLabel("reports/" + x.sid) + " · " + kwId(x.sid) })); S.url = ""; S.img = null; }
       catch (e) { S.busy = "⚠ " + (e.message || e); } draw(); gsCatalog(); };
-    file.onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    const loadPic = async (f) => {
       try { S.c = []; const { url } = await gsShrink(f, 1600); S.url = url; S.img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; }); await runK(); }
       catch (err) { S.busy = "⚠ " + (err.message || err); draw(); } };
-    ov.onclick = (e) => { if (e.target === ov) { window.__gsAfterSave = null; ov.remove(); } }; ov.append(box); document.body.append(ov); draw(); }
+    file.onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) await loadPic(f); };
+    ov.onclick = (e) => { if (e.target === ov) { window.__gsAfterSave = null; ov.remove(); } }; ov.append(box); document.body.append(ov); draw(); if (pre?.blob) loadPic(pre.blob); }
   function gsCatalog() { const wrap = $("#gs1Cat"); if (!wrap || !GS.base) return;
     const cats = new Map(); for (const x of GS.base) cats.set(x[4] || "Others", (cats.get(x[4] || "Others") || 0) + 1);
     const noPh = (x) => !(GS.have?.get(x[0])?.ph || gsImg(x[6])), nNo = GS.base.filter(noPh).length;
     const added = (GS.net?.items || []).filter((x) => !x.base && !(x.code && GS.base.some((y) => y[0] === x.code)));
-    const rail = $("#gs1Rail"); rail.replaceChildren(...[["", GS.base.length], ["__unk", (GS.unk || []).length], ["__new", added.length], ["__nophoto", nNo], ...[...cats.entries()].sort()].map(([c, n]) => { const b = el("button", { type: "button", style: "display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;font-size:11px;line-height:1.2" + (GSC.cat === c ? ";background:#2dd4bf;color:#021014;border-color:#2dd4bf" : "") });
-      b.id = c === "__unk" ? "gs1RailUnk" : c === "__new" ? "gs1RailNew" : "";
-      b.append(el("span", { style: "font-size:20px", text: c === "__unk" ? "❓" : c === "__new" ? "🆕" : c === "__nophoto" ? "📷" : c ? GS_ICON[c] || "📦" : "▦" }), el("span", { text: c === "__unk" ? "From stores" : c === "__new" ? "Added" : c === "__nophoto" ? "No photo" : c || "All" }), el("span", { style: "opacity:.7", text: n.toLocaleString() })); b.onclick = () => { GSC.cat = c; GSC.n = 60; gsCatalog(); }; return b; }));
+    const rail = $("#gs1Rail"); rail.replaceChildren(...[["", GS.base.length], ["__unk", (GS.unk || []).length], ["__new", added.length], ["__nophoto", nNo], ["__vis", visTodo().length], ["__hist", visDone().length], ...[...cats.entries()].sort()].map(([c, n]) => { const b = el("button", { type: "button", style: "display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;font-size:11px;line-height:1.2" + (GSC.cat === c ? ";background:#2dd4bf;color:#021014;border-color:#2dd4bf" : "") });
+      b.id = c === "__unk" ? "gs1RailUnk" : c === "__new" ? "gs1RailNew" : c === "__vis" ? "gs1RailVis" : c === "__hist" ? "gs1RailHist" : "";
+      b.append(el("span", { style: "font-size:20px", text: c === "__unk" ? "❓" : c === "__new" ? "🆕" : c === "__nophoto" ? "📷" : c === "__vis" ? "🗂" : c === "__hist" ? "📚" : c ? GS_ICON[c] || "📦" : "▦" }), el("span", { text: c === "__unk" ? "From stores" : c === "__new" ? "Added" : c === "__nophoto" ? "No photo" : c === "__vis" ? "Store photos" : c === "__hist" ? "Store history" : c || "All" }), el("span", { style: "opacity:.7", text: n.toLocaleString() })); b.onclick = () => { GSC.cat = c; GSC.n = 60; gsCatalog(); }; return b; }));
+    gsSortBtns(); if (GSC.cat === "__vis" || GSC.cat === "__hist") return visShow();
     if (GSC.cat === "__unk" || GSC.cat === "__new") { const tiles = $("#gs1Tiles"), q0 = GSC.q.toLowerCase().trim(); $("#gs1More").style.display = "none";
       const tile = (img, name, sub, badge, onclick, extra) => { const t = el("div", { class: "gs1Tile", style: "cursor:pointer;background:#0b1d22;border:1px solid #1d3a40;border-radius:10px;overflow:hidden;font-size:12px;line-height:1.3" }); t.onclick = onclick;
         const top = el("div", { style: "position:relative;height:110px;background:#fff;display:flex;align-items:center;justify-content:center" }, img ? el("img", { src: img, alt: "", referrerpolicy: "no-referrer", style: "max-width:100%;max-height:110px;object-fit:contain" }) : el("span", { style: "font-size:40px", text: "📦" }),
@@ -1456,6 +1462,68 @@ Anything else is a question for the AI.`;
       return [el("div", { class: "gsCoHead", style: "grid-column:1/-1;font-weight:700;padding:6px 2px 0;border-bottom:1px solid #1d3a40", text: `🏢 ${c} · ${n} SKU${n > 1 ? "s" : ""}` })]; };
     const tiles = $("#gs1Tiles"); tiles.replaceChildren(...list.slice(0, GSC.n).flatMap((x) => [...head(x), gsTileOf(x)]));
     const more = $("#gs1More"); more.style.display = list.length > GSC.n ? "" : "none"; more.textContent = `Show more (${(list.length - GSC.n).toLocaleString()} left)`; }
+  // ── 🗂 Store photos / 📚 Store history (owner, 2026-12-26: "upload this to super admin not claude … marks every store demo at end and have hide button
+  // to hide demo"; "a tab it will show all photo … once finish it will not show in the tab it will go to the store name history location").
+  // Stores' shelf photos imported from a KELSON export file live in the hub, Super Admin only: visual/<store> (store, location, where it came from,
+  // each photo's products and a small picture) and visualph/<photo> (the photo itself, 1200 px). Every Super Admin terminal syncs them.
+  const VIS = { stores: null, at: 0, err: "" };
+  const visHide = () => { try { return localStorage.getItem("kw-admin-hidedemo") === "1"; } catch { return false; } };
+  const visStores = () => (VIS.stores || []).filter((x) => !(visHide() && x.demo));
+  const visPlace = (x) => [x.barangay, x.city].filter(Boolean).join(", ");
+  const visTodo = () => visStores().flatMap((x) => (x.photos || []).filter((p) => !p.done).map((p) => ({ x, p })));
+  const visDone = () => visStores().flatMap((x) => (x.photos || []).filter((p) => p.done).map((p) => ({ x, p })));
+  async function visLoad(force) { if (!st.s || (!force && VIS.stores && Date.now() - VIS.at < 60000)) return;
+    try { const rows = await call("/rest/v1/kw_docs?select=path,data&path=like.visual/*&deleted=eq.false&limit=2000");
+      VIS.stores = (rows || []).filter((r) => String(r.path).split("/").length === 2).map((r) => ({ ...r.data, id: String(r.path).split("/")[1] })).sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999) || String(a.name).localeCompare(String(b.name))); VIS.at = Date.now(); VIS.err = ""; }
+    catch (e) { VIS.err = e.message || String(e); VIS.stores ||= []; } }
+  const visSave = async (x) => { const { id, ...data } = x; await call("/rest/v1/kw_docs", { method: "POST", headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ path: "visual/" + id, data }) }); };
+  const visDemoName = (n) => { n = String(n || "Store").trim(); return /\(demo\)$/i.test(n) ? n : n + " (demo)"; };
+  const visSafe = (t) => String(t || "").replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "x";
+  // the export file: {kind: "kelson-visual", from, stores: [{id, name, barangay, city, folder, photos: [{id, file, date, items, th}]}], photos: {id: data URL}}
+  async function visImport(files) { const note = $("#gs1SortNote"), say = (t) => { if (note) { note.style.display = ""; note.textContent = t; } };
+    let nS = 0, nP = 0; try { await visLoad(true);
+      for (const f of files) { say(`Reading ${f.name}…`); const j = JSON.parse(await f.text()); if (j.kind !== "kelson-visual") throw new Error(f.name + " is not a KELSON shelf-photo export");
+        for (const [si, s0] of (j.stores || []).entries()) { const id = visSafe(s0.id || s0.name), old = (VIS.stores || []).find((x) => x.id === id), was = new Map((old?.photos || []).map((p) => [p.id, p]));
+          const photos = (s0.photos || []).map((p) => { const o = was.get(String(p.id)); return { id: visSafe(p.id), file: String(p.file || "").slice(0, 120), date: String(p.date || "").slice(0, 10), display: p.display || "", note: String(p.note || "").slice(0, 200),
+            items: (p.items || []).slice(0, 120).map((it) => ({ name: String(it.name || "").slice(0, 80), brand: String(it.brand || "").slice(0, 40), category: String(it.category || "").slice(0, 40), facings: Number(it.facings) || 1, box: Array.isArray(it.box) ? it.box.slice(0, 4).map(Number) : null })),
+            th: String(p.th || "").startsWith("data:image/") ? p.th : "", hub: "", drive: p.drive || "", done: o?.done || "", doneBy: o?.doneBy || "" }; });
+          for (const p of photos) { const big = j.photos?.[s0.photos.find((q) => visSafe(q.id) === p.id)?.id]; if (big && String(big).startsWith("data:image/") && big.length < 1900000) {
+            await call("/rest/v1/kw_docs", { method: "POST", headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ path: "visualph/" + p.id, data: { ph: big, store: id, at: new Date().toISOString() } }) }); p.hub = "visualph/" + p.id; nP++;
+            if (nP % 5 === 0) say(`Uploading photos to the KELSON hub… ${nP}`); } else if (was.get(p.id)?.hub) p.hub = was.get(p.id).hub; }
+          const x = { id, name: visDemoName(s0.name), demo: true, barangay: String(s0.barangay || "").slice(0, 60), city: String(s0.city || "").slice(0, 60), folder: String(s0.folder || "").slice(0, 120),
+            order: si, from: String(s0.from || j.from || "KELSON export file").slice(0, 160), to: "KELSON hub · visual/" + id + " (Super Admin only)", importedAt: new Date().toISOString(), photos };
+          await visSave(x); nS++; } }
+      await visLoad(true); say(`✓ ${nS} store${nS === 1 ? "" : "s"} and ${nP} photo${nP === 1 ? "" : "s"} uploaded to the KELSON hub (Super Admin only), each store marked (demo). Every Super Admin terminal sees them.`); log("sys", `🗂 Store photos: ${nS} stores, ${nP} photos imported.`); }
+    catch (e) { say("⚠ Import stopped: " + (e.message || e) + (nS ? ` (${nS} stores saved before that)` : "")); }
+    GSC.cat = "__vis"; gsCatalog(); }
+  async function visPhoto(p) { if (!p.hub) return null; const r = await call("/rest/v1/kw_docs?select=data&path=eq." + encodeURIComponent(p.hub)); const ph = r?.[0]?.data?.ph; return ph ? gsUrlBlob(ph) : null; }
+  function visShow() { const tiles = $("#gs1Tiles"), note = $("#gs1SortNote"); $("#gs1More").style.display = "none";
+    if (!VIS.stores) { tiles.replaceChildren(el("div", { class: "muted", style: "grid-column:1/-1", text: "Loading the stores' shelf photos…" })); visLoad().then(gsCatalog); return; }
+    const q = GSC.q.toLowerCase().trim(), hit = ({ x, p }) => !q || [x.name, visPlace(x), p.file, ...(p.items || []).map((i) => i.name)].join(" ").toLowerCase().includes(q);
+    const imp = el("button", { type: "button", id: "visImport", text: "📥 Import a KELSON shelf-photo file" }); imp.onclick = () => $("#visFile").click();
+    const ref = el("button", { type: "button", text: "⟳ Sync" }); ref.onclick = async () => { await visLoad(true); gsCatalog(); };
+    const bar = el("div", { style: "grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap" }, imp, ref, el("span", { class: "small", style: "opacity:.8",
+      text: VIS.err ? "⚠ " + VIS.err : GSC.cat === "__vis" ? "Tap a photo: Shelf check opens with it. Name and add what's needed, then ✓ Finished: the photo leaves this tab and goes to 📚 Store history." : "Finished photos, by store name and location." }));
+    if (note) note.style.display = "none";
+    const tile = ({ x, p }) => { const t = el("div", { class: "gs1Tile visTile", style: "cursor:pointer;background:#0b1d22;border:1px solid #1d3a40;border-radius:10px;overflow:hidden;font-size:12px;line-height:1.3" });
+      const top = el("div", { style: "position:relative;height:130px;background:#000;display:flex;align-items:center;justify-content:center" }, p.th ? el("img", { src: p.th, alt: "", style: "max-width:100%;max-height:130px;object-fit:contain" }) : el("span", { style: "font-size:40px", text: "🗂" }),
+        el("span", { style: "position:absolute;left:4px;top:4px;background:" + (p.done ? "#2dd4bf;color:#021014" : "#1f2937;color:#e5e7eb") + ";border-radius:6px;padding:1px 5px;font-size:10px;font-weight:700", text: p.done ? "✓ Finished" : "🗂 To check" }),
+        ...(x.demo ? [el("span", { style: "position:absolute;right:4px;top:4px;background:#f59e0b;color:#111;border-radius:6px;padding:1px 5px;font-size:10px;font-weight:700", text: "DEMO" })] : []));
+      t.append(top, el("div", { style: "padding:6px" }, el("div", { style: "font-weight:700", text: x.name }), el("div", { style: "opacity:.75;font-size:11px", text: [visPlace(x), p.date, (p.items || []).length + " products seen"].filter(Boolean).join(" · ") }),
+        el("div", { class: "visFrom", style: "opacity:.65;font-size:10px", text: "From: " + (x.from || "?") + (x.folder ? " · " + x.folder : "") + (p.file ? " · " + p.file : "") }),
+        el("div", { class: "visTo", style: "opacity:.65;font-size:10px", text: p.done ? `In: 📚 ${x.name} · ${visPlace(x) || "no location"} · finished ${String(p.done).slice(0, 10)}` : "Goes to: " + (x.to || "KELSON hub") })));
+      t.onclick = async () => { const blob = await visPhoto(p).catch(() => null);
+        if (!blob) { if (note) { note.style.display = ""; note.textContent = "⚠ This photo's picture isn't in the hub yet: import the file with photos."; } return; }
+        gsClaudeDlg({ blob, title: `${x.name} · ${visPlace(x)}`, onDone: p.done ? null : async () => { p.done = new Date().toISOString(); p.doneBy = st.s?.user?.email ? "Super Admin" : ""; await visSave(x); gsCatalog(); } }); };
+      return t; };
+    if (GSC.cat === "__vis") { const L = visTodo().filter(hit); tiles.replaceChildren(bar, ...(L.length ? L.slice(0, 200).map(tile) : [el("div", { class: "muted", style: "grid-column:1/-1", text: (VIS.stores || []).length ? "All the stores' photos are finished. They are in 📚 Store history." : "No stores' shelf photos yet: 📥 Import a KELSON shelf-photo file." })])); return; }
+    const L = visDone().filter(hit), by = new Map(); for (const v of L) { const k = v.x.id; by.set(k, [...(by.get(k) || []), v]); }
+    tiles.replaceChildren(bar, ...(by.size ? [...by.values()].flatMap((g) => [el("div", { class: "visHead", style: "grid-column:1/-1;font-weight:700;padding:6px 2px 0;border-bottom:1px solid #1d3a40", text: `📚 ${g[0].x.name} · ${visPlace(g[0].x) || "no location"} · ${g.length} photo${g.length > 1 ? "s" : ""} finished` }), ...g.map(tile)])
+      : [el("div", { class: "muted", style: "grid-column:1/-1", text: "Nothing finished yet." })])); }
+  { const hb = document.getElementById("visHideDemo"), vf = document.getElementById("visFile");
+    const lbl = () => { if (hb) { hb.textContent = visHide() ? "👁 Show demo" : "🙈 Hide demo"; hb.style.background = visHide() ? "#f59e0b" : ""; hb.style.color = visHide() ? "#111" : ""; } }; lbl();
+    if (hb) hb.onclick = () => { try { localStorage.setItem("kw-admin-hidedemo", visHide() ? "0" : "1"); } catch { /* fine */ } lbl(); gsCatalog(); };
+    if (vf) vf.onchange = (e) => { const fs = [...e.target.files]; e.target.value = ""; if (fs.length) visImport(fs); }; }
   function gsTileOf(x) { const v = GS.have?.get(x[0]), ph = v?.ph || gsImg(x[6])?.ph, ok = gsHasEm(v);
       const t = el("div", { class: "gs1Tile", title: "Tap to edit this product's photo", style: "cursor:pointer;background:#0b1d22;border:1px solid #1d3a40;border-radius:10px;overflow:hidden;font-size:12px;line-height:1.3" }); t.onclick = () => gsEdit(x);
       const top = el("div", { style: "position:relative;height:110px;background:#fff;display:flex;align-items:center;justify-content:center" });
@@ -1485,8 +1553,8 @@ Anything else is a question for the AI.`;
         if (any) stores++; }
       GS.sales = { bc, nm, stores, at: Date.now() }; }
     catch (e) { GS.sales = { bc: new Map(), nm: new Map(), stores: 0, at: Date.now(), err: e.message || String(e) }; } }
-  function gsSortBtns() { for (const b of document.querySelectorAll("#gs1Sort button")) { const on = GSC.sort === b.dataset.s; b.style.background = on ? "#2dd4bf" : ""; b.style.color = on ? "#021014" : ""; b.style.borderColor = on ? "#2dd4bf" : ""; } }
-  for (const b of document.querySelectorAll("#gs1Sort button")) b.onclick = async () => { GSC.sort = GSC.sort === b.dataset.s ? "" : b.dataset.s; GSC.n = 60; if (GSC.cat === "__unk" || GSC.cat === "__new") GSC.cat = "";
+  function gsSortBtns() { for (const b of document.querySelectorAll("#gs1Sort button[data-s]")) { const on = GSC.sort === b.dataset.s; b.style.background = on ? "#2dd4bf" : ""; b.style.color = on ? "#021014" : ""; b.style.borderColor = on ? "#2dd4bf" : ""; } }
+  for (const b of document.querySelectorAll("#gs1Sort button[data-s]")) b.onclick = async () => { GSC.sort = GSC.sort === b.dataset.s ? "" : b.dataset.s; GSC.n = 60; if (["__unk", "__new", "__vis", "__hist"].includes(GSC.cat)) GSC.cat = "";
     gsCatalog(); if (GSC.sort === "fast") { await gsSalesLoad(); gsCatalog(); } };
   function gsShow(msg) { const b = GS.base || [], done = b.filter((x) => gsHasEm(GS.have?.get(x[0]))).length, none = Object.keys(gsNone()).length;
     $("#gs1Count").textContent = b.length ? `${done.toLocaleString()} of ${b.length.toLocaleString()} fingerprinted` : "";
@@ -1521,7 +1589,7 @@ Anything else is a question for the AI.`;
   { const go = document.getElementById("gs1Go"), ck = document.getElementById("gs1Check");
     if (go) go.onclick = () => gsStart();
     { const ov = document.getElementById("skuOv"), sync = () => { const c = $("#gs1Count"), s2 = $("#gs1Status"); $("#skuOvCount").textContent = c ? c.textContent : ""; $("#skuOvStatus").textContent = s2 ? s2.textContent : ""; $("#skuOvGo").textContent = GS.run ? "⏸ Stop" : "▶ Start photos + fingerprints"; };
-      const open = async () => { ov.style.display = "flex"; document.body.style.overflow = "hidden"; sync(); if (!GS.base) { $("#skuOvStatus").textContent = "Loading the GS1 list…"; try { await gsLoad(); gsShow(); } catch (e) { $("#skuOvStatus").textContent = "Could not load: " + (e.message || e); return; } } GS.catAt = Date.now(); gsCatalog(); sync(); gsNetLoad().then(() => gsCatalog()).catch(() => {}); };
+      const open = async () => { ov.style.display = "flex"; document.body.style.overflow = "hidden"; sync(); if (!GS.base) { $("#skuOvStatus").textContent = "Loading the GS1 list…"; try { await gsLoad(); gsShow(); } catch (e) { $("#skuOvStatus").textContent = "Could not load: " + (e.message || e); return; } } GS.catAt = Date.now(); gsCatalog(); sync(); visLoad().then(() => gsCatalog()).catch(() => {}); gsNetLoad().then(() => gsCatalog()).catch(() => {}); };
       const close = () => { ov.style.display = "none"; document.body.style.overflow = ""; };
       for (const id of ["skuBtn", "gs1Open"]) { const b = document.getElementById(id); if (b) b.onclick = open; }
       $("#skuOvClose").onclick = close; $("#skuOvGo").onclick = () => { gsStart(); setTimeout(sync, 300); };

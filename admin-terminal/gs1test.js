@@ -63,6 +63,8 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   await p.click("#gs1Check"); await p.waitForTimeout(800); await p.click("#gs1Go");
   await p.waitForFunction(() => /▶ Start/.test(document.getElementById("gs1Go").textContent) && !/Loading|Working/.test(document.getElementById("gs1Status").textContent), null, { timeout: 60000 }).catch(() => {});
   const st2 = await p.textContent("#gs1Status"), pt2 = await p.textContent("#gs1Pics");
+  const live = await p.evaluate(() => [document.getElementById("skuOvRun").style.display, document.querySelectorAll("#skuOvLive > div").length]);
+  t("the photos being worked on show at the top of SKU Universe (owner: \"moving photos\")", live[0] !== "none" && live[1] >= 1, JSON.stringify(live));
   t("a blocked photo shows ⚠ photo blocked and the status says so", /photo blocked/.test(pt2) && /could not be read|blocked/.test(st2), st2 + " | " + pt2.slice(0, 200));
   t("no page errors", !errs.length, errs.join(" | "));
   console.log(bad ? `${bad} FAILED` : `ALL PASS (${ok})`); b.close().catch(() => {}); process.exit(bad ? 1 : 0); })();

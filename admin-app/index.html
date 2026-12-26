@@ -176,6 +176,7 @@ a{color:var(--acc2)}
         Keep this window open; it saves every 40 and continues where it stopped.</p>
       <div style="height:8px;background:#0b1d22;border-radius:6px;overflow:hidden;margin:0 0 8px"><div id="gs1Bar" style="height:100%;width:0;background:#2dd4bf"></div></div>
       <div class="small" id="gs1Status" style="margin:0 0 8px">Not started.</div>
+      <div id="gs1Pics" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;margin:0 0 8px"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="primary" id="gs1Go">▶ Start</button><button type="button" id="gs1Check">🔄 Check what's done</button></div></section>
     </div>
   </main>
@@ -1078,11 +1079,20 @@ Anything else is a question for the AI.`;
     const paths = Array.from({ length: GS.N }, (_, k) => "network/gs1ph-" + k).join(","), rows = await call(`/rest/v1/kw_docs?select=path,data&path=in.(${paths})`);
     GS.docs = new Map((rows || []).map((r) => [r.path, r.data || {}])); GS.have = new Map(); for (const d of GS.docs.values()) for (const [c, v] of Object.entries(d.items || {})) GS.have.set(c, v); return GS.base; }
   const gsNone = () => { try { const o = JSON.parse(localStorage.getItem("kw-admin-gs1none") || "{}"), now = Date.now(); return Object.fromEntries(Object.entries(o).filter(([, t]) => now - t < 30 * 864e5)); } catch { return {}; } };
+  // owner, 2026-12-26: "i cannot see the picture": the pack photos show here (newest first), each with ✓ fingerprint made or ⚠ why not
+  function gsPics() { const box = $("#gs1Pics"); if (!box) return; box.replaceChildren();
+    let list = GS.recent?.length ? GS.recent : [];
+    if (!list.length && GS.have && GS.base) { const names = new Map(GS.base.map((x) => [x[0], x[2]])); list = [...GS.have.entries()].filter(([, v]) => v.ph).slice(-24).reverse().map(([c, v]) => ({ name: names.get(c) || c, ph: v.ph, ok: gsHasEm(v) })); }
+    for (const it of list.slice(0, 24)) { const f = el("div", { style: "background:#0b1d22;border-radius:8px;padding:4px;text-align:center;font-size:11px;line-height:1.2;overflow:hidden" });
+      const im = el("img", { src: it.ph, alt: "", loading: "lazy", referrerpolicy: "no-referrer", style: "width:100%;height:72px;object-fit:contain;background:#fff;border-radius:6px" });
+      im.onerror = () => { im.replaceWith(el("div", { style: "height:72px;display:flex;align-items:center;justify-content:center;color:#fbbf24", text: "no picture" })); };
+      f.append(im, el("div", { style: "margin-top:3px;max-height:2.4em;overflow:hidden", text: it.name }), el("div", { style: "color:" + (it.ok ? "#2dd4bf" : "#fbbf24"), text: it.ok ? "✓ fingerprint" : "⚠ " + (it.why || "no fingerprint") }));
+      box.append(f); } }
   function gsShow(msg) { const b = GS.base || [], done = b.filter((x) => gsHasEm(GS.have?.get(x[0]))).length, none = Object.keys(gsNone()).length;
     $("#gs1Count").textContent = b.length ? `${done.toLocaleString()} of ${b.length.toLocaleString()} fingerprinted` : "";
     $("#gs1Bar").style.width = b.length ? (100 * done / b.length).toFixed(1) + "%" : "0";
     $("#gs1Status").textContent = msg || (b.length ? `${done.toLocaleString()} done · ${(b.length - done - none).toLocaleString()} to do · ${none.toLocaleString()} with no photo anywhere (checked again after 30 days; add those by hand in the SKU universe)` : "Not started.");
-    $("#gs1Go").textContent = GS.run ? "⏸ Stop" : "▶ Start"; }
+    $("#gs1Go").textContent = GS.run ? "⏸ Stop" : "▶ Start"; $("#gs1Bar").parentNode.style.height = "10px"; gsPics(); }
   async function gsFlush(pend) { if (!pend.size) return; const groups = new Map(); for (const [code, v] of pend) { const k = gsKey(code); groups.set(k, { ...(groups.get(k) || {}), [code]: v }); } pend.clear();
     for (const [k, add] of groups) { const path = "network/gs1ph-" + k, items = { ...((GS.docs.get(path) || {}).items || {}), ...add }, data = { v: Date.now(), items, at: new Date().toISOString() };
       await call("/rest/v1/kw_docs", { method: "POST", headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ path, data }) }); GS.docs.set(path, data); for (const [c, v] of Object.entries(add)) GS.have.set(c, v); } }
@@ -1090,22 +1100,26 @@ Anything else is a question for the AI.`;
     if (!st.s) return gsShow("Sign in first.");
     const run = GS.run = { stop: false, done: 0, got: 0, fp: 0 }; gsShow("Loading the GS1 list and KELSON's photo reader…");
     try { await gsLoad(); await gsReader();
-      const none = gsNone(), todo = GS.base.filter((x) => !gsHasEm(GS.have.get(x[0])) && !none[x[0]]).sort((a, b) => (gsImg(b[6]) ? 1 : 0) - (gsImg(a[6]) ? 1 : 0)), pend = new Map(); let lastApi = 0;
+      const none = gsNone(), todo = GS.base.filter((x) => !gsHasEm(GS.have.get(x[0])) && !none[x[0]]).sort((a, b) => (gsImg(b[6]) ? 1 : 0) - (gsImg(a[6]) ? 1 : 0)), pend = GS.pend = new Map(); let lastApi = 0;
       for (const x of todo) { if (run.stop) break; run.done++; const code = x[0];
         let ch = GS.have.get(code)?.ph ? { ph: GS.have.get(code).ph, phSrc: GS.have.get(code).phSrc } : gsImg(x[6]);
         if (!ch) for (const [host, label] of GS.dbs) { const w = lastApi + 650 - Date.now(); if (w > 0) await new Promise((r) => setTimeout(r, w)); lastApi = Date.now();
           try { const r = await fetch(`${host}/api/v2/product/${code}.json?fields=image_front_url,image_url`); const d = r.ok ? await r.json() : null; const url = d && d.status === 1 && (d.product.image_front_url || d.product.image_url);
             if (url && /^https:\/\//.test(url)) { ch = { ph: url, phSrc: label }; break; } } catch { /* next site */ } }
         if (!ch) { const o = gsNone(); o[code] = Date.now(); localStorage.setItem("kw-admin-gs1none", JSON.stringify(o)); }
-        else { try { const r = await fetch(ch.ph); if (!r.ok) throw new Error("HTTP " + r.status); ch.ems = [await gsEmbed(await r.blob())]; ch.emAt = new Date().toISOString(); run.fp++; } catch { /* the link alone; tried again next run */ }
+        else { let why = ""; try { const r = await fetch(ch.ph); if (!r.ok) throw new Error("photo site said " + r.status); ch.ems = [await gsEmbed(await r.blob())]; ch.emAt = new Date().toISOString(); run.fp++; }
+          catch (e) { why = /Failed to fetch|NetworkError|Load failed/i.test(e.message || "") ? "photo blocked" : String(e.message || e).slice(0, 40); run.fail = (run.fail || 0) + 1; run.why = why; } // the link alone; tried again next run
+          (GS.recent ||= []).unshift({ name: x[2], ph: ch.ph, ok: !why, why }); GS.recent.length = Math.min(GS.recent.length, 24);
           pend.set(code, ch); run.got++; }
         if (pend.size >= 40) await gsFlush(pend);
-        if (run.done % 5 === 0) gsShow(`Working: ${run.done.toLocaleString()} of ${todo.length.toLocaleString()} · ${run.fp.toLocaleString()} fingerprints made this run`); }
+        if (run.done % 3 === 0 || run.done < 4) gsShow(`Working: ${run.done.toLocaleString()} of ${todo.length.toLocaleString()} · ${run.fp.toLocaleString()} fingerprints made this run` + (run.fail ? ` · ${run.fail} could not be read (${run.why})` : ""));
+        if (run.done >= 12 && !run.fp && run.fail >= 10) throw new Error(`no fingerprint could be made (${run.why}); the photo sites may be blocking this computer`); }
       await gsFlush(pend); log("sys", `📦 GS1: ${run.fp} fingerprints, ${run.got} photos for ${run.done} products${run.stop ? " (stopped)" : ""}.`);
-      GS.run = null; gsShow(); }
-    catch (e) { GS.run = null; gsShow("Stopped: " + (e.message || e) + ". Press Start to continue."); } }
+      GS.run = null; gsShow(); if (run.fail) $("#gs1Status").textContent += ` · last run: ${run.fail} photo(s) could not be read (${run.why}); press Start to try them again`; }
+    catch (e) { try { if (GS.pend) await gsFlush(GS.pend); } catch { /* fine */ } GS.run = null; gsShow("Stopped: " + (e.message || e) + ". Press Start to continue."); } }
   { const go = document.getElementById("gs1Go"), ck = document.getElementById("gs1Check");
     if (go) go.onclick = () => gsStart();
+    setTimeout(function gsFirst() { if (!st.s) return setTimeout(gsFirst, 5000); if (!GS.base) gsLoad().then(() => gsShow()).catch(() => {}); }, 4000);
     if (ck) ck.onclick = async () => { gsShow("Checking…"); try { await gsLoad(); gsShow(); } catch (e) { gsShow("Could not check: " + (e.message || e)); } };
     window.__kwGs1 = { embed: gsEmbed, load: gsLoad, img: gsImg, key: gsKey }; } // tests
   { const cp = document.getElementById("mvpAdminCopy"); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(document.getElementById("mvpAdminOpen").href); cp.textContent = "✅ Copied"; } catch { cp.textContent = "Copy failed"; } setTimeout(() => (cp.textContent = "📋 Copy link"), 2000); }; }

@@ -181,7 +181,10 @@ a{color:var(--acc2)}
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0;font-size:18px">📦 SKU Universe <span class="small" id="skuOvCount"></span></h2>
       <span class="small" id="skuOvStatus" style="flex:1;min-width:200px;opacity:.8"></span>
       <button type="button" id="skuClaude" title="KELSON checks a shelf photo offline and boxes what it can't read yet; Claude can read it too (Super Admin only)">🔎 Shelf check</button><button type="button" id="skuNew">➕ New product</button><button type="button" id="skuUp">📤 Upload photos</button><input type="file" id="skuUpFile" accept="image/*" multiple style="display:none">
-      <button type="button" class="primary" id="skuOvGo">▶ Start photos + fingerprints</button><button type="button" id="skuOvClose">✕ Close</button></div>
+      <button type="button" class="primary" id="skuOvGo">▶ Start photos + fingerprints</button><button type="button" id="skuOvClose">✕ Close</button>
+      <!-- owner, 2026-12-26: "add button arange by FAST MOVING ( show no finger print ) COMPANY / sku SKU without Finger print" -->
+      <span id="gs1Sort" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="small" style="opacity:.8">Arrange by:</span><button type="button" data-s="fast" title="Products the stores sell most in 30 days that have no fingerprint yet, best sellers first">🔥 Fast moving · no fingerprint</button><button type="button" data-s="co" title="Grouped by company / brand, then the SKUs A to Z">🏢 Company / SKU</button><button type="button" data-s="nofp" title="Every SKU that has no fingerprint yet, A to Z">🧩 SKU without fingerprint</button></span></div>
+      <div id="gs1SortNote" class="small" style="display:none;opacity:.85"></div>
     <!-- owner, 2026-12-26: "where is the moving photos that uploading": the photos being fingerprinted right now, newest first, sliding in -->
     <div id="skuOvRun" style="display:none"><div style="height:6px;background:#0b1d22;border-radius:4px;overflow:hidden;margin:0 0 6px"><div id="skuOvBar" style="height:100%;width:0;background:#2dd4bf;transition:width .4s"></div></div>
       <div class="small" style="opacity:.8;margin:0 0 4px;display:flex;align-items:center;gap:8px">⏳ Working now: newest first <button type="button" id="skuOvHide" style="padding:2px 8px;font-size:12px">🙈 Hide</button></div>
@@ -1133,7 +1136,7 @@ Anything else is a question for the AI.`;
       return f; })); }
   // owner, 2026-12-26: "it supose to be look like this with photo per product using gs1": every GS1 product as a tile (category rail, photo, ✓ / 👀, GS1,
   // name, size · barcode · lasts N days, category), like the SKU universe's POS look in the KELSON app; pictures load straight from the photo sites
-  const GSC = { cat: "", q: "", n: 60 }, GS_ICON = { "Canned goods": "🥫", "Coffee & milk": "☕", "Condiments & cooking": "🧂", Drinks: "🥤", "Laundry & cleaning": "🧺", Noodles: "🍜", Others: "📦", "Personal care": "🧴", Snacks: "🍪" };
+  const GSC = { cat: "", q: "", n: 60, sort: "" }, GS_ICON = { "Canned goods": "🥫", "Coffee & milk": "☕", "Condiments & cooking": "🧂", Drinks: "🥤", "Laundry & cleaning": "🧺", Noodles: "🍜", Others: "📦", "Personal care": "🧴", Snacks: "🍪" };
   const gsLife = (d) => !d ? "" : d >= 365 ? `lasts ${Math.round(d / 365)} yr (typical)` : d >= 60 ? `lasts ${Math.round(d / 30)} mo (typical)` : `lasts ${d} days (typical)`;
   // owner, 2026-12-26: "make an edit section each product … no photo then once i upload new photo remove it": tap a tile → its edit section; a photo the
   // team takes or uploads (shrunk to 240 px, never sent anywhere but KELSON's hub) gets its fingerprint here and the product leaves "📷 No photo"
@@ -1442,8 +1445,20 @@ Anything else is a question for the AI.`;
           async () => gsNewDlg([{ edit: x.id, name: gsNetFull(x) || x.name, size: "", code: x.code || "", life: x.life || "", cat: x.cat || "Others", url: x.ph || "", ph: x.ph || null }])))
           : [el("div", { class: "muted", style: "grid-column:1/-1", text: "Nothing added yet. ➕ New product or 📤 Upload photos adds products that aren't in the GS1 list." })])); }
       return; }
-    const q = GSC.q.toLowerCase().trim(), list = GS.base.filter((x) => (!GSC.cat || (GSC.cat === "__nophoto" ? noPh(x) : (x[4] || "Others") === GSC.cat)) && (!q || String(x[2]).toLowerCase().includes(q) || String(x[0]).includes(q)));
-    const tiles = $("#gs1Tiles"); tiles.replaceChildren(...list.slice(0, GSC.n).map((x) => { const v = GS.have?.get(x[0]), ph = v?.ph || gsImg(x[6])?.ph, ok = gsHasEm(v);
+    const q = GSC.q.toLowerCase().trim(); let list = GS.base.filter((x) => (!GSC.cat || (GSC.cat === "__nophoto" ? noPh(x) : (x[4] || "Others") === GSC.cat)) && (!q || String(x[2]).toLowerCase().includes(q) || String(x[0]).includes(q) || String(x[1] || "").toLowerCase().includes(q)));
+    gsSortBtns(); const note = $("#gs1SortNote"), nofp = (x) => !gsHasEm(GS.have?.get(x[0])), byName = (a, b) => String(a[2]).localeCompare(String(b[2]));
+    if (GSC.sort === "fast" || GSC.sort === "nofp") list = list.filter(nofp);
+    if (GSC.sort === "fast") { const sold = (x) => gsSold(x).n; list.sort((a, b) => sold(b) - sold(a) || byName(a, b)); }
+    else if (GSC.sort === "nofp") list.sort(byName);
+    else if (GSC.sort === "co") list.sort((a, b) => gsCo(a).localeCompare(gsCo(b)) || byName(a, b));
+    if (note) { note.style.display = GSC.sort ? "" : "none";
+      note.textContent = GSC.sort === "fast" ? (GS.sales === null ? "Loading the stores' sales…" : GS.sales?.stores ? `${list.length.toLocaleString()} SKUs without a fingerprint · best sellers first (units sold in the last 30 days, from ${GS.sales.stores} store${GS.sales.stores > 1 ? "s" : ""} that share with "Help KELSON learn")` : `${list.length.toLocaleString()} SKUs without a fingerprint, A to Z: no store has shared its sales yet (only stores with "Help KELSON learn" do)`)
+        : GSC.sort === "nofp" ? `${list.length.toLocaleString()} SKUs without a fingerprint, A to Z` : GSC.sort === "co" ? `${list.length.toLocaleString()} SKUs grouped by company / brand, A to Z` : ""; }
+    let lastCo = null; const head = (x) => { if (GSC.sort !== "co") return []; const c = gsCo(x); if (c === lastCo) return []; lastCo = c; const n = list.filter((y) => gsCo(y) === c).length;
+      return [el("div", { class: "gsCoHead", style: "grid-column:1/-1;font-weight:700;padding:6px 2px 0;border-bottom:1px solid #1d3a40", text: `🏢 ${c} · ${n} SKU${n > 1 ? "s" : ""}` })]; };
+    const tiles = $("#gs1Tiles"); tiles.replaceChildren(...list.slice(0, GSC.n).flatMap((x) => [...head(x), gsTileOf(x)]));
+    const more = $("#gs1More"); more.style.display = list.length > GSC.n ? "" : "none"; more.textContent = `Show more (${(list.length - GSC.n).toLocaleString()} left)`; }
+  function gsTileOf(x) { const v = GS.have?.get(x[0]), ph = v?.ph || gsImg(x[6])?.ph, ok = gsHasEm(v);
       const t = el("div", { class: "gs1Tile", title: "Tap to edit this product's photo", style: "cursor:pointer;background:#0b1d22;border:1px solid #1d3a40;border-radius:10px;overflow:hidden;font-size:12px;line-height:1.3" }); t.onclick = () => gsEdit(x);
       const top = el("div", { style: "position:relative;height:110px;background:#fff;display:flex;align-items:center;justify-content:center" });
       if (ph) { const im = el("img", { src: ph, alt: "", loading: "lazy", referrerpolicy: "no-referrer", style: "max-width:100%;max-height:110px;object-fit:contain" }); im.onerror = () => im.replaceWith(el("span", { style: "font-size:40px", text: GS_ICON[x[4]] || "📦" })); top.append(im); }
@@ -1452,9 +1467,29 @@ Anything else is a question for the AI.`;
         el("span", { style: "position:absolute;right:4px;top:4px;background:#111827;color:#fff;border-radius:6px;padding:1px 5px;font-size:10px;font-weight:700", text: "GS1" }));
       const c = String(x[0]), cc = c.length === 13 ? (/^48/.test(c) ? "Philippines" : /^0|^1/.test(c) ? "USA / Canada" : "") : "";
       t.append(top, el("div", { style: "padding:6px" }, el("div", { style: "font-weight:700;max-height:2.6em;overflow:hidden", text: x[2] }),
-        el("div", { style: "opacity:.75;font-size:11px", text: [x[3], "GS1 " + c, cc, gsLife(x[5])].filter(Boolean).join(" · ") }), el("div", { style: "color:#2dd4bf;font-size:11px", text: x[4] || "Others" })));
-      return t; }));
-    const more = $("#gs1More"); more.style.display = list.length > GSC.n ? "" : "none"; more.textContent = `Show more (${(list.length - GSC.n).toLocaleString()} left)`; }
+        el("div", { style: "opacity:.75;font-size:11px", text: [x[3], "GS1 " + c, cc, gsLife(x[5])].filter(Boolean).join(" · ") }), el("div", { style: "color:#2dd4bf;font-size:11px", text: x[4] || "Others" }),
+        ...(GSC.sort === "fast" && gsSold(x).n ? [el("div", { class: "gsSold", style: "color:#fbbf24;font-size:11px;font-weight:700", text: `🔥 ${gsSold(x).n.toLocaleString()} sold in 30 days · ${gsSold(x).st} store${gsSold(x).st > 1 ? "s" : ""}` })] : []),
+        ...(GSC.sort === "co" ? [el("div", { style: "opacity:.75;font-size:11px", text: "🏢 " + gsCo(x) })] : [])));
+      return t; }
+  // company / brand: the list's brand, else the first word of the name (e.g. "555", "Argentina")
+  function gsCo(x) { const b = String(x[1] || "").split(",")[0].trim(); if (b) return b.replace(/\b\w/g, (m) => m.toUpperCase());
+    const w = String(x[2] || "").trim().split(/\s+/)[0] || "Others"; return w.replace(/\b\w/g, (m) => m.toUpperCase()); }
+  // units sold in 30 days across the stores' summaries (items s30, matched by barcode, else by name); only stores with "Help KELSON learn" send items
+  const gsNm = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  function gsSold(x) { const S = GS.sales; if (!S) return { n: 0, st: 0 }; const a = S.bc.get(String(x[0])), c = S.nm.get(gsNm(x[2])); if (!a || !c) return a || c || { n: 0, st: 0 };
+    return { n: a.n + c.n, st: new Set([...a.ids, ...c.ids]).size }; }
+  async function gsSalesLoad() { if (GS.sales && Date.now() - GS.sales.at < 600000) return; GS.sales = null;
+    try { const rows = await call("/rest/v1/kw_docs?select=path,items:data->items,sample:data->sample&top=eq.stores&deleted=eq.false&limit=3000");
+      const bc = new Map(), nm = new Map(); let stores = 0;
+      const add = (m, k, n, sid) => { if (!k) return; const v = m.get(k) || { n: 0, st: 0, ids: new Set() }; v.n += n; if (!v.ids.has(sid)) { v.ids.add(sid); v.st++; } m.set(k, v); };
+      for (const r of rows || []) { if (r.sample || !Array.isArray(r.items) || !r.items.length) continue; const sid = String(r.path).split("/")[1]; let any = false;
+        for (const it of r.items) { const n = Number(it?.s30) || 0; if (n <= 0) continue; any = true; if (it.bc) add(bc, String(it.bc), n, sid); else add(nm, gsNm(it.name), n, sid); }
+        if (any) stores++; }
+      GS.sales = { bc, nm, stores, at: Date.now() }; }
+    catch (e) { GS.sales = { bc: new Map(), nm: new Map(), stores: 0, at: Date.now(), err: e.message || String(e) }; } }
+  function gsSortBtns() { for (const b of document.querySelectorAll("#gs1Sort button")) { const on = GSC.sort === b.dataset.s; b.style.background = on ? "#2dd4bf" : ""; b.style.color = on ? "#021014" : ""; b.style.borderColor = on ? "#2dd4bf" : ""; } }
+  for (const b of document.querySelectorAll("#gs1Sort button")) b.onclick = async () => { GSC.sort = GSC.sort === b.dataset.s ? "" : b.dataset.s; GSC.n = 60; if (GSC.cat === "__unk" || GSC.cat === "__new") GSC.cat = "";
+    gsCatalog(); if (GSC.sort === "fast") { await gsSalesLoad(); gsCatalog(); } };
   function gsShow(msg) { const b = GS.base || [], done = b.filter((x) => gsHasEm(GS.have?.get(x[0]))).length, none = Object.keys(gsNone()).length;
     $("#gs1Count").textContent = b.length ? `${done.toLocaleString()} of ${b.length.toLocaleString()} fingerprinted` : "";
     $("#gs1Bar").style.width = b.length ? (100 * done / b.length).toFixed(1) + "%" : "0";

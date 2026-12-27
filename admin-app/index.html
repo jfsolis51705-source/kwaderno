@@ -1411,6 +1411,7 @@ Anything else is a question for the AI.`;
       const doneBtn = () => { const b = el("button", { type: "button", class: "primary", id: "gsClDone", text: "✓ Finished: move to store history", style: "margin-left:auto" }); b.disabled = !!S.busy;
         b.onclick = async () => { b.disabled = true; try { await pre.onDone(); window.__gsAfterSave = null; ov.remove(); } catch (e) { S.busy = "⚠ " + (e.message || e); draw(); } }; return b; };
       box.replaceChildren(el("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" }, el("h2", { style: "margin:0;font-size:17px", text: "🔎 Shelf check" + (pre?.title ? " · " + pre.title : "") }), up, rows, ask, packs, ...(pre?.onDone ? [doneBtn()] : []), close),
+        storeBar(),
         el("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" }, tab("k", `🔎 KELSON (offline)${S.k.length ? " · " + S.k.length : ""}`), tab("c", `🧠 Claude${S.c.length ? " · " + S.c.length : ""}`), only, drawBtn, del, openSel),
         el("div", { class: "small", id: "gsClSt", style: "opacity:.85", text: S.busy || (all.length ? `${all.length} boxes: ${cnt("ok")} read · ${cnt("nofp")} in the list without a fingerprint · ${cnt("new")} not known yet. Tap a box or a row to select it, drag the box to fit the pack (corner = size), then 📷 to name it, add its photo and make its fingerprint.`
           : S.src === "k" ? "KELSON checks the photo here with its own photo reader (offline, nothing is sent)" + (S.catN != null ? ` against ${S.catN.toLocaleString()} fingerprints.` : ".") : "Claude reads the photo online (Super Admin only; the Claude AI switch at the top must be on). Store screens never see or name it.") }),
@@ -1434,6 +1435,23 @@ Anything else is a question for the AI.`;
         localStorage.setItem("kw-admin-unkname", JSON.stringify(named)); S.busy = "";
         S.c = (GS.unk || []).filter((x) => x.ai?.name).map((x) => ({ ...x.ai, src: "c", img: x.img, src0: { id: x.id, path: x.path }, from: devLabel("reports/" + x.sid) + " · " + kwId(x.sid) })); S.url = ""; S.img = null; }
       catch (e) { S.busy = "⚠ " + (e.message || e); } draw(); gsCatalog(); };
+    // 📍 which store this shelf is in (owner, 2026-12-26): name, barangay, city, region → Luzon / Visayas / Mindanao; a new photo is saved to 🗂 Store photos
+    let placeOpen = false;
+    const storeBar = () => { const x = pre?.store;
+      if (x && !placeOpen) { const a = saArea(x), b = el("button", { type: "button", id: "gsClPlaceEdit", text: "✏️ Edit store" }); b.onclick = () => { placeOpen = true; draw(); };
+        return el("div", { id: "gsClPlace", class: "small", style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#0a1a1f;border:1px solid #1d3a40;border-radius:8px;padding:6px 8px" },
+          el("span", { style: "font-weight:700", text: "📍 " + (visBare(x.name) || "Store with no name") + (x.demo ? " (Demo)" : "") }), el("span", { style: "opacity:.85", text: [x.barangay, x.city, a.reg, a.isl].filter(Boolean).join(" · ") }), b); }
+      if (!x && !S.url) return null;
+      const nx = x || { name: "", barangay: "", city: "", region: "", demo: false, photos: [] };
+      const save = x ? visSave : async (y) => { const id = visSafe((y.name + "-" + y.city).toLowerCase()) + "-" + Date.now().toString(36), pid = "s" + Date.now().toString(36);
+        const im = S.img, sh = (px, q) => { const k = Math.min(1, px / Math.max(im.naturalWidth, im.naturalHeight)), c = Object.assign(document.createElement("canvas"), { width: Math.round(im.naturalWidth * k), height: Math.round(im.naturalHeight * k) }); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); return c.toDataURL("image/jpeg", q); };
+        const th = sh(400, 0.55), items = rowsNow().filter((r) => r.box).map((r) => { const [y0, x0, y1, x1] = r.box; return { name: String(r.m?.base?.[2] || r.name || "Not named yet").slice(0, 80), brand: r.brand || "", category: r.category || "", facings: Number(r.count) || 1, box: [x0 / 1000, y0 / 1000, (x1 - x0) / 1000, (y1 - y0) / 1000] }; });
+        await call("/rest/v1/kw_docs", { method: "POST", headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ path: "visualph/" + pid, data: { ph: sh(1200, 0.72), store: id, at: new Date().toISOString() } }) });
+        Object.assign(y, { id, order: 9999, from: "Shelf check in the Super Admin terminal", to: "KELSON hub · visual/" + id + " (Super Admin only)", photos: [{ id: pid, file: "shelf check", date: new Date().toISOString().slice(0, 10), items, th, url: th, hub: "visualph/" + pid, done: "", doneBy: "" }] });
+        await visSave(y); await visLoad(true); };
+      return el("div", { id: "gsClPlace", style: "display:flex;flex-direction:column;gap:4px;background:#0a1a1f;border:1px solid #1d3a40;border-radius:8px;padding:6px 8px" },
+        el("div", { class: "small", style: "font-weight:700", text: x ? "📍 Store of this shelf" : "📍 Which store is this shelf in? Save it to 🗂 Store photos" }),
+        visPlaceForm(nx, (y) => { placeOpen = false; if (!x) pre = { ...(pre || {}), store: y, title: `${y.name} · ${[y.barangay, y.city].filter(Boolean).join(", ")}` }; draw(); }, { save, saveText: x ? "✓ Save" : "✓ Save to Store photos" })); };
     const loadPic = async (f) => {
       try { S.c = []; const { url } = await gsShrink(f, 1600); S.url = url; S.img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; }); await runK(); }
       catch (err) { S.busy = "⚠ " + (err.message || err); draw(); } };
@@ -1443,10 +1461,10 @@ Anything else is a question for the AI.`;
     const cats = new Map(); for (const x of GS.base) cats.set(x[4] || "Others", (cats.get(x[4] || "Others") || 0) + 1);
     const noPh = (x) => !(GS.have?.get(x[0])?.ph || gsImg(x[6])), nNo = GS.base.filter(noPh).length;
     const added = (GS.net?.items || []).filter((x) => !x.base && !(x.code && GS.base.some((y) => y[0] === x.code)));
-    const rail = $("#gs1Rail"); rail.replaceChildren(...[["", GS.base.length], ["__unk", (GS.unk || []).length], ["__new", added.length], ["__nophoto", nNo], ["__vis", visTodo().length], ["__hist", visDone().length], ...[...cats.entries()].sort()].map(([c, n]) => { const b = el("button", { type: "button", style: "display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;font-size:11px;line-height:1.2" + (GSC.cat === c ? ";background:#2dd4bf;color:#021014;border-color:#2dd4bf" : "") });
-      b.id = c === "__unk" ? "gs1RailUnk" : c === "__new" ? "gs1RailNew" : c === "__vis" ? "gs1RailVis" : c === "__hist" ? "gs1RailHist" : "";
-      b.append(el("span", { style: "font-size:20px", text: c === "__unk" ? "❓" : c === "__new" ? "🆕" : c === "__nophoto" ? "📷" : c === "__vis" ? "🗂" : c === "__hist" ? "📚" : c ? GS_ICON[c] || "📦" : "▦" }), el("span", { text: c === "__unk" ? "From stores" : c === "__new" ? "Added" : c === "__nophoto" ? "No photo" : c === "__vis" ? "Store photos" : c === "__hist" ? "Store history" : c || "All" }), el("span", { style: "opacity:.7", text: n.toLocaleString() })); b.onclick = () => { GSC.cat = c; GSC.n = 60; gsCatalog(); }; return b; }));
-    gsSortBtns(); if (GSC.cat === "__vis" || GSC.cat === "__hist") return visShow();
+    const rail = $("#gs1Rail"); rail.replaceChildren(...[["", GS.base.length], ["__unk", (GS.unk || []).length], ["__new", added.length], ["__nophoto", nNo], ["__upd", visNeed().length], ["__vis", visTodo().length], ["__hist", visDone().length], ...[...cats.entries()].sort()].map(([c, n]) => { const b = el("button", { type: "button", style: "display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;font-size:11px;line-height:1.2" + (GSC.cat === c ? ";background:#2dd4bf;color:#021014;border-color:#2dd4bf" : "") });
+      b.id = c === "__unk" ? "gs1RailUnk" : c === "__new" ? "gs1RailNew" : c === "__vis" ? "gs1RailVis" : c === "__hist" ? "gs1RailHist" : c === "__upd" ? "gs1RailUpd" : "";
+      b.append(el("span", { style: "font-size:20px", text: c === "__unk" ? "❓" : c === "__new" ? "🆕" : c === "__nophoto" ? "📷" : c === "__vis" ? "🗂" : c === "__hist" ? "📚" : c === "__upd" ? "📍" : c ? GS_ICON[c] || "📦" : "▦" }), el("span", { text: c === "__unk" ? "From stores" : c === "__new" ? "Added" : c === "__nophoto" ? "No photo" : c === "__vis" ? "Store photos" : c === "__hist" ? "Store history" : c === "__upd" ? "Needs update" : c || "All" }), el("span", { style: "opacity:.7", text: n.toLocaleString() })); b.onclick = () => { GSC.cat = c; GSC.n = 60; gsCatalog(); }; return b; }));
+    gsSortBtns(); if (GSC.cat === "__upd") { $("#gs1More").style.display = "none"; return VIS.stores ? visNeedShow() : visLoad().then(gsCatalog); } if (GSC.cat === "__vis" || GSC.cat === "__hist") return visShow();
     if (GSC.cat === "__unk" || GSC.cat === "__new") { const tiles = $("#gs1Tiles"), q0 = GSC.q.toLowerCase().trim(); $("#gs1More").style.display = "none";
       const tile = (img, name, sub, badge, onclick, extra) => { const t = el("div", { class: "gs1Tile", style: "cursor:pointer;background:#0b1d22;border:1px solid #1d3a40;border-radius:10px;overflow:hidden;font-size:12px;line-height:1.3" }); t.onclick = onclick;
         const top = el("div", { style: "position:relative;height:110px;background:#fff;display:flex;align-items:center;justify-content:center" }, img ? el("img", { src: img, alt: "", referrerpolicy: "no-referrer", style: "max-width:100%;max-height:110px;object-fit:contain" }) : el("span", { style: "font-size:40px", text: "📦" }),
@@ -1483,14 +1501,49 @@ Anything else is a question for the AI.`;
   const visHide = () => { try { return localStorage.getItem("kw-admin-hidedemo") === "1"; } catch { return false; } };
   const visStores = () => (VIS.stores || []).filter((x) => !(visHide() && x.demo));
   const visPlace = (x) => [x.barangay, x.city].filter(Boolean).join(", ");
-  const visTodo = () => visStores().flatMap((x) => (x.photos || []).filter((p) => !p.done).map((p) => ({ x, p })));
-  const visDone = () => visStores().flatMap((x) => (x.photos || []).filter((p) => p.done).map((p) => ({ x, p })));
+  const visTodo = () => visStores().flatMap((x) => (x.photos || []).filter((p) => !p.done && !p.redundant).map((p) => ({ x, p })));
+  const visDone = () => visStores().flatMap((x) => (x.photos || []).filter((p) => p.done && !p.redundant).map((p) => ({ x, p })));
+  // owner, 2026-12-26: "an area where all shelf need to update: add store name, location, region, city, Luzon / Visayas / Mindanao; once done remove it, and
+  // remove redundant once our system can fully read the shelf photo": 📍 Needs update lists every store missing its name or place, and stores whose
+  // fully read (✓ Finished) photos repeat the same shelf; a store leaves the tab once it is complete. Repeated photos are hidden (newest kept), not deleted.
+  const visBare = (n) => String(n || "").replace(/\s*\(demo\)$/i, "").trim();
+  function visMissing(x) { const a = saArea(x), m = []; if (!visBare(x.name) || /^store$/i.test(visBare(x.name))) m.push("store name"); if (!x.barangay) m.push("barangay"); if (!x.city) m.push("city");
+    if (a.reg === "Region not set") m.push("region"); return m; }
+  function visRedundant(x) { const L = (x.photos || []).filter((p) => p.done && !p.redundant && (p.items || []).length).sort((a, b) => String(b.date).localeCompare(String(a.date))), keep = [], out = [];
+    const set = (p) => new Set((p.items || []).map((i) => String(i.name || "").toLowerCase()).filter(Boolean));
+    for (const p of L) { const A = set(p), dup = keep.find((q) => { const B = set(q), inter = [...A].filter((v) => B.has(v)).length; return inter / Math.max(1, new Set([...A, ...B]).size) >= 0.8; }); (dup ? out : keep).push(p); }
+    return out; }
+  const visNeed = () => visStores().filter((x) => visMissing(x).length || visRedundant(x).length);
+  function visPlaceForm(x, onSaved, opt = {}) { const inp = (k, ph, v) => el("input", { "data-k": k, placeholder: ph, value: v || "", style: "flex:1;min-width:120px" });
+    const nm = inp("name", "Store name", visBare(x.name)), br = inp("barangay", "Barangay", x.barangay), ct = inp("city", "City / municipality", x.city);
+    const rg = el("select", { "data-k": "region", style: "min-width:170px" }, el("option", { value: "", text: "Region: auto from the city" }), ...Object.values(PH_REG).map(([lb]) => el("option", { value: lb, text: lb })));
+    rg.value = x.region || ""; const isl = el("span", { class: "small visIsl", style: "font-weight:700;color:#2dd4bf;min-width:150px" });
+    const show = () => { const a = saArea({ ...x, city: ct.value, region: rg.value, barangay: br.value }); isl.textContent = a.isl === "Location not set" ? "📍 Luzon / Visayas / Mindanao: pick the region" : `📍 ${a.reg} · ${a.isl}`; };
+    ct.oninput = show; rg.onchange = show; show();
+    const save = el("button", { type: "button", class: "primary visPlaceSave", text: opt.saveText || "✓ Save" }), st = el("span", { class: "small", style: "opacity:.8" });
+    save.onclick = async () => { if (!nm.value.trim()) { st.textContent = "Type the store name."; nm.focus(); return; } save.disabled = true;
+      try { Object.assign(x, { name: x.demo ? visDemoName(nm.value.trim()) : nm.value.trim(), barangay: br.value.trim().slice(0, 60), city: ct.value.trim().slice(0, 60), region: rg.value }); await (opt.save || visSave)(x); st.textContent = "✓ Saved"; onSaved?.(x); }
+      catch (e) { st.textContent = "⚠ " + (e.message || e); } finally { save.disabled = false; } };
+    return el("div", { class: "visPlace", style: "display:flex;gap:6px;flex-wrap:wrap;align-items:center" }, nm, br, ct, rg, isl, save, st); }
+  function visNeedShow() { const tiles = $("#gs1Tiles"), L = visNeed();
+    const card = (x) => { const miss = visMissing(x), red = visRedundant(x), cover = (x.photos || []).find((p) => p.th) || {};
+      const c = el("div", { class: "visNeed", style: "grid-column:1/-1;display:flex;gap:12px;background:#0b1d22;border:1px solid #1d3a40;border-radius:10px;padding:10px;align-items:flex-start;flex-wrap:wrap" });
+      c.append(cover.th ? el("img", { src: cover.th, alt: "", style: "width:140px;max-height:100px;object-fit:cover;border-radius:6px" }) : el("div", { style: "width:140px;height:90px;display:flex;align-items:center;justify-content:center;font-size:34px;background:#000;border-radius:6px", text: "🗂" }),
+        el("div", { style: "flex:1;min-width:300px;display:flex;flex-direction:column;gap:6px" }, el("div", { style: "font-weight:700", text: (visBare(x.name) || "Store with no name") + (x.demo ? " (Demo)" : "") + ` · ${(x.photos || []).filter((p) => !p.redundant).length} photo(s)` }),
+          miss.length ? el("div", { class: "small", style: "color:#fbbf24", text: "Missing: " + miss.join(", ") }) : null, miss.length ? visPlaceForm(x, () => gsCatalog()) : null,
+          red.length ? el("div", { style: "display:flex;gap:6px;align-items:center;flex-wrap:wrap" }, el("span", { class: "small", style: "color:#fbbf24", text: `${red.length} photo(s) repeat a shelf already fully read:` }),
+            ...red.slice(0, 8).map((p) => p.th ? el("img", { src: p.th, alt: "", style: "width:60px;height:44px;object-fit:cover;border-radius:4px;opacity:.7" }) : null),
+            (() => { const b = el("button", { type: "button", class: "visRedBtn", text: `🧹 Remove ${red.length} repeated (keep the newest)` }); b.onclick = async () => { b.disabled = true; for (const p of red) p.redundant = new Date().toISOString(); await visSave(x); visNeedShow(); gsCatalog(); }; return b; })()) : null));
+      return c; };
+    tiles.replaceChildren(el("div", { class: "small", style: "grid-column:1/-1;opacity:.85", text: "Every store whose shelf photos need its name or place (barangay, city, region → Luzon / Visayas / Mindanao), or repeat a shelf already fully read. Done ones leave this list." }),
+      ...(L.length ? L.map(card) : [el("div", { class: "muted", style: "grid-column:1/-1", text: "✓ Nothing to update: every store has its name and place, and no repeated photos." })])); }
   async function visLoad(force) { if (!st.s || (!force && VIS.stores && Date.now() - VIS.at < 60000)) return;
     try { const rows = await call("/rest/v1/kw_docs?select=path,data&path=like.visual/*&deleted=eq.false&limit=2000");
-      VIS.stores = (rows || []).filter((r) => String(r.path).split("/").length === 2).map((r) => ({ ...r.data, id: String(r.path).split("/")[1] })).sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999) || String(a.name).localeCompare(String(b.name))); VIS.at = Date.now(); VIS.err = ""; }
+      VIS.stores = (rows || []).filter((r) => String(r.path).split("/").length === 2).map((r) => ({ ...r.data, id: String(r.path).split("/")[1] })).map((x) => x.demo ? { ...x, name: visDemoName(x.name) } : x).sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999) || String(a.name).localeCompare(String(b.name))); VIS.at = Date.now(); VIS.err = ""; }
     catch (e) { VIS.err = e.message || String(e); VIS.stores ||= []; } }
   const visSave = async (x) => { const { id, ...data } = x; await call("/rest/v1/kw_docs", { method: "POST", headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ path: "visual/" + id, data }) }); };
-  const visDemoName = (n) => { n = String(n || "Store").trim(); return /\(demo\)$/i.test(n) ? n : n + " (demo)"; };
+  // owner, 2026-12-27: name format "store name (Demo)"
+  const visDemoName = (n) => { n = String(n || "Store").trim().replace(/\s*\(demo\)$/i, ""); return (n || "Store") + " (Demo)"; };
   const visSafe = (t) => String(t || "").replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "x";
   // the export file: {kind: "kelson-visual", from, stores: [{id, name, barangay, city, folder, photos: [{id, file, date, items, th}]}], photos: {id: data URL}}
   async function visImport(files) { const note = $("#gs1SortNote"), say = (t) => { VIS.msg = t; const m = document.getElementById("visMsg"); if (m) m.textContent = t; else if (note) { note.style.display = ""; note.textContent = t; } };
@@ -1504,9 +1557,9 @@ Anything else is a question for the AI.`;
             await call("/rest/v1/kw_docs", { method: "POST", headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ path: "visualph/" + p.id, data: { ph: big, store: id, at: new Date().toISOString() } }) }); p.hub = "visualph/" + p.id; nP++;
             if (nP % 5 === 0) say(`Uploading photos to the KELSON hub… ${nP}`); } else if (was.get(p.id)?.hub) p.hub = was.get(p.id).hub; }
           const x = { id, name: visDemoName(s0.name), demo: true, barangay: String(s0.barangay || "").slice(0, 60), city: String(s0.city || "").slice(0, 60), folder: String(s0.folder || "").slice(0, 120),
-            order: si, from: String(s0.from || j.from || "KELSON export file").slice(0, 160), to: "KELSON hub · visual/" + id + " (Super Admin only)", importedAt: new Date().toISOString(), photos };
+            order: Number.isFinite(Number(s0.order)) && s0.order !== "" && s0.order != null ? Number(s0.order) : si, from: String(s0.from || j.from || "KELSON export file").slice(0, 160), to: "KELSON hub · visual/" + id + " (Super Admin only)", importedAt: new Date().toISOString(), photos };
           await visSave(x); nS++; } }
-      await visLoad(true); say(`✓ ${nS} store${nS === 1 ? "" : "s"} and ${nP} photo${nP === 1 ? "" : "s"} uploaded to the KELSON hub (Super Admin only), each store marked (demo). Every Super Admin terminal sees them.`); log("sys", `🗂 Store photos: ${nS} stores, ${nP} photos imported.`); }
+      await visLoad(true); say(`✓ ${nS} store${nS === 1 ? "" : "s"} and ${nP} photo${nP === 1 ? "" : "s"} uploaded to the KELSON hub (Super Admin only), each store marked (Demo). Every Super Admin terminal sees them.`); log("sys", `🗂 Store photos: ${nS} stores, ${nP} photos imported.`); }
     catch (e) { say("⚠ Import stopped: " + (e.message || e) + (nS ? ` (${nS} stores saved before that)` : "")); }
     GSC.cat = "__vis"; gsCatalog(); }
   // owner, 2026-12-26: "copy all data and fix with latest update", "dont use claude link": a KELSON data copy (made outside the repo from the
@@ -1550,7 +1603,7 @@ Anything else is a question for the AI.`;
         el("div", { class: "visTo", style: "opacity:.65;font-size:10px", text: p.done ? `In: 📚 ${x.name} · ${visPlace(x) || "no location"} · finished ${String(p.done).slice(0, 10)}` : "Goes to: " + (x.to || "KELSON hub") })));
       t.onclick = async () => { const blob = await visPhoto(p).catch(() => null);
         if (!blob) { if (note) { note.style.display = ""; note.textContent = "⚠ This photo's picture isn't in the hub yet: import the file with photos."; } return; }
-        gsClaudeDlg({ blob, title: `${x.name} · ${visPlace(x)}`, onDone: p.done ? null : async () => { p.done = new Date().toISOString(); p.doneBy = st.s?.user?.email ? "Super Admin" : ""; await visSave(x); gsCatalog(); } }); };
+        gsClaudeDlg({ blob, store: x, title: `${x.name} · ${visPlace(x)}`, onDone: p.done ? null : async () => { p.done = new Date().toISOString(); p.doneBy = st.s?.user?.email ? "Super Admin" : ""; await visSave(x); gsCatalog(); } }); };
       return t; };
     if (GSC.cat === "__vis") { const L = visTodo().filter(hit); tiles.replaceChildren(bar, ...(L.length ? L.slice(0, 200).map(tile) : [el("div", { class: "muted", style: "grid-column:1/-1", text: (VIS.stores || []).length ? "All the stores' photos are finished. They are in 📚 Store history." : "No stores' shelf photos yet: 📥 Import a KELSON shelf-photo file." })])); return; }
     const L = visDone().filter(hit), by = new Map(); for (const v of L) { const k = v.x.id; by.set(k, [...(by.get(k) || []), v]); }
@@ -1590,7 +1643,7 @@ Anything else is a question for the AI.`;
       GS.sales = { bc, nm, stores, at: Date.now() }; }
     catch (e) { GS.sales = { bc: new Map(), nm: new Map(), stores: 0, at: Date.now(), err: e.message || String(e) }; } }
   function gsSortBtns() { for (const b of document.querySelectorAll("#gs1Sort button[data-s]")) { const on = GSC.sort === b.dataset.s; b.style.background = on ? "#2dd4bf" : ""; b.style.color = on ? "#021014" : ""; b.style.borderColor = on ? "#2dd4bf" : ""; } }
-  for (const b of document.querySelectorAll("#gs1Sort button[data-s]")) b.onclick = async () => { GSC.sort = GSC.sort === b.dataset.s ? "" : b.dataset.s; GSC.n = 60; if (["__unk", "__new", "__vis", "__hist"].includes(GSC.cat)) GSC.cat = "";
+  for (const b of document.querySelectorAll("#gs1Sort button[data-s]")) b.onclick = async () => { GSC.sort = GSC.sort === b.dataset.s ? "" : b.dataset.s; GSC.n = 60; if (["__unk", "__new", "__vis", "__hist", "__upd"].includes(GSC.cat)) GSC.cat = "";
     gsCatalog(); if (GSC.sort === "fast") { await gsSalesLoad(); gsCatalog(); } };
   function gsShow(msg) { const b = GS.base || [], done = b.filter((x) => gsHasEm(GS.have?.get(x[0]))).length, none = Object.keys(gsNone()).length;
     $("#gs1Count").textContent = b.length ? `${done.toLocaleString()} of ${b.length.toLocaleString()} fingerprinted` : "";
@@ -1651,7 +1704,7 @@ Anything else is a question for the AI.`;
   function saArea(d) { const country = String(d.country || "PH").toUpperCase(), city = String(d.city || "").trim(), brgy = String(d.barangay || "").trim(), prov = String(d.province || "").trim();
     if (country === "ID") return { isl: "Indonesia", reg: prov || "Indonesia · province not set", city: city || "City not set", brgy: brgy || "Area not set" };
     const look = (t) => { const n = saNorm(t); return PH_PLACE.get(n) || PH_PLACE.get(n.replace(/ city$/, "")) || null; };
-    const r = look(d.division) || look(prov) || look(city);
+    const byLabel = Object.keys(PH_REG).find((k) => PH_REG[k][0] === d.region || k === d.region), r = byLabel || look(d.division) || look(prov) || look(city);
     return { isl: r ? PH_REG[r][1] : "Location not set", reg: r ? PH_REG[r][0] : "Region not set", city: city || "City not set", brgy: brgy || "Barangay not set" }; }
   const saNm = (t) => String(t || "").toLowerCase().replace(/\(demo\)/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   const saPh = (u) => /^data:image\//.test(String(u || "")) || /^https:\/\//.test(String(u || "")) ? u : "";
@@ -1688,7 +1741,7 @@ Anything else is a question for the AI.`;
           el("span", { style: "position:absolute;left:-2px;top:-2px;background:#d9f99d;color:#111;font-size:9px;font-weight:800;padding:0 3px", text: String(i + 1) }))); }); }
     else box.append(el("div", { style: "height:130px;display:flex;align-items:center;justify-content:center;font-size:12px;opacity:.7;text-align:center;padding:8px", text: "🗂 Picture not in the hub yet (import the file with photos)" }));
     box.onclick = async () => { const blob = await visPhoto(p).catch(() => null); if (!blob) { $("#saNote").textContent = "⚠ This photo's picture isn't in the hub yet: import the file with photos."; return; }
-      gsClaudeDlg({ blob, title: `${e.name} · ${[e.area.brgy, e.area.city].join(", ")}`, onDone: p.done ? null : async () => { p.done = new Date().toISOString(); p.doneBy = "Super Admin"; await visSave(x); } }); };
+      gsClaudeDlg({ blob, store: x, title: `${e.name} · ${[e.area.brgy, e.area.city].join(", ")}`, onDone: p.done ? null : async () => { p.done = new Date().toISOString(); p.doneBy = "Super Admin"; await visSave(x); } }); };
     return el("div", { class: "saPhoto", style: "font-size:11px" }, box, el("div", { style: "opacity:.8;margin-top:3px", text: [`#${n}`, p.date, (p.items || []).length + " products", p.done ? "✓ checked" : ""].filter(Boolean).join(" · ") })); }
   function saStore(e) { const body = $("#saBody"), v = SA.view, a = e.area; body.scrollTop = 0;
     const back = el("button", { type: "button", id: "saBack", text: "‹ All stores" }); back.onclick = () => { v.store = null; saRender(); };
@@ -1738,7 +1791,7 @@ Anything else is a question for the AI.`;
     const sq = el("input", { id: "saQ", placeholder: "Search store, barangay or city", value: v.q, style: "width:100%;margin:4px 0 8px" });
     const table = () => { const q = v.q.toLowerCase().trim(), L = inA.filter((e) => !q || [e.name, e.area.brgy, e.area.city].join(" ").toLowerCase().includes(q));
       return el("table", { id: "saStores", style: "width:100%;border-collapse:collapse;font-size:12px" }, el("tr", {}, ...["Store", "Barangay · City", "Region", "Products", "Shelf photos", "Low stock", "Last activity"].map((h) => el("th", { style: "text-align:left;padding:5px;border-bottom:1px solid #1d3a40;opacity:.8", text: h }))),
-        ...L.slice(0, 500).map((e) => { const tr = el("tr", { class: "saRow", style: "cursor:pointer", title: "Open everything of this store" }, el("td", { style: "padding:5px;border-bottom:1px solid #12272c;font-weight:700" }, e.name.replace(/ \(demo\)$/i, ""), e.demo ? el("span", { style: "opacity:.8;font-weight:400", text: " (demo)" }) : null, saBadge(e)),
+        ...L.slice(0, 500).map((e) => { const tr = el("tr", { class: "saRow", style: "cursor:pointer", title: "Open everything of this store" }, el("td", { style: "padding:5px;border-bottom:1px solid #12272c;font-weight:700" }, e.name.replace(/ \(demo\)$/i, ""), e.demo ? el("span", { style: "opacity:.8;font-weight:400", text: " (Demo)" }) : null, saBadge(e)),
           el("td", { style: "padding:5px;border-bottom:1px solid #12272c", text: e.area.brgy + " · " + e.area.city }), el("td", { style: "padding:5px;border-bottom:1px solid #12272c;opacity:.8", text: e.area.reg }),
           el("td", { style: "padding:5px;border-bottom:1px solid #12272c", text: String(e.nProducts) }), el("td", { style: "padding:5px;border-bottom:1px solid #12272c", text: e.photos.length ? "📸 " + e.photos.length : "" }),
           el("td", { style: "padding:5px;border-bottom:1px solid #12272c;color:#fbbf24", text: e.low ? String(e.low) : "" }), el("td", { style: "padding:5px;border-bottom:1px solid #12272c;opacity:.8", text: String(e.last).slice(0, 10) }));
@@ -1756,7 +1809,7 @@ Anything else is a question for the AI.`;
         saSec(`🫥 Invisible commerce · ${where}`, el("div", { style: "font-size:11px;opacity:.75;margin-bottom:6px", text: "What small neighbourhood stores carry and show, which other data rarely see: how many stores carry each product, and whose brands fill their shelves." }),
           el("div", { style: "font-weight:700;font-size:12px;margin:4px 0", text: "Carried by the most stores" }), ...(R.length ? R.map((r) => saBar(r.name, r.st, inA.length, `${r.st} of ${inA.length} stores`, "#60a5fa")) : [el("div", { class: "muted", text: "No products yet." })]),
           el("div", { style: "font-weight:700;font-size:12px;margin:10px 0 4px", text: `Brands on the shelf photos (${facings.toLocaleString()} facings)` }), ...(BR.length ? BR.map(([b, n]) => saBar(b, n, BR[0][1], Math.round(100 * n / facings) + "% of facings", "#a78bfa")) : [el("div", { class: "muted", text: "No shelf photos here yet." })]))),
-      saSec(`🏪 Stores · ${where} (${inA.length})`, el("div", { style: "font-size:11px;opacity:.75", text: "Tap a store: its shelf photos, products and summary, all in one place. Real store names, then (demo) for demo data." }), sq, tb)); }
+      saSec(`🏪 Stores · ${where} (${inA.length})`, el("div", { style: "font-size:11px;opacity:.75", text: "Tap a store: its shelf photos, products and summary, all in one place. Real store names, then (Demo) for demo data." }), sq, tb)); }
   { const ov = document.getElementById("saOv");
     const open = () => { ov.style.display = "flex"; document.body.style.overflow = "hidden"; saRender(); if (!SA.rows || Date.now() - SA.at > 60000) saLoad(true).then(saRender); };
     const close = () => { ov.style.display = "none"; document.body.style.overflow = ""; };

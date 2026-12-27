@@ -18016,6 +18016,27 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
     for (const p of v.photos || []) for (const it of p.items || []) { const k = it.name.toLowerCase(); const r = m.get(k) || { ...it, n: 0 }; r.n++; m.set(k, r); }
     return [...m.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
   }
+  // owner, 2026-12-26: "Build photo export": the shelf photos live only here (their /_blob/ pictures open only inside claude.ai), so this makes
+  // KELSON files (kind "kelson-visual", the terminal's 📥 Import a KELSON file) with each photo at 1200 px + a 400 px picture, the products and boxes.
+  // A store is never split across files (the import replaces a store's photo list); about 25 photos a file. Nothing is sent anywhere: the files download.
+  async function visShrink(url, px, q) { const r = await fetch(url); if (!r.ok) throw new Error("HTTP " + r.status); const bm = await createImageBitmap(await r.blob());
+    const k = Math.min(1, px / Math.max(bm.width, bm.height)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(bm.width * k)); c.height = Math.max(1, Math.round(bm.height * k));
+    c.getContext("2d").drawImage(bm, 0, 0, c.width, c.height); bm.close?.(); return c.toDataURL("image/jpeg", q); }
+  async function visExport(btn) { if (!isSA()) return; const all = [...S.visual].sort((a, b) => a.name.localeCompare(b.name)); if (!all.length) return toast("No store albums to export");
+    if (btn) btn.disabled = true; const parts = []; let cur = [], n = 0, total = all.reduce((a, v) => a + (v.photos || []).filter((p) => p.url && !p.sample).length, 0), done = 0, bad = 0;
+    try { for (const [si, v] of all.entries()) { const st = { id: v.id, name: String(v.name || "Store").replace(/\s*\(demo\)$/i, "") + " (Demo)", demo: true, barangay: v.barangay || "", city: v.city || "", folder: v.folder || "", order: si + 1, from: "KELSON MVP · Super Admin → Vision → Visual inventory", photos: [] }, big = {};
+        for (const p of (v.photos || []).filter((p) => p.url && !p.sample)) { done++; toast(`📤 Preparing photo ${done} of ${total}…`);
+          let th = "", ph = ""; try { ph = await visShrink(p.url, 1200, 0.72); th = await visShrink(p.url, 400, 0.55); } catch { bad++; }
+          const id = String(p.id || (String(p.url).match(/[0-9a-f]{32}/) || [])[0] || ("p" + done));
+          st.photos.push({ id, file: p.file || "", date: p.date || "", note: p.note || "", drive: p.drive || "", th,
+            items: (p.items || []).map((it) => ({ name: it.name, brand: it.brand || "", category: it.category || "", facings: it.facings || 1, box: it.box || null })) }); if (ph) big[id] = ph; }
+        if (cur.length && n + st.photos.length > 25) { parts.push(cur); cur = []; n = 0; } cur.push({ st, big }); n += st.photos.length; }
+      if (cur.length) parts.push(cur);
+      for (const [i, P] of parts.entries()) { const file = { kind: "kelson-visual", v: 1, from: "KELSON MVP · Visual inventory", part: `${i + 1} of ${parts.length}`, at: new Date().toISOString(),
+          stores: P.map((x) => x.st), photos: Object.assign({}, ...P.map((x) => x.big)) };
+        await saveText(`KELSON-shelf-photos-part-${String(i + 1).padStart(2, "0")}-of-${parts.length}.json`, JSON.stringify(file), "application/json"); }
+      toast(`✓ ${parts.length} KELSON file(s), ${total - bad} photo(s)${bad ? `, ${bad} couldn't be read` : ""}. Import them in the Super Admin terminal: SKU Universe → 🗂 Store photos → 📥 Import a KELSON file.`); }
+    catch (e) { toast("Export stopped: " + (e.message || e)); } finally { if (btn) btn.disabled = false; } }
   function viewVisual() {
     const all = [...S.visual].sort((a, b) => a.name.localeCompare(b.name));
     const q = visQ.trim().toLowerCase();
@@ -18034,6 +18055,7 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
         h("input", { type: "search", id: "visSearch", placeholder: "Search store, barangay or product seen", value: visQ, "aria-label": "Search visual inventory",
           oninput: (e) => { visQ = e.target.value; render(); const el = $("#visSearch"); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } } }),
         h("button", { class: "btn", onclick: newAlbum }, "+ New store album"),
+        h("button", { class: "btn", id: "visExportBtn", title: "Every store's shelf photos with their products and boxes, as KELSON files for the Super Admin terminal (SKU Universe → 🗂 Store photos → 📥 Import)", onclick: (e) => visExport(e.currentTarget) }, "📤 Export photos for the KELSON terminal"),
         readAllBtn(), h("button", { class: "btn", id: "engineAllBtn", title: "Our own algorithm — no outside AI", onclick: async (e) => {
           const todo = auditPhotos().filter((a) => a.p.url && !a.p.sample && !a.p.checked); if (!todo.length) return toast("No unchecked photos to read");
           e.currentTarget.disabled = true; let ok = 0; for (const [n, a] of todo.entries()) { toast(`Engine reading ${n + 1} of ${todo.length}…`); if (await engineReadPhoto(a, true)) ok++; else if (!SE.refs?.length) break; }

@@ -1580,8 +1580,8 @@ Anything else is a question for the AI.`;
   const visSafe = (t) => String(t || "").replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "x";
   // the export file: {kind: "kelson-visual", from, stores: [{id, name, barangay, city, folder, photos: [{id, file, date, items, th}]}], photos: {id: data URL}}
   async function visImport(files) { const note = $("#gs1SortNote"), say = (t) => { VIS.msg = t; const m = document.getElementById("visMsg"); if (m) m.textContent = t; else if (note) { note.style.display = ""; note.textContent = t; } for (const sid of ["saImpMsg", "saImpMsg2"]) { const sm = document.getElementById(sid); if (sm) { sm.style.display = ""; sm.textContent = t; } } };
-    let nS = 0, nP = 0; try { await visLoad(true);
-      for (const f of files) { say(`Reading ${f.name}…`); const j = JSON.parse(await f.text()); if (j.kind === "kelson-hub-copy") { await hubCopyImport(j, say); continue; } if (j.kind !== "kelson-visual") throw new Error(f.name + " is not a KELSON shelf-photo export");
+    let nS = 0, nP = 0, nH = 0; try { say(`Starting the import of ${files.length} file${files.length === 1 ? "" : "s"}…`); await visLoad(true);
+      for (const f of files) { say(`Reading ${f.name}…`); let j; try { j = JSON.parse(await f.text()); } catch { throw new Error(`${f.name} (${Math.round(f.size / 1024)} KB) is not a KELSON data file: it could not be read as JSON. Download it again from Google Drive (⋮ → Download), not a preview page.`); } if (j.kind === "kelson-hub-copy") { nH += await hubCopyImport(j, say); continue; } if (j.kind !== "kelson-visual") throw new Error(f.name + " is not a KELSON shelf-photo export");
         for (const [si, s0] of (j.stores || []).entries()) { const id = visSafe(s0.id || s0.name), old = (VIS.stores || []).find((x) => x.id === id), was = new Map((old?.photos || []).map((p) => [p.id, p]));
           const photos = (s0.photos || []).map((p) => { const o = was.get(String(p.id)); return { id: visSafe(p.id), file: String(p.file || "").slice(0, 120), date: String(p.date || "").slice(0, 10), display: p.display || "", note: String(p.note || "").slice(0, 200),
             items: (p.items || []).slice(0, 120).map((it) => ({ name: String(it.name || "").slice(0, 80), brand: String(it.brand || "").slice(0, 40), category: String(it.category || "").slice(0, 40), facings: Number(it.facings) || 1, box: Array.isArray(it.box) ? it.box.slice(0, 4).map(Number) : null })),
@@ -1592,9 +1592,13 @@ Anything else is a question for the AI.`;
           const x = { id, name: visDemoName(s0.name), demo: true, barangay: String(s0.barangay || "").slice(0, 60), city: String(s0.city || "").slice(0, 60), folder: String(s0.folder || "").slice(0, 120),
             order: Number.isFinite(Number(s0.order)) && s0.order !== "" && s0.order != null ? Number(s0.order) : si, from: String(s0.from || j.from || "KELSON export file").slice(0, 160), to: "KELSON hub · visual/" + id + " (Super Admin only)", importedAt: new Date().toISOString(), photos };
           await visSave(x); nS++; } }
-      await visLoad(true); say(`✓ ${nS} store${nS === 1 ? "" : "s"} and ${nP} photo${nP === 1 ? "" : "s"} uploaded to the KELSON hub (Super Admin only), each store marked (Demo). Every Super Admin terminal sees them.`); log("sys", `🗂 Store photos: ${nS} stores, ${nP} photos imported.`); }
+      await visLoad(true); if (nH && !nS) say(VIS.msg); else say(`✓ ${nS} store${nS === 1 ? "" : "s"} and ${nP} photo${nP === 1 ? "" : "s"} uploaded to the KELSON hub (Super Admin only), each store marked (Demo). Every Super Admin terminal sees them.`); log("sys", `🗂 Store photos: ${nS} stores, ${nP} photos imported.`); }
     catch (e) { say("⚠ Import stopped: " + (e.message || e) + (nS ? ` (${nS} stores saved before that)` : "")); }
-    GSC.cat = "__vis"; gsCatalog(); }
+    // owner, 2026-12-27 ("Import failed", nothing reached the hub): every import leaves a short note in the hub (Super Admin only) with what happened,
+    // so the KELSON team can see why; the result also shows in a box that stays until OK.
+    try { await call("/rest/v1/kw_docs", { method: "POST", headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ path: "admin/importlog", data: { at: new Date().toISOString(), msg: String(VIS.msg || "").slice(0, 500), files: [...files].map((f) => ({ n: String(f.name).slice(0, 120), s: f.size, t: f.type })), ua: navigator.userAgent.slice(0, 160) } }) }); } catch { /* fine */ }
+    try { alert("KELSON import\n\n" + (VIS.msg || "")); } catch { /* fine */ }
+    GSC.cat = "__vis"; try { gsCatalog(); } catch { /* fine */ } }
   // owner, 2026-12-26: "copy all data and fix with latest update", "dont use claude link": a KELSON data copy (made outside the repo from the
   // claude.ai KELSON's own database: Super Admin data, sample/demo stores, product library, shelf photos) goes into the hub, so the
   // 🛡 Super Admin screens and every Super Admin terminal show it without claude.ai. No conflict: a doc the hub already has is replaced only
@@ -1616,8 +1620,8 @@ Anything else is a question for the AI.`;
       if (JSON.stringify(data).length > 1900000) { skip++; continue; }
       await call("/rest/v1/kw_docs", { method: "POST", headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ path, data }) }); w++;
       if (w % 10 === 0) say(`Copying into the KELSON hub… ${w} of ${docs.length}`); }
-    await visLoad(true); say(`✓ KELSON data copy: ${w} saved in the hub (Super Admin only)${kept ? `, ${kept} left as they are (changed in the hub since)` : ""}${skip ? `, ${skip} skipped` : ""}. Open 🛡 Super Admin to see them.`);
-    log("sys", `📥 KELSON data copy: ${w} saved, ${kept} kept, ${skip} skipped.`); }
+    await visLoad(true); say(`✓ KELSON data copy: ${w} saved in the hub (Super Admin only)${kept ? `, ${kept} left as they are (changed in the hub since)` : ""}${skip ? `, ${skip} skipped` : ""}. Open 🛡 Stores & areas to see them.`);
+    log("sys", `📥 KELSON data copy: ${w} saved, ${kept} kept, ${skip} skipped.`); return w; }
   async function visPhoto(p) { if (!p.hub) return null; const r = await call("/rest/v1/kw_docs?select=data&path=eq." + encodeURIComponent(p.hub)); const ph = r?.[0]?.data?.ph; return ph ? gsUrlBlob(ph) : null; }
   function visShow() { const tiles = $("#gs1Tiles"), note = $("#gs1SortNote"); $("#gs1More").style.display = "none";
     if (!VIS.stores) { tiles.replaceChildren(el("div", { class: "muted", style: "grid-column:1/-1", text: "Loading the stores' shelf photos…" })); visLoad().then(gsCatalog); return; }
@@ -1852,7 +1856,7 @@ Anything else is a question for the AI.`;
     const body = () => document.getElementById("saBody"), home = document.getElementById("saHome"), full = document.getElementById("saOvBody");
     const open = () => { ov.style.display = "flex"; document.body.style.overflow = "hidden"; full.append(body()); body().style.padding = "0"; saRender(); if (!SA.rows || Date.now() - SA.at > 60000) saLoad(true).then(saRender); };
     const close = () => { ov.style.display = "none"; document.body.style.overflow = ""; home.append(body()); body().style.padding = "4px 0"; saRender(); };
-    document.getElementById("saPanelFull").onclick = open; for (const id of ["saImport", "saPanelImport"]) { const b = document.getElementById(id); if (b) b.onclick = () => { const f = document.getElementById("visFile"); if (f) f.click(); }; }
+    document.getElementById("saPanelFull").onclick = open; for (const id of ["saPanel", "saOv"]) { const z = document.getElementById(id); if (!z) continue; z.addEventListener("dragover", (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) e.preventDefault(); }); z.addEventListener("drop", async (e) => { const fs = [...(e.dataTransfer?.files || [])]; if (!fs.length) return; e.preventDefault(); await visImport(fs); try { await saLoad(true); saRender(); } catch { /* fine */ } }); } for (const id of ["saImport", "saPanelImport"]) { const b = document.getElementById(id); if (b) b.onclick = () => { const f = document.getElementById("visFile"); if (f) f.click(); }; }
     window.__kwSaHome = () => { if (ov.style.display === "none" && SA.view && !SA.homeAt) { SA.homeAt = Date.now(); saRender(); } };
     document.getElementById("saBtn").onclick = open; document.getElementById("saClose").onclick = close; document.getElementById("saReload").onclick = async () => { await saLoad(true); saRender(); };
     addEventListener("keydown", (e) => { if (e.key === "Escape" && ov.style.display !== "none" && !document.getElementById("gsCl")) close(); }); }

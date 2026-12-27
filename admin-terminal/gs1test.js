@@ -68,10 +68,17 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   await p.click("#skuBtn"); await p.waitForTimeout(800);
   const ovb = await p.evaluate(() => { const r = document.getElementById("skuOv").getBoundingClientRect(); return [getComputedStyle(document.getElementById("skuOv")).display, Math.round(r.width), Math.round(r.height), innerWidth, innerHeight]; });
   t("📦 SKU Universe in the header opens the tiles full screen (owner's request)", ovb[0] === "flex" && ovb[1] === ovb[3] && ovb[2] === ovb[4], JSON.stringify(ovb));
+  // 🏪 Store shelves opens first (owner, 2026-12-27): products from the store shelf photos, grouped by company, GS1 ones first, + the company's other products
+  await p.waitForSelector("#gsShelfHead"); const shHead = await p.textContent("#gsShelfHead"), shCo = await p.$$eval(".gsShelfCo", (a) => a.map((e) => e.innerText));
+  t("🏪 Store shelves opens first: shelf products grouped by company, GS1 ones first", /^🏪/.test(await p.locator("#gs1Rail button").first().innerText()) && /products seen on the surveyed stores' shelves/.test(shHead) && shCo.length > 10 && /Century Pacific Food/.test(shCo[0]), shCo.slice(0, 3).join(" | "));
+  await p.locator(".gsCoMoreBtn").first().click(); await p.waitForTimeout(300);
+  t("…each company lists its other products (GS1 list + known lines with no code yet)", await p.locator(".gsCoLine").count() > 0, await p.locator(".gsCoMoreBtn").first().innerText());
+  t("…and ➕ Add all offers the ones without GS1", /➕ Add all \d+ without GS1/.test(await p.textContent("#gsShelfAddAll")));
+  await p.evaluate(() => [...document.querySelectorAll("#gs1Rail button")].find((b) => /All/.test(b.innerText)).click()); await p.waitForTimeout(300);
   const tl = await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.map((e) => ({ img: !!e.querySelector("img"), t: e.innerText })));
   t("every GS1 product shows as a tile with its photo, ✓ Fingerprint, GS1 code and category (owner's POS look)", tl.length === 3 && tl.filter((x) => x.img).length === 2 && /✓ Fingerprint/.test(tl[0].t) && /GS1 4800016644504/.test(tl[0].t) && /Canned goods/.test(tl[0].t) && /📷 No photo/.test(tl[2].t), JSON.stringify(tl).slice(0, 400));
   const rail = await p.$$eval("#gs1Rail button", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")));
-  t("category rail with counts", rail.length === 9 && /Needs update 0/.test(rail.join("|")) && /Store photos 0/.test(rail.join("|")) && /From stores 1/.test(rail.join("|")) && /Added 0/.test(rail.join("|")) && /All 3/.test(rail[0]) && /Canned goods 2/.test(rail.join("|")), rail.join("|"));
+  t("category rail with counts", rail.length === 10 && /Store shelves/.test(rail[0]) && /Needs update 0/.test(rail.join("|")) && /Store photos 0/.test(rail.join("|")) && /From stores 1/.test(rail.join("|")) && /Added 0/.test(rail.join("|")) && /All 3/.test(rail[1]) && /Canned goods 2/.test(rail.join("|")), rail.join("|"));
   await p.fill("#gs1Find", "soap"); await p.waitForTimeout(500); t("search finds by name", (await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.length)) === 1); await p.fill("#gs1Find", ""); await p.waitForTimeout(500);
   // owner, 2026-12-26: "add button arange by FAST MOVING ( show no finger print ) COMPANY / sku SKU without Finger print"
   await p.click("#gs1Sort button[data-s='fast']"); await p.waitForFunction(() => document.querySelector("#gs1Tiles .gsSold"), null, { timeout: 5000 }).catch(() => {});

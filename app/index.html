@@ -18126,47 +18126,41 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
           const c = cat.get(i.cat || "Others") || { n: 0, top: new Map() }; c.n += n; c.top.set(i.name, (c.top.get(i.name) || 0) + n); cat.set(i.cat || "Others", c); } }
       for (const [k, x] of e.seen) { here.add(k); const bk = x.brand || String(x.name).split(" ")[0]; brand.set(bk, (brand.get(bk) || 0) + x.facings); }
       for (const k of here) { const r = reach.get(k) || { name: e.items.find((i) => nm(i.name) === k)?.name || e.seen.get(k)?.name || k, st: 0 }; r.st++; reach.set(k, r); } }
-    // owner, 2026-12-27 ("add how it looks like with the terminal look"): the same dark look as the Super Admin terminal's Stores & areas
-    const T = { card: "background:#0a1a1f;border:1px solid #1d3a40;border-radius:12px;padding:12px;color:#d6e2ee", line: "#12272c" };
-    const bar = (label, n, max, right, col) => h("div", { style: "display:grid;grid-template-columns:minmax(120px,1.3fr) 2.4fr auto;gap:8px;align-items:center;font-size:12px;margin:3px 0" },
+    const bar = (label, n, max, right) => h("div", { style: "display:grid;grid-template-columns:minmax(120px,1.3fr) 2fr auto;gap:8px;align-items:center;font-size:12px;margin:3px 0" },
       h("div", { style: "overflow:hidden;text-overflow:ellipsis;white-space:nowrap", title: label, text: label }),
-      h("div", { style: "background:#132a30;border-radius:6px;height:12px" }, h("div", { style: `background:${col || "#2dd4bf"};height:12px;border-radius:6px;width:${max ? Math.max(2, Math.round(100 * n / max)) : 0}%` })),
-      h("div", { style: "opacity:.85;min-width:70px;text-align:right", text: right }));
-    const card = (t, ...kids) => h("div", { style: T.card + ";min-width:0" }, h("div", { style: "font-weight:800;margin-bottom:8px", text: t }), ...kids);
-    const none = (t) => h("div", { style: "font-size:12px;opacity:.7", text: t });
-    const tile = (n, t, sub) => h("div", { style: "background:#0b1d22;border:1px solid #1d3a40;border-radius:10px;padding:10px 12px;min-width:130px;flex:1;color:#d6e2ee" },
-      h("div", { style: "font-size:24px;font-weight:800;color:#2dd4bf", text: String(n) }), h("div", { style: "font-size:12px;font-weight:700", text: t }), sub ? h("div", { style: "font-size:11px;opacity:.7", text: sub }) : null);
-    const badge = (demo) => h("span", { style: `background:${demo ? "#f59e0b" : "#2dd4bf"};color:#111;border-radius:6px;padding:1px 6px;font-size:10px;font-weight:800;margin-left:6px`, text: demo ? "DEMO" : "REAL" });
-    const B = [...best.values()].sort((a, b) => b.n - a.n).slice(0, 15), C = [...cat].sort((a, b) => b[1].n - a[1].n).slice(0, 12), R = [...reach.values()].sort((a, b) => b.st - a.st).slice(0, 12), BR = [...brand].sort((a, b) => b[1] - a[1]).slice(0, 12), facings = BR.reduce((t, x) => t + x[1], 0) || 1;
+      h("div", { style: "background:rgba(127,127,127,.18);border-radius:6px;height:10px" }, h("div", { style: `background:var(--accent,#2dd4bf);height:10px;border-radius:6px;width:${max ? Math.max(2, Math.round(100 * n / max)) : 0}%` })),
+      h("div", { class: "muted", style: "min-width:64px;text-align:right", text: right }));
+    const card = (t, ...kids) => h("div", { class: "card", style: "flex:1;min-width:260px" }, h("h3", { style: "margin:0 0 8px", text: t }), ...kids);
+    const none = (t) => h("div", { class: "muted small", text: t });
+    const B = [...best.values()].sort((a, b) => b.n - a.n).slice(0, 12), C = [...cat].sort((a, b) => b[1].n - a[1].n).slice(0, 10), R = [...reach.values()].sort((a, b) => b.st - a.st).slice(0, 10), BR = [...brand].sort((a, b) => b[1] - a[1]).slice(0, 10);
     const isl = ["Luzon", "Visayas", "Mindanao", ...new Set(rows.map((e) => e.g.island).filter((x) => !["Luzon", "Visayas", "Mindanao"].includes(x)))];
-    const chip = (label, n, on, k) => h("button", { style: "border-radius:999px;padding:5px 12px;font-size:12px;border:1px solid #1d3a40;cursor:pointer;" + (on ? "background:#2dd4bf;color:#021014;font-weight:800" : "background:#0b1d22;color:#d6e2ee"), onclick: () => { arIsl = k; render(); }, text: `${label} (${n})` });
+    const chip = (label, n, on, k) => h("button", { class: "btn sm" + (on ? " primary" : ""), onclick: () => { arIsl = k; render(); }, text: `${label} (${n})` });
     const tbl = h("div", {});
-    const td = (extra) => ({ style: `padding:5px;border-bottom:1px solid ${T.line};` + (extra || "") });
     const drawTbl = () => { const q = arQ.toLowerCase().trim(), L = inA.filter((e) => !q || [e.name, e.g.barangay, e.g.city].join(" ").toLowerCase().includes(q));
-      tbl.replaceChildren(h("div", { style: "overflow:auto;max-height:460px" }, h("table", { id: "arStores", style: "width:100%;border-collapse:collapse;font-size:12px;color:#d6e2ee" },
-        h("tr", {}, ...["Store", "Barangay · City", "Region", "Products", "Shelf photos", "Low stock", "Last activity"].map((t) => h("th", { style: "text-align:left;padding:5px;border-bottom:1px solid #1d3a40;opacity:.8", text: t }))),
+      tbl.replaceChildren(h("div", { style: "overflow-x:auto" }, h("table", { id: "arStores", style: "width:100%;border-collapse:collapse;font-size:13px" },
+        h("tr", {}, ...["Store", "Barangay · City", "Region", "Products", "Shelf photos", "Low stock", "Last activity"].map((t) => h("th", { style: "text-align:left;padding:6px;border-bottom:1px solid var(--line,#334)", class: "muted small", text: t }))),
         ...L.slice(0, 500).map((e) => h("tr", { style: "cursor:pointer", onclick: e.open, title: "Open this store" },
-          h("td", td("font-weight:700"), e.name, e.demo ? h("span", { style: "opacity:.8;font-weight:400", text: " (Demo)" }) : null, badge(e.demo)),
-          h("td", { ...td(), text: e.g.barangay + " · " + e.g.city }), h("td", { ...td("opacity:.8"), text: e.g.region }),
-          h("td", { ...td(), text: String(e.n) }), h("td", { ...td(), text: e.photos ? "📸 " + e.photos : "" }),
-          h("td", { ...td("color:#fbbf24"), text: e.low ? String(e.low) : "" }), h("td", { ...td("opacity:.8"), text: e.last })))))); };
+          h("td", { style: "padding:6px;font-weight:700" }, e.name, e.demo ? h("span", { class: "muted", style: "font-weight:400", text: " (Demo)" }) : null, h("span", { class: "chip", style: "margin-left:6px;font-size:10px", text: e.demo ? "DEMO" : "REAL" })),
+          h("td", { style: "padding:6px", text: e.g.barangay + " · " + e.g.city }), h("td", { class: "muted", style: "padding:6px", text: e.g.region }),
+          h("td", { style: "padding:6px", text: String(e.n) }), h("td", { style: "padding:6px", text: e.photos ? "📸 " + e.photos : "" }),
+          h("td", { style: "padding:6px;color:#f59e0b", text: e.low ? String(e.low) : "" }), h("td", { class: "muted", style: "padding:6px", text: e.last })))))); };
     drawTbl();
     const skus = new Set(inA.flatMap((e) => [...e.items.map((i) => nm(i.name)), ...e.seen.keys()]));
-    return h("div", { id: "arPage", style: "background:#070b10;color:#d6e2ee;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px" },
-      card("📍 Area", h("div", { style: "display:flex;gap:6px;flex-wrap:wrap" },
-        chip("🇵🇭 All areas", rows.length, !arIsl, ""), ...isl.map((i) => chip(i, rows.filter((e) => e.g.island === i).length, arIsl === i, i)))),
-      h("div", { class: "arTiles", style: "display:flex;gap:8px;flex-wrap:wrap" },
-        tile(inA.length, "Stores", where), tile(skus.size, "Products (SKUs)"), tile(photos, "Shelf photos"),
-        tile(units.toLocaleString(), "Units sold, 30 days"), tile(nItems ? Math.round(100 * low / nItems) + "%" : "0%", "Products low on stock")),
-      h("div", { class: "arGrid3", style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px" },
-        card("🏆 Best sellers · " + where, ...(B.length ? B.map((b, i) => bar(`${i + 1}. ${b.name}`, b.n, B[0].n, b.n.toLocaleString() + " units · " + b.st + " stores")) : [none("No sales counted here yet.")])),
-        card("🔥 Fast-moving FMCG · " + where, ...(C.length ? C.flatMap(([c, x]) => [bar(c, x.n, C[0][1].n, x.n.toLocaleString() + " units", "#fbbf24"),
-          h("div", { style: "font-size:11px;opacity:.7;margin:-1px 0 4px 4px", text: "Top: " + [...x.top].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n]) => n).join(" · ") })]) : [none("No sales counted here yet.")])),
-        card("🫥 Invisible commerce · " + where, h("div", { style: "font-size:11px;opacity:.75;margin-bottom:6px", text: "What small neighbourhood stores carry and show, which other data rarely see: how many stores carry each product, and whose brands fill their shelves." }),
-          h("div", { style: "font-weight:700;font-size:12px;margin:4px 0", text: "Carried by the most stores" }), ...(R.length ? R.map((r) => bar(r.name, r.st, inA.length, `${r.st} of ${inA.length} stores`, "#60a5fa")) : [none("No products here yet.")]),
-          h("div", { style: "font-weight:700;font-size:12px;margin:10px 0 4px", text: `Brands on the shelf photos (${BR.reduce((t, x) => t + x[1], 0).toLocaleString()} facings)` }), ...(BR.length ? BR.map(([b, n]) => bar(b, n, BR[0][1], Math.round(100 * n / facings) + "% of facings", "#a78bfa")) : [none("No shelf photos here yet.")]))),
-      card(`🏪 Stores · ${where} (${inA.length})`, h("div", { style: "font-size:11px;opacity:.75", text: "Tap a store: its shelf photos, products and summary. Real store names, then (Demo) for demo data." }),
-        h("input", { id: "arQ", placeholder: "Search store, barangay or city", value: arQ, style: "width:100%;margin:8px 0;background:#0b1d22;color:#d6e2ee;border:1px solid #1d3a40;border-radius:8px;padding:8px", oninput: (ev) => { arQ = ev.target.value; drawTbl(); } }), tbl));
+    return h("div", { id: "arPage" },
+      h("div", { class: "card" }, h("h3", { style: "margin:0 0 8px", text: "📍 Area" }), h("div", { style: "display:flex;gap:6px;flex-wrap:wrap" },
+        chip("All areas", rows.length, !arIsl, ""), ...isl.map((i) => chip(i, rows.filter((e) => e.g.island === i).length, arIsl === i, i)))),
+      h("div", { class: "grid kpis", style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0" },
+        kpiBox("Stores", String(inA.length), where), kpiBox("Products (SKUs)", String(skus.size)), kpiBox("Shelf photos", String(photos)),
+        kpiBox("Units sold, 30 days", units.toLocaleString()), kpiBox("Products low on stock", nItems ? Math.round(100 * low / nItems) + "%" : "0%")),
+      h("div", { style: "display:flex;gap:10px;flex-wrap:wrap" },
+        card("🏆 Best sellers · " + where, ...(B.length ? B.map((b) => bar(b.name, b.n, B[0].n, b.n.toLocaleString() + " · " + b.st + " st.")) : [none("No sales counted here yet.")])),
+        card("🔥 Fast-moving FMCG · " + where, ...(C.length ? C.map(([c, x]) => bar(c + " · " + [...x.top].sort((a, b) => b[1] - a[1])[0][0], x.n, C[0][1].n, x.n.toLocaleString() + " units")) : [none("No sales counted here yet.")])),
+        card("🫥 Invisible commerce · " + where, h("div", { class: "muted small", style: "margin-bottom:6px", text: "What small neighbourhood stores carry and show, which other data rarely see: how many stores carry each product, and whose brands fill their shelves." }),
+          h("b", { class: "small", text: "Carried by the most stores" }), ...(R.length ? R.map((r) => bar(r.name, r.st, inA.length, `${r.st} of ${inA.length} stores`)) : [none("No products here yet.")]),
+          h("b", { class: "small", style: "display:block;margin-top:8px", text: `Brands on the shelf photos (${BR.reduce((t, x) => t + x[1], 0)} facings)` }), ...(BR.length ? BR.map(([b, n]) => bar(b, n, BR[0][1], n + " facings")) : [none("No shelf photos here yet.")]))),
+      h("div", { class: "card", style: "margin-top:10px" }, h("h3", { style: "margin:0 0 4px", text: `🏪 Stores · ${where} (${inA.length})` }),
+        h("div", { class: "muted small", text: "Tap a store: its shelf photos, products and summary. Real store names, then (Demo) for demo data." }),
+        h("input", { id: "arQ", placeholder: "Search store, barangay or city", value: arQ, style: "width:100%;margin:8px 0", oninput: (ev) => { arQ = ev.target.value; drawTbl(); } }), tbl));
   }
   function viewVisual() {
     const all = [...S.visual].sort((a, b) => a.name.localeCompare(b.name));

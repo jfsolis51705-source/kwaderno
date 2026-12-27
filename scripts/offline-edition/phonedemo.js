@@ -24,6 +24,7 @@ const { chromium } = require('playwright');
   console.log('lock:', lockTxt.slice(0, 120).replace(/\n/g, ' '));
   T(await p.locator('.view.home').count() === 1 && !(await p.locator('#demoGuide').count()) && !/KELSON Demo/.test(await p.locator('.view.home').innerText()), 'demo app: Home shows no KELSON Demo card');
   await p.screenshot({ path: process.argv[2] + '/demoapp.png', fullPage: false });
+  if (await p.locator('#tourAfterGo').isVisible().catch(() => false)) { await p.click('#tourAfterGo'); await p.waitForTimeout(300); } // the App Tour opens once after set-up
   await p.click('#brandMenu'); await p.waitForSelector('#brandMenuBox'); const menu = await p.locator('#brandMenuBox').innerText();
   T(/owner@example\.com/.test(menu) && /K-/.test(menu) && await p.locator('#menuStores').isVisible() && await p.locator('#menuPw').isVisible() && await p.locator('#menuLogout').isVisible(), '…the KELSON menu has the account, Choose store, Change password, Log out', menu.slice(0, 300));
   await p.click('#menuStores'); await p.waitForSelector('#storePick'); const pick = await p.locator('#storePick').innerText();

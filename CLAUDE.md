@@ -1078,7 +1078,8 @@
 - **📍 Areas & stores in the MVP Super Admin (owner, 2026-12-27: "i like this find a way where to put this", the terminal's Stores & areas):** Stores & sales →
   📍 Areas & stores (`viewAreas`, `#admin-areas`): Luzon / Visayas / Mindanao chips, tiles (stores, SKUs, shelf photos, units sold 30 days, % low stock), best
   sellers, fast-moving FMCG, invisible commerce, and every store (summaries + surveyed shelf albums, (Demo) marked) in one searchable table; a row opens the store.
-  No money shown.
+  No money shown. **On the terminal's main page too** (owner, 2026-12-27: "Add to terminal page"): `#saPanel` under the panels shows the same Stores & areas view
+  (loaded after sign-in, store table scrolls inside); ⛶ Full screen or 🛡 Super Admin moves the same view into the full-screen overlay and back.
 - **📸 Shelf photo lock, 3 times a day (owner, 2026-12-27: "for kelson branch it requires to take photo 3x a day with pop up shelf scan photo for super sari sari store
   and [partner stores] only the app will lock until you take photo"):** Store settings → "📸 Shelf photo 3 times a day" (`shelfLockCard`, sari-sari / grocery only,
   owner PIN): Off / 🏪 Super sari-sari store / 🤝 Partner store (`store.shelfLock`; no other company's brand name in the app). Slots: morning 6–12, noon 12–17,

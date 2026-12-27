@@ -1125,7 +1125,7 @@ Anything else is a question for the AI.`;
   async function gsNetLoad() { const [net, unk] = await Promise.all([call("/rest/v1/kw_docs?select=data&path=eq.network/skus"),
       call("/rest/v1/kw_docs?select=path,data,updated_at&top=eq.reports&path=like.reports/*/shelf/unknown&deleted=eq.false&order=updated_at.desc&limit=200")]);
     GS.net = (net || [])[0]?.data || { items: [] }; const done = gsUnkDone(), named = gsUnkNamed();
-    GS.unk = (unk || []).filter((d) => /^reports\/[^/]+\/shelf\/unknown$/.test(d.path)).flatMap((d) => (d.data?.items || []).map((x) => ({ ...x, path: d.path, sid: d.path.split("/")[1] }))).filter((x) => x.id && /^data:image\/(jpeg|png|webp);base64,/.test(String(x.img || "")) && !done[x.id]).map((x) => named[x.id] ? { ...x, ai: named[x.id], hint: named[x.id].name || x.hint } : x).sort((a, b) => String(b.at).localeCompare(String(a.at))); }
+    GS.unk = (unk || []).filter((d) => /^reports\/[^/]+\/shelf\/unknown$/.test(d.path)).flatMap((d) => (d.data?.items || []).map((x) => ({ ...x, path: d.path, sid: d.path.split("/")[1] }))).filter((x) => x.id && /^data:image\/(jpeg|png|webp);base64,/.test(String(x.img || "")) && !done[x.id] && !x.checked).map((x) => named[x.id] ? { ...x, ai: named[x.id], hint: named[x.id].name || x.hint } : x).sort((a, b) => String(b.at).localeCompare(String(a.at))); }
   const gsNone = () => { try { const o = JSON.parse(localStorage.getItem("kw-admin-gs1none") || "{}"), now = Date.now(); return Object.fromEntries(Object.entries(o).filter(([, t]) => now - t < 30 * 864e5)); } catch { return {}; } };
   // owner, 2026-12-26: "i cannot see the picture": the pack photos show here (newest first), each with ✓ fingerprint made or ⚠ why not
   function gsPics() { const box = $("#gs1Pics"); if (!box) return; box.replaceChildren();
@@ -1186,7 +1186,38 @@ Anything else is a question for the AI.`;
   // (network/gs1ph-*); a name the SKU universe already has → one more fingerprint view for it (≤5); else a new checked SKU universe product with its
   // photo (160 px) and fingerprint (network/skus). Every phone reads both offline on its next sync. Photos: our own or the stores' only.
   const gsUnkDone = () => { try { const o = JSON.parse(localStorage.getItem("kw-admin-unkdone") || "{}"), now = Date.now(); return Object.fromEntries(Object.entries(o).filter(([, t]) => now - t < 90 * 864e5)); } catch { return {}; } };
-  const gsUnkMark = (id) => { const o = gsUnkDone(); o[id] = Date.now(); try { localStorage.setItem("kw-admin-unkdone", JSON.stringify(o)); } catch { /* fine */ } GS.unk = (GS.unk || []).filter((x) => x.id !== id); };
+  const gsUnkMark = (id) => { const o = gsUnkDone(); o[id] = Date.now(); try { localStorage.setItem("kw-admin-unkdone", JSON.stringify(o)); } catch { /* fine */ } GS.unk = (GS.unk || []).filter((x) => x.id !== id); unkCleanSoon(); };
+  // 🧹 Daily shelf picture cleanup (owner, 2026-12-26: "yes because we already extracted the data and already saved and box"): phones send only small pack
+  // pictures (reports/<store>/shelf/unknown), never whole shelf photos. Once every picture of a store's shelf for one day is checked here (named and saved,
+  // or ✕ Not a product), the clearest one is kept (marked checked, so no terminal lists it again) and the rest are deleted from the hub. Unchecked pictures
+  // stay until checked. "Clearest" = the most fine detail (Laplacian variance of the grey picture), then the larger picture.
+  async function unkSharp(src) { try { const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+      const w = Math.min(160, im.naturalWidth || 1), h = Math.max(1, Math.round(w * (im.naturalHeight || 1) / (im.naturalWidth || 1))), c = document.createElement("canvas"); c.width = w; c.height = h;
+      const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(im, 0, 0, w, h); const d = x.getImageData(0, 0, w, h).data, g = new Float32Array(w * h);
+      for (let i = 0; i < w * h; i++) g[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3;
+      let n = 0, a = 0, a2 = 0; for (let yy = 1; yy < h - 1; yy++) for (let xx = 1; xx < w - 1; xx++) { const k = yy * w + xx, l = 4 * g[k] - g[k - 1] - g[k + 1] - g[k - w] - g[k + w]; a += l; a2 += l * l; n++; }
+      return { s: n ? a2 / n - (a / n) ** 2 : 0, px: (im.naturalWidth || 0) * (im.naturalHeight || 0) }; } catch { return { s: -1, px: 0 }; } }
+  let unkCleanT = 0; const unkCleanSoon = () => { clearTimeout(unkCleanT); unkCleanT = setTimeout(() => unkClean().catch(() => {}), 8000); };
+  async function unkClean() {
+    const rows = await call("/rest/v1/kw_docs?select=path,data&top=eq.reports&path=like.reports/*/shelf/unknown&deleted=eq.false&limit=500"), done = gsUnkDone();
+    let kept = 0, removed = 0, waiting = 0;
+    for (const r of rows || []) { if (!/^reports\/[^/]+\/shelf\/unknown$/.test(r.path)) continue; const items = r.data?.items || [], groups = new Map();
+      for (const x of items) { const k = String(x.at || "").slice(0, 10) + "|" + (x.r || 0); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); }
+      const drop = new Set(), mark = new Set();
+      for (const g of groups.values()) { if (!g.every((x) => x.checked || done[x.id])) { waiting += g.filter((x) => !x.checked && !done[x.id]).length; continue; }
+        if (g.length === 1) { if (!g[0].checked) mark.add(g[0].id); continue; }
+        const sc = await Promise.all(g.map((x) => unkSharp(x.img))); let best = 0; sc.forEach((v, i) => { if (v.s > sc[best].s || (v.s === sc[best].s && v.px > sc[best].px)) best = i; });
+        g.forEach((x, i) => { if (i === best) mark.add(x.id); else drop.add(x.id); }); }
+      if (!drop.size && ![...mark].some((id) => items.find((x) => x.id === id && !x.checked))) continue;
+      const out = items.filter((x) => !drop.has(x.id)).map((x) => mark.has(x.id) ? { ...x, checked: true } : x);
+      await call("/rest/v1/kw_docs", { method: "POST", headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ path: r.path, data: { ...r.data, items: out, cleanedAt: new Date().toISOString() } }) });
+      kept += mark.size; removed += drop.size; }
+    GS.clean = { at: Date.now(), kept, removed, waiting }; try { localStorage.setItem("kw-admin-unkclean", JSON.stringify(GS.clean)); } catch { /* fine */ }
+    if (removed || kept) log(`🧹 Shelf pictures: kept the clearest ${kept}, deleted ${removed}; ${waiting} still to check`);
+    if (GSC.cat === "__unk" && $("#gs1Tiles")) gsCatalog(); return GS.clean; }
+  window.__kwUnkClean = () => unkClean(); // tests
+  setTimeout(() => { let last = 0; try { last = JSON.parse(localStorage.getItem("kw-admin-unkclean") || "{}").at || 0; } catch { /* fine */ } if (Date.now() - last > 6 * 3600e3) unkClean().catch(() => {}); }, 20000);
+  setInterval(() => unkClean().catch(() => {}), 6 * 3600e3);
   const gsFold = (t) => String(t || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, " ").trim();
   const gsNetFull = (x) => [x.brand, x.name, x.variant, x.size].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
   const gsFileName = (f) => String(f?.name || "").replace(/\.[a-z0-9]{2,5}$/i, "").replace(/[_\-.]+/g, " ").replace(/\b(img|dsc|pxl|photo|image|screenshot)\b\s*\d*/gi, "").replace(/\s+/g, " ").trim().slice(0, 80);
@@ -1474,7 +1505,7 @@ Anything else is a question for the AI.`;
         tiles.replaceChildren(...(L.length ? L.slice(0, 120).map((x) => { const from = devLabel("reports/" + x.sid) + " · " + kwId(x.sid), no = el("button", { type: "button", class: "gsUnkNo", style: "margin-top:4px;padding:2px 8px;font-size:11px", text: "✕ Not a product" });
           no.onclick = (e) => { e.stopPropagation(); gsUnkMark(x.id); gsCatalog(); };
           return tile(x.img, x.hint || "Name this product", `${from} · ${String(x.at || "").slice(0, 10)}`, "❓ From a store", async () => gsNewDlg([{ blob: await gsUrlBlob(x.img), url: x.img, name: x.ai ? [x.ai.name, x.ai.size].filter(Boolean).join(" ") : x.hint || "", size: "", cat: x.ai?.category || "", hint: x.hint || "", src: { id: x.id, path: x.path }, from }]), no); })
-          : [el("div", { class: "muted", style: "grid-column:1/-1", text: "No packs waiting. When a store's Shelf Scan can't name a pack and the owner sends it, it shows here to be named." })])); }
+          : [el("div", { class: "muted", style: "grid-column:1/-1", text: "No packs waiting. When a store's Shelf Scan can't name a pack and the owner sends it, it shows here to be named." })]));  { let cl = GS.clean; try { cl = cl || JSON.parse(localStorage.getItem("kw-admin-unkclean") || "null"); } catch { /* fine */ } tiles.prepend(el("div", { id: "gsUnkClean", class: "muted", style: "grid-column:1/-1;font-size:12px", text: "🧹 Daily cleanup: once a store's shelf pictures for a day are all checked (named or ✕), the clearest is kept and the rest deleted." + (cl ? ` Last run ${new Date(cl.at).toLocaleString()}: kept ${cl.kept}, deleted ${cl.removed}, ${cl.waiting} to check.` : "") })); } }
       else { const L = added.filter((x) => !q0 || gsNetFull(x).toLowerCase().includes(q0) || String(x.code || "").includes(q0));
         tiles.replaceChildren(...(L.length ? L.slice(0, 200).map((x) => tile(x.ph, gsNetFull(x) || x.name, [x.code ? "GS1 " + x.code : "", (x.ems || []).length ? "✓ fingerprint ×" + x.ems.length : "no fingerprint", x.cat].filter(Boolean).join(" · "), x.ok ? "✓ Checked" : "👀 To check",
           async () => gsNewDlg([{ edit: x.id, name: gsNetFull(x) || x.name, size: "", code: x.code || "", life: x.life || "", cat: x.cat || "Others", url: x.ph || "", ph: x.ph || null }])))

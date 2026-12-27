@@ -1030,8 +1030,8 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     <button class="lang-toggle" id="langToggle" type="button" aria-label="Language / Wika" hidden></button><!-- language lives in Store settings → Country and language (owner, 2026-12-20) -->
     <span class="demo-pill" title="Lightweight online version for testing. The full system adds receipt AI, offline mode, roles and the admin portal.">Pilot demo</span>
     <script>/* the real web app, POS and phone app show no "Pilot demo" badge; the Demo editions say "Demo" (owner, 2026-12-23: "it looks like mvp") */
-      (function () { var p = document.currentScript.previousElementSibling; if (!window.__KELSON_OFFLINE_EDITION || !p) return;
-        if (window.__kwDemoApp) { p.textContent = "Demo"; p.title = "KELSON Demo: a sample store, never mixed with a real one"; } else p.remove(); })();</script>
+      (function () { var p = document.currentScript.previousElementSibling; if (!p) return; // the claude.ai MVP too (owner, 2026-12-27: "remove pilot")
+        if (window.__KELSON_OFFLINE_EDITION && window.__kwDemoApp) { p.textContent = "Demo"; p.title = "KELSON Demo: a sample store, never mixed with a real one"; } else p.remove(); })();</script>
   </div>
   <div class="wrap"><nav class="tabs" aria-label="Main" id="tabs"></nav></div>
 </header>
@@ -5596,7 +5596,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (!S.store?.aiPhotos) return toast(L("Buksan muna ang “Tulungan matuto ang KELSON”.", "Turn on “Help KELSON learn” first."));
     if (!S.db || !S.me) return toast(L("Mag-sign in muna sa KELSON account.", "Sign in to your KELSON account first."));
     try { const ref = S.db.doc("reports/" + S.me + "/shelf/unknown"), d = await ref.get(), prev = d.exists ? d.data().items || [] : [], at = new Date().toISOString();
-      const add = list.map((u) => ({ id: u.id, at, img: u.img, hint: u.hint || "", country: S.store?.country || "" }));
+      const add = list.map((u) => ({ id: u.id, at, r: u.r || 0, img: u.img, hint: u.hint || "", country: S.store?.country || "" })); // r = shelf row: the terminal keeps the clearest per store, shelf and day
       await ref.set({ items: [...prev, ...add].slice(-40), updatedAt: at }); list.forEach((u) => { u.sent = true; });
       toast(L(`Naipadala ang ${add.length} sa KELSON. Papangalanan ito ng team, saka mababasa na ng phone.`, `Sent ${add.length} to KELSON. The team names them, then phones can read them.`)); render(); }
     catch (e) { toast(L("Hindi naipadala: ", "Could not send: ") + (e?.code || e?.message || "")); } }
@@ -15074,6 +15074,7 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
     if (sub === "library") return adminPage("library", "Product photo library", viewLibrary());
     if (sub === "products") return adminPage("products", "Products across all stores", viewNetworkProducts());
     if (sub === "directory") return adminPage("directory", "Store directory", viewDirectory());
+    if (sub === "areas") return adminPage("areas", "Areas & stores", viewAreas());
     if (sub === "oos") return adminPage("oos", "Out of stock — all stores", viewOOS());
     if (sub === "orders") return adminPage("orders", "Supplier orders — all stores", viewSupplyOrders());
     if (sub && sub.startsWith("orders-")) { watchAdminOrders(); const o = allSupplyOrders().find((x) => x.id === sub.slice(7)); return adminPage("orders", o ? `Order · ${supStoreName(o)}` : "Order", o ? viewSupplyOrder(o) : h("div", { class: "card" }, h("p", { class: "muted", text: "Loading this order… If it doesn't appear, the store hasn't sent it to the supplier yet." }), h("button", { class: "btn", onclick: () => go("admin", "orders") }, "‹ All orders"))); }
@@ -17379,7 +17380,7 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
   const ADMIN_HIDDEN = new Set(["rules", "test", "settings"]);
   const ADMIN_GROUPS = [
     { k: "stores", icon: "🏪", label: "Stores & sales", hint: "Every store's sales, stock and directory",
-      pages: () => [["stores", `All stores (${S.stores.length})`, null], ["directory", `Directory (${S.directory.length})`, "directory"], ["products", "Products", "products"]] },
+      pages: () => [["stores", `All stores (${S.stores.length})`, null], ["areas", "📍 Areas & stores", "areas"], ["directory", `Directory (${S.directory.length})`, "directory"], ["products", "Products", "products"]] },
     { k: "reports", icon: "📊", label: "Reports", hint: "Statistics by company / manufacturer, product and area",
       pages: () => [["market", "Market by area", "market"], ["mfr", "Manufacturers", "mfr"], ["best", "Best sellers", "best"], ["oos", "Out of stock", "oos"]] },
     { k: "orders", icon: "📦", label: "Orders", hint: "Supplier orders from stores", badge: () => allSupplyOrders().filter((o) => o.status === "new").length,
@@ -18103,6 +18104,64 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
         await saveText(`KELSON-shelf-photos-part-${String(i + 1).padStart(2, "0")}-of-${parts.length}.json`, JSON.stringify(file), "application/json"); }
       toast(`✓ ${parts.length} KELSON file(s), ${total - bad} photo(s)${bad ? `, ${bad} couldn't be read` : ""}. Import them in the Super Admin terminal: SKU Universe → 🗂 Store photos → 📥 Import a KELSON file.`); }
     catch (e) { toast("Export stopped: " + (e.message || e)); } finally { if (btn) btn.disabled = false; } }
+  // 📍 Areas & stores (owner, 2026-12-27: "i like this find a way where to put this", the terminal's Stores & areas): Luzon / Visayas / Mindanao,
+  // tiles, best sellers and fast-moving FMCG (units sold in 30 days from the stores' lists), invisible commerce (stores carrying each product, brands'
+  // shelf facings) and every store (summaries + surveyed shelf albums) in one table. Demo/sample stores say (Demo). No money is shown.
+  let arIsl = "", arQ = "";
+  function viewAreas() {
+    const nm = (t) => String(t || "").toLowerCase().replace(/\(demo\)/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+    const rows = [];
+    for (const st of S.stores) { const g = geoOf(st), items = (st.items || []).filter((i) => i && i.name);
+      rows.push({ name: String(st.name || "Store").replace(/\s*\(demo\)$/i, ""), demo: !!(st.sample || st.demo), g, items, seen: new Map(), photos: 0, last: String(st.lastActiveAt || st.updatedAt || "").slice(0, 10), open: () => go("admin", "s-" + st.id) }); }
+    for (const v of S.visual) { const k = nm(v.name); let e = rows.find((x) => nm(x.name) === k);
+      if (!e) { e = { name: String(v.name || "Store").replace(/\s*\(demo\)$/i, ""), demo: v.demo !== false, g: geoOf(v), items: [], seen: new Map(), photos: 0, last: "", open: () => go("admin", "v-" + v.id) }; rows.push(e); }
+      for (const ph of v.photos || []) { e.photos++; if (ph.date && String(ph.date) > e.last) e.last = String(ph.date).slice(0, 10);
+        for (const it of ph.items || []) { const k2 = nm(it.name); if (!k2) continue; const x = e.seen.get(k2) || { name: it.name, brand: it.brand || "", facings: 0 }; x.facings += Number(it.facings) || 1; e.seen.set(k2, x); } } }
+    for (const e of rows) { const own = new Set(e.items.map((i) => nm(i.name))); e.n = e.items.length + [...e.seen.keys()].filter((k) => !own.has(k)).length; e.low = e.items.filter((i) => Number(i.stock) <= Number(i.reorder || 0)).length; }
+    rows.sort((a, b) => (b.photos ? 1 : 0) - (a.photos ? 1 : 0) || (a.demo === b.demo ? 0 : a.demo ? 1 : -1) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const inA = rows.filter((e) => !arIsl || e.g.island === arIsl), where = arIsl || "All areas";
+    const best = new Map(), cat = new Map(), reach = new Map(), brand = new Map(); let units = 0, photos = 0, low = 0, nItems = 0;
+    for (const e of inA) { photos += e.photos; low += e.low; const here = new Set();
+      for (const i of e.items) { nItems++; const k = nm(i.name), n = Number(i.s30) || 0; here.add(k); if (n > 0) { units += n; const b = best.get(k) || { name: i.name, n: 0, st: 0 }; b.n += n; b.st++; best.set(k, b);
+          const c = cat.get(i.cat || "Others") || { n: 0, top: new Map() }; c.n += n; c.top.set(i.name, (c.top.get(i.name) || 0) + n); cat.set(i.cat || "Others", c); } }
+      for (const [k, x] of e.seen) { here.add(k); const bk = x.brand || String(x.name).split(" ")[0]; brand.set(bk, (brand.get(bk) || 0) + x.facings); }
+      for (const k of here) { const r = reach.get(k) || { name: e.items.find((i) => nm(i.name) === k)?.name || e.seen.get(k)?.name || k, st: 0 }; r.st++; reach.set(k, r); } }
+    const bar = (label, n, max, right) => h("div", { style: "display:grid;grid-template-columns:minmax(120px,1.3fr) 2fr auto;gap:8px;align-items:center;font-size:12px;margin:3px 0" },
+      h("div", { style: "overflow:hidden;text-overflow:ellipsis;white-space:nowrap", title: label, text: label }),
+      h("div", { style: "background:rgba(127,127,127,.18);border-radius:6px;height:10px" }, h("div", { style: `background:var(--accent,#2dd4bf);height:10px;border-radius:6px;width:${max ? Math.max(2, Math.round(100 * n / max)) : 0}%` })),
+      h("div", { class: "muted", style: "min-width:64px;text-align:right", text: right }));
+    const card = (t, ...kids) => h("div", { class: "card", style: "flex:1;min-width:260px" }, h("h3", { style: "margin:0 0 8px", text: t }), ...kids);
+    const none = (t) => h("div", { class: "muted small", text: t });
+    const B = [...best.values()].sort((a, b) => b.n - a.n).slice(0, 12), C = [...cat].sort((a, b) => b[1].n - a[1].n).slice(0, 10), R = [...reach.values()].sort((a, b) => b.st - a.st).slice(0, 10), BR = [...brand].sort((a, b) => b[1] - a[1]).slice(0, 10);
+    const isl = ["Luzon", "Visayas", "Mindanao", ...new Set(rows.map((e) => e.g.island).filter((x) => !["Luzon", "Visayas", "Mindanao"].includes(x)))];
+    const chip = (label, n, on, k) => h("button", { class: "btn sm" + (on ? " primary" : ""), onclick: () => { arIsl = k; render(); }, text: `${label} (${n})` });
+    const tbl = h("div", {});
+    const drawTbl = () => { const q = arQ.toLowerCase().trim(), L = inA.filter((e) => !q || [e.name, e.g.barangay, e.g.city].join(" ").toLowerCase().includes(q));
+      tbl.replaceChildren(h("div", { style: "overflow-x:auto" }, h("table", { id: "arStores", style: "width:100%;border-collapse:collapse;font-size:13px" },
+        h("tr", {}, ...["Store", "Barangay · City", "Region", "Products", "Shelf photos", "Low stock", "Last activity"].map((t) => h("th", { style: "text-align:left;padding:6px;border-bottom:1px solid var(--line,#334)", class: "muted small", text: t }))),
+        ...L.slice(0, 500).map((e) => h("tr", { style: "cursor:pointer", onclick: e.open, title: "Open this store" },
+          h("td", { style: "padding:6px;font-weight:700" }, e.name, e.demo ? h("span", { class: "muted", style: "font-weight:400", text: " (Demo)" }) : null, h("span", { class: "chip", style: "margin-left:6px;font-size:10px", text: e.demo ? "DEMO" : "REAL" })),
+          h("td", { style: "padding:6px", text: e.g.barangay + " · " + e.g.city }), h("td", { class: "muted", style: "padding:6px", text: e.g.region }),
+          h("td", { style: "padding:6px", text: String(e.n) }), h("td", { style: "padding:6px", text: e.photos ? "📸 " + e.photos : "" }),
+          h("td", { style: "padding:6px;color:#f59e0b", text: e.low ? String(e.low) : "" }), h("td", { class: "muted", style: "padding:6px", text: e.last })))))); };
+    drawTbl();
+    const skus = new Set(inA.flatMap((e) => [...e.items.map((i) => nm(i.name)), ...e.seen.keys()]));
+    return h("div", { id: "arPage" },
+      h("div", { class: "card" }, h("h3", { style: "margin:0 0 8px", text: "📍 Area" }), h("div", { style: "display:flex;gap:6px;flex-wrap:wrap" },
+        chip("All areas", rows.length, !arIsl, ""), ...isl.map((i) => chip(i, rows.filter((e) => e.g.island === i).length, arIsl === i, i)))),
+      h("div", { class: "grid kpis", style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0" },
+        kpiBox("Stores", String(inA.length), where), kpiBox("Products (SKUs)", String(skus.size)), kpiBox("Shelf photos", String(photos)),
+        kpiBox("Units sold, 30 days", units.toLocaleString()), kpiBox("Products low on stock", nItems ? Math.round(100 * low / nItems) + "%" : "0%")),
+      h("div", { style: "display:flex;gap:10px;flex-wrap:wrap" },
+        card("🏆 Best sellers · " + where, ...(B.length ? B.map((b) => bar(b.name, b.n, B[0].n, b.n.toLocaleString() + " · " + b.st + " st.")) : [none("No sales counted here yet.")])),
+        card("🔥 Fast-moving FMCG · " + where, ...(C.length ? C.map(([c, x]) => bar(c + " · " + [...x.top].sort((a, b) => b[1] - a[1])[0][0], x.n, C[0][1].n, x.n.toLocaleString() + " units")) : [none("No sales counted here yet.")])),
+        card("🫥 Invisible commerce · " + where, h("div", { class: "muted small", style: "margin-bottom:6px", text: "What small neighbourhood stores carry and show, which other data rarely see: how many stores carry each product, and whose brands fill their shelves." }),
+          h("b", { class: "small", text: "Carried by the most stores" }), ...(R.length ? R.map((r) => bar(r.name, r.st, inA.length, `${r.st} of ${inA.length} stores`)) : [none("No products here yet.")]),
+          h("b", { class: "small", style: "display:block;margin-top:8px", text: `Brands on the shelf photos (${BR.reduce((t, x) => t + x[1], 0)} facings)` }), ...(BR.length ? BR.map(([b, n]) => bar(b, n, BR[0][1], n + " facings")) : [none("No shelf photos here yet.")]))),
+      h("div", { class: "card", style: "margin-top:10px" }, h("h3", { style: "margin:0 0 4px", text: `🏪 Stores · ${where} (${inA.length})` }),
+        h("div", { class: "muted small", text: "Tap a store: its shelf photos, products and summary. Real store names, then (Demo) for demo data." }),
+        h("input", { id: "arQ", placeholder: "Search store, barangay or city", value: arQ, style: "width:100%;margin:8px 0", oninput: (ev) => { arQ = ev.target.value; drawTbl(); } }), tbl));
+  }
   function viewVisual() {
     const all = [...S.visual].sort((a, b) => a.name.localeCompare(b.name));
     const q = visQ.trim().toLowerCase();

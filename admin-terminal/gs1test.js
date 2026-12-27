@@ -45,6 +45,7 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
       { shelf: 2, brand: "555", name: "555 Tuna Mechado", size: "155g", category: "Canned goods", count: 4, box_2d: [500, 50, 950, 400] }, { shelf: 3, brand: "Hokkaido", name: "Hokkaido Mackerel", size: "155g", category: "Canned goods", count: 3, box_2d: [100, 500, 600, 950] }])
       : JSON.stringify([{ i: 1, brand: "Wow", name: "Wow Ulam Pork Adobo", size: "155g", category: "Canned goods" }]);
     r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ text }) }); });
+  await p.addInitScript(() => { if (!sessionStorage.getItem("autoTest")) localStorage.setItem("kw-admin-shelfadd", "off"); });  // the store-shelf auto-add is checked in its own step
   await p.goto(URL0);
   await p.fill("#siEmail", "admin@example.com"); await p.fill("#siPass", "password123"); await p.click("#siBtn");
   await p.waitForSelector("#tiles .tile"); await p.waitForTimeout(1500);

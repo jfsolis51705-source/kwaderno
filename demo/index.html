@@ -1924,6 +1924,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     navLinks($("#tabs"), false); navLinks($("#bottom"), true);
     const app = $("#app");
     if (S.error === "nodb") return app.replaceChildren(h("div", { class: "card" }, h("h2", { text: "Sign in to use the store" }), h("p", { class: "muted", text: "This app keeps your store's products, sales and credit on this phone or computer, and sends KELSON only a summary. Open it on claude.ai while signed in (as the owner, or as someone it was shared with as Contributor or Editor)." })));
+    if (S.ready) setTimeout(() => { try { shelfLockCheck(); } catch { /* later */ } }, 0);
     if (!S.ready) return app.replaceChildren(h("div", { class: "empty", text: S.error === "slow" ? "Still connecting… check your internet connection." : "Loading your store…" }));
     if (S.error && S.error !== "slow") app.prepend?.(h("div", { class: "note err", text: "Some data could not load (" + S.error + "). Reload the page to try again." }));
     document.documentElement.classList.toggle("outprev", outPrev && !window.__kwHub);
@@ -6259,6 +6260,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           mid: L("Balanseng setting: graphics chip para sa shelf check, at hanggang 400 litrato ng produkto sa phone.", "Balanced: the graphics chip for the shelf check, and up to 400 product photos kept on the phone."),
           light: L("Para sa simpleng phone: mas maliit na litrato at hanggang 150 litrato ng produkto sa phone, para mabilis pa rin ang KELSON.", "For a simpler phone: smaller photos and up to 150 product photos kept on the phone, so KELSON stays quick.") }[DEV.tier] })),
       specialIconsCard(),
+      shelfLockCard(),
       h("div", { class: "card grid" }, h("h2", { text: L("Uri ng negosyo", "Business type") }),
         // chosen when the account (or the branch) is made (owner, 2026-12-20); a store's kind is changed only with ✏️ Edit store (Branches / Which store?)
         h("div", { id: "bizNow", style: "font-weight:700;padding:4px 2px" }, (STORE_KINDS().find((x) => x[0] === biz) || [0, biz])[1]), void bizBox, kioskBox,
@@ -8482,6 +8484,70 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       ...(C.food ? [["kitchen", "👨‍🍳 Kitchen"], ["menu", "🍽️ Menu"]] : []),
       ...(k === "svc-travel" ? [["bookings", "🧳 Bookings"], ["services", L("🗺️ Tour packages", "🗺️ Tour packages")], ["incent", L("💼 Komisyon ng agent", "💼 Agent commissions")]] : C.svc ? [["services", "💈 Services"], ["incent", "💈 Staff incentives"]] : [])]; };
   const tileOn = (k) => !(Array.isArray(S.store?.tileOff) && S.store.tileOff.includes(k));
+  // ---------- 📸 SHELF PHOTO LOCK (owner, 2026-12-27: "it requires to take photo 3x a day with pop up shelf scan photo for super sari sari store
+  // and [partner stores] only, the app will lock until you take photo"). A sari-sari / grocery store marked as a 🏪 Super sari-sari store or a
+  // 🤝 Partner store (store.shelfLock) must take one shelf photo in each slot: morning, noon, evening. While a slot has no photo the app shows a
+  // full-screen pop-up until a photo is taken with the camera; it never interrupts a sale in the cart, a kiosk or a locked kitchen screen.
+  // The day's slots are kept in the store profile (store.shelfLog, 14 days), so every device of the store knows. The photo is read by Shelf Scan
+  // on the phone; it goes to KELSON only with "Help KELSON learn" (the owner's consent, as for Shelf photos).
+  const SL_SLOTS = [[6, 12, "morning"], [12, 17, "noon"], [17, 22, "evening"]];
+  const slName = (k) => ({ morning: L("Umaga", "Morning"), noon: L("Tanghali", "Noon"), evening: L("Gabi", "Evening") })[k] || k;
+  const slOn = () => { const st = S.store || {}, k = st.bizType || "retail"; return (k === "retail" || k === "grocery") && (st.shelfLock === "super" || st.shelfLock === "partner"); };
+  const slSlot = (d = new Date()) => { const hr = d.getHours(); const x = SL_SLOTS.find(([a, b]) => hr >= a && hr < b); return x ? x[2] : null; };
+  const slDone = (slot) => ((S.store?.shelfLog || {})[todayKey()] || []).includes(slot);
+  let slBusy = false;
+  async function slMark(slot) {
+    const log = { ...(S.store?.shelfLog || {}) }, day = todayKey(); log[day] = [...new Set([...(log[day] || []), slot])];
+    for (const k of Object.keys(log).sort().slice(0, -14)) delete log[k];
+    S.store = { ...S.store, shelfLog: log }; try { localStorage.setItem("kw-shelflog:" + day, JSON.stringify(log[day])); } catch { /* fine */ }
+    try { await write("store/profile", { ...S.store, updatedAt: new Date().toISOString() }); } catch { /* kept on this device; saved with the next change */ }
+  }
+  function slNeed() {
+    if (!S.ready || !slOn() || outPrev) return null;
+    const slot = slSlot(); if (!slot || slDone(slot)) return null;
+    try { if (JSON.parse(localStorage.getItem("kw-shelflog:" + todayKey()) || "[]").includes(slot)) return null; } catch { /* fine */ }
+    if (cart.lines.length || kioskIsOn() || kitLock || hwHelperOn() || view === "admin") return null;
+    return slot;
+  }
+  function shelfLockCheck() {
+    const slot = slNeed(), old = document.getElementById("shelfLockOv");
+    if (!slot) { if (old && !slBusy) old.remove(); return; }
+    if (old && old.dataset.slot === slot) return; if (old) old.remove();
+    const take = async () => {
+      if (slBusy) return; slBusy = true;
+      try { const f = await pickPhoto(true); if (!f) return;
+        await slMark(slot); ov.remove(); toast(L("✓ Salamat! Bukas na ulit ang app.", "✓ Thank you! The app is open again."));
+        const agreed = !!(S.store?.aiPhotos || shareOf(S.store).learn), assets = agreed && !window.__kwOwnDevice ? await window.claude?.use?.("assets") : null;
+        if (assets) { try { const a = await assets.upload(await fitJpeg(f, 1280)); await write("submissions/" + uid(), { id: a.id, url: a.url, display: "shelf", date: todayKey(), at: new Date().toISOString(), consent: true, status: "pending", points: 0, lock: slot }); } catch { /* the photo stays on the phone */ } }
+        shelfScan.err = ""; go("home", "shelfscan"); shelfRead(f);
+      } finally { slBusy = false; } };
+    const done = SL_SLOTS.map(([, , k]) => h("span", { class: "sl-chip", style: "padding:6px 12px;border-radius:999px;font-size:13px;border:1px solid " + (slDone(k) ? "#3ecf8e;color:#3ecf8e" : k === slot ? "#ffd166;color:#ffd166" : "rgba(255,255,255,.3);color:rgba(255,255,255,.7)"), text: (slDone(k) ? "✓ " : k === slot ? "📸 " : "○ ") + slName(k) }));
+    const ov = h("div", { id: "shelfLockOv", "data-slot": slot, role: "dialog", "aria-modal": "true", "aria-labelledby": "slTitle", style: "position:fixed;inset:0;z-index:2147483000;background:rgba(6,14,24,.96);color:#fff;display:flex;align-items:center;justify-content:center;padding:20px" },
+      h("div", { style: "max-width:420px;width:100%;text-align:center;display:grid;gap:14px" },
+        h("div", { style: "font-size:54px;line-height:1", text: "📸" }),
+        h("h2", { id: "slTitle", style: "margin:0;color:#fff", text: L("Oras ng shelf photo · ", "Shelf photo time · ") + slName(slot) }),
+        h("p", { style: "margin:0;opacity:.85", text: (S.store.shelfLock === "partner" ? L("🤝 Partner store", "🤝 Partner store") : L("🏪 Super sari-sari store", "🏪 Super sari-sari store")) + L(": kailangan ng isang larawan ng estante 3 beses isang araw (umaga, tanghali, gabi). Magbubukas ulit ang app pagkakuha ng larawan.", ": one photo of your shelves is needed 3 times a day (morning, noon, evening). The app opens again once the photo is taken.") }),
+        h("div", { style: "display:flex;gap:8px;justify-content:center;flex-wrap:wrap" }, ...done),
+        h("button", { class: "btn primary big", id: "slTake", style: "font-size:18px;min-height:56px", onclick: take }, camIcon(), L("Kunan ang estante", "Take shelf photo")),
+        h("p", { class: "small", style: "margin:0;opacity:.7", text: L("Binabasa ito ng KELSON sa phone. Napupunta lang sa KELSON kapag naka-on ang \"Tulungan matuto ang KELSON\" sa Settings.", "KELSON reads it on the phone. It goes to KELSON only when \"Help KELSON learn\" is on in Settings.") })));
+    ov.addEventListener("keydown", (e) => { if (e.key === "Escape") e.preventDefault(); }, true);
+    document.body.append(ov);
+  }
+  setInterval(() => { try { shelfLockCheck(); } catch { /* next time */ } }, 30000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(() => { try { shelfLockCheck(); } catch { /* later */ } }, 300); });
+  window.__kwShelfLock = { check: () => shelfLockCheck(), slot: slSlot, need: () => slNeed() }; // tests
+  function shelfLockCard() {
+    const k = S.store?.bizType || "retail"; if (k !== "retail" && k !== "grocery") return null;
+    const cur = S.store.shelfLock || "";
+    const sel = h("select", { id: "slMode" }, [["", L("Hindi naka-on", "Off")], ["super", L("🏪 Super sari-sari store", "🏪 Super sari-sari store")], ["partner", L("🤝 Partner store", "🤝 Partner store")]].map(([v, l]) => h("option", { value: v, selected: v === cur, text: l })));
+    sel.onchange = () => { const v = sel.value; sel.value = cur; ownerGate(async () => {
+      try { await write("store/profile", { ...S.store, shelfLock: v, updatedAt: new Date().toISOString() }); toast(L("Na-save", "Saved")); render(); setTimeout(shelfLockCheck, 200); } catch (er) { toast(L("Hindi na-save: ", "Could not save: ") + (er?.code || "")); } }); };
+    const today = SL_SLOTS.map(([a, b, s]) => `${slDone(s) ? "✓" : "○"} ${slName(s)} ${a}:00–${b}:00`).join(" · ");
+    return h("div", { class: "card grid", id: "shelfLockCard" }, h("h2", { text: L("📸 Shelf photo 3 beses isang araw", "📸 Shelf photo 3 times a day") }),
+      h("div", { class: "muted small", text: L("Para sa Super sari-sari store at Partner store: magla-lock ang app hanggang makuhanan ang estante sa umaga, tanghali at gabi. Hindi nito pinuputol ang benta sa cart.", "For Super sari-sari stores and Partner stores: the app locks until the shelves are photographed in the morning, at noon and in the evening. It never interrupts a sale in the cart.") }),
+      h("label", { class: "f" }, L("Uri ng tindahan", "Store type"), sel),
+      cur ? h("div", { class: "small", id: "slToday", text: L("Ngayon: ", "Today: ") + today }) : null);
+  }
   function specialIconsCard() {
     const list = SPECIAL(), k = S.store?.bizType || "retail";
     const sw = ([key, label]) => h("label", { class: "small", style: "display:flex;gap:10px;align-items:center;min-height:36px" }, h("input", { type: "checkbox", "data-tile": key, checked: tileOn(key),

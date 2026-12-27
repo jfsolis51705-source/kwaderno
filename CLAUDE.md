@@ -49,7 +49,7 @@
 - **Real desktop (owner, 2026-12-23: "thats the sample of desktop view of mvp now make it real desktop"):** KELSON installed on a computer (web app,
   POS terminal, desktop icons; `__kwOwnDevice`, mouse, no touch screen) always opens the MVP's tablet-landscape side-menu layout filling the window
   (`realDesk` in `applyLayout`: layout `tablet` + `landscape` + `realdesk`, no tablet frame, no view switcher); phones and tablets are unchanged, and
-  the claude.ai MVP keeps its preview switcher. The "Pilot demo" badge is gone in installed apps (Demo editions say "Demo"); the app background has no
+  the claude.ai MVP keeps its preview switcher. The "Pilot demo" badge is gone everywhere, the claude.ai MVP too (owner, 2026-12-27: "remove pilot"; Demo editions say "Demo"); the app background has no
   grid lines. Test: `scripts/offline-edition/realdesk.js`.
 - **KELSON desktop app for Windows (owner, 2026-12-23: "i want KELSON to be like desktop icon, desktop mode"):** `desktop-app/` (`installer.nsi`,
   `make-installer.py <out> [site]` → `KELSON-Setup.exe` + `KELSON-Demo-Setup.exe` (`-DDEMO=1`: KELSON Demo / KELSON Demo POS → `/demo/`, `/pos-demo/`, orange icons; owner 2026-12-23), NSIS, per-user, no admin) puts **KELSON** (`<site>/app/`) and **KELSON POS** (`<site>/pos/`,

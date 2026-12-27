@@ -1835,6 +1835,11 @@ Anything else is a question for the AI.`;
     const tb = el("div", {}, table()); sq.oninput = () => { v.q = sq.value; tb.replaceChildren(table()); };
     body.replaceChildren(
       ...(SA.err ? [el("div", { style: "color:#fca5a5", text: "⚠ " + SA.err })] : []),
+      // owner's screenshot, 2026-12-27 (2 stores, 0 shelf photos): 🙈 Hide demo was on, so every (Demo) store was hidden here too. Say so, with a switch.
+      ...((() => { const nd = (SA.rows || []).filter((e) => e.demo).length; if (!nd) return [];
+        const b = el("button", { type: "button", id: "saDemoBtn", style: "margin-left:8px;font-size:12px", text: visHide() ? `👁 Show ${nd} demo stores` : "🙈 Hide demo stores" });
+        b.onclick = () => { try { localStorage.setItem("kw-admin-hidedemo", visHide() ? "0" : "1"); } catch { /* fine */ } saRender(); };
+        return [el("div", { id: "saDemoNote", style: "margin:0 0 8px;font-size:12px;" + (visHide() ? "color:#fbbf24" : "opacity:.75") }, visHide() ? `${nd} demo stores (and their shelf photos) are hidden.` : `Showing ${nd} demo stores.`, b)]; })()),
       saSec("📍 Area", row1, lvl("reg", "Region", !!v.isl, (o) => Object.assign(v, { reg: o, city: "", brgy: "" })), lvl("city", "City", !!v.reg, (o) => Object.assign(v, { city: o, brgy: "" })), lvl("brgy", "Barangay", !!v.city, (o) => Object.assign(v, { brgy: o }))),
       el("div", { id: "saAreaSum", style: "display:flex;gap:8px;flex-wrap:wrap" }, saTile(inA.length, "Stores", where), saTile(new Set([...inA.flatMap((e) => [...e.items.map((i) => saNm(i.name)), ...e.seen.keys()])]).size, "Products (SKUs)"),
         saTile(photos, "Shelf photos"), saTile(units.toLocaleString(), "Units sold, 30 days"), saTile(nItems ? Math.round(100 * low / nItems) + "%" : "–", "Products low on stock")),
@@ -1875,7 +1880,7 @@ Anything else is a question for the AI.`;
   { const SITE_ADMIN = "https://jfsolis51705-source.github.io/kwaderno/admin/index.html";
     if (LOCAL) { const sb = document.getElementById("screensBtn"); if (sb) sb.href = "https://shop.kelsonstore.workers.dev/app/#admin-desktop"; const tb = document.getElementById("tourBtn"); if (tb) tb.href = "https://shop.kelsonstore.workers.dev/admin/tour/"; }
     const vh = (t) => { t = t.replace(/\s+/g, " ").trim(); let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return t.length + ":" + (h >>> 0).toString(16); };
-    let lastTouch = Date.now(), pending = null, checking = false, boot = null; // boot: the version running now (the page written in, or this file)
+    let lastTouch = Date.now(), pending = null, checking = false, again = 0, boot = null; // boot: the version running now (the page written in, or this file)
     for (const ev of ["keydown", "pointerdown", "wheel"]) addEventListener(ev, () => { lastTouch = Date.now(); }, { passive: true });
     const idle = () => !GS.run && Date.now() - lastTouch > (window.__kwIdleMs ?? 60000) && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && document.activeElement.value);
     // an update by itself keeps the place on the page and says so (owner, 2026-12-26: "moving on its own": it reloaded at the top)
@@ -1896,12 +1901,12 @@ Anything else is a question for the AI.`;
       const go = document.createElement("button"); go.id = "kwTermUpdGo"; go.textContent = "Use it now"; go.style.cssText = "margin-left:8px;background:#021014;color:#2dd4bf;border:0;border-radius:6px;padding:5px 10px;font-weight:700;cursor:pointer";
       go.onclick = () => apply(site); b.appendChild(go); document.body.appendChild(b); };
     const gen = window.__kwTermGen || 0; // an older copy of this page (written over) never checks again
-    const verCheck = async (force) => { if (checking || gen !== (window.__kwTermGen || 0)) return; checking = true; try {
+    const verCheck = async (force) => { if (gen !== (window.__kwTermGen || 0)) return; if (checking) { again = force === true ? true : again || 1; return; } checking = true; try {
       if (!boot) { let k = null; try { k = sessionStorage.getItem("kw-term-running"); } catch { k = null; } boot = k || vh(await fetch(location.pathname, { cache: "no-store" }).then((r) => r.text())); }
       if (!pending) { const site = await fetch((LOCAL ? SITE_ADMIN : location.pathname) + "?t=" + Date.now(), { cache: "no-store" }).then((r) => (r.ok ? r.text() : ""));
         if (site.length < 20000 || !/KELSON Super Admin terminal/.test(site) || vh(site) === boot) return; pending = site; }
-      if (force === true ? !GS.run : idle()) apply(pending); else banner(pending); } catch { /* offline: next time */ } finally { checking = false; } };
-    if (LOCAL || /\/admin\//.test(location.pathname)) { setTimeout(verCheck, 15000); setInterval(verCheck, 20 * 1000); addEventListener("focus", () => setTimeout(verCheck, 1500)); document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(verCheck, 1500); }); }
+      if (force === true ? !GS.run : idle()) apply(pending); else banner(pending); } catch { /* offline: next time */ } finally { checking = false; if (again) { const f = again === true; again = 0; setTimeout(() => verCheck(f), 0); } } };
+    if (LOCAL || /\/admin\//.test(location.pathname)) { if (!window.__kwNoBootUpd) setTimeout(() => verCheck(true), 1200); /* a refresh takes the newest version at once (owner, 2026-12-27: "fast update when i refresh") */ setInterval(verCheck, 20 * 1000); addEventListener("focus", () => setTimeout(verCheck, 1500)); document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(verCheck, 1500); }); }
     window.__kwTermUpd = { check: verCheck, idle }; } // tests
   addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEv = e; showInstall(!standalone()); });
   addEventListener("appinstalled", () => { installEv = null; showInstall(false); const h = $("#installHelp"); h.hidden = false;

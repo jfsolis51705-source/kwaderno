@@ -17,7 +17,7 @@ const { chromium } = require('playwright');
   T(JSON.stringify(await langs()) === '["en","tl"]', 'Philippines → English, Tagalog', JSON.stringify(await langs()));
   await p.click('#afLang-tl'); await p.waitForTimeout(300); T(/Gumawa/.test(await p.locator('#afCreate').innerText()), '…Tagalog screen');
   await p.click('#afCountryChange'); await p.waitForTimeout(400); await p.click('#cf-ID'); await p.waitForTimeout(500);
-  T(JSON.stringify(await langs()) === '["en","id"]' && /Buat akun/.test(await p.locator('#afCreate').innerText()), 'Indonesia → English, Bahasa Indonesia (switched to Bahasa)', JSON.stringify(await langs()));
+  T(JSON.stringify(await langs()) === '["en","id"]' && /Create/.test(await p.locator('#afCreate').innerText()), 'Indonesia → English, Bahasa Indonesia (English stays the default; owner, 2026-12-22)', JSON.stringify(await langs()));
   await p.screenshot({ path: process.argv[2] + '/signup-country.png' });
   T(!errs.length, 'no page errors', errs.join(' | '));
   console.log(fails ? 'FAILED' : 'ALL PASSED'); await b.close(); process.exit(fails ? 1 : 0); })();

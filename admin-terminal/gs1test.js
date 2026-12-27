@@ -49,6 +49,11 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   await p.fill("#siEmail", "admin@example.com"); await p.fill("#siPass", "password123"); await p.click("#siBtn");
   await p.waitForSelector("#tiles .tile"); await p.waitForTimeout(1500);
   t("the GS1 panel is in the terminal and the Super Admin (claude.ai) button and card are gone (owner, 2026-12-26)", await p.evaluate(() => !!document.getElementById("gs1Panel") && !document.getElementById("mvpAdminCard") && !document.getElementById("mvpAdminBtn")));
+  // owner, 2026-12-27 (screenshot): "App tour" and "Super Admin" crossed out; Stores & areas sits beside SKU Universe; its 3 cards in one row; 📥 Import there
+  t("header: no App tour, no Super Admin button; 🛡 Stores & areas right after 📦 SKU Universe; 📥 Import data file in Stores & areas", await p.evaluate(() => !document.getElementById("tourBtn")
+    && ![...document.querySelectorAll("header button,header a")].some((b) => b.textContent.trim() === "🛡 Super Admin")
+    && document.getElementById("skuBtn").nextElementSibling?.id === "saBtn" && /Stores & areas/.test(document.getElementById("saBtn").textContent)
+    && !!document.getElementById("saImport") && !!document.getElementById("saPanelImport")));
   await p.click("#gs1Go");
   await p.waitForFunction(() => /▶ Start/.test(document.getElementById("gs1Go").textContent) && !/Loading|Working/.test(document.getElementById("gs1Status").textContent), null, { timeout: 120000 }).catch(() => {});
   const all = Object.assign({}, ...Object.values(docs).map((d) => d.items || {})), a = all["4800016644504"], s2 = all["4800024101112"];
@@ -63,10 +68,17 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   await p.click("#skuBtn"); await p.waitForTimeout(800);
   const ovb = await p.evaluate(() => { const r = document.getElementById("skuOv").getBoundingClientRect(); return [getComputedStyle(document.getElementById("skuOv")).display, Math.round(r.width), Math.round(r.height), innerWidth, innerHeight]; });
   t("📦 SKU Universe in the header opens the tiles full screen (owner's request)", ovb[0] === "flex" && ovb[1] === ovb[3] && ovb[2] === ovb[4], JSON.stringify(ovb));
+  // 🏪 Store shelves opens first (owner, 2026-12-27): products from the store shelf photos, grouped by company, GS1 ones first, + the company's other products
+  await p.waitForSelector("#gsShelfHead"); const shHead = await p.textContent("#gsShelfHead"), shCo = await p.$$eval(".gsShelfCo", (a) => a.map((e) => e.innerText));
+  t("🏪 Store shelves opens first: shelf products grouped by company, GS1 ones first", /^🏪/.test(await p.locator("#gs1Rail button").first().innerText()) && /products seen on the surveyed stores' shelves/.test(shHead) && shCo.length > 10 && /Century Pacific Food/.test(shCo[0]), shCo.slice(0, 3).join(" | "));
+  await p.locator(".gsCoMoreBtn").first().click(); await p.waitForTimeout(300);
+  t("…each company lists its other products (GS1 list + known lines with no code yet)", await p.locator(".gsCoLine").count() > 0, await p.locator(".gsCoMoreBtn").first().innerText());
+  t("…and ➕ Add all offers the ones without GS1", /➕ Add all \d+ without GS1/.test(await p.textContent("#gsShelfAddAll")));
+  await p.evaluate(() => [...document.querySelectorAll("#gs1Rail button")].find((b) => /All/.test(b.innerText)).click()); await p.waitForTimeout(300);
   const tl = await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.map((e) => ({ img: !!e.querySelector("img"), t: e.innerText })));
   t("every GS1 product shows as a tile with its photo, ✓ Fingerprint, GS1 code and category (owner's POS look)", tl.length === 3 && tl.filter((x) => x.img).length === 2 && /✓ Fingerprint/.test(tl[0].t) && /GS1 4800016644504/.test(tl[0].t) && /Canned goods/.test(tl[0].t) && /📷 No photo/.test(tl[2].t), JSON.stringify(tl).slice(0, 400));
   const rail = await p.$$eval("#gs1Rail button", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")));
-  t("category rail with counts", rail.length === 8 && /Store photos 0/.test(rail.join("|")) && /From stores 1/.test(rail.join("|")) && /Added 0/.test(rail.join("|")) && /All 3/.test(rail[0]) && /Canned goods 2/.test(rail.join("|")), rail.join("|"));
+  t("category rail with counts", rail.length === 10 && /Store shelves/.test(rail[0]) && /Needs update 0/.test(rail.join("|")) && /Store photos 0/.test(rail.join("|")) && /From stores 1/.test(rail.join("|")) && /Added 0/.test(rail.join("|")) && /All 3/.test(rail[1]) && /Canned goods 2/.test(rail.join("|")), rail.join("|"));
   await p.fill("#gs1Find", "soap"); await p.waitForTimeout(500); t("search finds by name", (await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.length)) === 1); await p.fill("#gs1Find", ""); await p.waitForTimeout(500);
   // owner, 2026-12-26: "add button arange by FAST MOVING ( show no finger print ) COMPANY / sku SKU without Finger print"
   await p.click("#gs1Sort button[data-s='fast']"); await p.waitForFunction(() => document.querySelector("#gs1Tiles .gsSold"), null, { timeout: 5000 }).catch(() => {});
@@ -88,19 +100,19 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   await p.evaluate(() => [...document.querySelectorAll("#gs1Rail button")].find((b) => /Store photos/.test(b.innerText)).click()); await p.waitForTimeout(400);
   await p.setInputFiles("#visFile", "/tmp/kw-vis-test.json"); await p.waitForFunction(() => /uploaded to the KELSON hub/.test(document.getElementById("gs1SortNote").textContent), null, { timeout: 15000 }).catch(() => {});
   const vt = await p.$$eval("#gs1Tiles .visTile", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")));
-  t("📥 Import: the stores' shelf photos go to the KELSON hub (visual/ + visualph/, Super Admin only), each store marked (demo) once", !!docs["visual/sample-a"] && docs["visual/sample-a"].name === "Sample Store A (demo)" && docs["visual/sample-b"].name === "Sample Store B (demo)" && !!docs["visualph/p1"]?.ph && vt.length === 3, JSON.stringify(vt) + " " + Object.keys(docs).filter((k) => /^visual/.test(k)).join(","));
+  t("📥 Import: the stores' shelf photos go to the KELSON hub (visual/ + visualph/, Super Admin only), each store marked (demo) once", !!docs["visual/sample-a"] && docs["visual/sample-a"].name === "Sample Store A (Demo)" && docs["visual/sample-b"].name === "Sample Store B (Demo)" && !!docs["visualph/p1"]?.ph && vt.length === 3, JSON.stringify(vt) + " " + Object.keys(docs).filter((k) => /^visual/.test(k)).join(","));
   t("…each photo says where it came from and where it goes", /From: KELSON MVP \(claude\.ai\)/.test(vt[0]) && /Goes to: KELSON hub · visual\/sample-a/.test(vt[0]) && /DEMO/.test(vt[0]) && /Sample Barangay, Sample City/.test(vt[0]), vt[0]);
   await p.click("#visHideDemo"); await p.waitForTimeout(300); const hidN = await p.$$eval("#gs1Tiles .visTile", (a) => a.length);
   await p.click("#visHideDemo"); await p.waitForTimeout(300);
   t("🙈 Hide demo hides the demo stores; 👁 Show demo brings them back", hidN === 0 && (await p.$$eval("#gs1Tiles .visTile", (a) => a.length)) === 3, String(hidN));
   await p.click("#gs1Tiles .visTile"); await p.waitForSelector("#gsCl #gsClDone", { timeout: 15000 }).catch(() => {});
   const ttl = await p.evaluate(() => document.querySelector("#gsCl h2")?.textContent || "");
-  t("a tap opens Shelf check with that store's photo", /Sample Store A \(demo\) · Sample Barangay, Sample City/.test(ttl) && await p.evaluate(() => !!document.querySelector("#gsClPv img")), ttl);
+  t("a tap opens Shelf check with that store's photo", /Sample Store A \(Demo\) · Sample Barangay, Sample City/.test(ttl) && await p.evaluate(() => !!document.querySelector("#gsClPv img")), ttl);
   await p.waitForFunction(() => !document.getElementById("gsClDone")?.disabled, null, { timeout: 30000 }).catch(() => {}); await p.click("#gsClDone"); await p.waitForTimeout(600);
   const left = await p.$$eval("#gs1Tiles .visTile", (a) => a.length);
   await p.evaluate(() => [...document.querySelectorAll("#gs1Rail button")].find((b) => /Store history/.test(b.innerText)).click()); await p.waitForTimeout(300);
   const hist = await p.$$eval("#gs1Tiles > *", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")));
-  t("✓ Finished: the photo leaves Store photos and shows in 📚 Store history under the store's name and location", left === 2 && !!docs["visual/sample-a"].photos[0].done && hist.some((x) => /📚 Sample Store A \(demo\) · Sample Barangay, Sample City · 1 photo finished/.test(x)) && hist.some((x) => /✓ Finished/.test(x)), left + " " + JSON.stringify(hist).slice(0, 300));
+  t("✓ Finished: the photo leaves Store photos and shows in 📚 Store history under the store's name and location", left === 2 && !!docs["visual/sample-a"].photos[0].done && hist.some((x) => /📚 Sample Store A \(Demo\) · Sample Barangay, Sample City · 1 photo finished/.test(x)) && hist.some((x) => /✓ Finished/.test(x)), left + " " + JSON.stringify(hist).slice(0, 300));
   await p.evaluate(() => [...document.querySelectorAll("#gs1Rail button")][0].click()); await p.waitForTimeout(300);
   // a second run does nothing new
   // the edit section: a product no site has gets the team's own photo, its fingerprint, and leaves "📷 No photo"
@@ -197,5 +209,15 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   await p.evaluate(() => document.getElementById("skuOvHide").click()); await p.waitForTimeout(200); const shown = await p.evaluate(() => getComputedStyle(document.getElementById("skuOvLive")).display);
   t("🙈 Hide / 👁 Show the moving photos (owner)", hid === "none" && shown === "flex", hid + " " + shown);
   t("a blocked photo shows ⚠ photo blocked and the status says so", /photo blocked/.test(pt2) && /could not be read|blocked/.test(st2), st2 + " | " + pt2.slice(0, 200));
+  // 🧹 daily shelf picture cleanup (owner, 2026-12-26): a store's shelf, one day, all checked → keep the clearest, delete the rest; unchecked stay
+  const BLUR = await p.evaluate(async (src) => { const i = new Image(); await new Promise((ok) => { i.onload = ok; i.src = src; }); const c = document.createElement("canvas"); c.width = 60; c.height = Math.round(60 * i.height / i.width);
+    const x = c.getContext("2d"); x.filter = "blur(4px)"; x.drawImage(i, 0, 0, c.width, c.height); return c.toDataURL("image/png"); }, CAN);
+  docs["reports/SID3/shelf/unknown"] = { items: [{ id: "c1", at: "2026-12-26T01:00:00Z", r: 1, img: BLUR }, { id: "c2", at: "2026-12-26T02:00:00Z", r: 1, img: CAN }, { id: "c3", at: "2026-12-26T03:00:00Z", r: 1, img: BLUR },
+    { id: "c4", at: "2026-12-26T03:00:00Z", r: 2, img: CAN }, { id: "c5", at: "2026-12-26T04:00:00Z", r: 2, img: BLUR }] };
+  await p.evaluate(() => { const o = JSON.parse(localStorage.getItem("kw-admin-unkdone") || "{}"); for (const k of ["c1", "c2", "c3", "c4"]) o[k] = Date.now(); localStorage.setItem("kw-admin-unkdone", JSON.stringify(o)); });
+  const cln = await p.evaluate(() => window.__kwUnkClean()); const ci = docs["reports/SID3/shelf/unknown"].items;
+  t("🧹 cleanup: shelf 1 all checked → only the clearest kept (marked checked); shelf 2 has an unchecked picture → both stay", ci.map((x) => x.id + (x.checked ? "✓" : "")).join(",") === "c2✓,c4,c5" && cln.removed === 2 && cln.waiting === 1, JSON.stringify({ ids: ci.map((x) => x.id + (x.checked ? "✓" : "")), cln }));
+  const cl2 = await p.evaluate(() => window.__kwUnkClean());
+  t("🧹 …a second run changes nothing", cl2.removed === 0 && docs["reports/SID3/shelf/unknown"].items.length === 3, JSON.stringify(cl2));
   t("no page errors", !errs.length, errs.join(" | "));
   console.log(bad ? `${bad} FAILED` : `ALL PASS (${ok})`); b.close().catch(() => {}); process.exit(bad ? 1 : 0); })();

@@ -1030,8 +1030,8 @@ th.sort { cursor: pointer; user-select: none; } th.sort[aria-sort] { color: var(
     <button class="lang-toggle" id="langToggle" type="button" aria-label="Language / Wika" hidden></button><!-- language lives in Store settings → Country and language (owner, 2026-12-20) -->
     <span class="demo-pill" title="Lightweight online version for testing. The full system adds receipt AI, offline mode, roles and the admin portal.">Pilot demo</span>
     <script>/* the real web app, POS and phone app show no "Pilot demo" badge; the Demo editions say "Demo" (owner, 2026-12-23: "it looks like mvp") */
-      (function () { var p = document.currentScript.previousElementSibling; if (!window.__KELSON_OFFLINE_EDITION || !p) return;
-        if (window.__kwDemoApp) { p.textContent = "Demo"; p.title = "KELSON Demo: a sample store, never mixed with a real one"; } else p.remove(); })();</script>
+      (function () { var p = document.currentScript.previousElementSibling; if (!p) return; // the claude.ai MVP too (owner, 2026-12-27: "remove pilot")
+        if (window.__KELSON_OFFLINE_EDITION && window.__kwDemoApp) { p.textContent = "Demo"; p.title = "KELSON Demo: a sample store, never mixed with a real one"; } else p.remove(); })();</script>
   </div>
   <div class="wrap"><nav class="tabs" aria-label="Main" id="tabs"></nav></div>
 </header>
@@ -1924,6 +1924,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     navLinks($("#tabs"), false); navLinks($("#bottom"), true);
     const app = $("#app");
     if (S.error === "nodb") return app.replaceChildren(h("div", { class: "card" }, h("h2", { text: "Sign in to use the store" }), h("p", { class: "muted", text: "This app keeps your store's products, sales and credit on this phone or computer, and sends KELSON only a summary. Open it on claude.ai while signed in (as the owner, or as someone it was shared with as Contributor or Editor)." })));
+    if (S.ready) setTimeout(() => { try { shelfLockCheck(); } catch { /* later */ } }, 0);
     if (!S.ready) return app.replaceChildren(h("div", { class: "empty", text: S.error === "slow" ? "Still connecting… check your internet connection." : "Loading your store…" }));
     if (S.error && S.error !== "slow") app.prepend?.(h("div", { class: "note err", text: "Some data could not load (" + S.error + "). Reload the page to try again." }));
     document.documentElement.classList.toggle("outprev", outPrev && !window.__kwHub);
@@ -5595,7 +5596,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
     if (!S.store?.aiPhotos) return toast(L("Buksan muna ang “Tulungan matuto ang KELSON”.", "Turn on “Help KELSON learn” first."));
     if (!S.db || !S.me) return toast(L("Mag-sign in muna sa KELSON account.", "Sign in to your KELSON account first."));
     try { const ref = S.db.doc("reports/" + S.me + "/shelf/unknown"), d = await ref.get(), prev = d.exists ? d.data().items || [] : [], at = new Date().toISOString();
-      const add = list.map((u) => ({ id: u.id, at, img: u.img, hint: u.hint || "", country: S.store?.country || "" }));
+      const add = list.map((u) => ({ id: u.id, at, r: u.r || 0, img: u.img, hint: u.hint || "", country: S.store?.country || "" })); // r = shelf row: the terminal keeps the clearest per store, shelf and day
       await ref.set({ items: [...prev, ...add].slice(-40), updatedAt: at }); list.forEach((u) => { u.sent = true; });
       toast(L(`Naipadala ang ${add.length} sa KELSON. Papangalanan ito ng team, saka mababasa na ng phone.`, `Sent ${add.length} to KELSON. The team names them, then phones can read them.`)); render(); }
     catch (e) { toast(L("Hindi naipadala: ", "Could not send: ") + (e?.code || e?.message || "")); } }
@@ -6259,6 +6260,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
           mid: L("Balanseng setting: graphics chip para sa shelf check, at hanggang 400 litrato ng produkto sa phone.", "Balanced: the graphics chip for the shelf check, and up to 400 product photos kept on the phone."),
           light: L("Para sa simpleng phone: mas maliit na litrato at hanggang 150 litrato ng produkto sa phone, para mabilis pa rin ang KELSON.", "For a simpler phone: smaller photos and up to 150 product photos kept on the phone, so KELSON stays quick.") }[DEV.tier] })),
       specialIconsCard(),
+      shelfLockCard(),
       h("div", { class: "card grid" }, h("h2", { text: L("Uri ng negosyo", "Business type") }),
         // chosen when the account (or the branch) is made (owner, 2026-12-20); a store's kind is changed only with ✏️ Edit store (Branches / Which store?)
         h("div", { id: "bizNow", style: "font-weight:700;padding:4px 2px" }, (STORE_KINDS().find((x) => x[0] === biz) || [0, biz])[1]), void bizBox, kioskBox,
@@ -8482,6 +8484,70 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
       ...(C.food ? [["kitchen", "👨‍🍳 Kitchen"], ["menu", "🍽️ Menu"]] : []),
       ...(k === "svc-travel" ? [["bookings", "🧳 Bookings"], ["services", L("🗺️ Tour packages", "🗺️ Tour packages")], ["incent", L("💼 Komisyon ng agent", "💼 Agent commissions")]] : C.svc ? [["services", "💈 Services"], ["incent", "💈 Staff incentives"]] : [])]; };
   const tileOn = (k) => !(Array.isArray(S.store?.tileOff) && S.store.tileOff.includes(k));
+  // ---------- 📸 SHELF PHOTO LOCK (owner, 2026-12-27: "it requires to take photo 3x a day with pop up shelf scan photo for super sari sari store
+  // and [partner stores] only, the app will lock until you take photo"). A sari-sari / grocery store marked as a 🏪 Super sari-sari store or a
+  // 🤝 Partner store (store.shelfLock) must take one shelf photo in each slot: morning, noon, evening. While a slot has no photo the app shows a
+  // full-screen pop-up until a photo is taken with the camera; it never interrupts a sale in the cart, a kiosk or a locked kitchen screen.
+  // The day's slots are kept in the store profile (store.shelfLog, 14 days), so every device of the store knows. The photo is read by Shelf Scan
+  // on the phone; it goes to KELSON only with "Help KELSON learn" (the owner's consent, as for Shelf photos).
+  const SL_SLOTS = [[6, 12, "morning"], [12, 17, "noon"], [17, 22, "evening"]];
+  const slName = (k) => ({ morning: L("Umaga", "Morning"), noon: L("Tanghali", "Noon"), evening: L("Gabi", "Evening") })[k] || k;
+  const slOn = () => { const st = S.store || {}, k = st.bizType || "retail"; return (k === "retail" || k === "grocery") && (st.shelfLock === "super" || st.shelfLock === "partner"); };
+  const slSlot = (d = new Date()) => { const hr = d.getHours(); const x = SL_SLOTS.find(([a, b]) => hr >= a && hr < b); return x ? x[2] : null; };
+  const slDone = (slot) => ((S.store?.shelfLog || {})[todayKey()] || []).includes(slot);
+  let slBusy = false;
+  async function slMark(slot) {
+    const log = { ...(S.store?.shelfLog || {}) }, day = todayKey(); log[day] = [...new Set([...(log[day] || []), slot])];
+    for (const k of Object.keys(log).sort().slice(0, -14)) delete log[k];
+    S.store = { ...S.store, shelfLog: log }; try { localStorage.setItem("kw-shelflog:" + day, JSON.stringify(log[day])); } catch { /* fine */ }
+    try { await write("store/profile", { ...S.store, updatedAt: new Date().toISOString() }); } catch { /* kept on this device; saved with the next change */ }
+  }
+  function slNeed() {
+    if (!S.ready || !slOn() || outPrev) return null;
+    const slot = slSlot(); if (!slot || slDone(slot)) return null;
+    try { if (JSON.parse(localStorage.getItem("kw-shelflog:" + todayKey()) || "[]").includes(slot)) return null; } catch { /* fine */ }
+    if (cart.lines.length || kioskIsOn() || kitLock || hwHelperOn() || view === "admin") return null;
+    return slot;
+  }
+  function shelfLockCheck() {
+    const slot = slNeed(), old = document.getElementById("shelfLockOv");
+    if (!slot) { if (old && !slBusy) old.remove(); return; }
+    if (old && old.dataset.slot === slot) return; if (old) old.remove();
+    const take = async () => {
+      if (slBusy) return; slBusy = true;
+      try { const f = await pickPhoto(true); if (!f) return;
+        await slMark(slot); ov.remove(); toast(L("✓ Salamat! Bukas na ulit ang app.", "✓ Thank you! The app is open again."));
+        const agreed = !!(S.store?.aiPhotos || shareOf(S.store).learn), assets = agreed && !window.__kwOwnDevice ? await window.claude?.use?.("assets") : null;
+        if (assets) { try { const a = await assets.upload(await fitJpeg(f, 1280)); await write("submissions/" + uid(), { id: a.id, url: a.url, display: "shelf", date: todayKey(), at: new Date().toISOString(), consent: true, status: "pending", points: 0, lock: slot }); } catch { /* the photo stays on the phone */ } }
+        shelfScan.err = ""; go("home", "shelfscan"); shelfRead(f);
+      } finally { slBusy = false; } };
+    const done = SL_SLOTS.map(([, , k]) => h("span", { class: "sl-chip", style: "padding:6px 12px;border-radius:999px;font-size:13px;border:1px solid " + (slDone(k) ? "#3ecf8e;color:#3ecf8e" : k === slot ? "#ffd166;color:#ffd166" : "rgba(255,255,255,.3);color:rgba(255,255,255,.7)"), text: (slDone(k) ? "✓ " : k === slot ? "📸 " : "○ ") + slName(k) }));
+    const ov = h("div", { id: "shelfLockOv", "data-slot": slot, role: "dialog", "aria-modal": "true", "aria-labelledby": "slTitle", style: "position:fixed;inset:0;z-index:2147483000;background:rgba(6,14,24,.96);color:#fff;display:flex;align-items:center;justify-content:center;padding:20px" },
+      h("div", { style: "max-width:420px;width:100%;text-align:center;display:grid;gap:14px" },
+        h("div", { style: "font-size:54px;line-height:1", text: "📸" }),
+        h("h2", { id: "slTitle", style: "margin:0;color:#fff", text: L("Oras ng shelf photo · ", "Shelf photo time · ") + slName(slot) }),
+        h("p", { style: "margin:0;opacity:.85", text: (S.store.shelfLock === "partner" ? L("🤝 Partner store", "🤝 Partner store") : L("🏪 Super sari-sari store", "🏪 Super sari-sari store")) + L(": kailangan ng isang larawan ng estante 3 beses isang araw (umaga, tanghali, gabi). Magbubukas ulit ang app pagkakuha ng larawan.", ": one photo of your shelves is needed 3 times a day (morning, noon, evening). The app opens again once the photo is taken.") }),
+        h("div", { style: "display:flex;gap:8px;justify-content:center;flex-wrap:wrap" }, ...done),
+        h("button", { class: "btn primary big", id: "slTake", style: "font-size:18px;min-height:56px", onclick: take }, camIcon(), L("Kunan ang estante", "Take shelf photo")),
+        h("p", { class: "small", style: "margin:0;opacity:.7", text: L("Binabasa ito ng KELSON sa phone. Napupunta lang sa KELSON kapag naka-on ang \"Tulungan matuto ang KELSON\" sa Settings.", "KELSON reads it on the phone. It goes to KELSON only when \"Help KELSON learn\" is on in Settings.") })));
+    ov.addEventListener("keydown", (e) => { if (e.key === "Escape") e.preventDefault(); }, true);
+    document.body.append(ov);
+  }
+  setInterval(() => { try { shelfLockCheck(); } catch { /* next time */ } }, 30000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(() => { try { shelfLockCheck(); } catch { /* later */ } }, 300); });
+  window.__kwShelfLock = { check: () => shelfLockCheck(), slot: slSlot, need: () => slNeed() }; // tests
+  function shelfLockCard() {
+    const k = S.store?.bizType || "retail"; if (k !== "retail" && k !== "grocery") return null;
+    const cur = S.store.shelfLock || "";
+    const sel = h("select", { id: "slMode" }, [["", L("Hindi naka-on", "Off")], ["super", L("🏪 Super sari-sari store", "🏪 Super sari-sari store")], ["partner", L("🤝 Partner store", "🤝 Partner store")]].map(([v, l]) => h("option", { value: v, selected: v === cur, text: l })));
+    sel.onchange = () => { const v = sel.value; sel.value = cur; ownerGate(async () => {
+      try { await write("store/profile", { ...S.store, shelfLock: v, updatedAt: new Date().toISOString() }); toast(L("Na-save", "Saved")); render(); setTimeout(shelfLockCheck, 200); } catch (er) { toast(L("Hindi na-save: ", "Could not save: ") + (er?.code || "")); } }); };
+    const today = SL_SLOTS.map(([a, b, s]) => `${slDone(s) ? "✓" : "○"} ${slName(s)} ${a}:00–${b}:00`).join(" · ");
+    return h("div", { class: "card grid", id: "shelfLockCard" }, h("h2", { text: L("📸 Shelf photo 3 beses isang araw", "📸 Shelf photo 3 times a day") }),
+      h("div", { class: "muted small", text: L("Para sa Super sari-sari store at Partner store: magla-lock ang app hanggang makuhanan ang estante sa umaga, tanghali at gabi. Hindi nito pinuputol ang benta sa cart.", "For Super sari-sari stores and Partner stores: the app locks until the shelves are photographed in the morning, at noon and in the evening. It never interrupts a sale in the cart.") }),
+      h("label", { class: "f" }, L("Uri ng tindahan", "Store type"), sel),
+      cur ? h("div", { class: "small", id: "slToday", text: L("Ngayon: ", "Today: ") + today }) : null);
+  }
   function specialIconsCard() {
     const list = SPECIAL(), k = S.store?.bizType || "retail";
     const sw = ([key, label]) => h("label", { class: "small", style: "display:flex;gap:10px;align-items:center;min-height:36px" }, h("input", { type: "checkbox", "data-tile": key, checked: tileOn(key),
@@ -15052,6 +15118,7 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
     if (sub === "library") return adminPage("library", "Product photo library", viewLibrary());
     if (sub === "products") return adminPage("products", "Products across all stores", viewNetworkProducts());
     if (sub === "directory") return adminPage("directory", "Store directory", viewDirectory());
+    if (sub === "areas") return adminPage("areas", "Areas & stores", viewAreas());
     if (sub === "oos") return adminPage("oos", "Out of stock — all stores", viewOOS());
     if (sub === "orders") return adminPage("orders", "Supplier orders — all stores", viewSupplyOrders());
     if (sub && sub.startsWith("orders-")) { watchAdminOrders(); const o = allSupplyOrders().find((x) => x.id === sub.slice(7)); return adminPage("orders", o ? `Order · ${supStoreName(o)}` : "Order", o ? viewSupplyOrder(o) : h("div", { class: "card" }, h("p", { class: "muted", text: "Loading this order… If it doesn't appear, the store hasn't sent it to the supplier yet." }), h("button", { class: "btn", onclick: () => go("admin", "orders") }, "‹ All orders"))); }
@@ -17353,9 +17420,11 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
       (all.tips.text || []).length ? h("ul", { class: "small", id: "handStudyTips", style: "margin:0;padding-left:18px" }, ...all.tips.text.map((t) => h("li", { text: t }))) : null);
   }
   // Super Admin sections: related pages sit together — store & sales data, orders, AI data, vision (LVM) data, rules
+  // owner, 2026-12-26 (crossed out on the Super Admin screen): Rules, MVP test and Settings are taken off the section buttons; their pages stay built
+  const ADMIN_HIDDEN = new Set(["rules", "test", "settings"]);
   const ADMIN_GROUPS = [
     { k: "stores", icon: "🏪", label: "Stores & sales", hint: "Every store's sales, stock and directory",
-      pages: () => [["stores", `All stores (${S.stores.length})`, null], ["directory", `Directory (${S.directory.length})`, "directory"], ["products", "Products", "products"]] },
+      pages: () => [["stores", `All stores (${S.stores.length})`, null], ["areas", "📍 Areas & stores", "areas"], ["directory", `Directory (${S.directory.length})`, "directory"], ["products", "Products", "products"]] },
     { k: "reports", icon: "📊", label: "Reports", hint: "Statistics by company / manufacturer, product and area",
       pages: () => [["market", "Market by area", "market"], ["mfr", "Manufacturers", "mfr"], ["best", "Best sellers", "best"], ["oos", "Out of stock", "oos"]] },
     { k: "orders", icon: "📦", label: "Orders", hint: "Supplier orders from stores", badge: () => allSupplyOrders().filter((o) => o.status === "new").length,
@@ -17919,7 +17988,7 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
     const link = (k, label, to) => h("a", { href: "#admin" + (to ? "-" + to : ""), "aria-current": active === k ? "page" : null, onclick: (e) => { e.preventDefault(); go("admin", to); } }, label);
     const pages = grp.pages();
     return h("div", { class: "admin-nav" },
-      h("nav", { class: "admin-groups", "aria-label": "Super Admin sections" }, ADMIN_GROUPS.map((g) => {
+      h("nav", { class: "admin-groups", "aria-label": "Super Admin sections" }, ADMIN_GROUPS.filter((g) => !ADMIN_HIDDEN.has(g.k) || g === grp).map((g) => {
         const first = g.pages()[0], n = g.badge?.() || 0;
         return h("a", { href: "#admin" + (first[2] ? "-" + first[2] : ""), class: "grp", "aria-current": g === grp ? "true" : null, onclick: (e) => { e.preventDefault(); go("admin", first[2]); } },
           h("span", { class: "gi", "aria-hidden": "true", text: g.icon }), h("span", { class: "gl", text: g.label }), n ? h("b", { class: "gb", text: String(n), "aria-label": `${n} new` }) : null);
@@ -18058,6 +18127,85 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
     for (const p of v.photos || []) for (const it of p.items || []) { const k = it.name.toLowerCase(); const r = m.get(k) || { ...it, n: 0 }; r.n++; m.set(k, r); }
     return [...m.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
   }
+  // owner, 2026-12-26: "Build photo export": the shelf photos live only here (their /_blob/ pictures open only inside claude.ai), so this makes
+  // KELSON files (kind "kelson-visual", the terminal's 📥 Import a KELSON file) with each photo at 1200 px + a 400 px picture, the products and boxes.
+  // A store is never split across files (the import replaces a store's photo list); about 25 photos a file. Nothing is sent anywhere: the files download.
+  async function visShrink(url, px, q) { const r = await fetch(url); if (!r.ok) throw new Error("HTTP " + r.status); const bm = await createImageBitmap(await r.blob());
+    const k = Math.min(1, px / Math.max(bm.width, bm.height)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(bm.width * k)); c.height = Math.max(1, Math.round(bm.height * k));
+    c.getContext("2d").drawImage(bm, 0, 0, c.width, c.height); bm.close?.(); return c.toDataURL("image/jpeg", q); }
+  async function visExport(btn) { if (!isSA()) return; const all = [...S.visual].sort((a, b) => a.name.localeCompare(b.name)); if (!all.length) return toast("No store albums to export");
+    if (btn) btn.disabled = true; const parts = []; let cur = [], n = 0, total = all.reduce((a, v) => a + (v.photos || []).filter((p) => p.url && !p.sample).length, 0), done = 0, bad = 0;
+    try { for (const [si, v] of all.entries()) { const st = { id: v.id, name: String(v.name || "Store").replace(/\s*\(demo\)$/i, "") + " (Demo)", demo: true, barangay: v.barangay || "", city: v.city || "", folder: v.folder || "", order: si + 1, from: "KELSON MVP · Super Admin → Vision → Visual inventory", photos: [] }, big = {};
+        for (const p of (v.photos || []).filter((p) => p.url && !p.sample)) { done++; toast(`📤 Preparing photo ${done} of ${total}…`);
+          let th = "", ph = ""; try { ph = await visShrink(p.url, 1200, 0.72); th = await visShrink(p.url, 400, 0.55); } catch { bad++; }
+          const id = String(p.id || (String(p.url).match(/[0-9a-f]{32}/) || [])[0] || ("p" + done));
+          st.photos.push({ id, file: p.file || "", date: p.date || "", note: p.note || "", drive: p.drive || "", th,
+            items: (p.items || []).map((it) => ({ name: it.name, brand: it.brand || "", category: it.category || "", facings: it.facings || 1, box: it.box || null })) }); if (ph) big[id] = ph; }
+        if (cur.length && n + st.photos.length > 25) { parts.push(cur); cur = []; n = 0; } cur.push({ st, big }); n += st.photos.length; }
+      if (cur.length) parts.push(cur);
+      for (const [i, P] of parts.entries()) { const file = { kind: "kelson-visual", v: 1, from: "KELSON MVP · Visual inventory", part: `${i + 1} of ${parts.length}`, at: new Date().toISOString(),
+          stores: P.map((x) => x.st), photos: Object.assign({}, ...P.map((x) => x.big)) };
+        await saveText(`KELSON-shelf-photos-part-${String(i + 1).padStart(2, "0")}-of-${parts.length}.json`, JSON.stringify(file), "application/json"); }
+      toast(`✓ ${parts.length} KELSON file(s), ${total - bad} photo(s)${bad ? `, ${bad} couldn't be read` : ""}. Import them in the Super Admin terminal: SKU Universe → 🗂 Store photos → 📥 Import a KELSON file.`); }
+    catch (e) { toast("Export stopped: " + (e.message || e)); } finally { if (btn) btn.disabled = false; } }
+  // 📍 Areas & stores (owner, 2026-12-27: "i like this find a way where to put this", the terminal's Stores & areas): Luzon / Visayas / Mindanao,
+  // tiles, best sellers and fast-moving FMCG (units sold in 30 days from the stores' lists), invisible commerce (stores carrying each product, brands'
+  // shelf facings) and every store (summaries + surveyed shelf albums) in one table. Demo/sample stores say (Demo). No money is shown.
+  let arIsl = "", arQ = "";
+  function viewAreas() {
+    const nm = (t) => String(t || "").toLowerCase().replace(/\(demo\)/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+    const rows = [];
+    for (const st of S.stores) { const g = geoOf(st), items = (st.items || []).filter((i) => i && i.name);
+      rows.push({ name: String(st.name || "Store").replace(/\s*\(demo\)$/i, ""), demo: !!(st.sample || st.demo), g, items, seen: new Map(), photos: 0, last: String(st.lastActiveAt || st.updatedAt || "").slice(0, 10), open: () => go("admin", "s-" + st.id) }); }
+    for (const v of S.visual) { const k = nm(v.name); let e = rows.find((x) => nm(x.name) === k);
+      if (!e) { e = { name: String(v.name || "Store").replace(/\s*\(demo\)$/i, ""), demo: v.demo !== false, g: geoOf(v), items: [], seen: new Map(), photos: 0, last: "", open: () => go("admin", "v-" + v.id) }; rows.push(e); }
+      for (const ph of v.photos || []) { e.photos++; if (ph.date && String(ph.date) > e.last) e.last = String(ph.date).slice(0, 10);
+        for (const it of ph.items || []) { const k2 = nm(it.name); if (!k2) continue; const x = e.seen.get(k2) || { name: it.name, brand: it.brand || "", facings: 0 }; x.facings += Number(it.facings) || 1; e.seen.set(k2, x); } } }
+    for (const e of rows) { const own = new Set(e.items.map((i) => nm(i.name))); e.n = e.items.length + [...e.seen.keys()].filter((k) => !own.has(k)).length; e.low = e.items.filter((i) => Number(i.stock) <= Number(i.reorder || 0)).length; }
+    rows.sort((a, b) => (b.photos ? 1 : 0) - (a.photos ? 1 : 0) || (a.demo === b.demo ? 0 : a.demo ? 1 : -1) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const inA = rows.filter((e) => !arIsl || e.g.island === arIsl), where = arIsl || "All areas";
+    const best = new Map(), cat = new Map(), reach = new Map(), brand = new Map(); let units = 0, photos = 0, low = 0, nItems = 0;
+    for (const e of inA) { photos += e.photos; low += e.low; const here = new Set();
+      for (const i of e.items) { nItems++; const k = nm(i.name), n = Number(i.s30) || 0; here.add(k); if (n > 0) { units += n; const b = best.get(k) || { name: i.name, n: 0, st: 0 }; b.n += n; b.st++; best.set(k, b);
+          const c = cat.get(i.cat || "Others") || { n: 0, top: new Map() }; c.n += n; c.top.set(i.name, (c.top.get(i.name) || 0) + n); cat.set(i.cat || "Others", c); } }
+      for (const [k, x] of e.seen) { here.add(k); const bk = x.brand || String(x.name).split(" ")[0]; brand.set(bk, (brand.get(bk) || 0) + x.facings); }
+      for (const k of here) { const r = reach.get(k) || { name: e.items.find((i) => nm(i.name) === k)?.name || e.seen.get(k)?.name || k, st: 0 }; r.st++; reach.set(k, r); } }
+    const bar = (label, n, max, right) => h("div", { style: "display:grid;grid-template-columns:minmax(120px,1.3fr) 2fr auto;gap:8px;align-items:center;font-size:12px;margin:3px 0" },
+      h("div", { style: "overflow:hidden;text-overflow:ellipsis;white-space:nowrap", title: label, text: label }),
+      h("div", { style: "background:rgba(127,127,127,.18);border-radius:6px;height:10px" }, h("div", { style: `background:var(--accent,#2dd4bf);height:10px;border-radius:6px;width:${max ? Math.max(2, Math.round(100 * n / max)) : 0}%` })),
+      h("div", { class: "muted", style: "min-width:64px;text-align:right", text: right }));
+    const card = (t, ...kids) => h("div", { class: "card", style: "flex:1;min-width:260px" }, h("h3", { style: "margin:0 0 8px", text: t }), ...kids);
+    const none = (t) => h("div", { class: "muted small", text: t });
+    const B = [...best.values()].sort((a, b) => b.n - a.n).slice(0, 12), C = [...cat].sort((a, b) => b[1].n - a[1].n).slice(0, 10), R = [...reach.values()].sort((a, b) => b.st - a.st).slice(0, 10), BR = [...brand].sort((a, b) => b[1] - a[1]).slice(0, 10);
+    const isl = ["Luzon", "Visayas", "Mindanao", ...new Set(rows.map((e) => e.g.island).filter((x) => !["Luzon", "Visayas", "Mindanao"].includes(x)))];
+    const chip = (label, n, on, k) => h("button", { class: "btn sm" + (on ? " primary" : ""), onclick: () => { arIsl = k; render(); }, text: `${label} (${n})` });
+    const tbl = h("div", {});
+    const drawTbl = () => { const q = arQ.toLowerCase().trim(), L = inA.filter((e) => !q || [e.name, e.g.barangay, e.g.city].join(" ").toLowerCase().includes(q));
+      tbl.replaceChildren(h("div", { style: "overflow-x:auto" }, h("table", { id: "arStores", style: "width:100%;border-collapse:collapse;font-size:13px" },
+        h("tr", {}, ...["Store", "Barangay · City", "Region", "Products", "Shelf photos", "Low stock", "Last activity"].map((t) => h("th", { style: "text-align:left;padding:6px;border-bottom:1px solid var(--line,#334)", class: "muted small", text: t }))),
+        ...L.slice(0, 500).map((e) => h("tr", { style: "cursor:pointer", onclick: e.open, title: "Open this store" },
+          h("td", { style: "padding:6px;font-weight:700" }, e.name, e.demo ? h("span", { class: "muted", style: "font-weight:400", text: " (Demo)" }) : null, h("span", { class: "chip", style: "margin-left:6px;font-size:10px", text: e.demo ? "DEMO" : "REAL" })),
+          h("td", { style: "padding:6px", text: e.g.barangay + " · " + e.g.city }), h("td", { class: "muted", style: "padding:6px", text: e.g.region }),
+          h("td", { style: "padding:6px", text: String(e.n) }), h("td", { style: "padding:6px", text: e.photos ? "📸 " + e.photos : "" }),
+          h("td", { style: "padding:6px;color:#f59e0b", text: e.low ? String(e.low) : "" }), h("td", { class: "muted", style: "padding:6px", text: e.last })))))); };
+    drawTbl();
+    const skus = new Set(inA.flatMap((e) => [...e.items.map((i) => nm(i.name)), ...e.seen.keys()]));
+    return h("div", { id: "arPage" },
+      h("div", { class: "card" }, h("h3", { style: "margin:0 0 8px", text: "📍 Area" }), h("div", { style: "display:flex;gap:6px;flex-wrap:wrap" },
+        chip("All areas", rows.length, !arIsl, ""), ...isl.map((i) => chip(i, rows.filter((e) => e.g.island === i).length, arIsl === i, i)))),
+      h("div", { class: "grid kpis", style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0" },
+        kpiBox("Stores", String(inA.length), where), kpiBox("Products (SKUs)", String(skus.size)), kpiBox("Shelf photos", String(photos)),
+        kpiBox("Units sold, 30 days", units.toLocaleString()), kpiBox("Products low on stock", nItems ? Math.round(100 * low / nItems) + "%" : "0%")),
+      h("div", { style: "display:flex;gap:10px;flex-wrap:wrap" },
+        card("🏆 Best sellers · " + where, ...(B.length ? B.map((b) => bar(b.name, b.n, B[0].n, b.n.toLocaleString() + " · " + b.st + " st.")) : [none("No sales counted here yet.")])),
+        card("🔥 Fast-moving FMCG · " + where, ...(C.length ? C.map(([c, x]) => bar(c + " · " + [...x.top].sort((a, b) => b[1] - a[1])[0][0], x.n, C[0][1].n, x.n.toLocaleString() + " units")) : [none("No sales counted here yet.")])),
+        card("🫥 Invisible commerce · " + where, h("div", { class: "muted small", style: "margin-bottom:6px", text: "What small neighbourhood stores carry and show, which other data rarely see: how many stores carry each product, and whose brands fill their shelves." }),
+          h("b", { class: "small", text: "Carried by the most stores" }), ...(R.length ? R.map((r) => bar(r.name, r.st, inA.length, `${r.st} of ${inA.length} stores`)) : [none("No products here yet.")]),
+          h("b", { class: "small", style: "display:block;margin-top:8px", text: `Brands on the shelf photos (${BR.reduce((t, x) => t + x[1], 0)} facings)` }), ...(BR.length ? BR.map(([b, n]) => bar(b, n, BR[0][1], n + " facings")) : [none("No shelf photos here yet.")]))),
+      h("div", { class: "card", style: "margin-top:10px" }, h("h3", { style: "margin:0 0 4px", text: `🏪 Stores · ${where} (${inA.length})` }),
+        h("div", { class: "muted small", text: "Tap a store: its shelf photos, products and summary. Real store names, then (Demo) for demo data." }),
+        h("input", { id: "arQ", placeholder: "Search store, barangay or city", value: arQ, style: "width:100%;margin:8px 0", oninput: (ev) => { arQ = ev.target.value; drawTbl(); } }), tbl));
+  }
   function viewVisual() {
     const all = [...S.visual].sort((a, b) => a.name.localeCompare(b.name));
     const q = visQ.trim().toLowerCase();
@@ -18076,6 +18224,7 @@ Return ONLY JSON: {"offtopic": false, "q": "question title in Taglish", "cat": o
         h("input", { type: "search", id: "visSearch", placeholder: "Search store, barangay or product seen", value: visQ, "aria-label": "Search visual inventory",
           oninput: (e) => { visQ = e.target.value; render(); const el = $("#visSearch"); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } } }),
         h("button", { class: "btn", onclick: newAlbum }, "+ New store album"),
+        h("button", { class: "btn", id: "visExportBtn", title: "Every store's shelf photos with their products and boxes, as KELSON files for the Super Admin terminal (SKU Universe → 🗂 Store photos → 📥 Import)", onclick: (e) => visExport(e.currentTarget) }, "📤 Export photos for the KELSON terminal"),
         readAllBtn(), h("button", { class: "btn", id: "engineAllBtn", title: "Our own algorithm — no outside AI", onclick: async (e) => {
           const todo = auditPhotos().filter((a) => a.p.url && !a.p.sample && !a.p.checked); if (!todo.length) return toast("No unchecked photos to read");
           e.currentTarget.disabled = true; let ok = 0; for (const [n, a] of todo.entries()) { toast(`Engine reading ${n + 1} of ${todo.length}…`); if (await engineReadPhoto(a, true)) ok++; else if (!SE.refs?.length) break; }

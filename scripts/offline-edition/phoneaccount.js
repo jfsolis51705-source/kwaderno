@@ -43,6 +43,7 @@ const { chromium } = require('playwright');
     T((await p.inputValue('#su-name')) === 'Prefilled Store' && (await p.inputValue('#su-biz')) === 'grocery', 'store set-up is prefilled from the sign-up');
     await p.check('#su-consent'); await p.selectOption('#bdMonth', '03').catch(() => {}); await p.selectOption('#bdDay', '21').catch(() => {}); await p.click('button[type=submit]'); await p.waitForTimeout(2000);
     // 3) recovery QR: phone lock first, then a QR shown once; only the hash goes up
+    if (await p.locator('#tourAfterGo').isVisible().catch(() => false)) { await p.click('#tourAfterGo'); await p.waitForTimeout(300); } // the App Tour opens once after set-up (owner, 2026-12-23)
     await p.evaluate(() => { location.hash = '#home-settings'; }); await p.waitForTimeout(900);
     await p.evaluate(() => { window.__fpOk = true; window.__fpAsked = 0; }); await p.click('#hubRecQrMake'); await p.waitForSelector('#qrOnceBox');
     T((await p.evaluate(() => window.__fpAsked)) === 1, 'the recovery QR asks the phone lock first');

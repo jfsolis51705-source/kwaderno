@@ -13,7 +13,7 @@ const page = fs.readFileSync(path.join(__dirname, "index.html"), "utf8"); let si
   await p.route("**/rest/v1/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await p.route("**/functions/v1/**", (r) => r.fulfill({ status: 503, contentType: "application/json", body: '{"error":"off"}' }));
   await p.route(/openfoodfacts|ph-skus|tf\.min|pf4/, (r) => r.abort());
-  await p.goto(URL0); await p.fill("#siEmail", "admin@example.com"); await p.fill("#siPass", "password123"); await p.click("#siBtn"); await p.waitForSelector("#tiles .tile");
+  await p.goto(URL0); await p.fill("#siEmail", "admin@example.com"); await p.fill("#siPass", "password123"); await p.click("#siBtn"); await p.waitForSelector("#tiles .tile"); await p.waitForTimeout(2500); // the check right after loading (a refresh takes the newest version) is done
   await p.evaluate(() => window.__kwTermUpd.check()); await p.waitForTimeout(800);
   t("same version: nothing happens", !(await p.$("#kwTermUpd")) && (await p.evaluate(() => !window.__newMark)));
   site = page.replace("</body>", "<script>window.__newMark = 1</script></body>");
@@ -29,6 +29,12 @@ const page = fs.readFileSync(path.join(__dirname, "index.html"), "utf8"); let si
   t("⟳ takes the newest version at once, even while busy", await p.evaluate(() => window.__newMark === 2));
   await p.waitForSelector("#tiles .tile", { timeout: 15000 }).catch(() => {});
   t("still signed in after the move", !!(await p.$("#tiles .tile")));
+  // owner, 2026-12-27: "fast update when i refresh": a browser refresh takes the newest version within seconds, even while busy
+  site = page.replace("</body>", "<script>window.__newMark = 3</script></body>");
+  await p.evaluate(() => { window.__kwIdleMs = 999999; }); const t0 = Date.now(); await p.reload(); await p.waitForFunction(() => window.__newMark === 3, null, { timeout: 10000 }).catch(() => {});
+  t("a refresh takes the newest version at once", await p.evaluate(() => window.__newMark === 3), Date.now() - t0 + " ms");
+  console.log("refresh → newest in", Date.now() - t0, "ms");
+  await p.waitForSelector("#tiles .tile", { timeout: 15000 }).catch(() => {});
   // the desktop kit (127.0.0.1:8080): the new page is written in place; the old page's timers must not write it in again and again
   // (owner's video, 2026-12-26: "Updated to the newest terminal version" every 20 s, Overview and Accounts empty)
   { const c2 = await b.newContext({ viewport: { width: 1400, height: 900 } }), q = await c2.newPage(); q.on("pageerror", (e) => errs.push("kit: " + e.message));

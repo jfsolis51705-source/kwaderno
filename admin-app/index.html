@@ -177,6 +177,11 @@ a{color:var(--acc2)}
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="primary" id="gs1Go">▶ Start</button><button type="button" id="gs1Open">📦 Open SKU Universe (full screen)</button><button type="button" id="gs1Check">🔄 Check what's done</button></div></section>
     </div>
   </main>
+  <!-- owner, 2026-12-27: "Add to terminal page": Stores & areas also on the main page (the same view; 🛡 Super Admin opens it full screen) -->
+  <style>#saHome #saStores,#saHome #saProds{display:block;max-height:460px;overflow:auto}</style>
+  <section class="panel" id="saPanel" style="margin:0 16px 16px"><h2>🛡 Stores &amp; areas <span class="small">Luzon / Visayas / Mindanao · best sellers · fast-moving FMCG · invisible commerce · every store</span>
+    <button type="button" id="saPanelFull" style="float:right;font-size:12px">⛶ Full screen</button></h2>
+    <div id="saHome"><div id="saBody" style="padding:4px 0"><div class="muted">Loads after sign-in…</div></div></div></section>
 </div>
 
   <!-- owner, 2026-12-26: "no direct to the data!!!!!!" (the site app opened on "Set up your store"; crossed out with "Switch to phone view"): 🛡 Super Admin
@@ -186,7 +191,7 @@ a{color:var(--acc2)}
     <div style="display:flex;align-items:center;gap:10px;padding:8px 14px;flex-wrap:wrap;border-bottom:1px solid #1d3a40"><h2 style="margin:0;font-size:17px">🛡 Super Admin · Stores &amp; areas</h2>
       <span class="small" id="saNote" style="opacity:.8;flex:1;min-width:220px">Products and SKUs from the KELSON hub. Income shows only for a store that applies for credit and agrees (Next).</span>
       <button type="button" id="saReload">⟳ Sync</button><a id="saOpen" target="_blank" rel="noopener" style="color:inherit;border:1px solid currentColor;border-radius:8px;padding:6px 10px;text-decoration:none;font-size:12px">↗ Old screens</a><button type="button" id="saClose">✕ Close</button></div>
-    <div id="saBody" style="flex:1;overflow:auto;padding:12px 16px"></div></div>
+    <div id="saOvBody" style="flex:1;overflow:auto;padding:12px 16px"></div></div>
   <!-- owner, 2026-12-26: "make it full screen put it on SKU UNIVERSE button": the GS1 product tiles open full screen from the header -->
   <div id="skuOv" style="position:fixed;inset:0;z-index:9000;background:#061317;padding:14px 16px;display:none;flex-direction:column;gap:10px">
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0;font-size:18px">📦 SKU Universe <span class="small" id="skuOvCount"></span></h2>
@@ -273,7 +278,7 @@ a{color:var(--acc2)}
     st.accts = accts.status === "fulfilled" ? accts.value || [] : null;
     if (ov.status === "rejected") throw ov.reason;
     st.ov = ov.value; st.claudeOn = st.ov.claude_on !== false;
-    st.areas = areas.status === "fulfilled" ? areas.value || [] : [];
+    st.areas = areas.status === "fulfilled" ? areas.value || [] : []; setTimeout(() => window.__kwSaHome?.(), 0);
     st.owners = owners.status === "fulfilled" ? owners.value || [] : []; st.storeDocs = stores.status === "fulfilled" ? stores.value || [] : [];
     st.usage = usage.status === "fulfilled" ? usage.value || [] : [];
     st.reports = []; st.asks = []; st.sup = [];
@@ -1842,8 +1847,11 @@ Anything else is a question for the AI.`;
           el("div", { style: "font-weight:700;font-size:12px;margin:10px 0 4px", text: `Brands on the shelf photos (${facings.toLocaleString()} facings)` }), ...(BR.length ? BR.map(([b, n]) => saBar(b, n, BR[0][1], Math.round(100 * n / facings) + "% of facings", "#a78bfa")) : [el("div", { class: "muted", text: "No shelf photos here yet." })]))),
       saSec(`🏪 Stores · ${where} (${inA.length})`, el("div", { style: "font-size:11px;opacity:.75", text: "Tap a store: its shelf photos, products and summary, all in one place. Real store names, then (Demo) for demo data." }), sq, tb)); }
   { const ov = document.getElementById("saOv");
-    const open = () => { ov.style.display = "flex"; document.body.style.overflow = "hidden"; saRender(); if (!SA.rows || Date.now() - SA.at > 60000) saLoad(true).then(saRender); };
-    const close = () => { ov.style.display = "none"; document.body.style.overflow = ""; };
+    const body = () => document.getElementById("saBody"), home = document.getElementById("saHome"), full = document.getElementById("saOvBody");
+    const open = () => { ov.style.display = "flex"; document.body.style.overflow = "hidden"; full.append(body()); body().style.padding = "0"; saRender(); if (!SA.rows || Date.now() - SA.at > 60000) saLoad(true).then(saRender); };
+    const close = () => { ov.style.display = "none"; document.body.style.overflow = ""; home.append(body()); body().style.padding = "4px 0"; saRender(); };
+    document.getElementById("saPanelFull").onclick = open;
+    window.__kwSaHome = () => { if (ov.style.display === "none" && SA.view && !SA.homeAt) { SA.homeAt = Date.now(); saRender(); } };
     document.getElementById("saBtn").onclick = open; document.getElementById("saClose").onclick = close; document.getElementById("saReload").onclick = async () => { await saLoad(true); saRender(); };
     addEventListener("keydown", (e) => { if (e.key === "Escape" && ov.style.display !== "none" && !document.getElementById("gsCl")) close(); }); }
   { const go = document.getElementById("gs1Go"), ck = document.getElementById("gs1Check");

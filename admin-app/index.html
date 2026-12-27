@@ -108,19 +108,18 @@ a{color:var(--acc2)}
     <span class="badge" id="engine" title="Who answers in the terminal"></span>
     <button class="switch" id="claudeBtn" aria-pressed="true"><span class="dot"></span><span id="claudeTxt">Claude AI: …</span></button>
     <a id="screensBtn" href="../app/#admin-desktop" target="_blank" rel="noopener" title="Super Admin screens: all stores, AI data, approvals" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit;border:1px solid currentColor;border-radius:8px;padding:6px 10px">🛡 Screens</a>
-    <a id="tourBtn" href="../admin/tour/" target="_blank" rel="noopener" title="KELSON App Tour, the full narrated copy with the Super Admin chapters (owner, 2026-12-24: 'put this on super admin', a copy kept on this site)" style="text-decoration:none;display:inline-flex;align-items:center;color:inherit;border:1px solid currentColor;border-radius:8px;padding:6px 10px">🎬 App tour</a>
     <!-- owner, 2026-12-26: "put it to super admin terminal" (circled beside App tour): the Super Admin screens (Stores & sales, Reports, Orders,
          AI data, Vision (LVM) data, Rules, MVP test, Settings) open inside the terminal, from KELSON's own site, never the claude.ai link -->
-    <button type="button" id="saBtn" title="Stores and areas: every store's shelf photos, products and summary; best sellers, fast-moving FMCG and invisible commerce by Luzon / Visayas / Mindanao, region, city, barangay">🛡 Super Admin</button>
     <button class="installBtn" hidden title="Install on this computer">⤓ Install</button>
     <button id="refreshBtn" title="Refresh the numbers and get the newest terminal version">⟳</button>
-    <button id="outBtn">Sign out</button> <button type="button" id="skuBtn" title="Every GS1 product with its photo, full screen">📦 SKU Universe</button>
+    <button id="outBtn">Sign out</button> <button type="button" id="skuBtn" title="Every GS1 product with its photo, full screen">📦 SKU Universe</button> <button type="button" id="saBtn" title="Stores and areas: every store, its shelf photos and products; best sellers, fast-moving FMCG and invisible commerce by Luzon / Visayas / Mindanao, region, city, barangay (full screen)">🛡 Stores &amp; areas</button>
+    <!-- owner, 2026-12-27 (screenshot): "App tour" and "Super Admin" crossed out, Stores & areas moved beside SKU Universe -->
   </header>
   <!-- owner, 2026-12-27: "Add to terminal page": Stores & areas also on the main page (the same view; 🛡 Super Admin opens it full screen) -->
-  <style>#saHome #saStores,#saHome #saProds{display:block;max-height:460px;overflow:auto}</style>
+  <style>#saHome #saStores,#saHome #saProds{display:block;max-height:460px;overflow:auto}.saGrid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px}.saGrid3>*{min-width:0}@media (max-width:760px){.saGrid3{grid-template-columns:1fr}}</style>
   <section class="panel" id="saPanel" style="margin:0 16px 12px"><h2>🛡 Stores &amp; areas <span class="small">Luzon / Visayas / Mindanao · best sellers · fast-moving FMCG · invisible commerce · every store</span>
-    <button type="button" id="saPanelFull" style="float:right;font-size:12px">⛶ Full screen</button></h2>
-    <div id="saHome"><div id="saBody" style="padding:4px 0"><div class="muted">Loads after sign-in…</div></div></div></section>
+    <button type="button" id="saPanelFull" style="float:right;font-size:12px">⛶ Full screen</button><button type="button" id="saPanelImport" style="float:right;font-size:12px;margin-right:6px">📥 Import data file</button></h2>
+    <div id="saImpMsg" style="display:none;margin:4px 0 8px;font-size:12px;color:#fbbf24"></div><div id="saHome"><div id="saBody" style="padding:4px 0"><div class="muted">Loads after sign-in…</div></div></div></section>
   <main>
     <div class="left">
       <section class="panel"><h2>Overview <span class="small" id="ovAt"></span></h2><div class="tiles" id="tiles"></div></section>
@@ -190,7 +189,7 @@ a{color:var(--acc2)}
   <div id="saOv" style="position:fixed;inset:0;z-index:8900;background:#061317;display:none;flex-direction:column">
     <div style="display:flex;align-items:center;gap:10px;padding:8px 14px;flex-wrap:wrap;border-bottom:1px solid #1d3a40"><h2 style="margin:0;font-size:17px">🛡 Super Admin · Stores &amp; areas</h2>
       <span class="small" id="saNote" style="opacity:.8;flex:1;min-width:220px">Products and SKUs from the KELSON hub. Income shows only for a store that applies for credit and agrees (Next).</span>
-      <button type="button" id="saReload">⟳ Sync</button><a id="saOpen" target="_blank" rel="noopener" style="color:inherit;border:1px solid currentColor;border-radius:8px;padding:6px 10px;text-decoration:none;font-size:12px">↗ Old screens</a><button type="button" id="saClose">✕ Close</button></div>
+      <span id="saImpMsg2" style="display:none;font-size:12px;color:#fbbf24;max-width:420px"></span><button type="button" id="saImport" title="Import a KELSON data file (.json): demo stores, shelf photos, products">📥 Import data file</button><button type="button" id="saReload">⟳ Sync</button><a id="saOpen" target="_blank" rel="noopener" style="color:inherit;border:1px solid currentColor;border-radius:8px;padding:6px 10px;text-decoration:none;font-size:12px">↗ Old screens</a><button type="button" id="saClose">✕ Close</button></div>
     <div id="saOvBody" style="flex:1;overflow:auto;padding:12px 16px"></div></div>
   <!-- owner, 2026-12-26: "make it full screen put it on SKU UNIVERSE button": the GS1 product tiles open full screen from the header -->
   <div id="skuOv" style="position:fixed;inset:0;z-index:9000;background:#061317;padding:14px 16px;display:none;flex-direction:column;gap:10px">
@@ -1582,7 +1581,7 @@ Anything else is a question for the AI.`;
   const visDemoName = (n) => { n = String(n || "Store").trim().replace(/\s*\(demo\)$/i, ""); return (n || "Store") + " (Demo)"; };
   const visSafe = (t) => String(t || "").replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "x";
   // the export file: {kind: "kelson-visual", from, stores: [{id, name, barangay, city, folder, photos: [{id, file, date, items, th}]}], photos: {id: data URL}}
-  async function visImport(files) { const note = $("#gs1SortNote"), say = (t) => { VIS.msg = t; const m = document.getElementById("visMsg"); if (m) m.textContent = t; else if (note) { note.style.display = ""; note.textContent = t; } };
+  async function visImport(files) { const note = $("#gs1SortNote"), say = (t) => { VIS.msg = t; const m = document.getElementById("visMsg"); if (m) m.textContent = t; else if (note) { note.style.display = ""; note.textContent = t; } for (const sid of ["saImpMsg", "saImpMsg2"]) { const sm = document.getElementById(sid); if (sm) { sm.style.display = ""; sm.textContent = t; } } };
     let nS = 0, nP = 0; try { await visLoad(true);
       for (const f of files) { say(`Reading ${f.name}…`); const j = JSON.parse(await f.text()); if (j.kind === "kelson-hub-copy") { await hubCopyImport(j, say); continue; } if (j.kind !== "kelson-visual") throw new Error(f.name + " is not a KELSON shelf-photo export");
         for (const [si, s0] of (j.stores || []).entries()) { const id = visSafe(s0.id || s0.name), old = (VIS.stores || []).find((x) => x.id === id), was = new Map((old?.photos || []).map((p) => [p.id, p]));
@@ -1648,7 +1647,7 @@ Anything else is a question for the AI.`;
   { const hb = document.getElementById("visHideDemo"), vf = document.getElementById("visFile");
     const lbl = () => { if (hb) { hb.textContent = visHide() ? "👁 Show demo" : "🙈 Hide demo"; hb.style.background = visHide() ? "#f59e0b" : ""; hb.style.color = visHide() ? "#111" : ""; } }; lbl();
     if (hb) hb.onclick = () => { try { localStorage.setItem("kw-admin-hidedemo", visHide() ? "0" : "1"); } catch { /* fine */ } lbl(); gsCatalog(); };
-    if (vf) vf.onchange = (e) => { const fs = [...e.target.files]; e.target.value = ""; if (fs.length) visImport(fs); }; }
+    if (vf) vf.onchange = async (e) => { const fs = [...e.target.files]; e.target.value = ""; if (!fs.length) return; await visImport(fs); try { if (typeof saLoad === "function") { await saLoad(true); saRender(); } } catch { /* fine */ } }; }
   function gsTileOf(x) { const v = GS.have?.get(x[0]), ph = v?.ph || gsImg(x[6])?.ph, ok = gsHasEm(v);
       const t = el("div", { class: "gs1Tile", title: "Tap to edit this product's photo", style: "cursor:pointer;background:#0b1d22;border:1px solid #1d3a40;border-radius:10px;overflow:hidden;font-size:12px;line-height:1.3" }); t.onclick = () => gsEdit(x);
       const top = el("div", { style: "position:relative;height:110px;background:#fff;display:flex;align-items:center;justify-content:center" });
@@ -1843,7 +1842,7 @@ Anything else is a question for the AI.`;
       saSec("📍 Area", row1, lvl("reg", "Region", !!v.isl, (o) => Object.assign(v, { reg: o, city: "", brgy: "" })), lvl("city", "City", !!v.reg, (o) => Object.assign(v, { city: o, brgy: "" })), lvl("brgy", "Barangay", !!v.city, (o) => Object.assign(v, { brgy: o }))),
       el("div", { id: "saAreaSum", style: "display:flex;gap:8px;flex-wrap:wrap" }, saTile(inA.length, "Stores", where), saTile(new Set([...inA.flatMap((e) => [...e.items.map((i) => saNm(i.name)), ...e.seen.keys()])]).size, "Products (SKUs)"),
         saTile(photos, "Shelf photos"), saTile(units.toLocaleString(), "Units sold, 30 days"), saTile(nItems ? Math.round(100 * low / nItems) + "%" : "–", "Products low on stock")),
-      el("div", { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:0 12px" },
+      el("div", { class: "saGrid3" },
         saSec(`🏆 Best sellers · ${where}`, ...(B.length ? B.map((b, i) => saBar(`${i + 1}. ${b.name}`, b.n, B[0].n, `${b.n.toLocaleString()} units · ${b.st} store${b.st > 1 ? "s" : ""}`)) : [el("div", { class: "muted", text: "No sales counted here yet." })])),
         saSec(`🔥 Fast-moving FMCG · ${where}`, ...(C.length ? C.map(([c, x]) => el("div", {}, saBar(c, x.n, C[0][1].n, x.n.toLocaleString() + " units", "#fbbf24"),
           el("div", { style: "font-size:11px;opacity:.7;margin:-1px 0 4px 4px", text: "Top: " + [...x.top].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n]) => n).join(" · ") }))) : [el("div", { class: "muted", text: "No sales counted here yet." })])),
@@ -1855,7 +1854,7 @@ Anything else is a question for the AI.`;
     const body = () => document.getElementById("saBody"), home = document.getElementById("saHome"), full = document.getElementById("saOvBody");
     const open = () => { ov.style.display = "flex"; document.body.style.overflow = "hidden"; full.append(body()); body().style.padding = "0"; saRender(); if (!SA.rows || Date.now() - SA.at > 60000) saLoad(true).then(saRender); };
     const close = () => { ov.style.display = "none"; document.body.style.overflow = ""; home.append(body()); body().style.padding = "4px 0"; saRender(); };
-    document.getElementById("saPanelFull").onclick = open;
+    document.getElementById("saPanelFull").onclick = open; for (const id of ["saImport", "saPanelImport"]) { const b = document.getElementById(id); if (b) b.onclick = () => { const f = document.getElementById("visFile"); if (f) f.click(); }; }
     window.__kwSaHome = () => { if (ov.style.display === "none" && SA.view && !SA.homeAt) { SA.homeAt = Date.now(); saRender(); } };
     document.getElementById("saBtn").onclick = open; document.getElementById("saClose").onclick = close; document.getElementById("saReload").onclick = async () => { await saLoad(true); saRender(); };
     addEventListener("keydown", (e) => { if (e.key === "Escape" && ov.style.display !== "none" && !document.getElementById("gsCl")) close(); }); }

@@ -1089,6 +1089,10 @@
   `network/skus` `ems`, ≤12) and recognise the pack offline with the photo reader; the photos themselves stay on `admin/skugal-<0..49>` (Super Admin only). Fixed:
   the first fingerprint of a session failed (`gsEmbed` read TensorFlow before loading it). Gemma 4 on phones still reads shelves its own way; Qwen is Next.
   Tests: `admin-terminal/gs1test.js` (52/52).
+  **Phone recognition test (2026-12-28):** `phonerecog.js` (PACKS=<pack .jpg> MODEL=<ai/pf4>, both outside the repo): 28 real PH pack photos fingerprinted in
+  `network/skus`, 10 more not in it, 4 made-up re-takes each, the app's own `skuPhotoNear` on the phone, offline. 1 photo a product → 3 gallery photos: right first
+  101 → 109/112, far shots 17 → 25/28; named by itself with the shelf rule (≥0.80, 0.03 ahead) 84 → 98/112, outsiders 0/40 both. The 0.68 "Not in your store yet"
+  pick list also offers outsiders (19 → 32/40 in the list; a tap is needed), threshold unchanged. ~130 ms a fingerprint on the test computer; not timed on a real phone.
 - **📱 Product codes from the phones + 📜 Terms & Conditions (owner, 2026-12-28: "store app users all users can help contribute name of product + barcode or qr code";
   "its part of helping kelson agreement we get it from the phone data and record to super admin"; "terms and condition is permanent once checked"; "all terms and
   condition only inside the settings, its hidden need to click first to see the full terms"):** no extra button in the store app. The store summary's `learned.add`

@@ -6273,7 +6273,7 @@ Return ONLY JSON: {"biller": string|null, "account": string|null, "amount": numb
         h("div", { class: "muted small", text: L(`${R.bnpcRate}% Senior/PWD discount sa mga kategoryang ito (hanggang ₱${R.bnpcWeeklyPurchase} na bili at ₱${R.bnpcWeeklyDiscount} na discount bawat linggo).`, `${R.bnpcRate}% Senior/PWD discount on these categories (up to ₱${R.bnpcWeeklyPurchase} of purchases and ₱${R.bnpcWeeklyDiscount} of discount a week).`) }),
         cats.length ? checks(bnSel, cats) : h("div", { class: "muted small", text: L("Wala pang produkto.", "No products yet.") })),
       PK || !/^(retail|grocery)$/.test(biz) ? null : h("div", { class: "card grid" }, h("h2", { text: L("Gamot", "Medicines") }), h("div", { class: "muted small", text: L(`${R.rate20}% + VAT exemption para sa Senior/PWD.`, `${R.rate20}% + VAT exemption for Senior/PWD.`) }), cats.length ? checks(medSel, cats) : null),
-      privacyCard(), dataCard(), demoStoreCard(),
+      termsCard(), privacyCard(), dataCard(), demoStoreCard(),
       alertSettingsCard(),
       PK ? null : h("div", { class: "banner small" }, h("b", { text: L(`Batas na sinusunod (ayon sa KELSON, as of ${R.asOf}): `, `Rules followed (kept by KELSON, as of ${R.asOf}): `) }), R.basis),
       h("button", { class: "btn primary big", id: "bizSave", onclick: (e) => save(e.currentTarget) }, L("I-save", "Save")));
@@ -12276,6 +12276,13 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
    *  Level 3 "Apply for credit": full history goes only to the lender, per application, and only once a lender pilot is open. */
   /** What KELSON AI learned from this owner's own fixes, to share with KELSON: receipt shorthand → product name, and the names
    *  of utility billers. Never account numbers, amounts, customers, people or rent/salary payees. */
+  // what kind of code a product carries: "gs1" (a GTIN whose check digit is right), "barcode" (other digits), "qr" (text), "bad" (a GTIN with a wrong
+  // check digit), "no" (a payment QR, phone number or email: never sent)
+  function skuCodeKind(code) { const c = String(code || "").trim(); if (!c) return null;
+    if (/^000201/.test(c) || /\S+@\S+\.\w|(?:\+?63|0)9\d{9}\b/.test(c) || c.length > 120) return "no";
+    if (/^\d{8}$|^\d{12,14}$/.test(c)) return gtinOk(c.padStart(14, "0")) ? "gs1" : "bad";
+    if (/^\d{4,20}$/.test(c)) return "barcode";
+    return "qr"; }
   function collectLearned() {
     const receipt = [], seen = new Set();
     for (const x of (S.ocrLearn?.pairs || []).slice(-80)) { const pr = productById(x.to), raw = fold(x.raw).slice(0, 40);
@@ -12291,6 +12298,12 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     const glyph = glyphList(true).slice(0, 30); // single letters only, confirmed by a matching total or the owner's yes
     const pm = penLoad(), pen = pm.length ? { letters: pm.length, kinds: new Set(pm.map((x) => x[0])).size } : null; // counts only, never the shapes
     const sku = skuSugs().slice(-40); // product name fixes only: [wrong, right, barcode]
+    // 🤝 product names + codes from the phone's own products (owner, 2026-12-28: "its part of helping kelson agreement we get it from the phone data and record
+    // to super admin"): every product's name with each of its barcodes / QR codes, [name, code, size, kind]; only with "Help KELSON learn" (shareFilter drops
+    // learned otherwise). Never prices, stock or customers; payment QR codes, phone numbers and emails are left out.
+    const add = []; for (const p of activeProducts()) { if (p.noName || !p.name || String(p.name).trim().length < 3) continue;
+      for (const c0 of p.barcodes || []) { const c = String(c0 || "").trim(), k = skuCodeKind(c); if (k && k !== "bad" && k !== "no") add.push([String(p.name).slice(0, 80), c, String(p.size || "").slice(0, 30), k]); if (add.length >= 600) break; }
+      if (add.length >= 600) break; }
     // 📒 owner's decision 2026-12-24: with "Help KELSON learn" (the owner's data privacy consent) the confirmed letter shapes go to the
     // Super Admin to train KELSON's TensorFlow handwriting reader: single letters as 16×16 ink dots, never photos, words, names or numbers in context
     const hl = hwScores(), hw = hl.length ? { pages: hl.length, first: hwAvg(hl.slice(0, 5)), recent: hwAvg(hl.slice(-5)), mem: pm.length, m: hl[hl.length - 1].m || 0 } : null;
@@ -12300,9 +12313,10 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
     let zl = []; try { zl = JSON.parse(localStorage.getItem("kw-zlearned") || "[]"); } catch { zl = []; }
     const chat = zl.filter((x) => x && x.sq && x.a && /^(cloud|web)$/.test(x.src || "") && !/\+?\d[\d\s-]{8,}\d|\S+@\S+|https?:\/\//.test(x.a))
       .slice(-40).map((x) => [String(x.sq).slice(0, 200), String(x.a).slice(0, 1200), /^(tl|en|id)$/.test(x.lang) ? x.lang : "tl"]);
-    return receipt.length || billers.length || hand.length || test || scan || glyph.length || pen || sku.length || hw || chat.length ? { receipt: receipt.slice(-40), billers, hand, test, scan, glyph, pen, sku, hw, penS, chat } : null;
+    return receipt.length || billers.length || hand.length || test || scan || glyph.length || pen || sku.length || add.length || hw || chat.length ? { receipt: receipt.slice(-40), billers, hand, test, scan, glyph, pen, sku, add, hw, penS, chat } : null;
   }
   window.__kwLearnedChat = () => collectLearned()?.chat || []; // tests: what "Help KELSON learn" would share from the chat
+  window.__kwLearnedAdd = () => ({ add: collectLearned()?.add || [], kind: ["4800016644504", "4800016644505", "STORE-QR-1", "00020101021228", "09171234567"].map(skuCodeKind) }); // tests: product codes "Help KELSON learn" would share
   function shareFilter(sh, b) {
     const out = { ...b };
     if (!sh.sales) {
@@ -14524,6 +14538,34 @@ const UNSURE_RE = /not sure about that one|Hindi ako sigurado diyan|Saya tidak y
         const a = { id: uid(), at: new Date().toISOString(), status: "waiting", consent: { version: PRIVACY_VERSION, scope: "credit-application", at: new Date().toISOString() } };
         try { await write("store/profile", { ...S.store, creditApps: [...(S.store.creditApps || []), a] }); lastSummary = ""; dlg.close(); toast(L("Naitala ang aplikasyon mo", "Your application is recorded")); render(); } catch { toast(L("Hindi na-save", "Could not save")); } } }, L("I-submit ang aplikasyon", "Submit application")));
     openDialog(L("Mag-apply ng credit", "Apply for credit"), body);
+  }
+  // 📜 Terms & Conditions (owner, 2026-12-28: "terms and condition is permanent once checked"; "all terms and condition only inside the settings, its hidden
+  // need to click first to see the full terms"): Settings card with "Show Terms" (hidden until tapped), "I agree to these terms and conditions" and Confirm.
+  // Once confirmed it is kept for good in the store profile (store.terms = {v, at}): the box stays ticked and can't be unticked. Choosing what data is shared
+  // stays in "Privacy & my data" below, where the owner can stop it any time (the data privacy law requires that).
+  const TERMS_V = 1;
+  const TERMS_TEXT = () => [
+    [L3("1. Ang app", "1. The app", "1. Aplikasi"), L3("Tinutulungan ng KELSON ang tindahan mo sa benta, stock, credit, gastos at report. Ikaw ang may-ari ng datos ng tindahan mo; nasa phone o computer mo ito.", "KELSON helps your store with sales, stock, credit, expenses and reports. You own your store's data; it is kept on your phone or computer.", "KELSON membantu toko Anda untuk penjualan, stok, kredit, pengeluaran dan laporan. Data toko milik Anda dan disimpan di HP atau komputer Anda.")],
+    [L3("2. Privacy", "2. Privacy", "2. Privasi"), L3("Sinusunod ng KELSON ang batas sa data privacy ng Pilipinas at Indonesia. Hindi namin ipinamimigay ang datos mo. Hindi ibinabahagi ang pangalan ng mga customer mo.", "KELSON follows the data privacy laws of the Philippines and Indonesia. We do not give your data away. Your customers' names are never shared.", "KELSON mengikuti undang-undang pelindungan data pribadi Filipina dan Indonesia. Kami tidak memberikan data Anda. Nama pelanggan Anda tidak pernah dibagikan.")],
+    [L3("3. Tulong sa pag-aaral ng KELSON", "3. Helping KELSON learn", "3. Membantu KELSON belajar"), L3("Kapag naka-on ang \"Help KELSON learn\" sa Privacy & my data, ipinapadala ang pangalan ng mga produkto mo at ang kanilang barcode o QR code, bilang ng stock at benta bawat produkto, at mga ayos na itinuro mo, para mas gumaling ang KELSON para sa lahat ng tindahan. Hindi kasama ang customer, password o litrato ng tao. Puwede mo itong patayin kahit kailan.", "When \"Help KELSON learn\" is on in Privacy & my data, your products' names with their barcodes or QR codes, stock and sales counts per product, and the fixes you taught are sent so KELSON gets better for every store. Never customers, passwords or photos of people. You can turn it off any time.", "Jika \"Help KELSON learn\" aktif di Privasi & data saya, nama produk beserta barcode atau kode QR, jumlah stok dan penjualan per produk, dan perbaikan yang Anda ajarkan dikirim agar KELSON lebih baik untuk semua toko. Tidak pernah pelanggan, sandi atau foto orang. Anda bisa mematikannya kapan saja.")],
+    [L3("4. Mga tantya", "4. Estimates", "4. Perkiraan"), L3("Ang bilang mula sa litrato, forecast at mungkahi ay tantya lang. Suriin muna bago gamitin. Walang nase-save nang hindi mo sinusuri.", "Counts from photos, forecasts and suggestions are estimates only. Check them before you use them. Nothing is saved without your check.", "Hitungan dari foto, perkiraan dan saran hanyalah perkiraan. Periksa dulu sebelum dipakai. Tidak ada yang disimpan tanpa Anda periksa.")],
+    [L3("5. Bayad at resibo", "5. Payments and receipts", "5. Pembayaran dan struk"), L3("Hindi sinusuri ng KELSON ang mga bayad. Ang order slip ay hindi opisyal na resibo. Ikaw ang bahala sa mga tuntunin sa buwis at negosyo ng tindahan mo; magtanong sa accountant o abogado.", "KELSON does not check payments. Order slips are not official receipts. You are responsible for your store's tax and business rules; ask an accountant or a lawyer.", "KELSON tidak memeriksa pembayaran. Slip pesanan bukan struk resmi. Anda bertanggung jawab atas aturan pajak dan usaha toko Anda; tanyakan akuntan atau pengacara.")],
+    [L3("6. Account at seguridad", "6. Account and security", "6. Akun dan keamanan"), L3("Ingatan ang password, PIN at QR card mo. Huwag ibigay kahit kanino. Hindi kailanman hihingin ng KELSON ang password mo.", "Keep your password, PIN and QR cards safe. Don't give them to anyone. KELSON never asks for your password.", "Jaga sandi, PIN dan kartu QR Anda. Jangan berikan kepada siapa pun. KELSON tidak pernah meminta sandi Anda.")],
+    [L3("7. Mga pagbabago", "7. Changes", "7. Perubahan"), L3("Kapag nagbago ang mga tuntuning ito, sasabihin ito ng app.", "If these terms change, the app will tell you.", "Jika ketentuan ini berubah, aplikasi akan memberi tahu Anda.")]];
+  function termsCard() {
+    const t = S.store?.terms, done = !!(t && t.at);
+    const body = h("div", { id: "termsText", class: "small grid", style: "display:none;gap:8px;max-height:320px;overflow:auto;border:1px solid var(--line, #ddd);border-radius:8px;padding:10px" },
+      ...TERMS_TEXT().map(([hd, tx2]) => h("div", {}, h("b", { text: hd }), h("div", { text: tx2 }))));
+    const show = h("a", { href: "#", id: "termsShow", style: "font-weight:600", onclick: (e) => { e.preventDefault(); const open = body.style.display === "none"; body.style.display = open ? "grid" : "none"; show.textContent = open ? L3("Itago ang Terms", "Hide Terms", "Sembunyikan Ketentuan") : L3("Ipakita ang Terms", "Show Terms", "Lihat Ketentuan"); } }, L3("Ipakita ang Terms", "Show Terms", "Lihat Ketentuan"));
+    const box = h("input", { type: "checkbox", id: "termsAgree", checked: done || null, disabled: done || null });
+    const confirm = done ? null : h("button", { class: "btn primary", id: "termsConfirm", onclick: async () => {
+      if (!box.checked) return toast(L3("Lagyan muna ng tsek ang \"Sumasang-ayon ako\".", "Tick \"I agree\" first.", "Centang \"Saya setuju\" dulu."));
+      try { await write("store/profile", { ...S.store, terms: { v: TERMS_V, at: new Date().toISOString() } }); toast(L3("Naitala: sumang-ayon ka sa Terms & Conditions.", "Recorded: you agreed to the Terms & Conditions.", "Tercatat: Anda menyetujui Syarat & Ketentuan.")); render(); }
+      catch (e) { toast(L("Hindi na-save: ", "Could not save: ") + (e?.code || e?.message || "")); } } }, L3("Kumpirmahin", "Confirm", "Konfirmasi"));
+    return h("div", { class: "card grid", id: "termsCard", style: "gap:10px" },
+      h("h2", { style: "margin:0", text: "ℹ️ " + L3("Terms & Conditions", "Terms & Conditions", "Syarat & Ketentuan") }), show, body,
+      h("label", { style: "display:flex;gap:8px;align-items:center" + (done ? ";opacity:.85" : "") }, box, h("span", { text: L3("Sumasang-ayon ako sa mga terms and conditions na ito", "I agree to these terms and conditions", "Saya menyetujui syarat dan ketentuan ini") })),
+      done ? h("div", { class: "small", id: "termsDone", style: "color:var(--good, #059669)", text: "✓ " + L3(`Sumang-ayon ka noong ${fmtDate(t.at)}. Permanente na ito.`, `You agreed on ${fmtDate(t.at)}. This is permanent.`, `Anda setuju pada ${fmtDate(t.at)}. Ini permanen.`) }) : confirm);
   }
   function privacyCard() {
     const c = S.store?.privacy, sh = shareOf(S.store);

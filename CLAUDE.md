@@ -1089,6 +1089,16 @@
   `network/skus` `ems`, ≤12) and recognise the pack offline with the photo reader; the photos themselves stay on `admin/skugal-<0..49>` (Super Admin only). Fixed:
   the first fingerprint of a session failed (`gsEmbed` read TensorFlow before loading it). Gemma 4 on phones still reads shelves its own way; Qwen is Next.
   Tests: `admin-terminal/gs1test.js` (52/52).
+- **📱 Product codes from the phones + 📜 Terms & Conditions (owner, 2026-12-28: "store app users all users can help contribute name of product + barcode or qr code";
+  "its part of helping kelson agreement we get it from the phone data and record to super admin"; "terms and condition is permanent once checked"; "all terms and
+  condition only inside the settings, its hidden need to click first to see the full terms"):** no extra button in the store app. The store summary's `learned.add`
+  = [name, code, size, kind] for each product's barcodes / QR codes (`collectLearned`, ≤600; `skuCodeKind`: gs1 / bad check digit / barcode / qr; payment QR codes
+  `000201…`, phone numbers and emails are never sent), only with "Help KELSON learn" (`shareFilter` drops `learned` otherwise). Super Admin terminal → SKU Universe rail
+  **📱 From phones** (`gsPhLoad`/`gsPhShow`): one tile per code (most used name, other names, how many stores); GS1 codes the list has show their pack; codes from real
+  stores not yet in the SKU universe are recorded by themselves in `network/skus` ("to check", `src: "phone"`, `stores`; `kw-admin-phauto` "off" stops it); demo-only
+  codes are listed, never recorded. Settings → **Terms & Conditions** (`termsCard`, before Privacy & my data): "Show Terms" opens the terms (`TERMS_TEXT`, EN/TL/ID; no
+  revenue office, no admin, no selling of data), "I agree" + Confirm; confirmed = `store.terms {v, at}`, kept for good (box locked, the date shown). Choosing what is
+  shared stays in Privacy & my data and can still be turned off (data privacy law). Tests: `terms.js` (9/9), `admin-terminal/gs1test.js` (54/54).
 - **🧹 Daily shelf picture cleanup (owner, 2026-12-26: "yes because we already extracted the data and already saved and box"; built 2026-12-27):** phones send
   only small pack pictures (`reports/<store>/shelf/unknown`, each with its shelf row `r`), never whole shelf photos. When every picture of one store's shelf for one
   day is checked in the terminal (named and saved, or ✕ Not a product), `unkClean` keeps the clearest (most fine detail, `unkSharp`; marked `checked`, so no

@@ -30,6 +30,10 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
     if (m === "POST") { const d = JSON.parse(r.request().postData()); docs[d.path] = d.data; return r.fulfill({ status: 201, body: "" }); }
     if (/path=like\.visual\/\*/.test(u)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(Object.entries(docs).filter(([k]) => /^visual\//.test(k)).map(([path, data]) => ({ path, data }))) });
     if (/path=eq\.visualph\//.test(u)) { const k = u.match(/path=eq\.(visualph\/[^&]+)/)[1]; return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(docs[k] ? [{ data: docs[k] }] : []) }); }
+    if (/top=eq\.stores/.test(u) && /add:data->learned->add/.test(u)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([
+      { path: "stores/SID1", add: [["Phone Soap Bar 90g", "4801234567897", "90g", "gs1"], ["Kakanin Pack", "STORE-QR-77", "", "qr"], ["Pay me", "00020101021228", "", "qr"]] },
+      { path: "stores/SID2", add: [["Kakanin pack big", "STORE-QR-77", "", "qr"], ["Juan 09171234567", "1234567", "", "barcode"]] },
+      { path: "stores/DEMO", sample: true, add: [["Demo Only Snack", "55511", "", "barcode"]] }]) });
     if (/top=eq\.stores/.test(u) && /items:data->items/.test(u)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([
       { path: "stores/SID1", items: [{ name: "sample soap", bc: "4801234567897", s30: 5 }, { name: "sample corned beef 150g", bc: "4800016644504", s30: 40 }] },
       { path: "stores/SID2", items: [{ name: "Sample Soap", bc: null, s30: 2 }] }, { path: "stores/DEMO", sample: true, items: [{ name: "sample soap", bc: "4801234567897", s30: 900 }] }]) });
@@ -79,7 +83,7 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   const tl = await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.map((e) => ({ img: !!e.querySelector("img"), t: e.innerText })));
   t("every GS1 product shows as a tile with its photo, ✓ Fingerprint, GS1 code and category (owner's POS look)", tl.length === 3 && tl.filter((x) => x.img).length === 2 && /✓ Fingerprint/.test(tl[0].t) && /GS1 4800016644504/.test(tl[0].t) && /Canned goods/.test(tl[0].t) && /📷 No photo/.test(tl[2].t), JSON.stringify(tl).slice(0, 400));
   const rail = await p.$$eval("#gs1Rail button", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")));
-  t("category rail with counts", rail.length === 10 && /Store shelves/.test(rail[0]) && /Needs update 0/.test(rail.join("|")) && /Store photos 0/.test(rail.join("|")) && /From stores 1/.test(rail.join("|")) && /Added 0/.test(rail.join("|")) && /All 3/.test(rail[1]) && /Canned goods 2/.test(rail.join("|")), rail.join("|"));
+  t("category rail with counts", rail.length === 11 && /Store shelves/.test(rail[0]) && /Needs update 0/.test(rail.join("|")) && /Store photos 0/.test(rail.join("|")) && /From stores 1/.test(rail.join("|")) && /Added 0/.test(rail.join("|")) && /All 3/.test(rail[2]) && /From phones/.test(rail[1]) && /Canned goods 2/.test(rail.join("|")), rail.join("|"));
   await p.fill("#gs1Find", "soap"); await p.waitForTimeout(500); t("search finds by name", (await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.length)) === 1); await p.fill("#gs1Find", ""); await p.waitForTimeout(500);
   // owner, 2026-12-26: "add button arange by FAST MOVING ( show no finger print ) COMPANY / sku SKU without Finger print"
   await p.click("#gs1Sort button[data-s='fast']"); await p.waitForFunction(() => document.querySelector("#gs1Tiles .gsSold"), null, { timeout: 5000 }).catch(() => {});
@@ -229,5 +233,12 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   t("🧹 cleanup: shelf 1 all checked → only the clearest kept (marked checked); shelf 2 has an unchecked picture → both stay", ci.map((x) => x.id + (x.checked ? "✓" : "")).join(",") === "c2✓,c4,c5" && cln.removed === 2 && cln.waiting === 1, JSON.stringify({ ids: ci.map((x) => x.id + (x.checked ? "✓" : "")), cln }));
   const cl2 = await p.evaluate(() => window.__kwUnkClean());
   t("🧹 …a second run changes nothing", cl2.removed === 0 && docs["reports/SID3/shelf/unknown"].items.length === 3, JSON.stringify(cl2));
+  // 📱 From phones (owner, 2026-12-28): product names + codes from stores with "Help KELSON learn" → recorded in the SKU universe ("to check")
+  await p.evaluate(() => localStorage.removeItem("kw-admin-phauto")); await p.click("#skuBtn").catch(() => {}); await p.waitForTimeout(300);
+  await p.evaluate(() => document.getElementById("gs1RailPh")?.click()); await p.waitForTimeout(2500);
+  const ph = await p.$$eval("#gs1Tiles .gsPhTile", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")));
+  const skp = (docs["network/skus"]?.items || []).filter((x) => x.src === "phone");
+  t("📱 From phones: one tile per code, payment QR and a name with a phone number left out, demo listed", ph.length === 3 && ph.some((x) => /Kakanin Pack/.test(x) && /2 stores/.test(x)) && !ph.some((x) => /Pay me|Juan/.test(x)) && ph.some((x) => /Demo only/.test(x)), JSON.stringify(ph));
+  t("📱 …new codes from real stores recorded in the SKU universe (to check), demo-only not", skp.some((x) => x.code === "STORE-QR-77" && x.stores === 2 && !x.ok) && !skp.some((x) => x.code === "55511"), JSON.stringify(skp.map((x) => [x.code, x.name, x.stores])));
   t("no page errors", !errs.length, errs.join(" | "));
   console.log(bad ? `${bad} FAILED` : `ALL PASS (${ok})`); b.close().catch(() => {}); process.exit(bad ? 1 : 0); })();

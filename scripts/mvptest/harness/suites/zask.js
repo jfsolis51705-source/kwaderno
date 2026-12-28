@@ -7,7 +7,8 @@ const { chromium } = require('playwright');
   await ctx.addInitScript(() => { localStorage.setItem('kw-lang', 'en'); localStorage.setItem('kw-welcome-seen', '1'); localStorage.setItem('kw-zvoice', '0'); });
   const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
   await p.goto('http://localhost:8765/phone-test.html#home'); await p.waitForTimeout(2500);
-  const openChat = async () => { await p.locator('#zodiacBtn').click(); await p.waitForTimeout(800);
+  const openChat = async () => { if (await p.locator('#repPop').count()) await p.evaluate(() => document.getElementById('dlg').close()); // the Super Admin's problem-report pop-up opens on a 3 s timer
+    await p.locator('#zodiacBtn').click(); await p.waitForTimeout(800);
     if (await p.locator('#zSaveBd').count()) { await p.selectOption('#bdMonth', '08'); await p.selectOption('#bdDay', '05'); await p.locator('#zSaveBd').click(); await p.waitForTimeout(1500); }
     await p.waitForTimeout(2000); };
   const ask = async (q) => { const n0 = await p.locator('#zChat .zmsg:not(.ztyping)').count(); await p.fill('#zIn', q); await p.press('#zIn', 'Enter');

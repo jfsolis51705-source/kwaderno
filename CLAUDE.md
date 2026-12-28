@@ -521,6 +521,21 @@
   right" forgets it. Fragments and the helper's own name heard back (`zJunk`) are never searched or sent. Settings switch `kw-zweb`.
   This replaces "phones never browse" for the chat only. The Super Admin terminal falls back to Gemma 4 on its computer (streamed, ≤60 s,
   timed) when Claude AI isn't set up or fails; `/ask` asks Gemma 4 directly. Test: `zweb.js`.
+- **Related answers only + internet search read by Gemma 4 (owner, 2026-12-26: "Not related to kelson"; "build it using internet search of gemma4";
+  "It's ok to search as long. At its related to the app business"; "How to grow my business it will search on reliable source"):** the app searches the open library
+  (`webFind`: Wikipedia, Wikibooks, and Wikivoyage for travel; no key, credited; law and tax add the store's country), drops songs, films, bands and people, and Gemma 4
+  (`kw-chat` with `web` pages for a signed-in phone, else KELSON AI on the phone) ignores pages that don't fit, answers in simple words and names the pages it used
+  (`used` → "Sources: …"). A how-to or advice question shows KELSON's own tip at once, then "🔎 I also looked it up online" (`lookMore`; only when a page was used;
+  counts in the 40-a-day limit). Without Gemma 4 only a "what is…" question shows a page, and only one about that very thing (`wikiAsk`, `wikiFit`); wrong ones a
+  phone kept are dropped (`wikiKept`). Gemma 4 with Google's own search isn't used: Google's price list says not available for Gemma 4, and its terms forbid learning from the
+  results. **Wrong guesses:** an answer that never names the asked subject or kind of shop (`STUDY_RE`, `KIND_RE`) counts as unsure and is looked up; growth and promotion
+  questions never take a loose app answer (`GROW_RE`). Business Knowledge Pack 215 adds good business owner, restaurant, salon and hardware advice and 10 short lessons (accounting basic / advanced,
+  finance, management, obligations and contracts, logistics process, critical thinking, logic, data science, tourism; EN/TL/ID, our own words), shown as buttons for "I want learning
+  tips"; steps show one per line (`stepLines`); "grow my store" in any Tagalog, English or Bahasa form goes to one answer (`growAsk`), and a Tagalog question gets Tagalog. An entry may carry
+  `need` (words the question must have). `gemma_knowledge.js` now puts `biz-kb.json` in the store app too. Tests: `weblib.js`, `zweb.js`, `zlearnnet.js`.
+  **Free online Gemma 4 in about 10 s (owner, 2026-12-26: "Super admin gemma4 online. The free"; "Make it fast reply 10 seconds"):** `GOOGLE_AI_KEY` was already set; the first
+  real questions failed because Google's free Gemma 4 was full (503) or slower than 25 s. `kw-chat` now asks the smartest model first (order: see Shared learning; Gemini thinks briefly, Gemma 4 not), starts the next at once on a 503 or after 4 s,
+  takes the first good answer and gives up at 18 s (then the phone's own answer). Tested against a made-up Google only: `backend/gemma-space/kwchattest.ts`.
 - **Terminal answers and shared memory (owner's requests, 2026-12-15):** the Super Admin terminal checks the store chat questions every
   3 s. Each question has an answer box (✨ Gemma 4 fills it; the Super Admin checks it, then "Send to this store" or "Send + save for all
   stores"; phone numbers, emails and links are refused for all stores). Auto-answer never overwrites a draft and never answers a question
@@ -870,8 +885,7 @@
   Google; shares the 40-a-day limit), then Wikipedia as before. Every online, team or web answer is kept (`kw-zlearned`, now ≤300) and the chat's own small
   network (`zNetBuild`/`zNetMatch`: hashed word roots + word pairs → softmax over the learned answers, trained on each question and its one-word-missing variants,
   rebuilt in ms) answers NEW wordings offline (≥0.55 sure, 0.2 ahead, a shared rare word). Measured (test, made-up lessons): 3/4 new wordings right, 3/3
-  unrelated left alone. On Google's free tier Google may use what is sent; real stores need billing on that key. Not checked on a real phone. Test: `zlearnnet.js`. In every edition from site v219 (and the MVP); functions kw-chat v1, kw-admin-gemma v1, kw-read v14 deployed. **"Grow my store" (owner's example, 2026-12-25: "paano ko palalakihin sari sari store business ko?" got the add-a-branch how-to):** `GROW_RE`
-  (palalakihin, palaguin, grow / expand my store or business, mengembangkan…) without a branch word is answered as sales-growth advice in the asker's language (site v220 and the MVP).
+  unrelated left alone. On Google's free tier Google may use what is sent; real stores need billing on that key. Not checked on a real phone. Test: `zlearnnet.js`. In every edition from site v219 (and the MVP); functions kw-chat v1, kw-admin-gemma v1, kw-read v14 deployed. "Grow my store" (site v220) is now `growAsk`, see Related answers only.
 - **🧠 Shared learning from all stores (owner, 2026-12-25: "i have 1000 stores can we combine there questions to train the neuro network?"; "Build shared learning"):**
   what a store's chat learned online (`kw-zlearned` items with `src` cloud/web) goes up in the store summary as `learned.chat` = [question, answer, lang]
   (≤40; the question already without names, numbers, links and bad words, `sq`; answers with a phone, email or link left out), only with "Help KELSON learn"

@@ -1111,6 +1111,14 @@
   `network/skus`, 10 more not in it, 4 made-up re-takes each, the app's own `skuPhotoNear` on the phone, offline. 1 photo a product → 3 gallery photos: right first
   101 → 109/112, far shots 17 → 25/28; named by itself with the shelf rule (≥0.80, 0.03 ahead) 84 → 98/112, outsiders 0/40 both. The 0.68 "Not in your store yet"
   pick list also offers outsiders (19 → 32/40 in the list; a tap is needed), threshold unchanged. ~130 ms a fingerprint on the test computer; not timed on a real phone.
+  **Stricter pick list (owner, 2026-12-28: "Yes"):** "Not in your store yet" (`skuPhotoNear`) shows only when its first pack is ≥ 0.72 (`PFM.uni`, was 0.68) and
+  0.04 ahead of the next (`PFM.uniGap`). Same 38 packs (30 in, 8 out, 4 re-takes each), before → after: 3 photos a product, outsiders in the list 25/32 → 4/32,
+  right product offered 117 → 115/120, wrong product offered 1 → 0; 1 photo, outsiders 14/32 → 1/32, right 109 → 105/120. The shelf rule (0.80) is unchanged.
+  **Pack photos by name (owner, 2026-12-28: "Can we add photos for now"; list v11):** `#kwShelfSkus.lp` = 296 Open Food Facts pack photo paths for store-shelf, FMCG
+  and company lines (looked up by name outside the repo: Philippine products only (480 / 0748485 code or sold in PH), every name word, same size when both say one,
+  no extra flavour word, ≤1 extra word; 2,504 names → 296). The auto-add puts them on the `network/skus` items as `ph` + `phSrc` "Open Food Facts (by name, check it)"
+  (and fills items added earlier with no photo); `gsShelfFp` then makes each photo's fingerprint in that browser (≈1 a second, saved every 20) so phones
+  recognise the packs offline. Photos are links (CC BY-SA), to check. The fingerprint run is not covered by a test (auto-add is off in gs1test).
 - **📱 Product codes from the phones + 📜 Terms & Conditions (owner, 2026-12-28: "store app users all users can help contribute name of product + barcode or qr code";
   "its part of helping kelson agreement we get it from the phone data and record to super admin"; "terms and condition is permanent once checked"; "all terms and
   condition only inside the settings, its hidden need to click first to see the full terms"):** no extra button in the store app. The store summary's `learned.add`

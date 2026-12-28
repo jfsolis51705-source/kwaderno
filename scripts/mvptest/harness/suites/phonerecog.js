@@ -37,7 +37,7 @@ const V = { 0: ['#ffffff', 1, 0, 0, 0, 0.94, 0], 1: ['#9aa5b1', 0.9, -0.2, -20, 
     return { first: inQ.filter((r) => r.top === code(r)).length, top3: inQ.filter((r) => r.in3.includes(code(r))).length, wrong: inQ.filter((r) => r.top && r.top !== code(r)).length,
       none: inQ.filter((r) => !r.top).length, nIn: inQ.length, outNamed: outQ.filter((r) => r.top).length, nOut: outQ.length,
       far: inQ.filter((r) => r.v === 13 && r.top === code(r)).length, nFar: inQ.filter((r) => r.v === 13).length,
-      // the rule that names a pack by itself on a shelf (⚡ shelf check: ≥ 0.80 and 0.03 ahead of the next); the 0.68 list above is only a pick list
+      // the rule that names a pack by itself on a shelf (⚡ shelf check: ≥ 0.80 and 0.03 ahead of the next); the pick list above shows only when its first pack is ≥ 0.72 and 0.04 ahead (owner 2026-12-28: stricter)
       auto: inQ.filter((r) => r.top === code(r) && r.sc >= 0.8 && r.sc - r.sc2 >= 0.03).length, autoOut: outQ.filter((r) => r.top && r.sc >= 0.8 && r.sc - r.sc2 >= 0.03).length }; };
   const R1 = await run(1), R3 = await run(3), one = score(R1), three = score(R3);
   if (process.env.DUMP) fs.writeFileSync(process.env.DUMP, JSON.stringify({ R1, R3 }));
@@ -47,6 +47,7 @@ const V = { 0: ['#ffffff', 1, 0, 0, 0, 0.94, 0], 1: ['#9aa5b1', 0.9, -0.2, -20, 
   T(three.first >= one.first, 'more gallery photos never recognise fewer packs', `${one.first} → ${three.first}`);
   T(three.first / three.nIn >= 0.8, 'with 3 photos a product, 80%+ of re-takes are named right first, offline', line(three));
   T(three.autoOut === 0 && one.autoOut === 0, 'a pack that is not in the SKU universe is never named by itself (shelf rule)', line(one) + ' || ' + line(three));
+  T(three.outNamed <= three.nOut / 5 && one.outNamed <= one.nOut / 5, 'the "Not in your store yet" pick list rarely offers packs that are not in the SKU universe', line(one) + ' || ' + line(three));
   T(three.auto >= one.auto, 'gallery photos name more packs by themselves', `${one.auto} → ${three.auto}`);
   T(!errs.length, 'no page errors', errs.join(' | '));
   await b.close(); process.exit(fails ? 1 : 0); })();

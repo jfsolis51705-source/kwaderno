@@ -78,6 +78,8 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   t("🏪 Store shelves opens first: shelf products grouped by company, GS1 ones first", /^🏪/.test(await p.locator("#gs1Rail button").first().innerText()) && /products seen on the surveyed stores' shelves/.test(shHead) && shCo.length > 10 && /Century Pacific Food/.test(shCo[0]), shCo.slice(0, 3).join(" | "));
   await p.locator(".gsCoMoreBtn").first().click(); await p.waitForTimeout(300);
   t("…each company lists its other products (GS1 list + known lines with no code yet)", await p.locator(".gsCoLine").count() > 0, await p.locator(".gsCoMoreBtn").first().innerText());
+  const lp = await p.evaluate(() => { const J = JSON.parse(document.getElementById("kwShelfSkus").textContent), v = Object.values(J.lp || {}); return [v.length, v.filter((x) => /^(?:[bp]:)?[\w./-]+\.(?:jpg|png|webp)$/.test(x)).length]; });
+  t("store-shelf products carry pack photos found on Open Food Facts by name (owner, 2026-12-28: \"Can we add photos for now\"), every path a picture link", lp[0] > 0 && lp[0] === lp[1], JSON.stringify(lp));
   t("…and ➕ Add all offers the ones without GS1", /➕ Add all \d+ without GS1/.test(await p.textContent("#gsShelfAddAll")));
   await p.evaluate(() => [...document.querySelectorAll("#gs1Rail button")].find((b) => /All/.test(b.innerText)).click()); await p.waitForTimeout(300);
   const tl = await p.$$eval("#gs1Tiles .gs1Tile", (a) => a.map((e) => ({ img: !!e.querySelector("img"), t: e.innerText })));

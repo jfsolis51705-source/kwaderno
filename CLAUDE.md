@@ -1105,6 +1105,11 @@
   no extra flavour word, ≤1 extra word; 2,504 names → 296). The auto-add puts them on the `network/skus` items as `ph` + `phSrc` "Open Food Facts (by name, check it)"
   (and fills items added earlier with no photo); `gsShelfFp` then makes each photo's fingerprint in that browser (≈1 a second, saved every 20) so phones
   recognise the packs offline. Photos are links (CC BY-SA), to check. The fingerprint run is not covered by a test (auto-add is off in gs1test).
+  **Barcodes first, then photos (owner, 2026-12-28: "barcode first next photo"; list v12):** a new strict name search over all 2,504 names (same rules + a valid
+  GS1 check digit, ≤1 extra word, 480 / 0748485 preferred) found 300 barcodes; with the earlier search's (re-checked: the old check-digit code used the weights in the
+  wrong order; 2 of the 70 published codes were invalid and are gone), one product per barcode → `lc` 246 (was 70). Photos come from the barcode's own product first,
+  then by barcode on Open Food Facts (2 of 38 more), then the name search → `lp` 299. `gsLcOf` now gives FMCG and shelf items without GS1 a barcode too (codeSrc
+  "Open Food Facts (to check)"), and the auto-add fills codes on items added earlier. Test: gs1test 56/56 (every `lc` check digit right, one product per barcode).
 - **📱 Product codes from the phones + 📜 Terms & Conditions (owner, 2026-12-28: "store app users all users can help contribute name of product + barcode or qr code";
   "its part of helping kelson agreement we get it from the phone data and record to super admin"; "terms and condition is permanent once checked"; "all terms and
   condition only inside the settings, its hidden need to click first to see the full terms"):** no extra button in the store app. The store summary's `learned.add`

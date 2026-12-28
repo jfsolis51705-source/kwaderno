@@ -31,8 +31,10 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
     if (/path=like\.visual\/\*/.test(u)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(Object.entries(docs).filter(([k]) => /^visual\//.test(k)).map(([path, data]) => ({ path, data }))) });
     if (/path=eq\.visualph\//.test(u)) { const k = u.match(/path=eq\.(visualph\/[^&]+)/)[1]; return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(docs[k] ? [{ data: docs[k] }] : []) }); }
     if (/top=eq\.stores/.test(u) && /add:data->learned->add/.test(u)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([
-      { path: "stores/SID1", add: [["Phone Soap Bar 90g", "4801234567897", "90g", "gs1"], ["Kakanin Pack", "STORE-QR-77", "", "qr"], ["Pay me", "00020101021228", "", "qr"]] },
-      { path: "stores/SID2", add: [["Kakanin pack big", "STORE-QR-77", "", "qr"], ["Juan 09171234567", "1234567", "", "barcode"]] },
+      { path: "stores/SID1", add: [["Phone Soap Bar 90g", "4801234567897", "90g", "gs1"], ["Kakanin Pack", "STORE-QR-77", "", "qr"], ["Pay me", "00020101021228", "", "qr"],
+        ["Mega Noodles Chicken 55g", "4809990001112", "55g", "gs1"], ["Choco Wafer", "4809990002225", "", "gs1"], ["Fizz Cola 1L", "4809990003339", "1L", "bad"], ["Sample Sardines", "4800024101112", "155g", "gs1"]] },
+      { path: "stores/SID2", add: [["Kakanin pack big", "STORE-QR-77", "", "qr"], ["Juan 09171234567", "1234567", "", "barcode"],
+        ["mega noodles chicken", "4809990001112", "55 g", "gs1"], ["Laundry Bar", "4809990002225", "", "gs1"], ["Fizz Cola 1L", "4809990003339", "1L", "bad"]] },
       { path: "stores/DEMO", sample: true, add: [["Demo Only Snack", "55511", "", "barcode"]] }]) });
     if (/top=eq\.stores/.test(u) && /items:data->items/.test(u)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([
       { path: "stores/SID1", items: [{ name: "sample soap", bc: "4801234567897", s30: 5 }, { name: "sample corned beef 150g", bc: "4800016644504", s30: 40 }] },
@@ -242,7 +244,19 @@ const list = { items: [["4800016644504", "", "sample corned beef 150g", "150 g",
   await p.evaluate(() => document.getElementById("gs1RailPh")?.click()); await p.waitForTimeout(2500);
   const ph = await p.$$eval("#gs1Tiles .gsPhTile", (a) => a.map((e) => e.innerText.replace(/\s+/g, " ")));
   const skp = (docs["network/skus"]?.items || []).filter((x) => x.src === "phone");
-  t("📱 From phones: one tile per code, payment QR and a name with a phone number left out, demo listed", ph.length === 3 && ph.some((x) => /Kakanin Pack/.test(x) && /2 stores/.test(x)) && !ph.some((x) => /Pay me|Juan/.test(x)) && ph.some((x) => /Demo only/.test(x)), JSON.stringify(ph));
-  t("📱 …new codes from real stores recorded in the SKU universe (to check), demo-only not", skp.some((x) => x.code === "STORE-QR-77" && x.stores === 2 && !x.ok) && !skp.some((x) => x.code === "55511"), JSON.stringify(skp.map((x) => [x.code, x.name, x.stores])));
+  t("📱 From phones: one tile per code, payment QR and a name with a phone number left out, demo listed", ph.length === 7 && ph.some((x) => /Kakanin Pack/.test(x) && /2 stores/.test(x)) && !ph.some((x) => /Pay me|Juan/.test(x)) && ph.some((x) => /Demo only/.test(x)), JSON.stringify(ph));
+  t("📱 …new codes from real stores recorded in the SKU universe, demo-only not", skp.some((x) => x.code === "STORE-QR-77" && x.stores === 2) && !skp.some((x) => x.code === "55511"), JSON.stringify(skp.map((x) => [x.code, x.name, x.stores, x.ok])));
+  // ✅ agreement (owner, 2026-12-28: "match ours and match others; if all agree, use it")
+  const ag = (c) => (ph.find((x) => x.includes(c)) || ""), skq = (c) => skp.find((x) => x.code === c) || {};
+  t("✅ 2 stores with the same name and size + a right check digit = all agree, checked by itself", /All agree: 2 stores/.test(ag("4809990001112")) && skq("4809990001112").ok === true && skq("4809990001112").auto === true, ag("4809990001112") + JSON.stringify(skq("4809990001112")));
+  t("✅ a store agreeing with our GS1 list counts too (store + KELSON data)", /All agree: 1 store \+ KELSON GS1 list/.test(ag("4800024101112")), ag("4800024101112"));
+  t("⚠️ stores calling one code different products: not used", /Names don't match/.test(ag("4809990002225")) && skq("4809990002225").ok === false, ag("4809990002225"));
+  t("⚠️ a store's name against our GS1 list name: not used", /Names don't match/.test(ag("4801234567897")) && /KELSON GS1 list/.test(ag("4801234567897")), ag("4801234567897"));
+  t("❌ a wrong check digit is never used, even when stores agree", /Wrong check digit/.test(ag("4809990003339")) && skq("4809990003339").ok === false, ag("4809990003339"));
+  t("✅ header counts", await p.$eval("#gsPhAgree", (e) => /✅ 3 all agree/.test(e.textContent) && /⚠️ 2 names/.test(e.textContent) && /❌ 1 wrong/.test(e.textContent)).catch(() => false), await p.$eval("#gsPhAgree", (e) => e.textContent).catch(() => ""));
+  // a later disagreement takes the automatic check back; the Super Admin's own checks stay
+  const back = await p.evaluate(async () => { const L = [{ code: "4809990001112", kind: "gs1", name: "Mega Noodles Chicken 55g", alts: [], size: "", real: new Set(["A", "B", "C"]), stores: new Set(["A", "B", "C"]), sn: new Map([["A", "Mega Noodles Chicken 55g"], ["B", "mega noodles chicken"], ["C", "Dish Soap Lemon"]]) }];
+    window.__kwGsAgreeAll(L); await window.__kwGsPhRecord(L); return L[0].ag.v; });
+  t("⚠️ a 3rd store disagreeing later takes the automatic check back", back === "no" && (docs["network/skus"].items.find((x) => x.code === "4809990001112") || {}).ok === false, back);
   t("no page errors", !errs.length, errs.join(" | "));
   console.log(bad ? `${bad} FAILED` : `ALL PASS (${ok})`); b.close().catch(() => {}); process.exit(bad ? 1 : 0); })();

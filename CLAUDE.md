@@ -1120,6 +1120,13 @@
   codes are listed, never recorded. Settings → **Terms & Conditions** (`termsCard`, before Privacy & my data): "Show Terms" opens the terms (`TERMS_TEXT`, EN/TL/ID; no
   revenue office, no admin, no selling of data), "I agree" + Confirm; confirmed = `store.terms {v, at}`, kept for good (box locked, the date shown). Choosing what is
   shared stays in Privacy & my data and can still be turned off (data privacy law). Tests: `terms.js` (9/9), `admin-terminal/gs1test.js` (54/54).
+  **✅ Agreement check (owner, 2026-12-28: "barcode data and product data to match ours and to match others if its all agree correct then lets use it"):** each phone
+  code is compared with KELSON's own data for it (GS1 list, the Open Food Facts barcodes `lc`, SKU universe items not made from phones or checked by the Super Admin)
+  and with every other real store's name (`gsAgree`: same product = ≥ 60% of the shorter name's words shared, sizes left out, same size when both say one). ✅ All
+  agree = right check digit, nobody disagrees, and 2+ say so (2 stores, or a store + our data) → the `network/skus` item is checked by itself (`ok`, `auto: true`,
+  `checkedBy`) and phones use it; ⚠️ names don't match / ❌ wrong check digit / ⏳ only 1 store → stays "to check". A later disagreement takes an automatic check back;
+  the Super Admin's own checks stay. Each tile and the header (`#gsPhAgree`) show the verdict. Fixed: barcodes containing "09…" + 9 digits were dropped as phone
+  numbers (now only a name with a phone number, or a code that is one). Test: `admin-terminal/gs1test.js` (63/63).
 - **🧹 Daily shelf picture cleanup (owner, 2026-12-26: "yes because we already extracted the data and already saved and box"; built 2026-12-27):** phones send
   only small pack pictures (`reports/<store>/shelf/unknown`, each with its shelf row `r`), never whole shelf photos. When every picture of one store's shelf for one
   day is checked in the terminal (named and saved, or ✕ Not a product), `unkClean` keeps the clearest (most fine detail, `unkSharp`; marked `checked`, so no

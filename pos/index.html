@@ -11348,7 +11348,7 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   // (21 vs 20 of 31 found); on single pack photos the two are even (240/240 right first with the shape/colour blend).
   const PFM = { name: "mnv4s-2024", src: ["https://jfsolis51705-source.github.io/kwaderno/ai/pf4/", "https://shop.kelsonstore.workers.dev/ai/pf4/"],
     ops: "b3b6b1f6454b0f2f92a03b1ece40292af5421b54f84ab579ac5339d8f2e67753", weights: "babf46683293e666a7a09cee7ce5cc4bd07b4e0aac7fd4809bce39f041a51ac7",
-    same: 0.76, gap: 0.04, w: 0.7, uni: 0.68, // uni: "Not in your store yet" is a short list to pick from (≤3), not a yes/no question
+    same: 0.76, gap: 0.04, w: 0.7, uni: 0.72, uniGap: 0.04, // uni: "Not in your store yet" is a short list to pick from (≤3), shown only when its first pack is ≥ uni and uniGap ahead of the next (owner 2026-12-28: stricter)
     shelfT: 0.8, shelfG: 0.03, shelf1: 0.85 }; // Shelf check: a window names a product only when it is this close and this far ahead of the next;
   // a product seen in one window only needs shelf1 (8 made-up shelves: wrong names 9 → 6, found 38 → 37 of 56)
   let pfModel = null, pfLoading = null;
@@ -11405,7 +11405,8 @@ Read every purchased product line exactly as printed. Return ONLY JSON:
   // the SKU universe's photo fingerprints (the Super Admin adds them; every phone keeps them offline)
   function skuPhotoNear(qe, n = 3) { const mine = new Set(activeProducts().flatMap((p) => [...(p.barcodes || []), fold(p.name)]));
     return (S.netSkus?.items || []).filter((s) => (s.ems || []).length && !mine.has(s.code) && !mine.has(fold(skuFull(s))))
-      .map((s) => ({ s, sc: Math.max(...s.ems.map((b) => emCos(qe, emDec(b)))) })).filter((x) => x.sc >= PFM.uni).sort((a, b) => b.sc - a.sc).slice(0, n); }
+      .map((s) => ({ s, sc: Math.max(...s.ems.map((b) => emCos(qe, emDec(b)))) })).sort((a, b) => b.sc - a.sc)
+      .filter((x, i, all) => all[0].sc >= PFM.uni && all[0].sc - (all[1]?.sc || 0) >= PFM.uniGap && x.sc >= PFM.uni).slice(0, n); }
   // the photo the owner just took: with the reader if it is on the phone (or arrives within 6 s); never makes them wait longer, and a failed
   // download (no signal, blocked) is not tried again for 10 minutes; meanwhile the old match answers
   let pfTold = false, pfFailAt = 0;
